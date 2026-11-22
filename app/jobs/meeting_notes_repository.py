@@ -86,7 +86,10 @@ class MeetingNotesJobRepository:
             "GET",
             "/meeting_notes_jobs",
             params={
-                "select": "id,owner_id,meeting_id,status,artifact_id,generated_by,error_code,created_at,updated_at,completed_at",
+                "select": (
+                    "id,owner_id,meeting_id,status,artifact_id,generated_by,error_code,"
+                    "created_at,updated_at,completed_at"
+                ),
                 "owner_id": f"eq.{owner_id}",
                 "meeting_id": f"eq.{meeting_id}",
                 "order": "created_at.desc",
