@@ -25,6 +25,9 @@ def main() -> None:
             "audio/flac",
             "audio/aac",
             "audio/3gpp",
+            # Browser File.type commonly reports MP4 containers as video/mp4,
+            # including recordings that contain only an audio stream.
+            "video/mp4",
         ],
     )
 
