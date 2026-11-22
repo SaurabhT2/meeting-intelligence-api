@@ -1,4 +1,5 @@
 from datetime import UTC, datetime
+from time import sleep
 from types import SimpleNamespace
 from typing import Any
 
@@ -144,3 +145,30 @@ def test_worker_entrypoint_refuses_unconfigured_processor() -> None:
         assert "No transcription processor is registered" in str(exc)
     else:
         pytest.fail("Worker must not start with a placeholder processor.")
+
+
+class SlowProcessor(TranscriptionProcessor):
+    provider_id = "test-provider"
+
+    def process(self, claimed: ClaimedJob) -> dict[str, Any]:
+        sleep(0.05)
+        return {"text": "finished"}
+
+
+def test_worker_renews_lease_during_processing(monkeypatch: Any) -> None:
+    configure_worker(monkeypatch)
+    monkeypatch.setattr(
+        runner,
+        "get_settings",
+        lambda: SimpleNamespace(
+            worker_lease_seconds=30,
+            worker_heartbeat_seconds=0.01,
+            worker_retry_delay_seconds=30,
+        ),
+    )
+    repository = FakeRepository(make_claimed())
+    worker = runner.JobWorker(repository, SlowProcessor(), "worker-1")
+
+    assert worker.run_once() is True
+    assert repository.renewed
+    assert repository.completed
