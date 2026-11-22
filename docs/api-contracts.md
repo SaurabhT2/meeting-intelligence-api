@@ -27,22 +27,26 @@ Base prefix: `/api/v1`
 | POST | `/api/v1/transcriptions/{job_id}/cancel` | Cancel upload-pending or queued job |
 | POST | `/api/v1/meetings/sync` | Idempotently sync an Android offline transcript |
 | GET | `/api/v1/meetings/{meeting_id}` | Read meeting, transcript, segments and speakers |
-| POST | `/api/v1/meetings/{meeting_id}/notes` | Generate and persist structured meeting notes |
-| GET | `/api/v1/meetings/{meeting_id}/notes` | Retrieve latest generated meeting notes |
+| POST | `/api/v1/meetings/{meeting_id}/notes` | Queue structured meeting-notes generation (HTTP 202) |
+| GET | `/api/v1/meetings/{meeting_id}/notes/status` | Read latest meeting-notes job status |
+| GET | `/api/v1/meetings/{meeting_id}/notes/jobs/{job_id}` | Poll an owner-scoped meeting-notes job |
+| GET | `/api/v1/meetings/{meeting_id}/notes` | Retrieve latest persisted meeting notes |
 
 ## Authentication and ownership
 
 All meeting and transcription endpoints require `Authorization: Bearer <Supabase access token>`. The API verifies signature, issuer, audience, expiry, and subject. The service-role key is server-side only. API reads and writes are owner-scoped. RLS remains enabled.
 
-## W0.7 — meeting notes
+## W0.7 / M2.0 — shared asynchronous meeting notes
 
-The notes endpoint reads the persisted transcript and optional timestamped segments/speaker labels, then calls a private OpenAI-compatible LLM endpoint. Compatible local servers include Ollama, LM Studio, and llama.cpp server. Configure `MEETING_NOTES_BASE_URL`, `MEETING_NOTES_MODEL`, and optionally `MEETING_NOTES_API_KEY`.
+Meeting notes are an explicit action from either Android or web. `POST /api/v1/meetings/{meeting_id}/notes` validates the owner-scoped meeting and transcript, then creates or reuses a durable row in `meeting_notes_jobs` and returns HTTP 202 with a job ID and status. When notes already exist, the default request returns the existing artifact rather than creating a duplicate. Pass `{"regenerate": true}` to explicitly request a fresh generation.
 
-The default model name is `qwen2.5:7b-instruct`; it is a configurable model identifier, not an assertion that the model is already installed. A local Ollama example is `http://127.0.0.1:11434/v1`. If the API runs on a different machine, configure a private reachable address; do not expose the LLM port publicly. The service requests JSON output and validates it against the notes schema before saving a `meeting_artifacts` record.
+Clients poll `GET /api/v1/meetings/{meeting_id}/notes/jobs/{job_id}` or query `GET /api/v1/meetings/{meeting_id}/notes/status`. Once the job is succeeded, clients retrieve the shared artifact through `GET /api/v1/meetings/{meeting_id}/notes`. Both applications therefore read the same persisted `meeting_artifacts` record. A notes job is completed in the same database transaction that writes its artifact; a succeeded job cannot be visible before the notes have been saved.
 
-Generated fields: title, executive summary, key points, decisions, action items (owner and due date remain null unless explicit), open questions, participants. Evidence timestamps are included when supported by the transcript. The service does not invent decisions, owners, or deadlines. Notes generation is a separate explicit action; it is not automatically run on every transcript.
+The Vercel API does not call back into a workstation or hold a synchronous request open to an LLM. The PC's persistent local agent polls the queue, loads the transcript and timestamped segments from Supabase, calls the local OpenAI-compatible Ollama endpoint, validates the structured JSON against the notes schema, and persists the artifact. The queue uses leases, heartbeats and bounded retries. If the PC is offline, the job remains queued until the local agent starts again.
 
-Long meetings are summarized in bounded transcript windows rather than silently truncated. `MEETING_NOTES_CHUNK_CHARS` controls each window (default 16,000 characters), `MEETING_NOTES_MAX_CHUNKS` caps the number of model calls (default 40), and `MEETING_NOTES_MAX_TRANSCRIPT_CHARS` sets the overall input ceiling (default 640,000 characters). Timestamped segments are kept with their original start times and speaker IDs. Partial outputs are merged with duplicate evidence items removed; owners and due dates remain null unless supported by the source. The endpoint remains a synchronous, explicit action, so very long meetings can take several model calls.
+For this Windows/WSL2 setup, the one-command launcher connects the WSL worker to Ollama running on Windows through a private relay bound to the WSL host-gateway interface. Ollama itself remains on Windows localhost. No Cloudflare tunnel, public model endpoint, or inbound internet port is needed. The default model is `qwen2.5:7b`; it must already be installed in Ollama. The launcher writes the private worker URL/model configuration and does not expose the model API key to Android or web clients.
+
+Generated fields: title, executive summary, key points, decisions, action items (owner and due date remain null unless explicit), open questions, participants. Evidence timestamps are included when supported by transcript segments. The service does not invent decisions, owners, or deadlines. Long meetings are summarized in bounded transcript windows rather than silently truncated. `MEETING_NOTES_CHUNK_CHARS` controls each window (default 16,000 characters), `MEETING_NOTES_MAX_CHUNKS` caps model calls (default 40), and `MEETING_NOTES_MAX_TRANSCRIPT_CHARS` sets the overall input ceiling (default 640,000 characters). Timestamped segments keep their original start times and speaker IDs. Partial outputs are merged with duplicate evidence removed.
 
 ## W0.8 — speaker diarization
 
@@ -65,6 +69,6 @@ Android can continue transcribing locally. It sends final transcript text with a
 - `JOB_STORE_BACKEND=disabled` is the safe default; `supabase` enables durable storage.
 - `WHISPER_MODEL_SIZE=medium`, `WHISPER_DEVICE=cuda`, `WHISPER_COMPUTE_TYPE=int8_float16`.
 - `DIARIZATION_ENABLED=false` by default.
-- `MEETING_NOTES_BASE_URL` is unset by default; notes generation fails closed until configured.
-- Keep Supabase service-role keys, Hugging Face tokens, and LLM API keys in server/worker secrets only.
-- The SQL migrations are committed for review only and have not been applied to any Supabase project. No service is deployed by this PR.
+- `MEETING_NOTES_BASE_URL` is configured privately by the local worker launcher; the hosted API only enqueues notes jobs.
+- Keep Supabase service-role keys and Hugging Face tokens in worker-only secrets. Never include them in Android/browser builds.
+- The M2.0 notes-queue migration is included in this branch and has been applied to the dedicated Whisper Supabase project for validation. The API and web changes remain on feature branches pending review and deployment.
