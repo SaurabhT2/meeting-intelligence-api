@@ -44,7 +44,7 @@ Do not use user-editable metadata claims for authorization. Do not expose a Supa
 
 Allowed job sources: `android_upload` and `web_upload`. An optional `Idempotency-Key` header makes retries by the same owner return the original job. `android_offline` is rejected because phone-side transcripts should sync as transcript data, not be queued for server inference.
 
-A successful request returns HTTP 202 with a job resource. The job is only accepted into the configured job store; no inference worker or audio transfer is started in W0.3.
+A successful request returns HTTP 202 with a job resource. With JOB_STORE_BACKEND=supabase, job metadata is persisted in public.transcription_jobs using a server-only service-role key. The API always scopes reads and cancellation by the verified owner ID. Audio transfer remains a separate capability.
 
 ## Job lifecycle
 
@@ -66,4 +66,4 @@ The provider interface exposes capability metadata independently of the API. Pla
 - Local GPU: private workstation inference, introduced in a later milestone.
 - Optional remote provider: only if explicitly configured and cost/privacy requirements permit it.
 
-No concrete inference provider or background worker is registered yet.
+The worker orchestration is implemented, but no concrete inference provider or audio object-storage integration is registered yet. Until both are configured, the default processor fails the claimed job with AUDIO_SOURCE_NOT_CONFIGURED or TRANSCRIPTION_PROVIDER_NOT_CONFIGURED; it does not pretend to transcribe audio.
