@@ -75,7 +75,7 @@ class SupabaseJobRepository(JobRepository):
             "owner_id": owner_id,
             "filename": payload.filename,
             "content_type": payload.content_type,
-            "source": payload.source.value,
+            "source": TranscriptionSource(payload.source).value,
             "language": payload.language,
             "requested_model": payload.model,
             "idempotency_key": idempotency_key,
