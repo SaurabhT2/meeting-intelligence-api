@@ -212,9 +212,7 @@ class SupabaseJobRepository(JobRepository):
             "locked_until": None,
         }
         if should_retry:
-            update["available_at"] = (
-                now + timedelta(seconds=retry_delay_seconds)
-            ).isoformat()
+            update["available_at"] = (now + timedelta(seconds=retry_delay_seconds)).isoformat()
         else:
             update["completed_at"] = now.isoformat()
         rows = self._request(
@@ -230,6 +228,4 @@ class SupabaseJobRepository(JobRepository):
             headers={"Prefer": "return=representation"},
         )
         if not rows:
-            raise JobLeaseLost(
-                f"Worker {worker_id} no longer owns job {claimed.job.job_id}."
-            )
+            raise JobLeaseLost(f"Worker {worker_id} no longer owns job {claimed.job.job_id}.")
