@@ -23,6 +23,8 @@ dev = [
 ]
 gpu = [
   "faster-whisper>=1.1,<2.0",
+  "nvidia-cublas-cu12>=12.0",
+  "nvidia-cudnn-cu12>=9,<10",
 ]
 diarization = [
   "pyannote.audio>=3.3,<4.0",
