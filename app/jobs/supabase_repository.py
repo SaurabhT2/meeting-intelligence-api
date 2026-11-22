@@ -50,7 +50,7 @@ class SupabaseJobRepository(JobRepository):
             self._client.headers.update(headers)
 
     def _request(self, method: str, path: str, **kwargs: Any) -> Any:
-        response = self._client.request(method, path, **kwargs)
+        response = self._client.request(method, path.lstrip("/"), **kwargs)
         response.raise_for_status()
         if not response.content:
             return None
