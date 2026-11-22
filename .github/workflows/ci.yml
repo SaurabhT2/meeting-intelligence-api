@@ -46,8 +46,8 @@ jobs:
           cp scripts/start-worker-wsl.sh scripts/ollama-wsl-relay.py dist/whisper-gpu-worker/
           find dist/whisper-gpu-worker -type d -name '__pycache__' -prune -exec rm -rf {} +
           find dist/whisper-gpu-worker -type f -name '*.pyc' -delete
-          cd dist
-          zip -qr ../meeting-workspace-local-agent.zip whisper-gpu-worker
+          cd dist/whisper-gpu-worker
+          zip -qr ../../meeting-workspace-local-agent.zip .
 
       - name: Upload Git-free Windows GPU worker
         if: github.event_name == 'push' && github.ref == 'refs/heads/feature/m2-unified-local-agent'
