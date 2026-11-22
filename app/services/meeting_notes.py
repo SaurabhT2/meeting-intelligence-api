@@ -1,6 +1,4 @@
 import json
-from typing import Any
-
 import httpx
 
 from app.schemas.meeting_notes import MeetingNotes
@@ -38,7 +36,7 @@ class MeetingNotesService:
     def generate(
         self,
         transcript: str,
-        segments: list[dict[str, Any]] | None = None,
+        segments: list[dict[str, object]] | None = None,
         speakers: list[dict[str, Any]] | None = None,
         model_override: str | None = None,
     ) -> tuple[MeetingNotes, str]:
