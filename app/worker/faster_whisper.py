@@ -112,9 +112,7 @@ class FasterWhisperProcessor(TranscriptionProcessor):
                     else None
                 )
                 if diarization:
-                    serialized_segments = [
-                        segment.model_dump() for segment in diarization.segments
-                    ]
+                    serialized_segments = [segment.model_dump() for segment in diarization.segments]
                 detected_language = info.detected_language
                 language_probability = info.language_confidence
             except ProcessingError:
@@ -145,9 +143,7 @@ class FasterWhisperProcessor(TranscriptionProcessor):
             "compute_type": engine.device_info.compute_type,
             "gpu_name": engine.device_info.gpu_name,
             "speakers": (
-                [speaker.model_dump() for speaker in diarization.speakers]
-                if diarization
-                else []
+                [speaker.model_dump() for speaker in diarization.speakers] if diarization else []
             ),
             "diarization_provider": diarization.provider if diarization else None,
             "diarization_model": diarization.model if diarization else None,
