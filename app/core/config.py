@@ -15,6 +15,7 @@ class Settings(BaseSettings):
     supabase_service_role_key: str | None = None
     worker_poll_interval_seconds: int = 2
     worker_lease_seconds: int = 300
+    worker_heartbeat_seconds: int = 60
     worker_retry_delay_seconds: int = 30
 
     model_config = SettingsConfigDict(
