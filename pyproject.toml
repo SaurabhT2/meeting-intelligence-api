@@ -32,7 +32,7 @@ diarization = [
 ]
 
 [tool.hatch.build.targets.wheel]
-packages = ["app"]
+packages = ["app", "src"]
 
 [tool.vercel]
 entrypoint = "app.main:app"
