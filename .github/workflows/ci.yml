@@ -34,3 +34,22 @@ jobs:
 
       - name: Pytest
         run: pytest
+
+      - name: Package Git-free Windows GPU worker
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feature/w1.2-api-cors'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist/whisper-gpu-worker
+          cp -R app pyproject.toml README.md scripts/start-worker.ps1 scripts/start-worker-wsl.sh dist/whisper-gpu-worker/
+          cd dist
+          zip -qr ../whisper-gpu-worker.zip whisper-gpu-worker
+
+      - name: Upload Git-free Windows GPU worker
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feature/w1.2-api-cors'
+        uses: actions/upload-artifact@v4
+        with:
+          name: whisper-gpu-worker
+          path: whisper-gpu-worker.zip
+          if-no-files-found: error
+          retention-days: 7
