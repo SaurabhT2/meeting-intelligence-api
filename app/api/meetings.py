@@ -31,7 +31,7 @@ def sync_offline_meeting(
 def get_meeting(
     meeting_id: UUID,
     account: AuthenticatedAccount = account_dependency,
-    repository=repository_dependency,
+    repository: JobRepository | None = repository_dependency,
 ) -> MeetingDetail:
     durable_repository = require_repository(repository)
     if not isinstance(durable_repository, SupabaseJobRepository):

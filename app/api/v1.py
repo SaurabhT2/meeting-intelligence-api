@@ -1,12 +1,14 @@
 from fastapi import APIRouter
 
 from app.core.config import get_settings
-from app.schemas.common import MetaResponse, ProviderListResponse
+from app.providers.registry import ProviderRegistry
+from app.schemas.common import MetaResponse
 
 router = APIRouter()
+provider_registry = ProviderRegistry()
 
 
-@router.get("/meta", response_model=MetaResponse)
+@router.get("/meta", response_model=MetaResponse, tags=["system"])
 def metadata() -> MetaResponse:
     settings = get_settings()
     return MetaResponse(
@@ -28,6 +30,6 @@ def metadata() -> MetaResponse:
     )
 
 
-@router.get("/providers", response_model=ProviderListResponse)
-def providers() -> ProviderListResponse:
-    return ProviderListResponse(providers=[])
+@router.get("/providers", tags=["providers"])
+def list_providers() -> dict[str, list]:
+    return {"providers": [item.model_dump() for item in provider_registry.capabilities()]}
