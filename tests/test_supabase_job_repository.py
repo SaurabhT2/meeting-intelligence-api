@@ -75,6 +75,7 @@ def test_claim_maps_worker_lease_metadata() -> None:
             json=[
                 {
                     "id": "job-2",
+                    "owner_id": "owner-1",
                     "status": "processing",
                     "source": "android_upload",
                     "created_at": "2026-11-22T10:00:00Z",

@@ -13,10 +13,16 @@ class Settings(BaseSettings):
     supabase_jwt_audience: str = "authenticated"
     job_store_backend: Literal["disabled", "memory", "supabase"] = "disabled"
     supabase_service_role_key: str | None = None
+    audio_storage_bucket: str = "meeting-audio"
+    audio_max_size_bytes: int = 524288000
     worker_poll_interval_seconds: int = 2
     worker_lease_seconds: int = 300
     worker_heartbeat_seconds: int = 60
     worker_retry_delay_seconds: int = 30
+    whisper_model_size: str = "medium"
+    whisper_device: Literal["cuda", "cpu"] = "cuda"
+    whisper_compute_type: str = "int8_float16"
+    whisper_default_language: str | None = None
 
     model_config = SettingsConfigDict(
         env_file=".env",

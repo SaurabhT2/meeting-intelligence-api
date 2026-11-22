@@ -1,19 +1,17 @@
 from fastapi import APIRouter
 
 from app.core.config import get_settings
-from app.providers.registry import ProviderRegistry
-from app.schemas.common import MetaResponse
+from app.schemas.common import MetaResponse, ProviderListResponse
 
 router = APIRouter()
-provider_registry = ProviderRegistry()
 
 
-@router.get("/meta", response_model=MetaResponse, tags=["system"])
+@router.get("/meta", response_model=MetaResponse)
 def metadata() -> MetaResponse:
     settings = get_settings()
     return MetaResponse(
         name=settings.app_name,
-        version="0.4.0",
+        version="0.6.0",
         api_version="v1",
         capabilities=[
             "shared_android_and_web_api",
@@ -22,10 +20,14 @@ def metadata() -> MetaResponse:
             "asynchronous_transcription_jobs",
             "durable_transcription_job_store",
             "leased_background_worker",
+            "private_signed_audio_upload",
+            "local_gpu_faster_whisper_inference",
+            "persistent_transcripts",
+            "idempotent_android_transcript_sync",
         ],
     )
 
 
-@router.get("/providers", tags=["providers"])
-def list_providers() -> dict[str, list]:
-    return {"providers": [item.model_dump() for item in provider_registry.capabilities()]}
+@router.get("/providers", response_model=ProviderListResponse)
+def providers() -> ProviderListResponse:
+    return ProviderListResponse(providers=[])

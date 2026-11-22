@@ -5,11 +5,12 @@ Base prefix: `/api/v1`
 ## Design rules
 
 1. Android and web clients use the same versioned backend contract.
-2. Android offline transcription remains client-side. A transcript can sync without uploading its original audio.
-3. Audio upload is an explicit user action and is separate from job metadata.
-4. Inference is provider-neutral; clients do not depend on a model, GPU vendor, or execution location.
+2. Android offline transcription remains client-side and can sync without uploading audio.
+3. Audio upload is an explicit user action and uses a short-lived signed URL to a private bucket.
+4. Inference is provider-neutral; the first local server provider is faster-whisper on a CUDA workstation.
 5. Long-running transcription is asynchronous and represented by a stable job ID.
-6. API errors use stable machine-readable codes.
+6. Transcripts are persisted independently from job execution state.
+7. API errors use stable machine-readable codes.
 
 ## Endpoints
 
@@ -20,57 +21,70 @@ Base prefix: `/api/v1`
 | GET | `/api/v1/meta` | API identity and capabilities |
 | GET | `/api/v1/providers` | Provider capability discovery |
 | GET | `/api/v1/me` | Verified caller identity |
-| POST | `/api/v1/transcriptions` | Create an asynchronous transcription job |
+| POST | `/api/v1/transcriptions/upload` | Create job and signed audio-upload URL |
+| POST | `/api/v1/transcriptions/{job_id}/complete-upload` | Verify object exists and enqueue job |
 | GET | `/api/v1/transcriptions/{job_id}` | Read an owner-scoped job |
-| POST | `/api/v1/transcriptions/{job_id}/cancel` | Cancel a queued job |
+| POST | `/api/v1/transcriptions/{job_id}/cancel` | Cancel upload-pending or queued job |
+| POST | `/api/v1/meetings/sync` | Idempotently sync an Android offline transcript |
+| GET | `/api/v1/meetings/{meeting_id}` | Read an owner-scoped meeting and latest transcript |
 
 ## Authentication
 
-All transcription job endpoints require `Authorization: Bearer <Supabase access token>`. The API verifies the token signature using the project's asymmetric JWKS, then validates issuer, audience, expiry, and subject. Missing credentials return `AUTHENTICATION_REQUIRED`; invalid tokens return `INVALID_ACCESS_TOKEN`. If Supabase is not configured, a presented token receives `AUTHENTICATION_NOT_CONFIGURED`.
+All transcription and meeting endpoints require `Authorization: Bearer <Supabase access token>`. The API verifies the token signature using the project's asymmetric JWKS, then validates issuer, audience, expiry, and subject. Never expose the Supabase service-role key to Android or browser clients.
 
-Do not use user-editable metadata claims for authorization. Never expose a Supabase service-role/secret key to Android or browser clients.
+## Server transcription upload flow
 
-## Create job request
+1. Client calls `POST /api/v1/transcriptions/upload` with filename, content type, source (`android_upload` or `web_upload`), optional language/model, and optional `Idempotency-Key`.
+2. API creates an `upload_pending` job and returns `job`, `upload_url`, `upload_token`, and `object_path`.
+3. Client uploads the binary directly to the returned signed URL using HTTP PUT. Audio does not transit the API process.
+4. Client calls `POST /api/v1/transcriptions/{job_id}/complete-upload`. The API verifies that the private Storage object exists and changes the job to `queued`.
+5. Worker claims the job using the database lease, downloads the private object, and runs faster-whisper.
+6. The worker atomically creates the meeting and final transcript, then marks the job succeeded. Job completion is lease-checked inside a database function.
 
-```json
-{
-  "filename": "meeting.wav",
-  "content_type": "audio/wav",
-  "source": "web_upload",
-  "language": "en",
-  "model": "large-v3"
-}
+The bucket is private, capped at 500 MB per object, and restricted to supported audio MIME types. Signed upload URLs are short-lived. Configure bucket retention/deletion policy before production use. Do not make the bucket public.
+
+## GPU worker
+
+Install the optional dependency set on the private GPU worker:
+
+```bash
+pip install -e ".[gpu]"
 ```
 
-Allowed sources are `android_upload` and `web_upload`. An optional `Idempotency-Key` makes retries by the same owner return the original job. `android_offline` is rejected because phone-side transcripts should sync as transcript data, not be queued for server inference.
+Default model settings are `WHISPER_MODEL_SIZE=medium`, `WHISPER_DEVICE=cuda`, and `WHISPER_COMPUTE_TYPE=int8_float16`. This is a conservative starting point for an RTX 3070-class 8 GB GPU; validate memory and throughput with representative recordings. A future RTX 5090 can use a larger model by configuration. Keep the worker private; it needs outbound access to Supabase Storage and the database REST API. The API does not expose the GPU endpoint publicly.
 
-A successful request returns HTTP 202. With `JOB_STORE_BACKEND=supabase`, metadata is persisted in `public.transcription_jobs` using a server-only service-role key. API reads and cancellations always include the verified owner ID in their database filters. Audio transfer remains a separate capability.
+The worker is a separate process:
 
-## Job lifecycle
+```bash
+python -m app.worker.runner
+```
 
-`queued -> processing -> succeeded | failed | cancelled`
+It requires `SUPABASE_URL`, server-only `SUPABASE_SERVICE_ROLE_KEY`, and the migration applied to the dedicated Whisper Supabase project. It does not start with a placeholder inference implementation.
 
-The W0.4 worker claims one ready job atomically using a database lease and `FOR UPDATE SKIP LOCKED`. Claiming increments the attempt counter. Expired leases can be reclaimed by another worker. A worker may complete or fail a job only while it still owns an unexpired lease. Retryable failures are re-queued with a delay until the configured attempt limit; terminal failures are marked failed.
+## Android offline transcript sync
 
-Jobs are scoped to the authenticated owner; another user's job is indistinguishable from a missing job (404).
+The Android app can continue transcribing locally. It sends the final transcript (not the audio) to `POST /api/v1/meetings/sync` with:
 
-## Job store and worker configuration
+- `client_event_id`: stable UUID generated once per local sync event and reused for retries.
+- `device_id`: app-generated device identifier.
+- `title`, `started_at`, `ended_at`.
+- `transcript`, optional `language` and `model`.
 
-- `JOB_STORE_BACKEND=disabled` (default): job endpoints fail closed with `JOB_STORE_NOT_CONFIGURED`.
-- `JOB_STORE_BACKEND=memory`: process-local development/test adapter. Data is lost on restart and must not be used for production or multi-instance deployment.
-- `JOB_STORE_BACKEND=supabase`: durable PostgREST-backed repository. Requires `SUPABASE_URL` and server-only `SUPABASE_SERVICE_ROLE_KEY`.
-- Worker settings: `WORKER_POLL_INTERVAL_SECONDS`, `WORKER_LEASE_SECONDS`, `WORKER_HEARTBEAT_SECONDS`, and `WORKER_RETRY_DELAY_SECONDS`.
+The server uses a database RPC and unique `(owner_id, client_event_id)` ledger to make retries idempotent. A repeated event returns the original meeting and transcript IDs with `replayed=true`. The offline audio remains on the phone unless the user separately chooses to upload it.
 
-The W0.4 migration adds lease/retry/result metadata, a claim RPC with invoker security, explicit server-role grants, and queue indexes. It is committed for review but has not been applied to any Supabase project.
+## Persistence and ownership
 
-The worker orchestration and repository operations are implemented and unit-tested. A concrete audio object-storage integration and inference provider are not registered yet. The worker entry point therefore refuses to start without an explicitly supplied processor; no queued jobs will be consumed by a placeholder implementation.
+Meetings, transcripts, and sync events are stored in the existing owner-scoped tables. The service-role key is server-side only; all API reads filter by the verified owner ID. The migration adds an atomic worker completion RPC and an idempotent offline sync RPC. RLS remains enabled. The migration is committed for review and has not been applied to any Supabase project.
 
-## Provider boundary
+## Configuration
 
-The provider interface is independent of the API:
+- `JOB_STORE_BACKEND=disabled` (default): fail closed.
+- `JOB_STORE_BACKEND=memory`: process-local development/test adapter only.
+- `JOB_STORE_BACKEND=supabase`: durable PostgREST repository.
+- `AUDIO_STORAGE_BUCKET=meeting-audio`
+- `AUDIO_MAX_SIZE_BYTES=524288000`
+- `WHISPER_MODEL_SIZE=medium`
+- `WHISPER_DEVICE=cuda`
+- `WHISPER_COMPUTE_TYPE=int8_float16`
 
-- Android offline: runs inside the Android application; not a server-side provider.
-- Local GPU: planned private workstation inference provider.
-- Optional remote provider: only if explicitly configured and privacy/cost requirements permit it.
-
-No audio binary is stored in the job table. W0.5 must implement private audio upload/object storage and connect a concrete inference provider before end-to-end server transcription is enabled.
+The migration creates a private bucket and adds the upload-pending lifecycle. It is committed for review only and has not been applied. No Supabase project, credentials, or deployment have been provisioned or changed.

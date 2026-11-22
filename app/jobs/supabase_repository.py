@@ -5,6 +5,7 @@ from typing import Any
 import httpx
 
 from app.jobs.repository import JobRepository
+from app.schemas.meeting import OfflineMeetingSyncRequest
 from app.schemas.transcription import (
     TranscriptionCreate,
     TranscriptionJob,
@@ -20,6 +21,7 @@ class JobLeaseLost(RuntimeError):
 @dataclass(frozen=True)
 class ClaimedJob:
     job: TranscriptionJob
+    owner_id: str
     audio_object_path: str | None
     attempt_count: int
     max_attempts: int
@@ -44,7 +46,7 @@ class SupabaseJobRepository(JobRepository):
         self._client = client or httpx.Client(
             base_url=f"{supabase_url.rstrip('/')}/rest/v1",
             headers=headers,
-            timeout=15.0,
+            timeout=30.0,
         )
         if client is not None:
             self._client.headers.update(headers)
@@ -66,6 +68,10 @@ class SupabaseJobRepository(JobRepository):
             updated_at=row["updated_at"],
             provider=row.get("provider_id"),
             error_code=row.get("error_code"),
+            meeting_id=row.get("meeting_id"),
+            transcript_id=row.get("transcript_id"),
+            language=row.get("language"),
+            requested_model=row.get("requested_model"),
         )
 
     def create(
@@ -83,6 +89,34 @@ class SupabaseJobRepository(JobRepository):
             "requested_model": payload.model,
             "idempotency_key": idempotency_key,
         }
+        return self._insert_job(row, owner_id, idempotency_key)
+
+    def create_upload(
+        self,
+        owner_id: str,
+        payload: TranscriptionCreate,
+        object_path: str,
+        idempotency_key: str | None = None,
+    ) -> TranscriptionJob:
+        row = {
+            "owner_id": owner_id,
+            "filename": payload.filename,
+            "content_type": payload.content_type,
+            "source": TranscriptionSource(payload.source).value,
+            "language": payload.language,
+            "requested_model": payload.model,
+            "idempotency_key": idempotency_key,
+            "status": TranscriptionStatus.UPLOAD_PENDING.value,
+            "audio_object_path": object_path,
+        }
+        return self._insert_job(row, owner_id, idempotency_key)
+
+    def _insert_job(
+        self,
+        row: dict[str, Any],
+        owner_id: str,
+        idempotency_key: str | None,
+    ) -> TranscriptionJob:
         params: dict[str, str] = {}
         prefer = "return=representation"
         if idempotency_key:
@@ -112,6 +146,40 @@ class SupabaseJobRepository(JobRepository):
                 return self._to_job(existing[0])
         raise RuntimeError("Supabase did not return the created transcription job.")
 
+    def get_audio_path(self, owner_id: str, job_id: str) -> str | None:
+        rows = self._request(
+            "GET",
+            "/transcription_jobs",
+            params={
+                "select": "audio_object_path",
+                "id": f"eq.{job_id}",
+                "owner_id": f"eq.{owner_id}",
+                "limit": "1",
+            },
+        )
+        return rows[0].get("audio_object_path") if rows else None
+
+    def mark_uploaded(self, owner_id: str, job_id: str) -> TranscriptionJob | None:
+        now = datetime.now(UTC).isoformat()
+        rows = self._request(
+            "PATCH",
+            "/transcription_jobs",
+            params={
+                "id": f"eq.{job_id}",
+                "owner_id": f"eq.{owner_id}",
+                "status": "eq.upload_pending",
+            },
+            json={
+                "status": TranscriptionStatus.QUEUED.value,
+                "uploaded_at": now,
+                "updated_at": now,
+            },
+            headers={"Prefer": "return=representation"},
+        )
+        if rows:
+            return self._to_job(rows[0])
+        return self.get(owner_id, job_id)
+
     def get(self, owner_id: str, job_id: str) -> TranscriptionJob | None:
         rows = self._request(
             "GET",
@@ -133,12 +201,9 @@ class SupabaseJobRepository(JobRepository):
             params={
                 "id": f"eq.{job_id}",
                 "owner_id": f"eq.{owner_id}",
-                "status": "eq.queued",
+                "status": "in.(upload_pending,queued)",
             },
-            json={
-                "status": TranscriptionStatus.CANCELLED.value,
-                "updated_at": now,
-            },
+            json={"status": TranscriptionStatus.CANCELLED.value, "updated_at": now},
             headers={"Prefer": "return=representation"},
         )
         return self._to_job(rows[0]) if rows else self.get(owner_id, job_id)
@@ -147,16 +212,14 @@ class SupabaseJobRepository(JobRepository):
         rows = self._request(
             "POST",
             "/rpc/claim_transcription_job",
-            json={
-                "p_worker_id": worker_id,
-                "p_lease_seconds": lease_seconds,
-            },
+            json={"p_worker_id": worker_id, "p_lease_seconds": lease_seconds},
         )
         if not rows:
             return None
         row = rows[0]
         return ClaimedJob(
             job=self._to_job(row),
+            owner_id=row["owner_id"],
             audio_object_path=row.get("audio_object_path"),
             attempt_count=row["attempt_count"],
             max_attempts=row["max_attempts"],
@@ -164,34 +227,23 @@ class SupabaseJobRepository(JobRepository):
 
     def complete(
         self,
-        job_id: str,
+        claimed: ClaimedJob,
         worker_id: str,
         provider_id: str,
         result: dict[str, Any],
     ) -> None:
-        now = datetime.now(UTC).isoformat()
         rows = self._request(
-            "PATCH",
-            "/transcription_jobs",
-            params={
-                "id": f"eq.{job_id}",
-                "status": "eq.processing",
-                "locked_by": f"eq.{worker_id}",
-                "locked_until": f"gt.{now}",
-            },
+            "POST",
+            "/rpc/complete_transcription_job",
             json={
-                "status": TranscriptionStatus.SUCCEEDED.value,
-                "provider_id": provider_id,
-                "result": result,
-                "updated_at": now,
-                "completed_at": now,
-                "locked_by": None,
-                "locked_until": None,
+                "p_job_id": claimed.job.job_id,
+                "p_worker_id": worker_id,
+                "p_provider_id": provider_id,
+                "p_result": result,
             },
-            headers={"Prefer": "return=representation"},
         )
         if not rows:
-            raise JobLeaseLost(f"Worker {worker_id} no longer owns job {job_id}.")
+            raise JobLeaseLost(f"Worker {worker_id} no longer owns job {claimed.job.job_id}.")
 
     def fail(
         self,
@@ -252,3 +304,71 @@ class SupabaseJobRepository(JobRepository):
         )
         if not rows:
             raise JobLeaseLost(f"Worker {worker_id} no longer owns job {job_id}.")
+
+    def sync_offline_meeting(
+        self,
+        owner_id: str,
+        payload: OfflineMeetingSyncRequest,
+    ) -> dict[str, Any]:
+        rows = self._request(
+            "POST",
+            "/rpc/sync_offline_meeting",
+            json={
+                "p_owner_id": owner_id,
+                "p_client_event_id": str(payload.client_event_id),
+                "p_device_id": payload.device_id,
+                "p_title": payload.title,
+                "p_started_at": payload.started_at.isoformat() if payload.started_at else None,
+                "p_ended_at": payload.ended_at.isoformat() if payload.ended_at else None,
+                "p_transcript": payload.transcript,
+                "p_language": payload.language,
+                "p_model": payload.model,
+            },
+        )
+        if not rows:
+            raise RuntimeError("Transcript sync did not return its persisted identifiers.")
+        row = rows[0]
+        return {
+            "meeting_id": row["meeting_id"],
+            "transcript_id": row["transcript_id"],
+            "replayed": row["replayed"],
+        }
+
+    def get_meeting(self, owner_id: str, meeting_id: str) -> dict[str, Any] | None:
+        meetings = self._request(
+            "GET",
+            "/meetings",
+            params={
+                "select": "id,title,source,started_at,ended_at,created_at",
+                "id": f"eq.{meeting_id}",
+                "owner_id": f"eq.{owner_id}",
+                "limit": "1",
+            },
+        )
+        if not meetings:
+            return None
+        transcripts = self._request(
+            "GET",
+            "/transcripts",
+            params={
+                "select": "id,content,language,model",
+                "meeting_id": f"eq.{meeting_id}",
+                "owner_id": f"eq.{owner_id}",
+                "order": "created_at.desc",
+                "limit": "1",
+            },
+        )
+        meeting = meetings[0]
+        transcript = transcripts[0] if transcripts else {}
+        return {
+            "meeting_id": meeting["id"],
+            "title": meeting["title"],
+            "source": meeting["source"],
+            "started_at": meeting.get("started_at"),
+            "ended_at": meeting.get("ended_at"),
+            "created_at": meeting["created_at"],
+            "transcript_id": transcript.get("id"),
+            "transcript": transcript.get("content"),
+            "language": transcript.get("language"),
+            "model": transcript.get("model"),
+        }

@@ -6,6 +6,8 @@ from uuid import uuid4
 
 from app.core.config import get_settings
 from app.jobs.supabase_repository import SupabaseJobRepository
+from app.storage.supabase import SupabaseStorage
+from app.worker.faster_whisper import FasterWhisperProcessor
 from app.worker.processor import ProcessingError, TranscriptionProcessor
 
 logger = logging.getLogger(__name__)
@@ -26,10 +28,7 @@ class JobWorker:
         settings = get_settings()
         if not 0 < settings.worker_heartbeat_seconds < settings.worker_lease_seconds:
             raise RuntimeError("Worker heartbeat must be positive and shorter than the lease.")
-        claimed = self.repository.claim_next(
-            self.worker_id,
-            settings.worker_lease_seconds,
-        )
+        claimed = self.repository.claim_next(self.worker_id, settings.worker_lease_seconds)
         if claimed is None:
             return False
 
@@ -76,11 +75,6 @@ class JobWorker:
                 processing_error.retryable,
                 settings.worker_retry_delay_seconds,
             )
-            logger.warning(
-                "Transcription job %s failed: %s",
-                claimed.job.job_id,
-                processing_error.code,
-            )
         elif processing_error is not None:
             logger.error(
                 "Unexpected worker failure for job %s",
@@ -100,7 +94,7 @@ class JobWorker:
             )
         else:
             self.repository.complete(
-                claimed.job.job_id,
+                claimed,
                 self.worker_id,
                 self.processor.provider_id,
                 result or {},
@@ -109,21 +103,28 @@ class JobWorker:
 
 
 def run_forever(processor: TranscriptionProcessor | None = None) -> None:
-    if processor is None:
-        raise RuntimeError(
-            "No transcription processor is registered. Configure audio storage and "
-            "an inference provider before starting the worker."
-        )
     settings = get_settings()
     if not settings.supabase_url or not settings.supabase_service_role_key:
         raise RuntimeError(
             "SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required for the worker."
         )
+    storage = SupabaseStorage(
+        settings.supabase_url,
+        settings.supabase_service_role_key,
+        settings.audio_storage_bucket,
+    )
+    active_processor = processor or FasterWhisperProcessor(
+        storage=storage,
+        model_size=settings.whisper_model_size,
+        device=settings.whisper_device,
+        compute_type=settings.whisper_compute_type,
+        default_language=settings.whisper_default_language,
+    )
     repository = SupabaseJobRepository(
         settings.supabase_url,
         settings.supabase_service_role_key,
     )
-    worker = JobWorker(repository, processor)
+    worker = JobWorker(repository, active_processor)
     logger.info("Starting transcription worker %s", worker.worker_id)
     while True:
         if not worker.run_once():

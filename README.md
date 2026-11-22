@@ -1,38 +1,34 @@
 # Whisper Platform API
 
-Shared backend for the Transcribe AI web application, Android client, and future local GPU inference provider.
+Shared backend for the Transcribe AI web application, Android client, private audio storage, and local GPU inference.
 
-## Status
+## Current milestone
 
-W0.4 — durable Supabase job repository and leased worker orchestration.
+W0.5 audio upload + local faster-whisper worker, and W0.6 transcript persistence + Android offline sync are implemented in this branch for review.
 
-## Principles
+## Architecture
 
-- One versioned API shared by Android and web clients.
-- Phone-side offline transcription remains independent and supported.
-- Audio is not uploaded unless the user explicitly initiates an upload.
-- Inference providers are replaceable behind a stable interface.
-- GPU inference is a future provider, not a dependency of the initial backend.
-- No secrets or credentials are committed to source control.
+- One authenticated, versioned API shared by Android and web.
+- Android phone-side offline transcription remains independent and supported.
+- Explicit server transcription uses a short-lived signed upload URL to a private Supabase Storage bucket.
+- A durable Supabase job queue feeds a leased worker.
+- The worker runs faster-whisper locally on a private CUDA workstation.
+- Final transcripts are persisted in owner-scoped meeting/transcript tables.
+- Android offline transcripts sync as text with an idempotency key; the audio need not leave the phone.
+- The GPU worker is not exposed as a public endpoint.
 
-## Local development
+## Local API development
 
 Requires Python 3.11 or newer.
 
 ```bash
 python -m venv .venv
-# Windows PowerShell: .venv\\Scripts\\Activate.ps1
-# macOS/Linux: source .venv/bin/activate
 pip install -e ".[dev]"
 $env:JOB_STORE_BACKEND="memory"
 uvicorn app.main:app --reload
 ```
 
-The memory adapter is only for local development and is not durable across restarts. For the Supabase adapter, configure `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and `JOB_STORE_BACKEND=supabase`. Keep the service-role key on the server only. The default is fail-closed (`JOB_STORE_BACKEND=disabled`).
-
-Worker orchestration uses atomic database leases, periodic heartbeat renewal, and retry backoff. The worker entry point refuses to start until a real audio-storage integration and inference provider are registered; this prevents placeholder code from consuming and failing queued jobs.
-
-API docs: http://127.0.0.1:8000/docs
+For a GPU worker, install `pip install -e ".[gpu]"` on the private CUDA machine. Configure the server-side Supabase URL and service-role key only in the API/worker environment. Never put that key in Android, browser code, or a `NEXT_PUBLIC_` variable.
 
 ## Checks
 
@@ -42,14 +38,8 @@ ruff check .
 ruff format --check .
 ```
 
-## API
+See [docs/api-contracts.md](docs/api-contracts.md) for endpoint details, upload flow, GPU configuration, and sync semantics.
 
-- `GET /health/live` — process liveness.
-- `GET /health/ready` — application readiness.
-- `GET /api/v1/meta` — API version and supported capabilities.
-- `GET /api/v1/providers` — configured inference provider capabilities.
-- `POST /api/v1/transcriptions` — create an authenticated transcription job.
-- `GET /api/v1/transcriptions/{job_id}` — retrieve an owned job.
-- `POST /api/v1/transcriptions/{job_id}/cancel` — cancel a queued job.
+## Infrastructure safety
 
-See `docs/api-contracts.md` for the contract and environment details.
+The SQL migration is committed for review only. It has not been applied to a Supabase project. No bucket, database, credentials, or deployment has been provisioned or modified. Keep the bucket private and define retention/deletion before production use.

@@ -1,5 +1,6 @@
 from datetime import datetime
 from enum import StrEnum
+from uuid import UUID
 
 from pydantic import Field
 
@@ -7,6 +8,7 @@ from app.schemas.common import APIModel
 
 
 class TranscriptionStatus(StrEnum):
+    UPLOAD_PENDING = "upload_pending"
     QUEUED = "queued"
     PROCESSING = "processing"
     SUCCEEDED = "succeeded"
@@ -21,10 +23,7 @@ class TranscriptionSource(StrEnum):
 
 
 class TranscriptionCreate(APIModel):
-    """Metadata contract for a server-side transcription request.
-
-    Binary audio transfer and persistence are intentionally separate capabilities.
-    """
+    """Metadata contract for a server-side transcription request."""
 
     filename: str = Field(min_length=1, max_length=255)
     content_type: str = Field(min_length=1, max_length=100)
@@ -41,3 +40,16 @@ class TranscriptionJob(APIModel):
     updated_at: datetime
     provider: str | None = None
     error_code: str | None = None
+    meeting_id: UUID | None = None
+    transcript_id: UUID | None = None
+    language: str | None = None
+    requested_model: str | None = None
+
+
+class UploadSession(APIModel):
+    job: TranscriptionJob
+    upload_url: str
+    upload_token: str
+    object_path: str
+    method: str = "PUT"
+    expires_in_seconds: int = 7200

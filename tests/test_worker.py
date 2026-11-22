@@ -23,6 +23,7 @@ def make_claimed() -> ClaimedJob:
             created_at=now,
             updated_at=now,
         ),
+        owner_id="00000000-0000-0000-0000-000000000001",
         audio_object_path="owner-1/job-1.wav",
         attempt_count=1,
         max_attempts=3,
@@ -82,10 +83,11 @@ def test_worker_completes_successful_job(monkeypatch: Any) -> None:
 
     assert worker.run_once() is True
     assert len(repository.completed) == 1
-    assert repository.completed[0][0:3] == (
-        "job-1",
+    assert repository.completed[0][0].job.job_id == "job-1"
+    assert repository.completed[0][1:] == (
         "worker-1",
         "test-provider",
+        {"text": "meeting transcript"},
     )
     assert repository.failed == []
 
@@ -122,6 +124,7 @@ def test_unconfigured_processor_fails_without_audio_path() -> None:
     claimed = make_claimed()
     claimed = ClaimedJob(
         job=claimed.job,
+        owner_id=claimed.owner_id,
         audio_object_path=None,
         attempt_count=1,
         max_attempts=3,
@@ -142,7 +145,7 @@ def test_worker_entrypoint_refuses_unconfigured_processor() -> None:
     try:
         runner.run_forever()
     except RuntimeError as exc:
-        assert "No transcription processor is registered" in str(exc)
+        assert "SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY" in str(exc)
     else:
         pytest.fail("Worker must not start with a placeholder processor.")
 
