@@ -23,9 +23,11 @@ uvicorn app.main:app --reload
 
 For GPU ASR, install `pip install -e ".[gpu]"`. For optional speaker diarization, install `pip install -e ".[diarization]"` and configure a Hugging Face token with access to the selected pyannote model.
 
-Configure a private OpenAI-compatible LLM endpoint for meeting notes. A local Ollama endpoint can be configured with `MEETING_NOTES_BASE_URL=http://127.0.0.1:11434/v1` and `MEETING_NOTES_MODEL=qwen2.5:7b-instruct`. The model must be installed in the local model server. The API does not install or download model weights automatically.
+Meeting notes are generated asynchronously by the local PC worker. The API writes a durable job to Supabase; the PC uses its local Ollama instance and saves the resulting notes artifact to the same shared database. Android and web read the saved artifact. The hosted API does not call back into the PC.
 
-Never expose Supabase service-role keys, Hugging Face tokens, or LLM API keys to Android/browser clients. Keep the GPU and LLM endpoints on a private network.
+The worker uses `MEETING_NOTES_BASE_URL` and `MEETING_NOTES_MODEL` from its private local configuration. The Windows launcher configures the local WSL-to-Windows Ollama relay automatically. The default model is `qwen2.5:7b`, which must already be installed in Ollama. No Cloudflare tunnel or public Ollama endpoint is required.
+
+Never expose Supabase service-role keys or Hugging Face tokens to Android/browser clients. The worker keeps the Supabase server-side key in its private local configuration.
 
 ## CORS
 
@@ -33,15 +35,19 @@ The current browser client sends Supabase access tokens explicitly in the `Autho
 
 ## Worker
 
-The GPU worker is a persistent process and must run separately from the Vercel API. It reuses the supplied local transcription utility under `src/`: `TranscriptionEngine`, `DeviceInfo`, CUDA/environment checks, supported-file validation, version reporting and persistent local logging. The queue adapter downloads audio from the private bucket, invokes that engine and persists the transcript/segments to Supabase. The local `output_writer` remains available for standalone local runs; cloud queue results are stored in Supabase rather than duplicated as workstation files. For a Windows PC, download and extract the Git-free `whisper-gpu-worker.zip` from the successful CI run and run the root-level launcher:
+The Windows PC runs one persistent local agent for both transcription and meeting-notes generation. It reuses the transcription engine under `src/`, downloads audio from the private bucket, and persists transcripts to Supabase. It also polls the durable `meeting_notes_jobs` queue, calls Ollama locally, and atomically writes completed meeting notes to `meeting_artifacts`. A single scheduler processes one inference job at a time to avoid competing for the RTX 3070.
+
+For a Windows PC, download the `meeting-workspace-local-agent` artifact from the successful GitHub Actions run, extract the ZIP, and run one command from the extracted folder:
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\\scripts\\start-worker.ps1
+.\Start-MeetingWorkspace.ps1
 ```
 
-The launcher selects an installed Ubuntu WSL distribution, checks that the Windows NVIDIA driver exposes the GPU to WSL2, creates an isolated Linux virtual environment, installs the `[gpu]` extra (including CUDA 12 cuBLAS and cuDNN 9 runtime libraries), and runs a Supabase/CUDA preflight before starting the worker. The server-side Supabase key is requested once and stored with owner-only permissions under the WSL user's `~/.config/whisper-worker/worker.env`; it is never written to this repository or printed. Use a Supabase secret/service-role key, never a publishable/anon key.
+The launcher checks that Ollama and `qwen2.5:7b` are available, selects an installed Ubuntu WSL distribution, checks that the Windows NVIDIA driver exposes the GPU to WSL2, and starts a private Windows-to-WSL relay bound only to the WSL host-gateway interface. Ollama itself remains on Windows localhost; no public tunnel or Cloudflare account is used. The launcher then creates an isolated Linux virtual environment, installs the `[gpu]` extra (including CUDA 12 cuBLAS and cuDNN 9 runtime libraries), and runs CUDA, Supabase and Ollama preflight checks.
 
-On an RTX 3070, the launcher starts with `WHISPER_MODEL_SIZE=medium`, `WHISPER_DEVICE=cuda`, and `WHISPER_COMPUTE_TYPE=int8_float16`. The first run downloads the model. Keep the WSL terminal open while the worker is processing jobs; press Ctrl+C to stop it. The worker continuously polls the Supabase queue and renews its job lease while inference runs.
+The Supabase server-side key is requested once and stored with owner-only permissions under the WSL user's `~/.config/whisper-worker/worker.env`; it is never written to this repository or printed. Use a Supabase secret/service-role key, never a publishable/anon key.
+
+On an RTX 3070, the worker starts with `WHISPER_MODEL_SIZE=medium`, `WHISPER_DEVICE=cuda`, and `WHISPER_COMPUTE_TYPE=int8_float16`. The first run downloads the Whisper model. Keep the single PowerShell window open while your PC processes jobs; press Ctrl+C to stop the local agent. If the PC is off, server jobs remain queued until the agent starts again.
 
 ## Free-plan audio storage
 
