@@ -1,7 +1,7 @@
 import argparse
 import asyncio
 import contextlib
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 
@@ -31,7 +31,7 @@ async def main() -> None:
     log_path.parent.mkdir(parents=True, exist_ok=True)
 
     def log(message: str) -> None:
-        stamp = datetime.now(timezone.utc).isoformat()
+        stamp = datetime.now(UTC).isoformat()
         with log_path.open("a", encoding="utf-8") as stream:
             stream.write(f"{stamp} {message}\n")
 
