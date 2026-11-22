@@ -24,6 +24,8 @@ class JobWorker:
 
     def run_once(self) -> bool:
         settings = get_settings()
+        if not 0 < settings.worker_heartbeat_seconds < settings.worker_lease_seconds:
+            raise RuntimeError("Worker heartbeat must be positive and shorter than the lease.")
         claimed = self.repository.claim_next(
             self.worker_id,
             settings.worker_lease_seconds,
