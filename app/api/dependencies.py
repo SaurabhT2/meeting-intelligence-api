@@ -10,10 +10,11 @@ from app.core.auth import (
 from app.schemas.account import AuthenticatedAccount
 
 bearer_scheme = HTTPBearer(auto_error=False)
+bearer_credentials = Depends(bearer_scheme)
 
 
 def get_current_account(
-    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+    credentials: HTTPAuthorizationCredentials | None = bearer_credentials,
 ) -> AuthenticatedAccount:
     if credentials is None or credentials.scheme.lower() != "bearer":
         raise HTTPException(
