@@ -1,4 +1,5 @@
 from functools import lru_cache
+from typing import Literal
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -10,6 +11,7 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     supabase_url: str | None = None
     supabase_jwt_audience: str = "authenticated"
+    job_store_backend: Literal["disabled", "memory"] = "disabled"
 
     model_config = SettingsConfigDict(
         env_file=".env",
