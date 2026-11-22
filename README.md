@@ -10,6 +10,7 @@ Shared backend for Transcribe AI web and Android clients, private audio storage,
 - W0.7: structured meeting notes via a private OpenAI-compatible LLM endpoint.
 - W0.8: optional pyannote speaker diarization and timestamp-to-speaker alignment.
 - W0.9: bounded chunked meeting-notes generation for long recordings, preserving segment timestamps and speaker attribution.
+- W1.2: explicit CORS allow-list for the browser client.
 
 ## Local development
 
@@ -25,6 +26,21 @@ For GPU ASR, install `pip install -e ".[gpu]"`. For optional speaker diarization
 Configure a private OpenAI-compatible LLM endpoint for meeting notes. A local Ollama endpoint can be configured with `MEETING_NOTES_BASE_URL=http://127.0.0.1:11434/v1` and `MEETING_NOTES_MODEL=qwen2.5:7b-instruct`. The model must be installed in the local model server. The API does not install or download model weights automatically.
 
 Never expose Supabase service-role keys, Hugging Face tokens, or LLM API keys to Android/browser clients. Keep the GPU and LLM endpoints on a private network.
+
+## CORS
+
+Set `CORS_ALLOWED_ORIGINS` to a comma-separated list of exact browser origins, including the Vercel preview hostname and the eventual custom domain. The API uses credentialed CORS requests with an explicit allow-list; do not use `*`.
+
+## Worker
+
+Run the persistent GPU worker separately from the API process after the environment and model dependencies are configured:
+
+```bash
+pip install -e ".[gpu]"
+python -m app.worker.runner
+```
+
+The worker continuously polls the Supabase job queue and runs faster-whisper on the configured device. On an RTX 3070, start with `WHISPER_MODEL_SIZE=medium`, `WHISPER_DEVICE=cuda`, and `WHISPER_COMPUTE_TYPE=int8_float16`, then validate VRAM and throughput with representative audio.
 
 ## Free-plan audio storage
 
@@ -46,6 +62,5 @@ See [docs/api-contracts.md](docs/api-contracts.md) for API contracts, local mode
 
 - Dedicated Supabase project `Whisper` is active in Mumbai.
 - W0.2–W0.8 schema migrations and W1.0 least-privilege/index migrations are applied to Whisper.
-- Private `meeting-audio` bucket is not yet provisioned.
-- Backend credentials, GPU worker, local LLM endpoint, Vercel deployment, and DNS are not yet configured.
-- The database schema and migration files are tracked in the W1.0 Supabase migrations pull request.
+- Private `meeting-audio` bucket is provisioned and verified.
+- Backend API, CORS origins, service credentials, persistent GPU worker, local notes model, Vercel custom domain, and DNS still require configuration.
