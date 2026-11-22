@@ -12,6 +12,12 @@ alter table public.transcription_jobs
     add column if not exists audio_object_path text,
     add column if not exists result jsonb;
 
+alter table public.transcription_jobs
+    drop constraint if exists transcription_jobs_check;
+alter table public.transcription_jobs
+    add constraint transcription_jobs_completion_consistency_check
+    check (completed_at is null or status = 'cancelled' or started_at is not null);
+
 create index if not exists transcription_jobs_ready_idx
     on public.transcription_jobs (available_at, created_at)
     where status = 'queued';
@@ -28,7 +34,7 @@ create or replace function public.claim_transcription_job(
 )
 returns setof public.transcription_jobs
 language plpgsql
-security definer
+security invoker
 set search_path = public, pg_temp
 as $$
 begin
