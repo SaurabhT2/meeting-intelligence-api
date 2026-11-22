@@ -1,14 +1,12 @@
 import logging
 import time
+from threading import Event, Thread
 from typing import Any
 from uuid import uuid4
 
 from app.core.config import get_settings
 from app.jobs.supabase_repository import SupabaseJobRepository
-from app.worker.processor import (
-    ProcessingError,
-    TranscriptionProcessor,
-)
+from app.worker.processor import ProcessingError, TranscriptionProcessor
 
 logger = logging.getLogger(__name__)
 
@@ -33,23 +31,64 @@ class JobWorker:
         if claimed is None:
             return False
 
+        stop_heartbeat = Event()
+        heartbeat_errors: list[Exception] = []
+
+        def renew_lease() -> None:
+            while not stop_heartbeat.wait(settings.worker_heartbeat_seconds):
+                try:
+                    self.repository.renew_lease(
+                        claimed.job.job_id,
+                        self.worker_id,
+                        settings.worker_lease_seconds,
+                    )
+                except Exception as exc:
+                    heartbeat_errors.append(exc)
+                    return
+
+        heartbeat = Thread(target=renew_lease, daemon=True)
+        heartbeat.start()
+        result: dict[str, Any] | None = None
+        processing_error: Exception | None = None
         try:
-            result: dict[str, Any] = self.processor.process(claimed)
-        except ProcessingError as exc:
+            result = self.processor.process(claimed)
+        except Exception as exc:
+            processing_error = exc
+        finally:
+            stop_heartbeat.set()
+            heartbeat.join()
+
+        if heartbeat_errors:
+            logger.error(
+                "Worker %s lost the lease for job %s; leaving recovery to the queue",
+                self.worker_id,
+                claimed.job.job_id,
+            )
+            return True
+
+        if isinstance(processing_error, ProcessingError):
             self.repository.fail(
                 claimed,
                 self.worker_id,
-                exc.code,
-                exc.retryable,
+                processing_error.code,
+                processing_error.retryable,
                 settings.worker_retry_delay_seconds,
             )
             logger.warning(
                 "Transcription job %s failed: %s",
                 claimed.job.job_id,
-                exc.code,
+                processing_error.code,
             )
-        except Exception:
-            logger.exception("Unexpected worker failure for job %s", claimed.job.job_id)
+        elif processing_error is not None:
+            logger.error(
+                "Unexpected worker failure for job %s",
+                claimed.job.job_id,
+                exc_info=(
+                    type(processing_error),
+                    processing_error,
+                    processing_error.__traceback__,
+                ),
+            )
             self.repository.fail(
                 claimed,
                 self.worker_id,
@@ -62,7 +101,7 @@ class JobWorker:
                 claimed.job.job_id,
                 self.worker_id,
                 self.processor.provider_id,
-                result,
+                result or {},
             )
         return True
 
