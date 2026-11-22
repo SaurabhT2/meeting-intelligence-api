@@ -108,8 +108,12 @@ def test_long_meeting_preserves_timestamps_and_speaker_segments() -> None:
     )
     service = MeetingNotesService("http://local/v1", "test-model", client=client)
     segments = [
-        {"start": float(index * 10), "end": float(index * 10 + 5), "text": "Discussion " * 30,
-         "speaker_id": "speaker_1"}
+        {
+            "start": float(index * 10),
+            "end": float(index * 10 + 5),
+            "text": "Discussion " * 30,
+            "speaker_id": "speaker_1",
+        }
         for index in range(8)
     ]
 

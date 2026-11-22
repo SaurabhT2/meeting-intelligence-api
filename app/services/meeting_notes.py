@@ -173,9 +173,9 @@ class MeetingNotesService:
             summary = item.executive_summary.strip()
             if summary and summary not in summaries:
                 summaries.append(summary)
-        participants = list(dict.fromkeys(
-            person for item in partials for person in item.participants
-        ))
+        participants = list(
+            dict.fromkeys(person for item in partials for person in item.participants)
+        )
         return MeetingNotes(
             title=partials[0].title,
             executive_summary=" ".join(summaries),
