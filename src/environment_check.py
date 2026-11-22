@@ -101,9 +101,7 @@ def run_environment_check(requested_device: str) -> EnvironmentReport:
     warnings = list(cuda_warnings)
     fatal_errors = list(backend_fatal)
     if not ffmpeg_found or not ffprobe_found:
-        warnings.append(
-            "FFmpeg/ffprobe not found on PATH; duration metadata may be unavailable."
-        )
+        warnings.append("FFmpeg/ffprobe not found on PATH; duration metadata may be unavailable.")
     if requested_device == "cuda" and not cuda_detected and not backend_fatal:
         fatal_errors.append(
             "CUDA was explicitly requested but no CUDA-capable GPU was detected. "
