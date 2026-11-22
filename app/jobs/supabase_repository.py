@@ -174,6 +174,7 @@ class SupabaseJobRepository(JobRepository):
                 "id": f"eq.{job_id}",
                 "status": "eq.processing",
                 "locked_by": f"eq.{worker_id}",
+                "locked_until": f"gt.{now}",
             },
             json={
                 "status": TranscriptionStatus.SUCCEEDED.value,
@@ -223,6 +224,7 @@ class SupabaseJobRepository(JobRepository):
                 "id": f"eq.{claimed.job.job_id}",
                 "status": "eq.processing",
                 "locked_by": f"eq.{worker_id}",
+                "locked_until": f"gt.{now.isoformat()}",
             },
             json=update,
             headers={"Prefer": "return=representation"},
