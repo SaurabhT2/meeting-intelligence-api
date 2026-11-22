@@ -31,6 +31,9 @@ diarization = [
 [tool.hatch.build.targets.wheel]
 packages = ["app"]
 
+[tool.vercel]
+entrypoint = "app.main:app"
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
