@@ -6,10 +6,13 @@ from typing import Any
 from uuid import uuid4
 
 from app.core.config import get_settings
+from app.jobs.meeting_notes_repository import MeetingNotesJobRepository
 from app.jobs.supabase_repository import SupabaseJobRepository
 from app.storage.supabase import SupabaseStorage
 from app.worker.diarization import PyannoteDiarizer
 from app.worker.faster_whisper import FasterWhisperProcessor
+from app.services.meeting_notes import MeetingNotesService
+from app.worker.meeting_notes import MeetingNotesWorker
 from app.worker.processor import ProcessingError, TranscriptionProcessor
 from src.logging_utils import setup_logging
 
@@ -141,8 +144,43 @@ def run_forever(processor: TranscriptionProcessor | None = None) -> None:
     )
     worker = JobWorker(repository, active_processor)
     logger.info("Starting transcription worker %s", worker.worker_id)
+
+    notes_worker = None
+    if settings.meeting_notes_base_url:
+        notes_queue = MeetingNotesJobRepository(
+            settings.supabase_url,
+            settings.supabase_service_role_key,
+        )
+        notes_service = MeetingNotesService(
+            base_url=settings.meeting_notes_base_url,
+            model=settings.meeting_notes_model,
+            api_key=settings.meeting_notes_api_key,
+            timeout_seconds=settings.meeting_notes_timeout_seconds,
+        )
+        notes_worker = MeetingNotesWorker(notes_queue, repository, notes_service)
+        logger.info(
+            "Meeting-notes worker %s is enabled (model=%s)",
+            notes_worker.worker_id,
+            settings.meeting_notes_model,
+        )
+    else:
+        logger.warning(
+            "Meeting-notes worker is disabled because MEETING_NOTES_BASE_URL is not configured."
+        )
+
+    prefer_notes = True
     while True:
-        if not worker.run_once():
+        processed = False
+        if notes_worker and prefer_notes:
+            processed = notes_worker.run_once()
+        if not processed:
+            processed = worker.run_once()
+        if not processed and notes_worker and not prefer_notes:
+            processed = notes_worker.run_once()
+
+        if processed:
+            prefer_notes = not prefer_notes
+        else:
             time.sleep(settings.worker_poll_interval_seconds)
 
 
