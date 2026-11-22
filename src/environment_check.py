@@ -6,6 +6,7 @@ import shutil
 import subprocess
 from dataclasses import dataclass, field
 
+
 @dataclass
 class EnvironmentReport:
     """Snapshot of the runtime environment, gathered once at startup."""
