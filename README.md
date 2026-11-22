@@ -4,7 +4,7 @@ Shared backend for the Transcribe AI web application, Android client, and future
 
 ## Status
 
-W0.3 — authenticated asynchronous transcription job contract and development repository adapter.
+W0.4 — durable Supabase job repository and leased worker orchestration.
 
 ## Principles
 
@@ -28,7 +28,9 @@ $env:JOB_STORE_BACKEND="memory"
 uvicorn app.main:app --reload
 ```
 
-The memory adapter is only for local development and is not durable across restarts. The default is fail-closed (`JOB_STORE_BACKEND=disabled`).
+The memory adapter is only for local development and is not durable across restarts. For the Supabase adapter, configure `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and `JOB_STORE_BACKEND=supabase`. Keep the service-role key on the server only. The default is fail-closed (`JOB_STORE_BACKEND=disabled`).
+
+Run a separate worker process with `python -m app.worker.runner`. The worker uses atomic database leases and retry backoff. A concrete audio-storage integration and inference provider are not included yet; the default processor fails jobs safely with a stable error code until those are configured.
 
 API docs: http://127.0.0.1:8000/docs
 
