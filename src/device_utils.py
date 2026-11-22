@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+
 from src.environment_check import EnvironmentReport
 
 @dataclass(frozen=True)
