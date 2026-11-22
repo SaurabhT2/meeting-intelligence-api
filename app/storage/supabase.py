@@ -30,6 +30,29 @@ class SupabaseStorage:
         if client is not None:
             self._client.headers.update(headers)
 
+    def ensure_bucket(
+        self,
+        file_size_limit: int,
+        allowed_mime_types: list[str],
+    ) -> None:
+        bucket_config = {
+            "id": self.bucket,
+            "name": self.bucket,
+            "public": False,
+            "file_size_limit": file_size_limit,
+            "allowed_mime_types": allowed_mime_types,
+        }
+        existing = self._client.get(f"/bucket/{quote(self.bucket, safe='')}")
+        if existing.status_code == 404:
+            response = self._client.post("/bucket", json=bucket_config)
+        else:
+            existing.raise_for_status()
+            response = self._client.put(
+                f"/bucket/{quote(self.bucket, safe='')}",
+                json=bucket_config,
+            )
+        response.raise_for_status()
+
     def create_upload_url(self, object_path: str) -> dict[str, str]:
         response = self._client.post(
             f"/object/upload/sign/{quote(self.bucket, safe='')}/{quote(object_path, safe='/')}",
@@ -46,7 +69,7 @@ class SupabaseStorage:
         return {"signed_url": signed_url, "token": token, "path": object_path}
 
     def object_exists(self, object_path: str) -> bool:
-        response = self._client.get(
+        response = self._client.head(
             f"/object/info/{quote(self.bucket, safe='')}/{quote(object_path, safe='/')}"
         )
         if response.status_code == 404:

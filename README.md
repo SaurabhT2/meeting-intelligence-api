@@ -28,7 +28,7 @@ $env:JOB_STORE_BACKEND="memory"
 uvicorn app.main:app --reload
 ```
 
-For a GPU worker, install `pip install -e ".[gpu]"` on the private CUDA machine. Configure the server-side Supabase URL and service-role key only in the API/worker environment. Never put that key in Android, browser code, or a `NEXT_PUBLIC_` variable.
+Provision the private audio bucket once with `python -m app.storage.setup` after setting the server environment. For a GPU worker, install `pip install -e ".[gpu]"` on the private CUDA machine. Configure the server-side Supabase URL and service-role key only in the API/worker environment. Never put that key in Android, browser code, or a `NEXT_PUBLIC_` variable.
 
 ## Checks
 

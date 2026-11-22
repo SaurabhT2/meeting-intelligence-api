@@ -15,24 +15,9 @@ alter table public.transcription_jobs
     add column if not exists transcript_id uuid,
     add column if not exists uploaded_at timestamptz;
 
--- Private bucket. Clients receive short-lived signed upload URLs; no public
--- bucket and no broad Storage object policy are created.
-insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
-values (
-    'meeting-audio',
-    'meeting-audio',
-    false,
-    524288000,
-    array[
-        'audio/mpeg', 'audio/mp4', 'audio/m4a', 'audio/x-m4a', 'audio/wav',
-        'audio/x-wav', 'audio/webm', 'audio/ogg', 'audio/flac',
-        'audio/aac', 'audio/3gpp'
-    ]
-)
-on conflict (id) do update
-set public = false,
-    file_size_limit = excluded.file_size_limit,
-    allowed_mime_types = excluded.allowed_mime_types;
+-- The private meeting-audio bucket is provisioned through the Storage API
+-- by running `python -m app.storage.setup`. Do not write to storage schema
+-- tables directly; no public bucket or broad object policy is created.
 
 -- Atomic, lease-checked completion: transcript and meeting rows are committed
 -- in the same transaction as the succeeded job state.

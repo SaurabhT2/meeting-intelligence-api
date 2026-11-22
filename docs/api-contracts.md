@@ -41,7 +41,7 @@ All transcription and meeting endpoints require `Authorization: Bearer <Supabase
 5. Worker claims the job using the database lease, downloads the private object, and runs faster-whisper.
 6. The worker atomically creates the meeting and final transcript, then marks the job succeeded. Job completion is lease-checked inside a database function.
 
-The bucket is private, capped at 500 MB per object, and restricted to supported audio MIME types. Signed upload URLs are short-lived. Configure bucket retention/deletion policy before production use. Do not make the bucket public.
+Provision the private bucket through the Storage API with `python -m app.storage.setup` after setting the server environment. The setup command enforces a 500 MB per-object cap and the supported audio MIME types without writing directly to the Storage schema. Signed upload URLs are valid for two hours. Configure bucket retention/deletion policy before production use. Do not make the bucket public.
 
 ## GPU worker
 
@@ -87,4 +87,4 @@ Meetings, transcripts, and sync events are stored in the existing owner-scoped t
 - `WHISPER_DEVICE=cuda`
 - `WHISPER_COMPUTE_TYPE=int8_float16`
 
-The migration creates a private bucket and adds the upload-pending lifecycle. It is committed for review only and has not been applied. No Supabase project, credentials, or deployment have been provisioned or changed.
+The migration adds the upload-pending lifecycle and worker/sync RPCs. The private bucket is provisioned separately through the Storage API. The migration is committed for review only and has not been applied. No Supabase project, credentials, or deployment have been provisioned or changed.

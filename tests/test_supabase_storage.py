@@ -37,6 +37,7 @@ def test_signed_upload_url_uses_private_storage_endpoint_and_server_key() -> Non
 
 def test_object_exists_handles_missing_object() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
+        assert request.method == "HEAD"
         return httpx.Response(404)
 
     client = httpx.Client(
