@@ -29,21 +29,33 @@ if ($LASTEXITCODE -ne 0) {
     throw "Could not fast-forward from origin/$expectedBranch. Resolve the Git update before continuing."
 }
 
-$wslRepo = (& wsl.exe wslpath -a $repoRoot).Trim()
-if ($LASTEXITCODE -ne 0 -or -not $wslRepo) {
-    throw "Could not map the repository path into WSL2. Confirm an Ubuntu WSL2 distribution is installed."
+$distros = @(& wsl.exe --list --quiet | ForEach-Object {
+    ($_ -replace "`0", "").Trim().TrimStart("*").Trim()
+} | Where-Object { $_ })
+if ($LASTEXITCODE -ne 0) {
+    throw "Could not list WSL distributions. Run 'wsl --status' and confirm WSL2 is installed."
 }
-$wslScript = (& wsl.exe wslpath -a (Join-Path $PSScriptRoot "start-worker-wsl.sh")).Trim()
+$ubuntuDistros = @($distros | Where-Object { $_ -match "^Ubuntu" })
+if ($ubuntuDistros.Count -eq 0) {
+    throw "No Ubuntu WSL distribution was found. Install one with: wsl --install -d Ubuntu-24.04"
+}
+$distro = $ubuntuDistros[0]
+
+$wslRepo = (& wsl.exe --distribution $distro -- wslpath -a $repoRoot).Trim()
+if ($LASTEXITCODE -ne 0 -or -not $wslRepo) {
+    throw "Could not map the repository path into the Ubuntu WSL distribution '$distro'."
+}
+$wslScript = (& wsl.exe --distribution $distro -- wslpath -a (Join-Path $PSScriptRoot "start-worker-wsl.sh")).Trim()
 if ($LASTEXITCODE -ne 0 -or -not $wslScript) {
     throw "Could not map the WSL worker launcher path."
 }
 
 Write-Host ""
-Write-Host "Launching the RTX GPU worker inside your default WSL2 distribution."
+Write-Host "Launching the RTX GPU worker inside WSL2 distribution '$distro'."
 Write-Host "You may be asked for your WSL sudo password if Python/venv tools need installing."
 Write-Host ""
 
-& wsl.exe --exec bash $wslScript $wslRepo
+& wsl.exe --distribution $distro --exec bash $wslScript $wslRepo
 if ($LASTEXITCODE -ne 0) {
     throw "The WSL worker exited with code $LASTEXITCODE. Copy the final error block into this chat."
 }
