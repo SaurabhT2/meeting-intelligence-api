@@ -20,7 +20,7 @@ def test_provider_list_is_empty_until_provider_is_configured() -> None:
     assert response.json() == {"providers": []}
 
 
-def test_transcription_endpoint_validates_contract_but_is_not_implemented() -> None:
+def test_transcription_endpoint_requires_authentication() -> None:
     response = client.post(
         "/api/v1/transcriptions",
         json={
@@ -29,8 +29,8 @@ def test_transcription_endpoint_validates_contract_but_is_not_implemented() -> N
             "source": "web_upload",
         },
     )
-    assert response.status_code == 501
-    assert response.json()["detail"]["code"] == "TRANSCRIPTION_PIPELINE_NOT_IMPLEMENTED"
+    assert response.status_code == 401
+    assert response.json()["detail"]["code"] == "AUTHENTICATION_REQUIRED"
 
 
 def test_invalid_transcription_source_is_rejected() -> None:
