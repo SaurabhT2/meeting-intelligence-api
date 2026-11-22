@@ -27,6 +27,8 @@ def metadata() -> MetaResponse:
             "persistent_transcripts",
             "idempotent_android_transcript_sync",
             "structured_ai_meeting_notes",
+            "asynchronous_meeting_notes_jobs",
+            "unified_local_inference_worker",
             "optional_speaker_diarization",
         ],
     )
