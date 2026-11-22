@@ -1,4 +1,4 @@
-# Initial API contracts
+# API contracts
 
 Base prefix: `/api/v1`
 
@@ -6,12 +6,12 @@ Base prefix: `/api/v1`
 
 1. Android and web clients use the same versioned backend contract.
 2. Android offline transcription remains a client-side capability. A transcript can later be synced without requiring the original audio to be uploaded.
-3. Audio upload must be an explicit user action and will be implemented separately from metadata/job contracts.
+3. Audio upload must be an explicit user action and is separate from metadata/job contracts.
 4. Inference is provider-neutral. API consumers must not depend on a specific model, GPU vendor, or execution location.
 5. Long-running transcription will be asynchronous and represented by a stable job ID.
 6. API errors use stable machine-readable codes; human-readable messages may evolve.
 
-## Endpoints in W0.1
+## Endpoints
 
 | Method | Path | Purpose |
 |---|---|---|
@@ -19,7 +19,14 @@ Base prefix: `/api/v1`
 | GET | `/health/ready` | Application readiness |
 | GET | `/api/v1/meta` | API identity and capabilities |
 | GET | `/api/v1/providers` | Provider capability discovery |
-| POST | `/api/v1/transcriptions` | Request contract validation; processing is not implemented yet |
+| GET | `/api/v1/me` | Return the verified caller identity |
+| POST | `/api/v1/transcriptions` | Request contract validation; processing is deferred to W0.3 |
+
+## Authentication
+
+Protected endpoints require `Authorization: Bearer <Supabase access token>`. The API verifies the token signature using the project's asymmetric JWKS, then validates issuer, audience, expiry, and subject. Missing credentials return `AUTHENTICATION_REQUIRED`; invalid tokens return `INVALID_ACCESS_TOKEN`. If Supabase is not configured, a presented token receives `AUTHENTICATION_NOT_CONFIGURED`.
+
+Do not use user-editable metadata claims for authorization. Do not expose a Supabase secret/service-role key to Android or web clients.
 
 ## Transcription request
 
@@ -51,4 +58,4 @@ The provider interface exposes capability metadata independently of the API. Pla
 - Local GPU: private workstation inference, introduced in a later milestone.
 - Optional remote provider: only if explicitly configured and cost/privacy requirements permit it.
 
-No concrete inference provider is registered in W0.1.
+No concrete inference provider is registered yet.
