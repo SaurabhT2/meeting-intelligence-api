@@ -16,9 +16,7 @@ def create_app() -> FastAPI:
         openapi_url="/openapi.json",
     )
     allowed_origins = [
-        origin.strip()
-        for origin in settings.cors_allowed_origins.split(",")
-        if origin.strip()
+        origin.strip() for origin in settings.cors_allowed_origins.split(",") if origin.strip()
     ]
     if allowed_origins:
         application.add_middleware(
