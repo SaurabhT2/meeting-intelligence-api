@@ -1,5 +1,4 @@
 -- W0.4: durable worker leases, retries, and result metadata.
--- This migration is committed for review only; it has not been applied to a Supabase project.
 
 alter table public.transcription_jobs
     add column if not exists attempt_count integer not null default 0
