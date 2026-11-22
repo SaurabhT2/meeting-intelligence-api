@@ -4,7 +4,6 @@ import httpx
 
 from app.schemas.meeting_notes import MeetingNotes
 
-
 SYSTEM_PROMPT = """You create accurate, useful meeting notes from a transcript.
 Return only JSON matching the requested schema. Do not invent facts, attendees,
 owners, dates, decisions, or commitments. Use null when an owner, due date, or
