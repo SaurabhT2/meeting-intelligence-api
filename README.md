@@ -30,7 +30,7 @@ uvicorn app.main:app --reload
 
 The memory adapter is only for local development and is not durable across restarts. For the Supabase adapter, configure `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and `JOB_STORE_BACKEND=supabase`. Keep the service-role key on the server only. The default is fail-closed (`JOB_STORE_BACKEND=disabled`).
 
-Worker orchestration uses atomic database leases and retry backoff. The worker entry point refuses to start until a real audio-storage integration and inference provider are registered; this prevents placeholder code from consuming and failing queued jobs.
+Worker orchestration uses atomic database leases, periodic heartbeat renewal, and retry backoff. The worker entry point refuses to start until a real audio-storage integration and inference provider are registered; this prevents placeholder code from consuming and failing queued jobs.
 
 API docs: http://127.0.0.1:8000/docs
 
