@@ -49,7 +49,6 @@ def test_cors_preflight_rejects_unconfigured_origin(monkeypatch) -> None:
     assert "access-control-allow-origin" not in response.headers
 
 
-
 def test_cors_preflight_allows_any_preview_origin_without_credentials(monkeypatch) -> None:
     monkeypatch.setenv("CORS_ALLOWED_ORIGINS", "*")
     get_settings.cache_clear()
