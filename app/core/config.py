@@ -34,7 +34,7 @@ class Settings(BaseSettings):
     diarization_max_speakers: int | None = None
     meeting_notes_base_url: str | None = None
     meeting_notes_api_key: str | None = None
-    meeting_notes_model: str = "qwen2.5:7b-instruct"
+    meeting_notes_model: str = "qwen2.5:7b"
     meeting_notes_timeout_seconds: int = 240
     meeting_notes_max_transcript_chars: int = 640000
     meeting_notes_chunk_chars: int = 16000
