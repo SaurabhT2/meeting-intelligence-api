@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.api.dependencies import get_current_account
 from app.api.transcriptions import get_job_repository, require_repository
@@ -9,31 +9,32 @@ from app.jobs.repository import JobRepository
 from app.jobs.supabase_repository import SupabaseJobRepository
 from app.schemas.account import AuthenticatedAccount
 from app.schemas.meeting import MeetingDetail, MeetingSyncResponse, OfflineMeetingSyncRequest
-from app.schemas.meeting_notes import MeetingNotes, MeetingNotesRequest, MeetingNotesResponse
-from app.services.meeting_notes import MeetingNotesService
+from app.schemas.meeting_notes import (
+    MeetingNotes,
+    MeetingNotesJobResponse,
+    MeetingNotesRequest,
+    MeetingNotesResponse,
+)
+from app.jobs.meeting_notes_repository import MeetingNotesJobRepository
 
 router = APIRouter(tags=["meetings"])
 account_dependency = Depends(get_current_account)
 repository_dependency = Depends(get_job_repository)
-_notes_service: MeetingNotesService | None = None
-
-
-def get_notes_service() -> MeetingNotesService | None:
-    global _notes_service
+def get_notes_job_repository() -> MeetingNotesJobRepository | None:
     settings = get_settings()
-    if not settings.meeting_notes_base_url:
-        return None
-    if _notes_service is None:
-        _notes_service = MeetingNotesService(
-            base_url=settings.meeting_notes_base_url,
-            model=settings.meeting_notes_model,
-            api_key=settings.meeting_notes_api_key,
-            timeout_seconds=settings.meeting_notes_timeout_seconds,
+    if (
+        settings.job_store_backend == "supabase"
+        and settings.supabase_url
+        and settings.supabase_service_role_key
+    ):
+        return MeetingNotesJobRepository(
+            settings.supabase_url,
+            settings.supabase_service_role_key,
         )
-    return _notes_service
+    return None
 
 
-notes_service_dependency = Depends(get_notes_service)
+notes_queue_dependency = Depends(get_notes_job_repository)
 
 
 @router.post("/sync", response_model=MeetingSyncResponse)
@@ -49,60 +50,80 @@ def sync_offline_meeting(
     return MeetingSyncResponse(**result)
 
 
-@router.post("/{meeting_id}/notes", response_model=MeetingNotesResponse)
+@router.post(
+    "/{meeting_id}/notes",
+    response_model=MeetingNotesJobResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+)
 def generate_meeting_notes(
     meeting_id: UUID,
     payload: MeetingNotesRequest,
     account: AuthenticatedAccount = account_dependency,
     repository: JobRepository | None = repository_dependency,
-    notes_service: MeetingNotesService | None = notes_service_dependency,
-) -> MeetingNotesResponse:
-    if notes_service is None:
-        raise HTTPException(
-            status_code=503,
-            detail={
-                "code": "MEETING_NOTES_PROVIDER_NOT_CONFIGURED",
-                "message": "Configure the private OpenAI-compatible meeting notes endpoint.",
-            },
-        )
-    settings = get_settings()
+    notes_queue: MeetingNotesJobRepository | None = notes_queue_dependency,
+) -> MeetingNotesJobResponse:
     durable_repository = require_repository(repository)
-    if not isinstance(durable_repository, SupabaseJobRepository):
-        raise HTTPException(status_code=503, detail={"code": "DURABLE_NOTES_STORE_REQUIRED"})
-    meeting = durable_repository.get_meeting(account.user_id, str(meeting_id))
+    if not isinstance(durable_repository, SupabaseJobRepository) or notes_queue is None:
+        raise HTTPException(status_code=503, detail={"code": "DURABLE_NOTES_QUEUE_REQUIRED"})
+
+    meeting_id_value = str(meeting_id)
+    meeting = durable_repository.get_meeting(account.user_id, meeting_id_value)
     if meeting is None:
         raise HTTPException(status_code=404, detail={"code": "MEETING_NOT_FOUND"})
     transcript = meeting.get("transcript") or ""
+    settings = get_settings()
     if len(transcript) > settings.meeting_notes_max_transcript_chars:
-        raise HTTPException(
-            status_code=413,
-            detail={"code": "TRANSCRIPT_TOO_LARGE_FOR_NOTES"},
-        )
-    try:
-        notes, model_name = notes_service.generate_chunked(
-            transcript=transcript,
-            segments=meeting.get("segments") or [],
-            speakers=meeting.get("speakers") or [],
-            model_override=payload.model,
-            chunk_chars=settings.meeting_notes_chunk_chars,
-            max_chunks=settings.meeting_notes_max_chunks,
-        )
-    except Exception as exc:
-        raise HTTPException(
-            status_code=502,
-            detail={"code": "MEETING_NOTES_GENERATION_FAILED"},
-        ) from exc
-    artifact_id = durable_repository.save_meeting_notes(
+        raise HTTPException(status_code=413, detail={"code": "TRANSCRIPT_TOO_LARGE_FOR_NOTES"})
+    if not transcript.strip():
+        raise HTTPException(status_code=422, detail={"code": "MEETING_TRANSCRIPT_EMPTY"})
+
+    if not payload.regenerate:
+        saved = durable_repository.get_meeting_notes(account.user_id, meeting_id_value)
+        if saved is not None:
+            return MeetingNotesJobResponse(
+                meeting_id=meeting_id_value,
+                status="succeeded",
+                artifact_id=saved["artifact_id"],
+                generated_by=saved["generated_by"],
+            )
+
+    job = notes_queue.enqueue(
         owner_id=account.user_id,
-        meeting_id=str(meeting_id),
-        notes=notes.model_dump(mode="json"),
-        model_name=model_name,
+        meeting_id=meeting_id_value,
+        requested_model=payload.model,
     )
-    return MeetingNotesResponse(
+    return MeetingNotesJobResponse(
+        meeting_id=meeting_id_value,
+        job_id=job["id"],
+        status=job["status"],
+        artifact_id=job.get("artifact_id"),
+        generated_by=job.get("generated_by"),
+        error_code=job.get("error_code"),
+    )
+
+
+@router.get(
+    "/{meeting_id}/notes/jobs/{job_id}",
+    response_model=MeetingNotesJobResponse,
+)
+def get_meeting_notes_job(
+    meeting_id: UUID,
+    job_id: UUID,
+    account: AuthenticatedAccount = account_dependency,
+    notes_queue: MeetingNotesJobRepository | None = notes_queue_dependency,
+) -> MeetingNotesJobResponse:
+    if notes_queue is None:
+        raise HTTPException(status_code=503, detail={"code": "DURABLE_NOTES_QUEUE_REQUIRED"})
+    result = notes_queue.get(account.user_id, str(meeting_id), str(job_id))
+    if result is None:
+        raise HTTPException(status_code=404, detail={"code": "MEETING_NOTES_JOB_NOT_FOUND"})
+    return MeetingNotesJobResponse(
         meeting_id=str(meeting_id),
-        artifact_id=artifact_id,
-        generated_by=model_name,
-        notes=notes,
+        job_id=result["id"],
+        status=result["status"],
+        artifact_id=result.get("artifact_id"),
+        generated_by=result.get("generated_by"),
+        error_code=result.get("error_code"),
     )
 
 
