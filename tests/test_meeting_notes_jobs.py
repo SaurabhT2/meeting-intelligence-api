@@ -1,0 +1,82 @@
+import httpx
+
+from app.jobs.meeting_notes_repository import MeetingNotesJobRepository
+
+
+def _repository(handler):
+    client = httpx.Client(
+        base_url="https://project.supabase.co/rest/v1",
+        transport=httpx.MockTransport(handler),
+    )
+    return MeetingNotesJobRepository("https://project.supabase.co", "server-secret", client)
+
+
+def test_enqueue_uses_server_rpc_and_owner_scoped_arguments():
+    calls = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request)
+        assert request.url.path == "/rest/v1/rpc/enqueue_meeting_notes_job"
+        assert request.headers["apikey"] == "server-secret"
+        assert request.headers["authorization"] == "Bearer server-secret"
+        return httpx.Response(200, json=[{
+            "id": "job-1",
+            "owner_id": "owner-1",
+            "meeting_id": "meeting-1",
+            "status": "queued",
+        }])
+
+    job = _repository(handler).enqueue("owner-1", "meeting-1", "qwen2.5:7b")
+
+    assert job["id"] == "job-1"
+    assert calls[0].read()
+    assert b'"p_owner_id":"owner-1"' in calls[0].content
+    assert b'"p_meeting_id":"meeting-1"' in calls[0].content
+
+
+def test_get_filters_by_owner_meeting_and_job():
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/rest/v1/meeting_notes_jobs"
+        assert request.url.params["id"] == "eq.job-1"
+        assert request.url.params["owner_id"] == "eq.owner-1"
+        assert request.url.params["meeting_id"] == "eq.meeting-1"
+        return httpx.Response(200, json=[])
+
+    assert _repository(handler).get("owner-1", "meeting-1", "job-1") is None
+
+
+def test_claim_and_complete_use_lease_checked_rpcs():
+    calls = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request)
+        if request.url.path.endswith("/rpc/claim_meeting_notes_job"):
+            return httpx.Response(200, json=[{
+                "id": "job-2",
+                "owner_id": "owner-1",
+                "meeting_id": "meeting-2",
+                "requested_model": "qwen2.5:7b",
+                "attempt_count": 1,
+                "max_attempts": 3,
+            }])
+        if request.url.path.endswith("/rpc/complete_meeting_notes_job"):
+            return httpx.Response(200, json=[{"id": "job-2", "status": "succeeded"}])
+        raise AssertionError(f"Unexpected request: {request.url}")
+
+    repository = _repository(handler)
+    claimed = repository.claim_next("worker-1", 300)
+    assert claimed is not None
+    assert claimed.job_id == "job-2"
+    assert claimed.owner_id == "owner-1"
+    assert claimed.requested_model == "qwen2.5:7b"
+
+    completed = repository.complete(
+        "job-2",
+        "worker-1",
+        {"title": "Planning", "executive_summary": "Agreed plan"},
+        "qwen2.5:7b",
+    )
+    assert completed["status"] == "succeeded"
+    assert calls[1].url.path.endswith("/rpc/complete_meeting_notes_job")
+    assert b'"p_worker_id":"worker-1"' in calls[1].content
+    assert b'"title":"Planning"' in calls[1].content
