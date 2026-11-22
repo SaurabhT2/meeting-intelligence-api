@@ -1,4 +1,5 @@
 import json
+
 import httpx
 
 from app.schemas.meeting_notes import MeetingNotes
@@ -37,7 +38,7 @@ class MeetingNotesService:
         self,
         transcript: str,
         segments: list[dict[str, object]] | None = None,
-        speakers: list[dict[str, Any]] | None = None,
+        speakers: list[dict[str, object]] | None = None,
         model_override: str | None = None,
     ) -> tuple[MeetingNotes, str]:
         if not transcript.strip():
