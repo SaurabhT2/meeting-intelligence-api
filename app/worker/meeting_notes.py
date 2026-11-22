@@ -1,0 +1,121 @@
+import logging
+from threading import Event, Thread
+from typing import Any
+from uuid import uuid4
+
+from app.core.config import get_settings
+from app.jobs.meeting_notes_repository import MeetingNotesJobRepository
+from app.jobs.supabase_repository import SupabaseJobRepository
+from app.services.meeting_notes import MeetingNotesService
+
+logger = logging.getLogger(__name__)
+
+
+class MeetingNotesWorker:
+    """Processes meeting-notes jobs locally and persists artifacts in Supabase."""
+
+    def __init__(
+        self,
+        queue: MeetingNotesJobRepository,
+        meetings: SupabaseJobRepository,
+        service: MeetingNotesService,
+        worker_id: str | None = None,
+    ) -> None:
+        self.queue = queue
+        self.meetings = meetings
+        self.service = service
+        self.worker_id = worker_id or str(uuid4())
+
+    def run_once(self) -> bool:
+        settings = get_settings()
+        if not 0 < settings.worker_heartbeat_seconds < settings.worker_lease_seconds:
+            raise RuntimeError("Worker heartbeat must be positive and shorter than the lease.")
+
+        claimed = self.queue.claim_next(self.worker_id, settings.worker_lease_seconds)
+        if claimed is None:
+            return False
+
+        stop_heartbeat = Event()
+        heartbeat_errors: list[Exception] = []
+
+        def renew_lease() -> None:
+            while not stop_heartbeat.wait(settings.worker_heartbeat_seconds):
+                try:
+                    self.queue.renew_lease(
+                        claimed.job_id,
+                        self.worker_id,
+                        settings.worker_lease_seconds,
+                    )
+                except Exception as exc:
+                    heartbeat_errors.append(exc)
+                    return
+
+        heartbeat = Thread(target=renew_lease, daemon=True)
+        heartbeat.start()
+        result: tuple[dict[str, Any], str] | None = None
+        processing_error: Exception | None = None
+
+        try:
+            meeting = self.meetings.get_meeting(claimed.owner_id, claimed.meeting_id)
+            if meeting is None:
+                raise ValueError("MEETING_NOT_FOUND")
+            transcript = meeting.get("transcript") or ""
+            if not transcript.strip():
+                raise ValueError("MEETING_TRANSCRIPT_EMPTY")
+            result = self.service.generate_chunked(
+                transcript=transcript,
+                segments=meeting.get("segments") or [],
+                speakers=meeting.get("speakers") or [],
+                model_override=claimed.requested_model,
+                chunk_chars=settings.meeting_notes_chunk_chars,
+                max_chunks=settings.meeting_notes_max_chunks,
+            )
+        except Exception as exc:
+            processing_error = exc
+        finally:
+            stop_heartbeat.set()
+            heartbeat.join()
+
+        if heartbeat_errors:
+            logger.error(
+                "Worker %s lost the lease for notes job %s; leaving recovery to the queue",
+                self.worker_id,
+                claimed.job_id,
+            )
+            return True
+
+        if processing_error is not None:
+            retryable = not isinstance(processing_error, ValueError)
+            error_code = str(processing_error)[:100] or "MEETING_NOTES_GENERATION_FAILED"
+            logger.error(
+                "Meeting notes generation failed for job %s (%s)",
+                claimed.job_id,
+                error_code,
+                exc_info=(
+                    type(processing_error),
+                    processing_error,
+                    processing_error.__traceback__,
+                ),
+            )
+            self.queue.fail(
+                claimed.job_id,
+                self.worker_id,
+                error_code,
+                retryable,
+                settings.worker_retry_delay_seconds,
+            )
+            return True
+
+        notes, model_name = result
+        try:
+            self.queue.complete(
+                claimed.job_id,
+                self.worker_id,
+                notes.model_dump(mode="json"),
+                model_name,
+            )
+        except Exception:
+            logger.exception("Could not persist completed meeting notes for job %s", claimed.job_id)
+            raise
+        logger.info("Meeting notes job %s completed using %s", claimed.job_id, model_name)
+        return True
