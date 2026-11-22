@@ -14,7 +14,8 @@ class Settings(BaseSettings):
     job_store_backend: Literal["disabled", "memory", "supabase"] = "disabled"
     supabase_service_role_key: str | None = None
     audio_storage_bucket: str = "meeting-audio"
-    audio_max_size_bytes: int = 524288000
+    # Supabase Free projects currently cap global upload size at 50 MB.
+    audio_max_size_bytes: int = 52428800
     worker_poll_interval_seconds: int = 2
     worker_lease_seconds: int = 300
     worker_heartbeat_seconds: int = 60
