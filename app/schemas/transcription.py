@@ -18,6 +18,7 @@ class TranscriptionStatus(StrEnum):
 
 class TranscriptionSource(StrEnum):
     ANDROID_UPLOAD = "android_upload"
+    IOS_UPLOAD = "ios_upload"
     WEB_UPLOAD = "web_upload"
     ANDROID_OFFLINE = "android_offline"
 
