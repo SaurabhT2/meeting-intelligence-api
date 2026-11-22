@@ -1,7 +1,6 @@
-from datetime import UTC, datetime
 import httpx
 
-from app.jobs.supabase_repository import ClaimedJob, SupabaseJobRepository
+from app.jobs.supabase_repository import SupabaseJobRepository
 from app.schemas.transcription import (
     TranscriptionCreate,
     TranscriptionJob,
