@@ -26,4 +26,8 @@ def metadata() -> MetaResponse:
 
 @router.get("/providers", tags=["providers"])
 def list_providers() -> dict[str, list]:
-    return {"providers": [item.model_dump() for item in provider_registry.capabilities()]}
+    return {
+        "providers": [
+            item.model_dump() for item in provider_registry.capabilities()
+        ]
+    }
