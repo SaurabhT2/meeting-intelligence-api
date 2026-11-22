@@ -43,3 +43,30 @@ def test_invalid_transcription_source_is_rejected() -> None:
         },
     )
     assert response.status_code == 422
+
+
+def test_account_endpoint_requires_bearer_token() -> None:
+    response = client.get("/api/v1/me")
+    assert response.status_code == 401
+    assert response.json()["detail"]["code"] == "AUTHENTICATION_REQUIRED"
+
+
+def test_account_endpoint_returns_verified_identity(monkeypatch) -> None:
+    from app.api import dependencies
+
+    monkeypatch.setattr(
+        dependencies,
+        "verify_access_token",
+        lambda token: {
+            "sub": "00000000-0000-0000-0000-000000000001",
+            "role": "authenticated",
+            "email": "test@example.com",
+        },
+    )
+    response = client.get("/api/v1/me", headers={"Authorization": "Bearer test-token"})
+    assert response.status_code == 200
+    assert response.json() == {
+        "user_id": "00000000-0000-0000-0000-000000000001",
+        "role": "authenticated",
+        "email": "test@example.com",
+    }
