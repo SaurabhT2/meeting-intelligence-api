@@ -8,7 +8,7 @@ from app.worker.diarization import PyannoteDiarizer
 from app.worker.processor import ProcessingError, TranscriptionProcessor
 from src.audio_utils import probe_duration_seconds, validate_input_file
 from src.device_utils import resolve_device
-from src.environment_check import format_fatal_diagnostic, run_environment_check
+from src.environment_check import run_environment_check
 from src.transcription_engine import TranscriptionEngine, get_backend_versions
 
 
