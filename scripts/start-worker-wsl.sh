@@ -2,6 +2,9 @@
 set -Eeuo pipefail
 
 REPO_DIR="${1:?Usage: start-worker-wsl.sh /mnt/c/path/to/whisper-platform-api}"
+WINDOWS_HOST_GATEWAY="${2:?The Windows WSL gateway address is required}"
+MEETING_NOTES_BASE_URL="http://${WINDOWS_HOST_GATEWAY}:11436/v1"
+MEETING_NOTES_MODEL="qwen2.5:7b"
 cd "$REPO_DIR"
 
 echo
@@ -76,12 +79,35 @@ contents = (
     "WORKER_HEARTBEAT_SECONDS=60\n"
     "WORKER_RETRY_DELAY_SECONDS=30\n"
     "DIARIZATION_ENABLED=false\n"
+    "MEETING_NOTES_MODEL=qwen2.5:7b\n"
 )
 path.write_text(contents, encoding="utf-8")
 path.chmod(0o600)
 PY
   unset SERVICE_KEY
 fi
+
+# Keep the Ollama endpoint local to the Windows/WSL virtual network. The Windows
+# launcher binds a narrow relay to the WSL gateway; Ollama itself stays on 127.0.0.1.
+"$VENV_DIR/bin/python" - "$ENV_FILE" "$MEETING_NOTES_BASE_URL" "$MEETING_NOTES_MODEL" <<'PY'
+import sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+base_url, model = sys.argv[2], sys.argv[3]
+lines = path.read_text(encoding="utf-8").splitlines() if path.exists() else []
+lines = [
+    line for line in lines
+    if not line.startswith(("MEETING_NOTES_BASE_URL=", "MEETING_NOTES_MODEL=", "MEETING_NOTES_API_KEY="))
+]
+lines.extend([
+    f"MEETING_NOTES_BASE_URL={base_url}",
+    f"MEETING_NOTES_MODEL={model}",
+    "MEETING_NOTES_API_KEY=",
+])
+path.write_text("\\n".join(lines) + "\\n", encoding="utf-8")
+path.chmod(0o600)
+PY
 
 # Safely import the private env file into this shell without printing secrets.
 eval "$("$VENV_DIR/bin/python" - "$ENV_FILE" <<'PY'
@@ -106,6 +132,25 @@ cudnn = os.path.dirname(nvidia.cudnn.__path__[0]) + "/cudnn/lib"
 print(cublas + ":" + cudnn)
 PY
 ):${LD_LIBRARY_PATH:-}"
+
+echo
+echo "Checking the local Ollama connection through the private Windows/WSL relay..."
+"$VENV_DIR/bin/python" - <<'PY'
+import os
+import httpx
+
+base_url = os.environ["MEETING_NOTES_BASE_URL"].removesuffix("/v1")
+model = os.environ["MEETING_NOTES_MODEL"]
+response = httpx.get(f"{base_url}/api/tags", timeout=10.0)
+response.raise_for_status()
+models = {item.get("name", "") for item in response.json().get("models", [])}
+if not any(name == model or name.startswith(model + ":") for name in models):
+    available = ", ".join(sorted(models)) or "none"
+    raise SystemExit(
+        f"Required Ollama model '{model}' is not installed. Available models: {available}"
+    )
+print(f"Ollama reachable; model '{model}' is installed.")
+PY
 
 echo
 echo "Checking CUDA, Supabase credentials, job-table access and private storage..."
