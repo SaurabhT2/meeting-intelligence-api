@@ -7,6 +7,7 @@ mov files is required before transcription. This module is responsible for:
   * probing media duration via ffprobe (used for metadata and sanity checks)
 """
 from __future__ import annotations
+
 import json
 import logging
 import subprocess
@@ -29,7 +30,9 @@ def validate_input_file(path: Path) -> None:
         raise UnsupportedFileError(f"Input path is not a file: {path}")
     if path.suffix.lower() not in SUPPORTED_EXTENSIONS:
         supported = ", ".join(sorted(SUPPORTED_EXTENSIONS))
-        raise UnsupportedFileError(f"Unsupported file extension '{path.suffix}'. Supported: {supported}")
+        raise UnsupportedFileError(
+            f"Unsupported file extension '{path.suffix}'. Supported: {supported}"
+        )
 
 def probe_duration_seconds(path: Path) -> float:
     """Return media duration using ffprobe; return 0 when metadata is unavailable."""
@@ -37,7 +40,9 @@ def probe_duration_seconds(path: Path) -> float:
     try:
         result = subprocess.run(cmd, capture_output=True, text=True, check=True, timeout=30)
     except FileNotFoundError as exc:
-        raise MediaProbeError("ffprobe was not found. Ensure FFmpeg is installed and on PATH.") from exc
+        raise MediaProbeError(
+            "ffprobe was not found. Ensure FFmpeg is installed and on PATH."
+        ) from exc
     except subprocess.TimeoutExpired as exc:
         raise MediaProbeError(f"ffprobe timed out while probing {path}") from exc
     except subprocess.CalledProcessError as exc:
