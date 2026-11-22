@@ -36,15 +36,18 @@ class SupabaseJobRepository(JobRepository):
     ) -> None:
         if not supabase_url or not service_role_key:
             raise ValueError("Supabase URL and service-role key are required.")
+        headers = {
+            "apikey": service_role_key,
+            "Authorization": f"Bearer {service_role_key}",
+            "Content-Type": "application/json",
+        }
         self._client = client or httpx.Client(
             base_url=f"{supabase_url.rstrip('/')}/rest/v1",
-            headers={
-                "apikey": service_role_key,
-                "Authorization": f"Bearer {service_role_key}",
-                "Content-Type": "application/json",
-            },
+            headers=headers,
             timeout=15.0,
         )
+        if client is not None:
+            self._client.headers.update(headers)
 
     def _request(self, method: str, path: str, **kwargs: Any) -> Any:
         response = self._client.request(method, path, **kwargs)
