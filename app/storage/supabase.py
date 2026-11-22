@@ -66,11 +66,7 @@ class SupabaseStorage:
         # The Storage REST API returns {"url": "...?token=..."}. The SDK
         # derives the token from that URL; keep the older field variants as
         # compatibility fallbacks for existing mocks or alternate gateways.
-        raw_signed_url = (
-            payload.get("url")
-            or payload.get("signedURL")
-            or payload.get("signedUrl")
-        )
+        raw_signed_url = payload.get("url") or payload.get("signedURL") or payload.get("signedUrl")
         if not isinstance(raw_signed_url, str) or not raw_signed_url:
             raise RuntimeError("Supabase Storage did not return a signed upload URL.")
 
