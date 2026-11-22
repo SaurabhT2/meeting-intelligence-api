@@ -78,6 +78,20 @@ class MeetingNotesJobRepository:
         )
         return rows[0] if rows else None
 
+    def get_latest(self, owner_id: str, meeting_id: str) -> dict[str, Any] | None:
+        rows = self._request(
+            "GET",
+            "/meeting_notes_jobs",
+            params={
+                "select": "id,owner_id,meeting_id,status,artifact_id,generated_by,error_code,created_at,updated_at,completed_at",
+                "owner_id": f"eq.{owner_id}",
+                "meeting_id": f"eq.{meeting_id}",
+                "order": "created_at.desc",
+                "limit": "1",
+            },
+        )
+        return rows[0] if rows else None
+
     def claim_next(self, worker_id: str, lease_seconds: int) -> ClaimedMeetingNotesJob | None:
         rows = self._request(
             "POST",
