@@ -47,6 +47,7 @@ def test_create_uses_server_credentials_and_returns_job() -> None:
 
     assert job.job_id == "job-1"
     assert job.status == TranscriptionStatus.QUEUED
+    assert calls[0].url.path == "/rest/v1/transcription_jobs"
     assert calls[0].headers["apikey"] == "server-only-secret"
     assert calls[0].headers["authorization"] == "Bearer server-only-secret"
 
@@ -68,7 +69,7 @@ def test_get_always_filters_by_owner_and_job_id() -> None:
 
 def test_claim_maps_worker_lease_metadata() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
-        assert request.url.path.endswith("/rpc/claim_transcription_job")
+        assert request.url.path == "/rest/v1/rpc/claim_transcription_job"
         return httpx.Response(
             200,
             json=[
