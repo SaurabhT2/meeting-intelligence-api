@@ -1,5 +1,6 @@
 """Startup environment validation for Faster-Whisper and CTranslate2."""
 from __future__ import annotations
+
 import platform
 import shutil
 import subprocess
