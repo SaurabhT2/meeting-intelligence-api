@@ -24,18 +24,11 @@ def metadata_filename(input_stem: str) -> str:
 def write_transcript(segments: Sequence[Segment], output_dir: Path, input_stem: str) -> Path:
     output_dir.mkdir(parents=True, exist_ok=True)
     transcript_path = output_dir / transcript_filename(input_stem)
-    lines = [
-        f"[{_format_ts(seg.start)} --> {_format_ts(seg.end)}] {seg.text}"
-        for seg in segments
-    ]
+    lines = [f"[{_format_ts(seg.start)} --> {_format_ts(seg.end)}] {seg.text}" for seg in segments]
     try:
-        transcript_path.write_text(
-            "\n".join(lines) + ("\n" if lines else ""), encoding="utf-8"
-        )
+        transcript_path.write_text("\n".join(lines) + ("\n" if lines else ""), encoding="utf-8")
     except OSError as exc:
-        raise RuntimeError(
-            f"Failed to write transcript to {transcript_path}: {exc}"
-        ) from exc
+        raise RuntimeError(f"Failed to write transcript to {transcript_path}: {exc}") from exc
     logger.debug("Transcript written to %s (%d segments)", transcript_path, len(segments))
     return transcript_path
 
