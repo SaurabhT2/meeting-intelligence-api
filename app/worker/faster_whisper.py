@@ -6,10 +6,14 @@ from app.jobs.supabase_repository import ClaimedJob
 from app.storage.supabase import SupabaseStorage
 from app.worker.diarization import PyannoteDiarizer
 from app.worker.processor import ProcessingError, TranscriptionProcessor
+from src.audio_utils import probe_duration_seconds, validate_input_file
+from src.device_utils import resolve_device
+from src.environment_check import format_fatal_diagnostic, run_environment_check
+from src.transcription_engine import TranscriptionEngine, get_backend_versions
 
 
 class FasterWhisperProcessor(TranscriptionProcessor):
-    """Local CUDA-capable faster-whisper ASR with optional speaker diarization."""
+    """Queue adapter around the user's existing local Faster-Whisper engine."""
 
     provider_id = "faster-whisper-local"
     supported_models = {
@@ -38,44 +42,61 @@ class FasterWhisperProcessor(TranscriptionProcessor):
         self.compute_type = compute_type
         self.default_language = default_language
         self.diarizer = diarizer
-        self._model: Any | None = None
+        self._engine: TranscriptionEngine | None = None
         self._loaded_model_size: str | None = None
 
-    def _get_model(self, model_size: str) -> Any:
+    def _get_engine(self, model_size: str) -> TranscriptionEngine:
         if model_size not in self.supported_models:
             raise ProcessingError("UNSUPPORTED_WHISPER_MODEL")
-        if self._model is None or self._loaded_model_size != model_size:
-            try:
-                from faster_whisper import WhisperModel
-            except ImportError as exc:
-                raise ProcessingError("FASTER_WHISPER_NOT_INSTALLED") from exc
-            try:
-                self._model = WhisperModel(
-                    model_size,
-                    device=self.device,
-                    compute_type=self.compute_type,
-                )
-                self._loaded_model_size = model_size
-            except Exception as exc:
-                raise ProcessingError("WHISPER_MODEL_INITIALIZATION_FAILED") from exc
-        return self._model
+        if self._engine is not None and self._loaded_model_size == model_size:
+            return self._engine
+
+        report = run_environment_check(self.device)
+        if report.is_fatal:
+            raise ProcessingError("WORKER_ENVIRONMENT_INVALID")
+        if self.device == "cuda" and not report.cuda_detected:
+            raise ProcessingError("CUDA_DEVICE_NOT_AVAILABLE")
+
+        device_info = resolve_device(self.device, self.compute_type, report)
+        try:
+            engine = TranscriptionEngine(model_size, device_info)
+        except Exception as exc:
+            raise ProcessingError("WHISPER_MODEL_INITIALIZATION_FAILED", retryable=True) from exc
+
+        self._engine = engine
+        self._loaded_model_size = model_size
+        return engine
 
     def process(self, claimed: ClaimedJob) -> dict[str, Any]:
         if not claimed.audio_object_path:
             raise ProcessingError("AUDIO_OBJECT_NOT_CONFIGURED")
+
         selected_model = claimed.job.requested_model or self.model_size
+        suffix = Path(claimed.job.filename).suffix.lower()
+        if not suffix:
+            raise ProcessingError("AUDIO_FILE_EXTENSION_MISSING")
+        if suffix not in {".mp3", ".wav", ".m4a", ".mp4", ".mkv", ".mov"}:
+            raise ProcessingError("UNSUPPORTED_AUDIO_FILE")
+
         with TemporaryDirectory(prefix="whisper-job-") as temporary_directory:
-            audio_path = Path(temporary_directory) / "input-audio"
+            audio_path = Path(temporary_directory) / f"input-audio{suffix}"
             try:
                 self.storage.download(claimed.audio_object_path, audio_path)
             except Exception as exc:
                 raise ProcessingError("AUDIO_DOWNLOAD_FAILED", retryable=True) from exc
+
             try:
-                segments, info = self._get_model(selected_model).transcribe(
-                    str(audio_path),
+                validate_input_file(audio_path)
+            except Exception as exc:
+                raise ProcessingError("AUDIO_FILE_VALIDATION_FAILED") from exc
+
+            engine = self._get_engine(selected_model)
+            try:
+                segments_iter, info = engine.transcribe_stream(
+                    audio_path,
                     language=claimed.job.language or self.default_language,
-                    vad_filter=True,
                     beam_size=5,
+                    use_vad=True,
                 )
                 serialized_segments = [
                     {
@@ -83,7 +104,7 @@ class FasterWhisperProcessor(TranscriptionProcessor):
                         "end": float(segment.end),
                         "text": segment.text.strip(),
                     }
-                    for segment in segments
+                    for segment in segments_iter
                 ]
                 diarization = (
                     self.diarizer.diarize(audio_path, serialized_segments)
@@ -91,20 +112,42 @@ class FasterWhisperProcessor(TranscriptionProcessor):
                     else None
                 )
                 if diarization:
-                    serialized_segments = [segment.model_dump() for segment in diarization.segments]
+                    serialized_segments = [
+                        segment.model_dump() for segment in diarization.segments
+                    ]
+                detected_language = info.detected_language
+                language_probability = info.language_confidence
             except ProcessingError:
                 raise
             except Exception as exc:
                 raise ProcessingError("WHISPER_INFERENCE_FAILED", retryable=True) from exc
+
+            try:
+                media_duration = probe_duration_seconds(audio_path)
+            except Exception:
+                media_duration = 0.0
+
+        duration_seconds = media_duration or max(
+            (segment["end"] for segment in serialized_segments),
+            default=0.0,
+        )
+        faster_whisper_version, ctranslate2_version = get_backend_versions()
         return {
             "text": " ".join(segment["text"] for segment in serialized_segments).strip(),
-            "language": info.language,
-            "language_probability": float(info.language_probability),
-            "duration_seconds": float(info.duration),
+            "language": detected_language,
+            "language_probability": float(language_probability),
+            "duration_seconds": float(duration_seconds),
             "segments": serialized_segments,
             "model": selected_model,
+            "faster_whisper_version": faster_whisper_version,
+            "ctranslate2_version": ctranslate2_version,
+            "device": engine.device_info.device,
+            "compute_type": engine.device_info.compute_type,
+            "gpu_name": engine.device_info.gpu_name,
             "speakers": (
-                [speaker.model_dump() for speaker in diarization.speakers] if diarization else []
+                [speaker.model_dump() for speaker in diarization.speakers]
+                if diarization
+                else []
             ),
             "diarization_provider": diarization.provider if diarization else None,
             "diarization_model": diarization.model if diarization else None,
