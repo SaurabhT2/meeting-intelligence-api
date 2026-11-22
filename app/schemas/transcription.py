@@ -21,9 +21,9 @@ class TranscriptionSource(StrEnum):
 
 
 class TranscriptionCreate(APIModel):
-    """Metadata contract for a future asynchronous transcription request.
+    """Metadata contract for a server-side transcription request.
 
-    Binary audio transfer and persistence are intentionally out of scope for W0.1.
+    Binary audio transfer and persistence are intentionally separate capabilities.
     """
 
     filename: str = Field(min_length=1, max_length=255)
