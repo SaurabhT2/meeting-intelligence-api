@@ -58,7 +58,8 @@ def create_transcription(
             detail={
                 "code": "OFFLINE_TRANSCRIPTION_NOT_A_SERVER_JOB",
                 "message": (
-                    "Android offline transcripts should sync as transcript data, not inference jobs."
+                    "Android offline transcripts should sync as transcript data, "
+                    "not inference jobs."
                 ),
             },
         )
