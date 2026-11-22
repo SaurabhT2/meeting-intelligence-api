@@ -1,6 +1,4 @@
 from datetime import UTC, datetime
-from typing import Any
-
 import httpx
 
 from app.jobs.supabase_repository import ClaimedJob, SupabaseJobRepository
