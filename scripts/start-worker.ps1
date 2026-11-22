@@ -1,14 +1,16 @@
 $ErrorActionPreference = "Stop"
 
-$bundleRoot = Split-Path -Parent $PSScriptRoot
+# This script lives at the root of the extracted whisper-gpu-worker bundle.
+$bundleRoot = $PSScriptRoot
 $expectedFiles = @(
     (Join-Path $bundleRoot "pyproject.toml"),
     (Join-Path $bundleRoot "app\worker\runner.py"),
-    (Join-Path $PSScriptRoot "start-worker-wsl.sh")
+    (Join-Path $bundleRoot "src\transcription_engine.py"),
+    (Join-Path $bundleRoot "start-worker-wsl.sh")
 )
 foreach ($path in $expectedFiles) {
     if (-not (Test-Path $path -PathType Leaf)) {
-        throw "Worker bundle is incomplete. Missing: $path. Extract the complete whisper-gpu-worker ZIP before starting."
+        throw "Worker bundle is incomplete. Missing: $path. Extract the complete ZIP while preserving its folder structure."
     }
 }
 
@@ -32,7 +34,7 @@ $wslBundle = (& wsl.exe --distribution $distro -- wslpath -a $bundleRoot).Trim()
 if ($LASTEXITCODE -ne 0 -or -not $wslBundle) {
     throw "Could not map the extracted bundle path into Ubuntu WSL '$distro'. Extract it to a normal local folder and retry."
 }
-$wslScript = (& wsl.exe --distribution $distro -- wslpath -a (Join-Path $PSScriptRoot "start-worker-wsl.sh")).Trim()
+$wslScript = (& wsl.exe --distribution $distro -- wslpath -a (Join-Path $bundleRoot "start-worker-wsl.sh")).Trim()
 if ($LASTEXITCODE -ne 0 -or -not $wslScript) {
     throw "Could not map the WSL worker launcher path."
 }
@@ -40,7 +42,7 @@ if ($LASTEXITCODE -ne 0 -or -not $wslScript) {
 Write-Host ""
 Write-Host "Whisper GPU worker bundle detected."
 Write-Host "Launching inside WSL2 distribution '$distro'."
-Write-Host "No Git installation or repository clone is required."
+Write-Host "This package uses your supplied src transcription engine; Git is not required."
 Write-Host "You may be asked for your WSL sudo password while installing Python tools."
 Write-Host ""
 
