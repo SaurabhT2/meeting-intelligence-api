@@ -1,5 +1,6 @@
 """Centralized logging configuration for the local transcription utility."""
 from __future__ import annotations
+
 import logging
 import sys
 from pathlib import Path
