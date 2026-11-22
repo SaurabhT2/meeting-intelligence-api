@@ -29,7 +29,7 @@ Never expose Supabase service-role keys, Hugging Face tokens, or LLM API keys to
 
 ## CORS
 
-Set `CORS_ALLOWED_ORIGINS` to a comma-separated list of exact browser origins, including the Vercel preview hostname and the eventual custom domain. The API uses credentialed CORS requests with an explicit allow-list; do not use `*`.
+The current browser client sends Supabase access tokens explicitly in the `Authorization` header and does not rely on cross-site cookies. Preview may therefore use `CORS_ALLOWED_ORIGINS=*` with `allow_credentials=False`; the API still authenticates and authorizes every protected request using the Supabase bearer token. If cookie-based authentication is introduced, switch to exact allowed origins and enable credentials only for those origins.
 
 ## Worker
 
