@@ -107,7 +107,6 @@ def test_cancel_is_idempotent_for_already_cancelled_job() -> None:
     assert response.json()["status"] == "cancelled"
 
 
-
 def test_ios_upload_source_is_accepted_for_server_transcription() -> None:
     response = client.post(
         "/api/v1/transcriptions",
@@ -116,6 +115,7 @@ def test_ios_upload_source_is_accepted_for_server_transcription() -> None:
 
     assert response.status_code == 202
     assert response.json()["source"] == "ios_upload"
+
 
 def test_android_offline_source_is_not_queued_for_server_inference() -> None:
     response = client.post(
