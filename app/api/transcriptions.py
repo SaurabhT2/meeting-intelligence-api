@@ -57,7 +57,7 @@ def create_transcription(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail={
                 "code": "OFFLINE_TRANSCRIPTION_NOT_A_SERVER_JOB",
-                "message": "Android offline transcripts should sync as transcript data, not inference jobs.",
+                "message": (\n                    "Android offline transcripts should sync as transcript data, not inference jobs."\n                ),
             },
         )
     return require_repository(repository).create(
