@@ -41,7 +41,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist/whisper-gpu-worker
-          cp -R app pyproject.toml README.md scripts/start-worker.ps1 scripts/start-worker-wsl.sh dist/whisper-gpu-worker/
+          cp -R app src pyproject.toml README.md dist/whisper-gpu-worker/\n          cp scripts/start-worker.ps1 scripts/start-worker-wsl.sh dist/whisper-gpu-worker/
           cd dist
           zip -qr ../whisper-gpu-worker.zip whisper-gpu-worker
 
