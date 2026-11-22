@@ -11,7 +11,11 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     supabase_url: str | None = None
     supabase_jwt_audience: str = "authenticated"
-    job_store_backend: Literal["disabled", "memory"] = "disabled"
+    job_store_backend: Literal["disabled", "memory", "supabase"] = "disabled"
+    supabase_service_role_key: str | None = None
+    worker_poll_interval_seconds: int = 2
+    worker_lease_seconds: int = 300
+    worker_retry_delay_seconds: int = 30
 
     model_config = SettingsConfigDict(
         env_file=".env",
