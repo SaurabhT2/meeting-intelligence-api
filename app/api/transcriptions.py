@@ -26,7 +26,7 @@ def get_job_repository() -> JobRepository | None:
 
 
 repository_dependency = Depends(get_job_repository)
-idempotency_key_header = Header(default=None, alias="Idempotency-Key", max_length=200)
+idempotency_key_header = Header(alias="Idempotency-Key", max_length=200)
 
 
 def require_repository(repository: JobRepository | None) -> JobRepository:
