@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from app.api.dependencies import get_current_account
 from app.api.transcriptions import get_job_repository, require_repository
 from app.core.config import get_settings
+from app.jobs.meeting_notes_repository import MeetingNotesJobRepository
 from app.jobs.repository import JobRepository
 from app.jobs.supabase_repository import SupabaseJobRepository
 from app.schemas.account import AuthenticatedAccount
@@ -15,7 +16,6 @@ from app.schemas.meeting_notes import (
     MeetingNotesRequest,
     MeetingNotesResponse,
 )
-from app.jobs.meeting_notes_repository import MeetingNotesJobRepository
 
 router = APIRouter(tags=["meetings"])
 account_dependency = Depends(get_current_account)
