@@ -20,6 +20,8 @@ from app.schemas.meeting_notes import (
 router = APIRouter(tags=["meetings"])
 account_dependency = Depends(get_current_account)
 repository_dependency = Depends(get_job_repository)
+
+
 def get_notes_job_repository() -> MeetingNotesJobRepository | None:
     settings = get_settings()
     if (
