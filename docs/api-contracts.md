@@ -59,7 +59,7 @@ Jobs are scoped to the authenticated owner; another user's job is indistinguisha
 - `JOB_STORE_BACKEND=disabled` (default): job endpoints fail closed with `JOB_STORE_NOT_CONFIGURED`.
 - `JOB_STORE_BACKEND=memory`: process-local development/test adapter. Data is lost on restart and must not be used for production or multi-instance deployment.
 - `JOB_STORE_BACKEND=supabase`: durable PostgREST-backed repository. Requires `SUPABASE_URL` and server-only `SUPABASE_SERVICE_ROLE_KEY`.
-- Worker settings: `WORKER_POLL_INTERVAL_SECONDS`, `WORKER_LEASE_SECONDS`, and `WORKER_RETRY_DELAY_SECONDS`.
+- Worker settings: `WORKER_POLL_INTERVAL_SECONDS`, `WORKER_LEASE_SECONDS`, `WORKER_HEARTBEAT_SECONDS`, and `WORKER_RETRY_DELAY_SECONDS`.
 
 The W0.4 migration adds lease/retry/result metadata, a claim RPC with invoker security, explicit server-role grants, and queue indexes. It is committed for review but has not been applied to any Supabase project.
 
