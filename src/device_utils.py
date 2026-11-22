@@ -1,5 +1,6 @@
 """Device/compute-type resolution built on the startup environment check."""
 from __future__ import annotations
+
 from dataclasses import dataclass
 from src.environment_check import EnvironmentReport
 
