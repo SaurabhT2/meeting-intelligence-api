@@ -9,6 +9,8 @@ class Settings(BaseSettings):
     app_env: str = "development"
     api_v1_prefix: str = "/api/v1"
     log_level: str = "INFO"
+    # Comma-separated exact browser origins; do not use "*" with credentials.
+    cors_allowed_origins: str = "http://localhost:3000"
     supabase_url: str | None = None
     supabase_jwt_audience: str = "authenticated"
     job_store_backend: Literal["disabled", "memory", "supabase"] = "disabled"
