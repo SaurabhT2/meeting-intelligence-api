@@ -1,6 +1,6 @@
 from pathlib import Path
 from typing import Any
-from urllib.parse import quote
+from urllib.parse import parse_qs, quote, urlsplit
 
 import httpx
 
@@ -59,13 +59,35 @@ class SupabaseStorage:
             headers={"x-upsert": "false"},
         )
         response.raise_for_status()
-        payload: dict[str, Any] = response.json()
-        signed_url = payload.get("signedURL") or payload.get("signedUrl")
+        payload: Any = response.json()
+        if not isinstance(payload, dict):
+            raise RuntimeError("Supabase Storage returned an invalid signed-upload response.")
+
+        # The Storage REST API returns {"url": "...?token=..."}. The SDK
+        # derives the token from that URL; keep the older field variants as
+        # compatibility fallbacks for existing mocks or alternate gateways.
+        raw_signed_url = (
+            payload.get("url")
+            or payload.get("signedURL")
+            or payload.get("signedUrl")
+        )
+        if not isinstance(raw_signed_url, str) or not raw_signed_url:
+            raise RuntimeError("Supabase Storage did not return a signed upload URL.")
+
+        base_url = str(self._client.base_url).rstrip("/")
+        if raw_signed_url.startswith(("http://", "https://")):
+            signed_url = raw_signed_url
+        elif raw_signed_url.startswith("/"):
+            signed_url = f"{base_url}{raw_signed_url}"
+        else:
+            signed_url = f"{base_url}/{raw_signed_url.lstrip('/')}"
+
         token = payload.get("token")
-        if not signed_url or not token:
-            raise RuntimeError("Supabase Storage did not return a signed upload URL and token.")
-        if signed_url.startswith("/"):
-            signed_url = f"{str(self._client.base_url).rstrip('/')}{signed_url}"
+        if not isinstance(token, str) or not token:
+            token = parse_qs(urlsplit(signed_url).query).get("token", [None])[0]
+        if not token:
+            raise RuntimeError("Supabase Storage signed upload URL did not include a token.")
+
         return {"signed_url": signed_url, "token": token, "path": object_path}
 
     def object_exists(self, object_path: str) -> bool:
