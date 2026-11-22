@@ -135,7 +135,6 @@ class SupabaseJobRepository(JobRepository):
             json={
                 "status": TranscriptionStatus.CANCELLED.value,
                 "updated_at": now,
-                "completed_at": now,
             },
             headers={"Prefer": "return=representation"},
         )
