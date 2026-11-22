@@ -98,3 +98,20 @@ def test_claim_maps_worker_lease_metadata() -> None:
     assert claimed.audio_object_path == "owner-1/job-2.wav"
     assert claimed.attempt_count == 1
     assert claimed.max_attempts == 3
+
+
+def test_renew_lease_requires_current_worker_ownership() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.method == "PATCH"
+        assert request.url.params["id"] == "eq.job-1"
+        assert request.url.params["locked_by"] == "eq.worker-1"
+        assert request.url.params["locked_until"].startswith("gt.")
+        return httpx.Response(200, json=[{"id": "job-1"}])
+
+    client = httpx.Client(
+        base_url="https://project.supabase.co/rest/v1",
+        transport=httpx.MockTransport(handler),
+    )
+    repository = SupabaseJobRepository("https://project.supabase.co", "secret", client)
+
+    repository.renew_lease("job-1", "worker-1", 300)
