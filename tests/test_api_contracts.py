@@ -33,7 +33,14 @@ def test_transcription_endpoint_requires_authentication() -> None:
     assert response.json()["detail"]["code"] == "AUTHENTICATION_REQUIRED"
 
 
-def test_invalid_transcription_source_is_rejected() -> None:
+def test_invalid_transcription_source_is_rejected(monkeypatch) -> None:
+    from app.api import dependencies
+
+    monkeypatch.setattr(
+        dependencies,
+        "verify_access_token",
+        lambda token: {"sub": "user-1", "role": "authenticated"},
+    )
     response = client.post(
         "/api/v1/transcriptions",
         json={
@@ -41,6 +48,7 @@ def test_invalid_transcription_source_is_rejected() -> None:
             "content_type": "audio/wav",
             "source": "unknown",
         },
+        headers={"Authorization": "Bearer test-token"},
     )
     assert response.status_code == 422
 
