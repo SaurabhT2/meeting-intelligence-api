@@ -1,9 +1,10 @@
 """Existing faster-whisper transcription engine with lazy segment streaming."""
 from __future__ import annotations
+
 import logging
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Iterator
+from collections.abc import Iterator
 from src.device_utils import DeviceInfo
 
 logger = logging.getLogger("transcribe")
@@ -67,7 +68,7 @@ class TranscriptionEngine:
 
     def transcribe_stream(
         self, audio_path: Path, language: str | None, beam_size: int, use_vad: bool,
-    ) -> tuple[Iterator[Segment], "_LazyInfo"]:
+    ) -> tuple[Iterator[Segment], _LazyInfo]:
         """Return a lazy segment stream and detected language metadata."""
         try:
             segments_iter, raw_info = self._model.transcribe(
