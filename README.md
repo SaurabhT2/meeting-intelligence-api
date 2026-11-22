@@ -4,7 +4,7 @@ Shared backend for the Transcribe AI web application, Android client, and future
 
 ## Status
 
-W0.1 — backend foundation and API contracts.
+W0.3 — authenticated asynchronous transcription job contract and development repository adapter.
 
 ## Principles
 
@@ -21,11 +21,14 @@ Requires Python 3.11 or newer.
 
 ```bash
 python -m venv .venv
-# Windows PowerShell: .venv\Scripts\Activate.ps1
+# Windows PowerShell: .venv\\Scripts\\Activate.ps1
 # macOS/Linux: source .venv/bin/activate
 pip install -e ".[dev]"
+$env:JOB_STORE_BACKEND="memory"
 uvicorn app.main:app --reload
 ```
+
+The memory adapter is only for local development and is not durable across restarts. The default is fail-closed (`JOB_STORE_BACKEND=disabled`).
 
 API docs: http://127.0.0.1:8000/docs
 
@@ -43,5 +46,8 @@ ruff format --check .
 - `GET /health/ready` — application readiness.
 - `GET /api/v1/meta` — API version and supported capabilities.
 - `GET /api/v1/providers` — configured inference provider capabilities.
+- `POST /api/v1/transcriptions` — create an authenticated transcription job.
+- `GET /api/v1/transcriptions/{job_id}` — retrieve an owned job.
+- `POST /api/v1/transcriptions/{job_id}/cancel` — cancel a queued job.
 
-See `docs/api-contracts.md` for the initial contract decisions.
+See `docs/api-contracts.md` for the contract and environment details.
