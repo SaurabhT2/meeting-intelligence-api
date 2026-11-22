@@ -32,6 +32,16 @@ class MeetingNotes(APIModel):
 
 class MeetingNotesRequest(APIModel):
     model: str | None = Field(default=None, min_length=1, max_length=120)
+    regenerate: bool = False
+
+
+class MeetingNotesJobResponse(APIModel):
+    meeting_id: str
+    job_id: str | None = None
+    status: str
+    artifact_id: str | None = None
+    generated_by: str | None = None
+    error_code: str | None = None
 
 
 class MeetingNotesResponse(APIModel):
