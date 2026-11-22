@@ -17,7 +17,10 @@ def create_app() -> FastAPI:
     application.include_router(health.router)
     application.include_router(v1.router, prefix=settings.api_v1_prefix)
     application.include_router(account.router, prefix=settings.api_v1_prefix)
-    application.include_router(\n        transcriptions.router,\n        prefix=f"{settings.api_v1_prefix}/transcriptions",\n    )
+    application.include_router(
+        transcriptions.router,
+        prefix=f"{settings.api_v1_prefix}/transcriptions",
+    )
     return application
 
 
