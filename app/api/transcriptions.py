@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, status
 from app.api.dependencies import get_current_account
 from app.core.config import get_settings
 from app.jobs.repository import InMemoryJobRepository, JobRepository
+from app.jobs.supabase_repository import SupabaseJobRepository
 from app.schemas.account import AuthenticatedAccount
 from app.schemas.transcription import (
     TranscriptionCreate,
@@ -15,13 +16,27 @@ from app.schemas.transcription import (
 
 router = APIRouter(tags=["transcriptions"])
 _memory_repository = InMemoryJobRepository()
+_supabase_repository: SupabaseJobRepository | None = None
 account_dependency = Depends(get_current_account)
 
 
 def get_job_repository() -> JobRepository | None:
     """Return the explicitly enabled development adapter, or fail closed."""
-    if get_settings().job_store_backend == "memory":
+    global _supabase_repository
+    settings = get_settings()
+    if settings.job_store_backend == "memory":
         return _memory_repository
+    if (
+        settings.job_store_backend == "supabase"
+        and settings.supabase_url
+        and settings.supabase_service_role_key
+    ):
+        if _supabase_repository is None:
+            _supabase_repository = SupabaseJobRepository(
+                settings.supabase_url,
+                settings.supabase_service_role_key,
+            )
+        return _supabase_repository
     return None
 
 
