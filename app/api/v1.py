@@ -19,7 +19,8 @@ def metadata() -> MetaResponse:
         capabilities=[
             "shared_android_and_web_api",
             "offline_android_transcription_supported",
-            "pluggable_inference_providers",\n            "asynchronous_transcription_jobs",
+            "pluggable_inference_providers",
+            "asynchronous_transcription_jobs",
         ],
     )
 
