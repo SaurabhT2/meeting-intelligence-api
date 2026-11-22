@@ -8,7 +8,7 @@ def create_app() -> FastAPI:
     settings = get_settings()
     application = FastAPI(
         title=settings.app_name,
-        version="0.6.0",
+        version="0.8.0",
         description="Shared backend for Transcribe AI web and Android clients.",
         docs_url="/docs",
         redoc_url="/redoc",
