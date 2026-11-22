@@ -35,7 +35,7 @@ create or replace function public.claim_transcription_job(
 returns setof public.transcription_jobs
 language plpgsql
 security invoker
-set search_path = public, pg_temp
+set search_path = pg_catalog, public, pg_temp
 as $$
 begin
     if p_worker_id is null or char_length(p_worker_id) not between 1 and 128 then
