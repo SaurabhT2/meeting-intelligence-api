@@ -33,7 +33,7 @@ The current browser client sends Supabase access tokens explicitly in the `Autho
 
 ## Worker
 
-The GPU worker is a persistent process and must run separately from the Vercel API. For a Windows PC with an NVIDIA GPU, use the WSL2 launcher from a clean checkout of this branch:
+The GPU worker is a persistent process and must run separately from the Vercel API. It reuses the supplied local transcription utility under `src/`: `TranscriptionEngine`, `DeviceInfo`, CUDA/environment checks, supported-file validation, version reporting and persistent local logging. The queue adapter downloads audio from the private bucket, invokes that engine and persists the transcript/segments to Supabase. The local `output_writer` remains available for standalone local runs; cloud queue results are stored in Supabase rather than duplicated as workstation files. For a Windows PC, download and extract the Git-free `whisper-gpu-worker.zip` from the successful CI run and run the root-level launcher:
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\\scripts\\start-worker.ps1
