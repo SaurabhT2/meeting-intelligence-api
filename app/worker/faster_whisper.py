@@ -11,6 +11,16 @@ class FasterWhisperProcessor(TranscriptionProcessor):
     """Local CUDA-capable faster-whisper inference provider."""
 
     provider_id = "faster-whisper-local"
+    supported_models = {
+        "tiny",
+        "base",
+        "small",
+        "medium",
+        "large-v2",
+        "large-v3",
+        "large-v3-turbo",
+        "distil-large-v3",
+    }
 
     def __init__(
         self,
@@ -26,19 +36,23 @@ class FasterWhisperProcessor(TranscriptionProcessor):
         self.compute_type = compute_type
         self.default_language = default_language
         self._model: Any | None = None
+        self._loaded_model_size: str | None = None
 
-    def _get_model(self) -> Any:
-        if self._model is None:
+    def _get_model(self, model_size: str) -> Any:
+        if model_size not in self.supported_models:
+            raise ProcessingError("UNSUPPORTED_WHISPER_MODEL")
+        if self._model is None or self._loaded_model_size != model_size:
             try:
                 from faster_whisper import WhisperModel
             except ImportError as exc:
                 raise ProcessingError("FASTER_WHISPER_NOT_INSTALLED") from exc
             try:
                 self._model = WhisperModel(
-                    self.model_size,
+                    model_size,
                     device=self.device,
                     compute_type=self.compute_type,
                 )
+                self._loaded_model_size = model_size
             except Exception as exc:
                 raise ProcessingError("WHISPER_MODEL_INITIALIZATION_FAILED") from exc
         return self._model
@@ -46,6 +60,7 @@ class FasterWhisperProcessor(TranscriptionProcessor):
     def process(self, claimed: ClaimedJob) -> dict[str, Any]:
         if not claimed.audio_object_path:
             raise ProcessingError("AUDIO_OBJECT_NOT_CONFIGURED")
+        selected_model = claimed.job.requested_model or self.model_size
         with TemporaryDirectory(prefix="whisper-job-") as temporary_directory:
             audio_path = Path(temporary_directory) / "input-audio"
             try:
@@ -53,7 +68,7 @@ class FasterWhisperProcessor(TranscriptionProcessor):
             except Exception as exc:
                 raise ProcessingError("AUDIO_DOWNLOAD_FAILED", retryable=True) from exc
             try:
-                segments, info = self._get_model().transcribe(
+                segments, info = self._get_model(selected_model).transcribe(
                     str(audio_path),
                     language=claimed.job.language or self.default_language,
                     vad_filter=True,
@@ -77,5 +92,5 @@ class FasterWhisperProcessor(TranscriptionProcessor):
             "language_probability": float(info.language_probability),
             "duration_seconds": float(info.duration),
             "segments": serialized_segments,
-            "model": self.model_size,
+            "model": selected_model,
         }

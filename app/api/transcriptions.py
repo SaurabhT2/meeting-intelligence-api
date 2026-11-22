@@ -131,12 +131,18 @@ def create_upload_session(
         object_path,
         idempotency_key=idempotency_key,
     )
-    signed = private_storage.create_upload_url(object_path)
+    stored_path = durable_repository.get_audio_path(account.user_id, job.job_id)
+    if not stored_path:
+        raise HTTPException(
+            status_code=500,
+            detail={"code": "AUDIO_OBJECT_PATH_MISSING"},
+        )
+    signed = private_storage.create_upload_url(stored_path)
     return UploadSession(
         job=job,
         upload_url=signed["signed_url"],
         upload_token=signed["token"],
-        object_path=object_path,
+        object_path=stored_path,
     )
 
 
