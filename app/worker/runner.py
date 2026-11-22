@@ -8,7 +8,6 @@ from app.jobs.supabase_repository import SupabaseJobRepository
 from app.worker.processor import (
     ProcessingError,
     TranscriptionProcessor,
-    UnconfiguredTranscriptionProcessor,
 )
 
 logger = logging.getLogger(__name__)
@@ -68,7 +67,12 @@ class JobWorker:
         return True
 
 
-def run_forever() -> None:
+def run_forever(processor: TranscriptionProcessor | None = None) -> None:
+    if processor is None:
+        raise RuntimeError(
+            "No transcription processor is registered. Configure audio storage and "
+            "an inference provider before starting the worker."
+        )
     settings = get_settings()
     if not settings.supabase_url or not settings.supabase_service_role_key:
         raise RuntimeError(
@@ -78,7 +82,7 @@ def run_forever() -> None:
         settings.supabase_url,
         settings.supabase_service_role_key,
     )
-    worker = JobWorker(repository, UnconfiguredTranscriptionProcessor())
+    worker = JobWorker(repository, processor)
     logger.info("Starting transcription worker %s", worker.worker_id)
     while True:
         if not worker.run_once():
