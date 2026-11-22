@@ -14,12 +14,12 @@ def metadata() -> MetaResponse:
     settings = get_settings()
     return MetaResponse(
         name=settings.app_name,
-        version="0.1.0",
+        version="0.3.0",
         api_version="v1",
         capabilities=[
             "shared_android_and_web_api",
             "offline_android_transcription_supported",
-            "pluggable_inference_providers",
+            "pluggable_inference_providers",\n            "asynchronous_transcription_jobs",
         ],
     )
 
