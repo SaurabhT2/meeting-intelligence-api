@@ -7,6 +7,7 @@ from uuid import uuid4
 from app.core.config import get_settings
 from app.jobs.supabase_repository import SupabaseJobRepository
 from app.storage.supabase import SupabaseStorage
+from app.worker.diarization import PyannoteDiarizer
 from app.worker.faster_whisper import FasterWhisperProcessor
 from app.worker.processor import ProcessingError, TranscriptionProcessor
 
@@ -113,12 +114,26 @@ def run_forever(processor: TranscriptionProcessor | None = None) -> None:
         settings.supabase_service_role_key,
         settings.audio_storage_bucket,
     )
+    diarizer = None
+    if settings.diarization_enabled:
+        if not settings.diarization_hf_token:
+            raise RuntimeError(
+                "DIARIZATION_HF_TOKEN is required when diarization is enabled."
+            )
+        diarizer = PyannoteDiarizer(
+            model_name=settings.diarization_model,
+            hf_token=settings.diarization_hf_token,
+            device=settings.diarization_device,
+            min_speakers=settings.diarization_min_speakers,
+            max_speakers=settings.diarization_max_speakers,
+        )
     active_processor = processor or FasterWhisperProcessor(
         storage=storage,
         model_size=settings.whisper_model_size,
         device=settings.whisper_device,
         compute_type=settings.whisper_compute_type,
         default_language=settings.whisper_default_language,
+        diarizer=diarizer,
     )
     repository = SupabaseJobRepository(
         settings.supabase_url,

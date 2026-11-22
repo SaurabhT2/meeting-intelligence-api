@@ -4,11 +4,12 @@ from typing import Any
 
 from app.jobs.supabase_repository import ClaimedJob
 from app.storage.supabase import SupabaseStorage
+from app.worker.diarization import PyannoteDiarizer
 from app.worker.processor import ProcessingError, TranscriptionProcessor
 
 
 class FasterWhisperProcessor(TranscriptionProcessor):
-    """Local CUDA-capable faster-whisper inference provider."""
+    """Local CUDA-capable faster-whisper ASR with optional speaker diarization."""
 
     provider_id = "faster-whisper-local"
     supported_models = {
@@ -29,12 +30,14 @@ class FasterWhisperProcessor(TranscriptionProcessor):
         device: str = "cuda",
         compute_type: str = "int8_float16",
         default_language: str | None = None,
+        diarizer: PyannoteDiarizer | None = None,
     ) -> None:
         self.storage = storage
         self.model_size = model_size
         self.device = device
         self.compute_type = compute_type
         self.default_language = default_language
+        self.diarizer = diarizer
         self._model: Any | None = None
         self._loaded_model_size: str | None = None
 
@@ -82,6 +85,15 @@ class FasterWhisperProcessor(TranscriptionProcessor):
                     }
                     for segment in segments
                 ]
+                diarization = (
+                    self.diarizer.diarize(audio_path, serialized_segments)
+                    if self.diarizer
+                    else None
+                )
+                if diarization:
+                    serialized_segments = [
+                        segment.model_dump() for segment in diarization.segments
+                    ]
             except ProcessingError:
                 raise
             except Exception as exc:
@@ -93,4 +105,11 @@ class FasterWhisperProcessor(TranscriptionProcessor):
             "duration_seconds": float(info.duration),
             "segments": serialized_segments,
             "model": selected_model,
+            "speakers": (
+                [speaker.model_dump() for speaker in diarization.speakers]
+                if diarization
+                else []
+            ),
+            "diarization_provider": diarization.provider if diarization else None,
+            "diarization_model": diarization.model if diarization else None,
         }

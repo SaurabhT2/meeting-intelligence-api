@@ -4,8 +4,8 @@ build-backend = "hatchling.build"
 
 [project]
 name = "whisper-platform-api"
-version = "0.6.0"
-description = "Shared API for Transcribe AI clients and inference providers"
+version = "0.8.0"
+description = "Shared API for Transcribe AI clients and local meeting intelligence"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
@@ -23,6 +23,9 @@ dev = [
 ]
 gpu = [
   "faster-whisper>=1.1,<2.0",
+]
+diarization = [
+  "pyannote.audio>=3.3,<4.0",
 ]
 
 [tool.hatch.build.targets.wheel]

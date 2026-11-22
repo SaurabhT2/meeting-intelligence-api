@@ -13,7 +13,7 @@ def metadata() -> MetaResponse:
     settings = get_settings()
     return MetaResponse(
         name=settings.app_name,
-        version="0.6.0",
+        version="0.8.0",
         api_version="v1",
         capabilities=[
             "shared_android_and_web_api",
@@ -26,6 +26,8 @@ def metadata() -> MetaResponse:
             "local_gpu_faster_whisper_inference",
             "persistent_transcripts",
             "idempotent_android_transcript_sync",
+            "structured_ai_meeting_notes",
+            "optional_speaker_diarization",
         ],
     )
 

@@ -1,25 +1,16 @@
 # Whisper Platform API
 
-Shared backend for the Transcribe AI web application, Android client, private audio storage, and local GPU inference.
+Shared backend for Transcribe AI web and Android clients, private audio storage, local GPU inference, meeting notes, and optional speaker diarization.
 
-## Current milestone
+## Milestones implemented in this branch
 
-W0.5 audio upload + local faster-whisper worker, and W0.6 transcript persistence + Android offline sync are implemented in this branch for review.
+- W0.1–W0.4: API foundation, identity, durable transcription jobs and leased worker.
+- W0.5: private audio upload and local faster-whisper inference.
+- W0.6: persistent transcripts and idempotent Android offline sync.
+- W0.7: structured meeting notes via a private OpenAI-compatible LLM endpoint.
+- W0.8: optional pyannote speaker diarization and timestamp-to-speaker alignment.
 
-## Architecture
-
-- One authenticated, versioned API shared by Android and web.
-- Android phone-side offline transcription remains independent and supported.
-- Explicit server transcription uses a short-lived signed upload URL to a private Supabase Storage bucket.
-- A durable Supabase job queue feeds a leased worker.
-- The worker runs faster-whisper locally on a private CUDA workstation.
-- Final transcripts are persisted in owner-scoped meeting/transcript tables.
-- Android offline transcripts sync as text with an idempotency key; the audio need not leave the phone.
-- The GPU worker is not exposed as a public endpoint.
-
-## Local API development
-
-Requires Python 3.11 or newer.
+## Local development
 
 ```bash
 python -m venv .venv
@@ -28,7 +19,11 @@ $env:JOB_STORE_BACKEND="memory"
 uvicorn app.main:app --reload
 ```
 
-Provision the private audio bucket once with `python -m app.storage.setup` after setting the server environment. For a GPU worker, install `pip install -e ".[gpu]"` on the private CUDA machine. Configure the server-side Supabase URL and service-role key only in the API/worker environment. Never put that key in Android, browser code, or a `NEXT_PUBLIC_` variable.
+For GPU ASR, install `pip install -e ".[gpu]"`. For optional speaker diarization, install `pip install -e ".[diarization]"` and configure a Hugging Face token with access to the selected pyannote model.
+
+Configure a private OpenAI-compatible LLM endpoint for meeting notes. A local Ollama endpoint can be configured with `MEETING_NOTES_BASE_URL=http://127.0.0.1:11434/v1` and `MEETING_NOTES_MODEL=qwen2.5:7b-instruct`. The model must be installed in the local model server. The API does not install or download model weights automatically.
+
+Never expose Supabase service-role keys, Hugging Face tokens, or LLM API keys to Android/browser clients. Keep the GPU and LLM endpoints on a private network.
 
 ## Checks
 
@@ -38,8 +33,8 @@ ruff check .
 ruff format --check .
 ```
 
-See [docs/api-contracts.md](docs/api-contracts.md) for endpoint details, upload flow, GPU configuration, and sync semantics.
+See [docs/api-contracts.md](docs/api-contracts.md) for API contracts, local model configuration, diarization, and notes generation.
 
 ## Infrastructure safety
 
-The SQL migration is committed for review only. It has not been applied to a Supabase project. No bucket, database, credentials, or deployment has been provisioned or modified. Keep the bucket private and define retention/deletion before production use.
+The SQL migration is committed for review only. It has not been applied to a Supabase project. No bucket, database, credentials, model server, or deployment has been provisioned or modified.

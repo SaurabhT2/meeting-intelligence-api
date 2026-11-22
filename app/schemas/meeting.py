@@ -33,4 +33,8 @@ class MeetingDetail(APIModel):
     transcript: str | None = None
     language: str | None = None
     model: str | None = None
+    segments: list[dict] = Field(default_factory=list)
+    speakers: list[dict] = Field(default_factory=list)
+    diarization_provider: str | None = None
+    diarization_model: str | None = None
     created_at: datetime

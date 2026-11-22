@@ -240,6 +240,10 @@ class SupabaseJobRepository(JobRepository):
                 "p_worker_id": worker_id,
                 "p_provider_id": provider_id,
                 "p_result": result,
+                "p_segments": result.get("segments", []),
+                "p_speakers": result.get("speakers", []),
+                "p_diarization_provider": result.get("diarization_provider"),
+                "p_diarization_model": result.get("diarization_model"),
             },
         )
         if not rows:
@@ -351,7 +355,7 @@ class SupabaseJobRepository(JobRepository):
             "GET",
             "/transcripts",
             params={
-                "select": "id,content,language,model",
+                "select": "id,content,language,model,segments,speakers,diarization_provider,diarization_model",
                 "meeting_id": f"eq.{meeting_id}",
                 "owner_id": f"eq.{owner_id}",
                 "order": "created_at.desc",
@@ -371,4 +375,58 @@ class SupabaseJobRepository(JobRepository):
             "transcript": transcript.get("content"),
             "language": transcript.get("language"),
             "model": transcript.get("model"),
+            "segments": transcript.get("segments") or [],
+            "speakers": transcript.get("speakers") or [],
+            "diarization_provider": transcript.get("diarization_provider"),
+            "diarization_model": transcript.get("diarization_model"),
+        }
+
+    def save_meeting_notes(
+        self,
+        owner_id: str,
+        meeting_id: str,
+        notes: dict[str, Any],
+        model_name: str,
+    ) -> str:
+        rows = self._request(
+            "POST",
+            "/meeting_artifacts",
+            json={
+                "owner_id": owner_id,
+                "meeting_id": meeting_id,
+                "artifact_type": "custom",
+                "content": {
+                    "kind": "meeting_notes",
+                    "schema_version": "1.0",
+                    "notes": notes,
+                },
+                "generated_by": model_name,
+            },
+            headers={"Prefer": "return=representation"},
+        )
+        if not rows:
+            raise RuntimeError("Meeting notes artifact was not persisted.")
+        return rows[0]["id"]
+
+    def get_meeting_notes(self, owner_id: str, meeting_id: str) -> dict[str, Any] | None:
+        rows = self._request(
+            "GET",
+            "/meeting_artifacts",
+            params={
+                "select": "id,content,generated_by",
+                "owner_id": f"eq.{owner_id}",
+                "meeting_id": f"eq.{meeting_id}",
+                "artifact_type": "eq.custom",
+                "content->>kind": "eq.meeting_notes",
+                "order": "created_at.desc",
+                "limit": "1",
+            },
+        )
+        if not rows:
+            return None
+        row = rows[0]
+        return {
+            "artifact_id": row["id"],
+            "generated_by": row.get("generated_by") or "unknown",
+            "notes": row["content"].get("notes", {}),
         }
