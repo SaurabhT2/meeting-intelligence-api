@@ -8,6 +8,8 @@ class Settings(BaseSettings):
     app_env: str = "development"
     api_v1_prefix: str = "/api/v1"
     log_level: str = "INFO"
+    supabase_url: str | None = None
+    supabase_jwt_audience: str = "authenticated"
 
     model_config = SettingsConfigDict(
         env_file=".env",
