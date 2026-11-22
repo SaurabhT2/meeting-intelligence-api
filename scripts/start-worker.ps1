@@ -19,7 +19,7 @@ if (-not (Get-Command wsl.exe -ErrorAction SilentlyContinue)) {
 }
 
 $distros = @(& wsl.exe --list --quiet | ForEach-Object {
-    ($_ -replace "`0", "").Trim().TrimStart("*").Trim()
+    ([string]$_).Replace([string][char]0, "").Trim().TrimStart("*").Trim()
 } | Where-Object { $_ })
 if ($LASTEXITCODE -ne 0) {
     throw "Could not list WSL distributions. Run 'wsl --status' and confirm WSL2 is installed."
@@ -30,14 +30,35 @@ if ($ubuntuDistros.Count -eq 0) {
 }
 $distro = $ubuntuDistros[0]
 
-$wslBundle = (& wsl.exe --distribution $distro -- wslpath -a $bundleRoot).Trim()
-if ($LASTEXITCODE -ne 0 -or -not $wslBundle) {
-    throw "Could not map the extracted bundle path into Ubuntu WSL '$distro'. Extract it to a normal local folder and retry."
+function Convert-WindowsPathToWsl {
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$WindowsPath,
+        [Parameter(Mandatory = $true)]
+        [string]$Description
+    )
+
+    # PowerShell -> wsl.exe can consume backslashes in native arguments.
+    # Forward slashes preserve drive-letter paths across that boundary.
+    $normalizedPath = $WindowsPath -replace '\\', '/'
+    $rawOutput = & wsl.exe --distribution $distro -- wslpath -a $normalizedPath 2>&1
+    $exitCode = $LASTEXITCODE
+    $convertedPath = ($rawOutput | Out-String).Trim()
+
+    if ($exitCode -ne 0 -or [string]::IsNullOrWhiteSpace($convertedPath)) {
+        $details = $convertedPath
+        if ([string]::IsNullOrWhiteSpace($details)) {
+            $details = "wslpath returned exit code $exitCode without a path."
+        }
+        throw "Could not map $Description into Ubuntu WSL '$distro'. Details: $details"
+    }
+
+    return $convertedPath
 }
-$wslScript = (& wsl.exe --distribution $distro -- wslpath -a (Join-Path $bundleRoot "start-worker-wsl.sh")).Trim()
-if ($LASTEXITCODE -ne 0 -or -not $wslScript) {
-    throw "Could not map the WSL worker launcher path."
-}
+
+$wslBundle = Convert-WindowsPathToWsl -WindowsPath $bundleRoot -Description "the worker bundle path"
+$windowsLauncher = Join-Path $bundleRoot "start-worker-wsl.sh"
+$wslScript = Convert-WindowsPathToWsl -WindowsPath $windowsLauncher -Description "the WSL worker launcher path"
 
 Write-Host ""
 Write-Host "Whisper GPU worker bundle detected."
