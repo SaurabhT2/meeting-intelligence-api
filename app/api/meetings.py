@@ -33,6 +33,9 @@ def get_notes_service() -> MeetingNotesService | None:
     return _notes_service
 
 
+notes_service_dependency = Depends(get_notes_service)
+
+
 @router.post("/sync", response_model=MeetingSyncResponse)
 def sync_offline_meeting(
     payload: OfflineMeetingSyncRequest,
@@ -52,7 +55,7 @@ def generate_meeting_notes(
     payload: MeetingNotesRequest,
     account: AuthenticatedAccount = account_dependency,
     repository: JobRepository | None = repository_dependency,
-    notes_service: MeetingNotesService | None = Depends(get_notes_service),
+    notes_service: MeetingNotesService | None = notes_service_dependency,
 ) -> MeetingNotesResponse:
     if notes_service is None:
         raise HTTPException(

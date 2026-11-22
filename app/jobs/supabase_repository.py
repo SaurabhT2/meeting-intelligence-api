@@ -355,7 +355,10 @@ class SupabaseJobRepository(JobRepository):
             "GET",
             "/transcripts",
             params={
-                "select": "id,content,language,model,segments,speakers,diarization_provider,diarization_model",
+                "select": (
+                    "id,content,language,model,segments,speakers,"
+                    "diarization_provider,diarization_model"
+                ),
                 "meeting_id": f"eq.{meeting_id}",
                 "owner_id": f"eq.{owner_id}",
                 "order": "created_at.desc",

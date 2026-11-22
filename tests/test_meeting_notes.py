@@ -41,7 +41,10 @@ def test_meeting_notes_client_parses_structured_json() -> None:
         client=client,
     )
 
-    notes, model = service.generate("We agreed to ship the pilot.", speakers=[{"label": "Speaker 1"}])
+    notes, model = service.generate(
+        "We agreed to ship the pilot.",
+        speakers=[{"label": "Speaker 1"}],
+    )
 
     assert isinstance(notes, MeetingNotes)
     assert notes.title == "Planning"
