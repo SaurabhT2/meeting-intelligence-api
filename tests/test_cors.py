@@ -23,7 +23,7 @@ def test_cors_preflight_allows_configured_origin(monkeypatch) -> None:
 
     assert response.status_code == 200
     assert response.headers["access-control-allow-origin"] == origin
-    assert response.headers["access-control-allow-credentials"] == "true"
+    assert "access-control-allow-credentials" not in response.headers
     assert "POST" in response.headers["access-control-allow-methods"]
     assert "authorization" in response.headers["access-control-allow-headers"].lower()
     assert "content-type" in response.headers["access-control-allow-headers"].lower()
@@ -50,19 +50,22 @@ def test_cors_preflight_rejects_unconfigured_origin(monkeypatch) -> None:
 
 
 
-def test_options_fallback_returns_no_content_for_non_preflight(monkeypatch) -> None:
-    origin = "https://whisper-web.example"
-    monkeypatch.setenv("CORS_ALLOWED_ORIGINS", origin)
+def test_cors_preflight_allows_any_preview_origin_without_credentials(monkeypatch) -> None:
+    monkeypatch.setenv("CORS_ALLOWED_ORIGINS", "*")
     get_settings.cache_clear()
     try:
         client = TestClient(create_app())
         response = client.options(
             "/api/v1/transcriptions/upload",
-            headers={"Origin": origin},
+            headers={
+                "Origin": "https://unique-preview-123.vercel.app",
+                "Access-Control-Request-Method": "POST",
+                "Access-Control-Request-Headers": "authorization,content-type,x-client-info",
+            },
         )
     finally:
         get_settings.cache_clear()
 
-    assert response.status_code == 204
-    assert response.headers["access-control-allow-origin"] == origin
-    assert response.headers["access-control-allow-credentials"] == "true"
+    assert response.status_code == 200
+    assert response.headers["access-control-allow-origin"] == "*"
+    assert "access-control-allow-credentials" not in response.headers
