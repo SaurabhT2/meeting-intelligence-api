@@ -128,3 +128,14 @@ def test_unconfigured_processor_fails_without_audio_path() -> None:
         assert exc.retryable is False
     else:
         raise AssertionError("Expected a non-retryable processing error.")
+
+
+def test_worker_entrypoint_refuses_unconfigured_processor() -> None:
+    import pytest
+
+    try:
+        runner.run_forever()
+    except RuntimeError as exc:
+        assert "No transcription processor is registered" in str(exc)
+    else:
+        pytest.fail("Worker must not start with a placeholder processor.")
