@@ -1,6 +1,6 @@
 from fastapi import FastAPI
 
-from app.api import account, health, v1
+from app.api import account, health, transcriptions, v1
 from app.core.config import get_settings
 
 
@@ -8,7 +8,7 @@ def create_app() -> FastAPI:
     settings = get_settings()
     application = FastAPI(
         title=settings.app_name,
-        version="0.2.0",
+        version="0.3.0",
         description="Shared backend for Transcribe AI web and Android clients.",
         docs_url="/docs",
         redoc_url="/redoc",
@@ -17,6 +17,7 @@ def create_app() -> FastAPI:
     application.include_router(health.router)
     application.include_router(v1.router, prefix=settings.api_v1_prefix)
     application.include_router(account.router, prefix=settings.api_v1_prefix)
+    application.include_router(transcriptions.router, prefix=f"{settings.api_v1_prefix}/transcriptions")
     return application
 
 
