@@ -19,12 +19,17 @@ def test_enqueue_uses_server_rpc_and_owner_scoped_arguments():
         assert request.url.path == "/rest/v1/rpc/enqueue_meeting_notes_job"
         assert request.headers["apikey"] == "server-secret"
         assert request.headers["authorization"] == "Bearer server-secret"
-        return httpx.Response(200, json=[{
-            "id": "job-1",
-            "owner_id": "owner-1",
-            "meeting_id": "meeting-1",
-            "status": "queued",
-        }])
+        return httpx.Response(
+            200,
+            json=[
+                {
+                    "id": "job-1",
+                    "owner_id": "owner-1",
+                    "meeting_id": "meeting-1",
+                    "status": "queued",
+                }
+            ],
+        )
 
     job = _repository(handler).enqueue("owner-1", "meeting-1", "qwen2.5:7b")
 
@@ -51,14 +56,19 @@ def test_claim_and_complete_use_lease_checked_rpcs():
     def handler(request: httpx.Request) -> httpx.Response:
         calls.append(request)
         if request.url.path.endswith("/rpc/claim_meeting_notes_job"):
-            return httpx.Response(200, json=[{
-                "id": "job-2",
-                "owner_id": "owner-1",
-                "meeting_id": "meeting-2",
-                "requested_model": "qwen2.5:7b",
-                "attempt_count": 1,
-                "max_attempts": 3,
-            }])
+            return httpx.Response(
+                200,
+                json=[
+                    {
+                        "id": "job-2",
+                        "owner_id": "owner-1",
+                        "meeting_id": "meeting-2",
+                        "requested_model": "qwen2.5:7b",
+                        "attempt_count": 1,
+                        "max_attempts": 3,
+                    }
+                ],
+            )
         if request.url.path.endswith("/rpc/complete_meeting_notes_job"):
             return httpx.Response(200, json=[{"id": "job-2", "status": "succeeded"}])
         raise AssertionError(f"Unexpected request: {request.url}")
