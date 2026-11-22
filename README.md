@@ -26,6 +26,12 @@ Configure a private OpenAI-compatible LLM endpoint for meeting notes. A local Ol
 
 Never expose Supabase service-role keys, Hugging Face tokens, or LLM API keys to Android/browser clients. Keep the GPU and LLM endpoints on a private network.
 
+## Free-plan audio storage
+
+The current Whisper Supabase organization is on the Free plan. Supabase Free projects have a 50 MB global upload-size ceiling; bucket limits cannot exceed that global ceiling. The backend default `AUDIO_MAX_SIZE_BYTES` is therefore 52,428,800 bytes (50 MiB). Increase it only after changing the project's plan and global Storage file-size limit.
+
+The private `meeting-audio` bucket is provisioned through the Storage API by running `python -m app.storage.setup` with the server-side Supabase credentials configured. Do not insert or update rows directly in the `storage` schema.
+
 ## Checks
 
 ```bash
@@ -36,6 +42,10 @@ ruff format --check .
 
 See [docs/api-contracts.md](docs/api-contracts.md) for API contracts, local model configuration, diarization, and notes generation.
 
-## Infrastructure safety
+## Infrastructure status
 
-The SQL migration is committed for review only. It has not been applied to a Supabase project. No bucket, database, credentials, model server, or deployment has been provisioned or modified.
+- Dedicated Supabase project `Whisper` is active in Mumbai.
+- W0.2–W0.8 schema migrations and W1.0 least-privilege/index migrations are applied to Whisper.
+- Private `meeting-audio` bucket is not yet provisioned.
+- Backend credentials, GPU worker, local LLM endpoint, Vercel deployment, and DNS are not yet configured.
+- The database schema and migration files are tracked in the W1.0 Supabase migrations pull request.
