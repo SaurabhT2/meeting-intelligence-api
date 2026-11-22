@@ -3,7 +3,6 @@ import httpx
 from app.jobs.supabase_repository import SupabaseJobRepository
 from app.schemas.transcription import (
     TranscriptionCreate,
-    TranscriptionJob,
     TranscriptionSource,
     TranscriptionStatus,
 )
