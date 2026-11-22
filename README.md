@@ -33,14 +33,15 @@ The current browser client sends Supabase access tokens explicitly in the `Autho
 
 ## Worker
 
-Run the persistent GPU worker separately from the API process after the environment and model dependencies are configured:
+The GPU worker is a persistent process and must run separately from the Vercel API. For a Windows PC with an NVIDIA GPU, use the WSL2 launcher from a clean checkout of this branch:
 
-```bash
-pip install -e ".[gpu]"
-python -m app.worker.runner
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\\scripts\\start-worker.ps1
 ```
 
-The worker continuously polls the Supabase job queue and runs faster-whisper on the configured device. On an RTX 3070, start with `WHISPER_MODEL_SIZE=medium`, `WHISPER_DEVICE=cuda`, and `WHISPER_COMPUTE_TYPE=int8_float16`, then validate VRAM and throughput with representative audio.
+The launcher selects an installed Ubuntu WSL distribution, checks that the Windows NVIDIA driver exposes the GPU to WSL2, creates an isolated Linux virtual environment, installs the `[gpu]` extra (including CUDA 12 cuBLAS and cuDNN 9 runtime libraries), and runs a Supabase/CUDA preflight before starting the worker. The server-side Supabase key is requested once and stored with owner-only permissions under the WSL user's `~/.config/whisper-worker/worker.env`; it is never written to this repository or printed. Use a Supabase secret/service-role key, never a publishable/anon key.
+
+On an RTX 3070, the launcher starts with `WHISPER_MODEL_SIZE=medium`, `WHISPER_DEVICE=cuda`, and `WHISPER_COMPUTE_TYPE=int8_float16`. The first run downloads the model. Keep the WSL terminal open while the worker is processing jobs; press Ctrl+C to stop it. The worker continuously polls the Supabase queue and renews its job lease while inference runs.
 
 ## Free-plan audio storage
 
