@@ -161,7 +161,10 @@ def complete_upload(
     if not object_path or not private_storage.object_exists(object_path):
         raise HTTPException(
             status_code=409,
-            detail={"code": "AUDIO_UPLOAD_NOT_FOUND", "message": "The audio object is not present."},
+            detail={
+                "code": "AUDIO_UPLOAD_NOT_FOUND",
+                "message": "The audio object is not present.",
+            },
         )
     updated = durable_repository.mark_uploaded(account.user_id, job_id)
     if updated is None:
@@ -185,7 +188,10 @@ def create_transcription(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail={
                 "code": "OFFLINE_TRANSCRIPTION_NOT_A_SERVER_JOB",
-                "message": "Android offline transcripts should sync as transcript data, not inference jobs.",
+                "message": (
+                    "Android offline transcripts should sync as transcript data, "
+                    "not inference jobs."
+                ),
             },
         )
     return require_repository(repository).create(
