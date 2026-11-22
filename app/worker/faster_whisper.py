@@ -72,7 +72,7 @@ class FasterWhisperProcessor(TranscriptionProcessor):
             raise ProcessingError("AUDIO_OBJECT_NOT_CONFIGURED")
 
         selected_model = claimed.job.requested_model or self.model_size
-        suffix = Path(claimed.job.filename).suffix.lower()
+        suffix = Path(claimed.audio_object_path).suffix.lower()
         if not suffix:
             raise ProcessingError("AUDIO_FILE_EXTENSION_MISSING")
         if suffix not in {".mp3", ".wav", ".m4a", ".mp4", ".mkv", ".mov"}:
