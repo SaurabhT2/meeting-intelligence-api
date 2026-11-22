@@ -2,9 +2,10 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
-from collections.abc import Iterator
+
 from src.device_utils import DeviceInfo
 
 logger = logging.getLogger("transcribe")
