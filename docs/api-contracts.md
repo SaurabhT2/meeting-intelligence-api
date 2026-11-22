@@ -5,11 +5,11 @@ Base prefix: `/api/v1`
 ## Design rules
 
 1. Android and web clients use the same versioned backend contract.
-2. Android offline transcription remains a client-side capability. A transcript can later be synced without requiring the original audio to be uploaded.
-3. Audio upload must be an explicit user action and is separate from metadata/job contracts.
-4. Inference is provider-neutral. API consumers must not depend on a specific model, GPU vendor, or execution location.
+2. Android offline transcription remains client-side. A transcript can sync without uploading its original audio.
+3. Audio upload is an explicit user action and is separate from job metadata.
+4. Inference is provider-neutral; clients do not depend on a model, GPU vendor, or execution location.
 5. Long-running transcription is asynchronous and represented by a stable job ID.
-6. API errors use stable machine-readable codes; human-readable messages may evolve.
+6. API errors use stable machine-readable codes.
 
 ## Endpoints
 
@@ -19,7 +19,7 @@ Base prefix: `/api/v1`
 | GET | `/health/ready` | Application readiness |
 | GET | `/api/v1/meta` | API identity and capabilities |
 | GET | `/api/v1/providers` | Provider capability discovery |
-| GET | `/api/v1/me` | Return the verified caller identity |
+| GET | `/api/v1/me` | Verified caller identity |
 | POST | `/api/v1/transcriptions` | Create an asynchronous transcription job |
 | GET | `/api/v1/transcriptions/{job_id}` | Read an owner-scoped job |
 | POST | `/api/v1/transcriptions/{job_id}/cancel` | Cancel a queued job |
@@ -28,7 +28,7 @@ Base prefix: `/api/v1`
 
 All transcription job endpoints require `Authorization: Bearer <Supabase access token>`. The API verifies the token signature using the project's asymmetric JWKS, then validates issuer, audience, expiry, and subject. Missing credentials return `AUTHENTICATION_REQUIRED`; invalid tokens return `INVALID_ACCESS_TOKEN`. If Supabase is not configured, a presented token receives `AUTHENTICATION_NOT_CONFIGURED`.
 
-Do not use user-editable metadata claims for authorization. Do not expose a Supabase secret/service-role key to Android or web clients.
+Do not use user-editable metadata claims for authorization. Never expose a Supabase service-role/secret key to Android or browser clients.
 
 ## Create job request
 
@@ -42,28 +42,35 @@ Do not use user-editable metadata claims for authorization. Do not expose a Supa
 }
 ```
 
-Allowed job sources: `android_upload` and `web_upload`. An optional `Idempotency-Key` header makes retries by the same owner return the original job. `android_offline` is rejected because phone-side transcripts should sync as transcript data, not be queued for server inference.
+Allowed sources are `android_upload` and `web_upload`. An optional `Idempotency-Key` makes retries by the same owner return the original job. `android_offline` is rejected because phone-side transcripts should sync as transcript data, not be queued for server inference.
 
-A successful request returns HTTP 202 with a job resource. With JOB_STORE_BACKEND=supabase, job metadata is persisted in public.transcription_jobs using a server-only service-role key. The API always scopes reads and cancellation by the verified owner ID. Audio transfer remains a separate capability.
+A successful request returns HTTP 202. With `JOB_STORE_BACKEND=supabase`, metadata is persisted in `public.transcription_jobs` using a server-only service-role key. API reads and cancellations always include the verified owner ID in their database filters. Audio transfer remains a separate capability.
 
 ## Job lifecycle
 
 `queued -> processing -> succeeded | failed | cancelled`
 
-W0.3 supports creation in `queued`, retrieval, and cancellation while queued. Processing and terminal inference outcomes require the worker/provider integration planned for a later milestone. Jobs are scoped to the authenticated owner; another user's job is indistinguishable from a missing job (404).
+The W0.4 worker claims one ready job atomically using a database lease and `FOR UPDATE SKIP LOCKED`. Claiming increments the attempt counter. Expired leases can be reclaimed by another worker. A worker may complete or fail a job only while it still owns an unexpired lease. Retryable failures are re-queued with a delay until the configured attempt limit; terminal failures are marked failed.
 
-## Job store configuration
+Jobs are scoped to the authenticated owner; another user's job is indistinguishable from a missing job (404).
+
+## Job store and worker configuration
 
 - `JOB_STORE_BACKEND=disabled` (default): job endpoints fail closed with `JOB_STORE_NOT_CONFIGURED`.
 - `JOB_STORE_BACKEND=memory`: process-local development/test adapter. Data is lost on restart and must not be used for production or multi-instance deployment.
-- A durable Supabase-backed repository will be connected after the dedicated Whisper Supabase project is selected and provisioned. The W0.3 migration is committed but not applied.
+- `JOB_STORE_BACKEND=supabase`: durable PostgREST-backed repository. Requires `SUPABASE_URL` and server-only `SUPABASE_SERVICE_ROLE_KEY`.
+- Worker settings: `WORKER_POLL_INTERVAL_SECONDS`, `WORKER_LEASE_SECONDS`, and `WORKER_RETRY_DELAY_SECONDS`.
+
+The W0.4 migration adds lease/retry/result metadata, a claim RPC with invoker security, explicit server-role grants, and queue indexes. It is committed for review but has not been applied to any Supabase project.
+
+The worker orchestration and repository operations are implemented and unit-tested. A concrete audio object-storage integration and inference provider are not registered yet. The worker entry point therefore refuses to start without an explicitly supplied processor; no queued jobs will be consumed by a placeholder implementation.
 
 ## Provider boundary
 
-The provider interface exposes capability metadata independently of the API. Planned implementations:
+The provider interface is independent of the API:
 
 - Android offline: runs inside the Android application; not a server-side provider.
-- Local GPU: private workstation inference, introduced in a later milestone.
-- Optional remote provider: only if explicitly configured and cost/privacy requirements permit it.
+- Local GPU: planned private workstation inference provider.
+- Optional remote provider: only if explicitly configured and privacy/cost requirements permit it.
 
-The worker orchestration is implemented, but no concrete inference provider or audio object-storage integration is registered yet. Until both are configured, the default processor fails the claimed job with AUDIO_SOURCE_NOT_CONFIGURED or TRANSCRIPTION_PROVIDER_NOT_CONFIGURED; it does not pretend to transcribe audio.
+No audio binary is stored in the job table. W0.5 must implement private audio upload/object storage and connect a concrete inference provider before end-to-end server transcription is enabled.
