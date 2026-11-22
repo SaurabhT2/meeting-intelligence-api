@@ -32,10 +32,14 @@ class FakeRepository:
     def __init__(self, claimed: ClaimedJob | None) -> None:
         self.claimed = claimed
         self.completed: list[tuple[Any, ...]] = []
+        self.renewed: list[tuple[Any, ...]] = []
         self.failed: list[tuple[Any, ...]] = []
 
     def claim_next(self, worker_id: str, lease_seconds: int) -> ClaimedJob | None:
         return self.claimed
+
+    def renew_lease(self, *args: Any) -> None:
+        self.renewed.append(args)
 
     def complete(self, *args: Any) -> None:
         self.completed.append(args)
@@ -64,6 +68,7 @@ def configure_worker(monkeypatch: Any) -> None:
         "get_settings",
         lambda: SimpleNamespace(
             worker_lease_seconds=300,
+            worker_heartbeat_seconds=60,
             worker_retry_delay_seconds=30,
         ),
     )
