@@ -1,0 +1,40 @@
+name: Build Git-Free GPU Worker Bundle
+
+on:
+  push:
+    branches:
+      - feature/w1.2-api-cors
+    paths:
+      - "app/**"
+      - "pyproject.toml"
+      - "scripts/start-worker.ps1"
+      - "scripts/start-worker-wsl.sh"
+      - ".github/workflows/worker-bundle.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: Package Windows / WSL2 worker
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out worker source
+        uses: actions/checkout@v4
+
+      - name: Create portable bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist/whisper-gpu-worker
+          cp -R app pyproject.toml README.md scripts/start-worker.ps1 scripts/start-worker-wsl.sh dist/whisper-gpu-worker/
+          cd dist
+          zip -qr ../whisper-gpu-worker.zip whisper-gpu-worker
+
+      - name: Upload portable bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: whisper-gpu-worker
+          path: whisper-gpu-worker.zip
+          if-no-files-found: error
+          retention-days: 7
