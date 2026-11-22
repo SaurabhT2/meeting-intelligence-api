@@ -42,7 +42,7 @@ The default model name is `qwen2.5:7b-instruct`; it is a configurable model iden
 
 Generated fields: title, executive summary, key points, decisions, action items (owner and due date remain null unless explicit), open questions, participants. Evidence timestamps are included when supported by the transcript. The service does not invent decisions, owners, or deadlines. Notes generation is a separate explicit action; it is not automatically run on every transcript.
 
-For large transcripts, the API currently enforces `MEETING_NOTES_MAX_TRANSCRIPT_CHARS` (default 120,000) and returns a clear 413 response rather than silently truncating content. Chunked long-meeting summarization is a future enhancement.
+Long meetings are summarized in bounded transcript windows rather than silently truncated. `MEETING_NOTES_CHUNK_CHARS` controls each window (default 16,000 characters), `MEETING_NOTES_MAX_CHUNKS` caps the number of model calls (default 40), and `MEETING_NOTES_MAX_TRANSCRIPT_CHARS` sets the overall input ceiling (default 640,000 characters). Timestamped segments are kept with their original start times and speaker IDs. Partial outputs are merged with duplicate evidence items removed; owners and due dates remain null unless supported by the source. The endpoint remains a synchronous, explicit action, so very long meetings can take several model calls.
 
 ## W0.8 — speaker diarization
 

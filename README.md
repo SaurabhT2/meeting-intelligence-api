@@ -9,6 +9,7 @@ Shared backend for Transcribe AI web and Android clients, private audio storage,
 - W0.6: persistent transcripts and idempotent Android offline sync.
 - W0.7: structured meeting notes via a private OpenAI-compatible LLM endpoint.
 - W0.8: optional pyannote speaker diarization and timestamp-to-speaker alignment.
+- W0.9: bounded chunked meeting-notes generation for long recordings, preserving segment timestamps and speaker attribution.
 
 ## Local development
 

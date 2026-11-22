@@ -33,7 +33,9 @@ class Settings(BaseSettings):
     meeting_notes_api_key: str | None = None
     meeting_notes_model: str = "qwen2.5:7b-instruct"
     meeting_notes_timeout_seconds: int = 240
-    meeting_notes_max_transcript_chars: int = 120000
+    meeting_notes_max_transcript_chars: int = 640000
+    meeting_notes_chunk_chars: int = 16000
+    meeting_notes_max_chunks: int = 40
 
     model_config = SettingsConfigDict(
         env_file=".env",

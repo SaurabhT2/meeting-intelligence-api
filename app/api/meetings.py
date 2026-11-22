@@ -79,11 +79,13 @@ def generate_meeting_notes(
             detail={"code": "TRANSCRIPT_TOO_LARGE_FOR_NOTES"},
         )
     try:
-        notes, model_name = notes_service.generate(
+        notes, model_name = notes_service.generate_chunked(
             transcript=transcript,
             segments=meeting.get("segments") or [],
             speakers=meeting.get("speakers") or [],
             model_override=payload.model,
+            chunk_chars=settings.meeting_notes_chunk_chars,
+            max_chunks=settings.meeting_notes_max_chunks,
         )
     except Exception as exc:
         raise HTTPException(
