@@ -83,7 +83,7 @@ class InMemoryJobRepository(JobRepository):
                 updated = stored.job.model_copy(
                     update={
                         "status": TranscriptionStatus.CANCELLED,
-                        "updated_at": datetime.now(timezone.utc),
+                        "updated_at": datetime.now(UTC),
                     }
                 )
                 self._jobs[job_id] = StoredJob(owner_id=owner_id, job=updated)
