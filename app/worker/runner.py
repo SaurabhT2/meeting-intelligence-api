@@ -1,5 +1,6 @@
 import logging
 import time
+from pathlib import Path
 from threading import Event, Thread
 from typing import Any
 from uuid import uuid4
@@ -10,6 +11,7 @@ from app.storage.supabase import SupabaseStorage
 from app.worker.diarization import PyannoteDiarizer
 from app.worker.faster_whisper import FasterWhisperProcessor
 from app.worker.processor import ProcessingError, TranscriptionProcessor
+from src.logging_utils import setup_logging
 
 logger = logging.getLogger(__name__)
 
@@ -145,5 +147,7 @@ def run_forever(processor: TranscriptionProcessor | None = None) -> None:
 
 
 if __name__ == "__main__":
-    logging.basicConfig(level=get_settings().log_level)
+    settings = get_settings()
+    logging.basicConfig(level=settings.log_level)
+    setup_logging(log_dir=Path.home() / ".config" / "whisper-worker" / "logs")
     run_forever()
