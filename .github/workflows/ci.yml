@@ -36,23 +36,24 @@ jobs:
         run: pytest
 
       - name: Package Git-free Windows GPU worker
-        if: github.event_name == 'push' && github.ref == 'refs/heads/feature/w1.2-api-cors'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feature/m2-unified-local-agent'
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p dist/whisper-gpu-worker
           cp -R app src pyproject.toml README.md dist/whisper-gpu-worker/
-          cp scripts/start-worker.ps1 scripts/start-worker-wsl.sh dist/whisper-gpu-worker/
+          cp scripts/start-worker.ps1 dist/whisper-gpu-worker/Start-MeetingWorkspace.ps1
+          cp scripts/start-worker-wsl.sh scripts/ollama-wsl-relay.py dist/whisper-gpu-worker/
           find dist/whisper-gpu-worker -type d -name '__pycache__' -prune -exec rm -rf {} +
           find dist/whisper-gpu-worker -type f -name '*.pyc' -delete
           cd dist
-          zip -qr ../whisper-gpu-worker.zip whisper-gpu-worker
+          zip -qr ../meeting-workspace-local-agent.zip whisper-gpu-worker
 
       - name: Upload Git-free Windows GPU worker
         if: github.event_name == 'push' && github.ref == 'refs/heads/feature/w1.2-api-cors'
         uses: actions/upload-artifact@v4
         with:
-          name: whisper-gpu-worker
-          path: whisper-gpu-worker.zip
+          name: meeting-workspace-local-agent
+          path: meeting-workspace-local-agent.zip
           if-no-files-found: error
           retention-days: 7
