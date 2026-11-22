@@ -117,9 +117,7 @@ def run_forever(processor: TranscriptionProcessor | None = None) -> None:
     diarizer = None
     if settings.diarization_enabled:
         if not settings.diarization_hf_token:
-            raise RuntimeError(
-                "DIARIZATION_HF_TOKEN is required when diarization is enabled."
-            )
+            raise RuntimeError("DIARIZATION_HF_TOKEN is required when diarization is enabled.")
         diarizer = PyannoteDiarizer(
             model_name=settings.diarization_model,
             hf_token=settings.diarization_hf_token,

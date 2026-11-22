@@ -91,9 +91,7 @@ class FasterWhisperProcessor(TranscriptionProcessor):
                     else None
                 )
                 if diarization:
-                    serialized_segments = [
-                        segment.model_dump() for segment in diarization.segments
-                    ]
+                    serialized_segments = [segment.model_dump() for segment in diarization.segments]
             except ProcessingError:
                 raise
             except Exception as exc:
@@ -106,9 +104,7 @@ class FasterWhisperProcessor(TranscriptionProcessor):
             "segments": serialized_segments,
             "model": selected_model,
             "speakers": (
-                [speaker.model_dump() for speaker in diarization.speakers]
-                if diarization
-                else []
+                [speaker.model_dump() for speaker in diarization.speakers] if diarization else []
             ),
             "diarization_provider": diarization.provider if diarization else None,
             "diarization_model": diarization.model if diarization else None,
