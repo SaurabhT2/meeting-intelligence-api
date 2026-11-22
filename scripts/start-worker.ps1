@@ -73,14 +73,20 @@ try {
     Write-Host "WSL distribution: $distro"
     Write-Host "Starting private WSL-to-Windows Ollama relay on $($hostGateway):$relayPort ..."
 
-    $relayProcess = Start-Process -FilePath $python.Source -ArgumentList @(
-        $relayScript,
-        "--listen-host", $hostGateway,
-        "--listen-port", "$relayPort",
-        "--upstream-host", "127.0.0.1",
-        "--upstream-port", "11434",
-        "--log-file", $relayLog
-    ) -PassThru -WindowStyle Hidden
+    $relayArguments = @(
+        "`"$relayScript`""
+        "--listen-host"
+        "`"$hostGateway`""
+        "--listen-port"
+        "$relayPort"
+        "--upstream-host"
+        "127.0.0.1"
+        "--upstream-port"
+        "11434"
+        "--log-file"
+        "`"$relayLog`""
+    ) -join " "
+    $relayProcess = Start-Process -FilePath $python.Source -ArgumentList $relayArguments -PassThru -WindowStyle Hidden
 
     Start-Sleep -Seconds 2
     if ($relayProcess.HasExited) {
