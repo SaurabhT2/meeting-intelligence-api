@@ -229,3 +229,23 @@ class SupabaseJobRepository(JobRepository):
         )
         if not rows:
             raise JobLeaseLost(f"Worker {worker_id} no longer owns job {claimed.job.job_id}.")
+
+    def renew_lease(self, job_id: str, worker_id: str, lease_seconds: int) -> None:
+        now = datetime.now(UTC)
+        rows = self._request(
+            "PATCH",
+            "/transcription_jobs",
+            params={
+                "id": f"eq.{job_id}",
+                "status": "eq.processing",
+                "locked_by": f"eq.{worker_id}",
+                "locked_until": f"gt.{now.isoformat()}",
+            },
+            json={
+                "locked_until": (now + timedelta(seconds=lease_seconds)).isoformat(),
+                "updated_at": now.isoformat(),
+            },
+            headers={"Prefer": "return=representation"},
+        )
+        if not rows:
+            raise JobLeaseLost(f"Worker {worker_id} no longer owns job {job_id}.")
