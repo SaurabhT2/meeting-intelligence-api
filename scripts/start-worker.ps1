@@ -1,32 +1,19 @@
 $ErrorActionPreference = "Stop"
 
-$repoRoot = Split-Path -Parent $PSScriptRoot
-$expectedBranch = "feature/w1.2-api-cors"
-
-if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
-    throw "Git for Windows is required. Install Git, then rerun this script."
+$bundleRoot = Split-Path -Parent $PSScriptRoot
+$expectedFiles = @(
+    (Join-Path $bundleRoot "pyproject.toml"),
+    (Join-Path $bundleRoot "app\worker\runner.py"),
+    (Join-Path $PSScriptRoot "start-worker-wsl.sh")
+)
+foreach ($path in $expectedFiles) {
+    if (-not (Test-Path $path -PathType Leaf)) {
+        throw "Worker bundle is incomplete. Missing: $path. Extract the complete whisper-gpu-worker ZIP before starting."
+    }
 }
+
 if (-not (Get-Command wsl.exe -ErrorAction SilentlyContinue)) {
     throw "WSL2 is required for the RTX GPU worker. Install/enable WSL2 and an Ubuntu distribution first."
-}
-
-$branch = (& git -C $repoRoot branch --show-current).Trim()
-if ($LASTEXITCODE -ne 0) {
-    throw "This script must be run from a cloned whisper-platform-api repository."
-}
-if ($branch -ne $expectedBranch) {
-    throw "Expected branch '$expectedBranch' but found '$branch'. Switch to the worker branch before starting."
-}
-
-$status = & git -C $repoRoot status --porcelain
-if ($status) {
-    throw "Your repository has uncommitted changes. Commit or stash them before running the worker setup."
-}
-
-Write-Host "Updating the worker repository from GitHub..."
-& git -C $repoRoot pull --ff-only origin $expectedBranch
-if ($LASTEXITCODE -ne 0) {
-    throw "Could not fast-forward from origin/$expectedBranch. Resolve the Git update before continuing."
 }
 
 $distros = @(& wsl.exe --list --quiet | ForEach-Object {
@@ -41,9 +28,9 @@ if ($ubuntuDistros.Count -eq 0) {
 }
 $distro = $ubuntuDistros[0]
 
-$wslRepo = (& wsl.exe --distribution $distro -- wslpath -a $repoRoot).Trim()
-if ($LASTEXITCODE -ne 0 -or -not $wslRepo) {
-    throw "Could not map the repository path into the Ubuntu WSL distribution '$distro'."
+$wslBundle = (& wsl.exe --distribution $distro -- wslpath -a $bundleRoot).Trim()
+if ($LASTEXITCODE -ne 0 -or -not $wslBundle) {
+    throw "Could not map the extracted bundle path into Ubuntu WSL '$distro'. Extract it to a normal local folder and retry."
 }
 $wslScript = (& wsl.exe --distribution $distro -- wslpath -a (Join-Path $PSScriptRoot "start-worker-wsl.sh")).Trim()
 if ($LASTEXITCODE -ne 0 -or -not $wslScript) {
@@ -51,11 +38,13 @@ if ($LASTEXITCODE -ne 0 -or -not $wslScript) {
 }
 
 Write-Host ""
-Write-Host "Launching the RTX GPU worker inside WSL2 distribution '$distro'."
-Write-Host "You may be asked for your WSL sudo password if Python/venv tools need installing."
+Write-Host "Whisper GPU worker bundle detected."
+Write-Host "Launching inside WSL2 distribution '$distro'."
+Write-Host "No Git installation or repository clone is required."
+Write-Host "You may be asked for your WSL sudo password while installing Python tools."
 Write-Host ""
 
-& wsl.exe --distribution $distro --exec bash $wslScript $wslRepo
+& wsl.exe --distribution $distro --exec bash $wslScript $wslBundle
 if ($LASTEXITCODE -ne 0) {
     throw "The WSL worker exited with code $LASTEXITCODE. Copy the final error block into this chat."
 }
