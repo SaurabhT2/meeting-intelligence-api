@@ -1,9 +1,11 @@
 """Writes local transcription outputs; cloud jobs persist to Supabase instead."""
 from __future__ import annotations
+
 import json
 import logging
 from pathlib import Path
-from typing import Any, Sequence
+from collections.abc import Sequence
+from typing import Any
 from src.transcription_engine import Segment
 
 logger = logging.getLogger("transcribe")
@@ -29,7 +31,9 @@ def write_metadata(metadata: dict[str, Any], output_dir: Path, input_stem: str) 
     output_dir.mkdir(parents=True, exist_ok=True)
     metadata_path = output_dir / metadata_filename(input_stem)
     try:
-        metadata_path.write_text(json.dumps(metadata, indent=2, ensure_ascii=False), encoding="utf-8")
+        metadata_path.write_text(
+            json.dumps(metadata, indent=2, ensure_ascii=False), encoding="utf-8"
+        )
     except OSError as exc:
         raise RuntimeError(f"Failed to write metadata to {metadata_path}: {exc}") from exc
     logger.debug("Metadata written to %s", metadata_path)
