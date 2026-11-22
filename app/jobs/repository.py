@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from threading import RLock
 from uuid import uuid4
 
@@ -54,7 +54,7 @@ class InMemoryJobRepository(JobRepository):
                 if existing_id:
                     return self._jobs[existing_id].job.model_copy(deep=True)
 
-            now = datetime.now(timezone.utc)
+            now = datetime.now(UTC)
             job = TranscriptionJob(
                 job_id=str(uuid4()),
                 status=TranscriptionStatus.QUEUED,
