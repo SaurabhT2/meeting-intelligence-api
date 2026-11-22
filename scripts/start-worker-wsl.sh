@@ -18,8 +18,8 @@ fi
 GPU_NAME="$(nvidia-smi --query-gpu=name --format=csv,noheader | head -n 1)"
 echo "GPU detected: $GPU_NAME"
 
-if ! command -v python3 >/dev/null 2>&1; then
-  echo "Python 3 is not installed. Installing Python, venv and build tools..."
+if ! command -v python3 >/dev/null 2>&1 || ! python3 -m venv --help >/dev/null 2>&1; then
+  echo "Installing Python, venv and build tools..."
   sudo apt-get update
   sudo apt-get install -y python3 python3-venv python3-pip build-essential
 fi
