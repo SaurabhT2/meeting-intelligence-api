@@ -1,4 +1,5 @@
 import hashlib
+import logging
 from pathlib import PurePosixPath
 from typing import Annotated
 from uuid import uuid4
@@ -20,6 +21,7 @@ from app.schemas.transcription import (
 from app.storage.supabase import SupabaseStorage
 
 router = APIRouter(tags=["transcriptions"])
+logger = logging.getLogger(__name__)
 _memory_repository = InMemoryJobRepository()
 _supabase_repository: SupabaseJobRepository | None = None
 _storage: SupabaseStorage | None = None
@@ -125,25 +127,51 @@ def create_upload_session(
     else:
         object_name = f"{uuid4()}{suffix}"
     object_path = f"{account.user_id}/{object_name}"
-    job = durable_repository.create_upload(
-        account.user_id,
-        payload,
-        object_path,
-        idempotency_key=idempotency_key,
-    )
-    stored_path = durable_repository.get_audio_path(account.user_id, job.job_id)
-    if not stored_path:
-        raise HTTPException(
-            status_code=500,
-            detail={"code": "AUDIO_OBJECT_PATH_MISSING"},
+    stage = "create_upload_job"
+    job: TranscriptionJob | None = None
+    try:
+        job = durable_repository.create_upload(
+            account.user_id,
+            payload,
+            object_path,
+            idempotency_key=idempotency_key,
         )
-    signed = private_storage.create_upload_url(stored_path)
-    return UploadSession(
-        job=job,
-        upload_url=signed["signed_url"],
-        upload_token=signed["token"],
-        object_path=stored_path,
-    )
+        stage = "read_audio_object_path"
+        stored_path = durable_repository.get_audio_path(account.user_id, job.job_id)
+        if not stored_path:
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail={"code": "AUDIO_OBJECT_PATH_MISSING"},
+            )
+
+        stage = "create_signed_upload_url"
+        signed = private_storage.create_upload_url(stored_path)
+
+        stage = "build_upload_session_response"
+        return UploadSession(
+            job=job,
+            upload_url=signed["signed_url"],
+            upload_token=signed["token"],
+            object_path=stored_path,
+        )
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.exception(
+            "Shared audio upload session failed at stage=%s job_id=%s",
+            stage,
+            job.job_id if job is not None else "not-created",
+        )
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail={
+                "code": "UPLOAD_SESSION_CREATION_FAILED",
+                "message": (
+                    "The shared upload service could not prepare this recording. "
+                    "No audio upload has started; retry safely."
+                ),
+            },
+        ) from exc
 
 
 @router.post("/{job_id}/complete-upload", response_model=TranscriptionJob)
