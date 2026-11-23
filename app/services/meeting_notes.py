@@ -137,18 +137,22 @@ def _normalise_notes_payload(content: str) -> MeetingNotes:
             payload = nested
             break
 
-    normalised = dict(payload)
-    if not isinstance(normalised.get("executive_summary"), str):
-        normalised["executive_summary"] = _optional_text(normalised.get("summary")) or ""
-    normalised["title"] = _optional_text(normalised.get("title")) or "Meeting notes"
+    executive_summary = payload.get("executive_summary")
+    if not isinstance(executive_summary, str):
+        executive_summary = _optional_text(payload.get("summary")) or ""
+
+    normalised: dict[str, object] = {
+        "title": _optional_text(payload.get("title")) or "Meeting notes",
+        "executive_summary": executive_summary,
+    }
 
     for field in _LIST_FIELDS:
-        values = _collection_items(normalised.get(field), field)
+        values = _collection_items(payload.get(field), field)
         normalised[field] = [
             point for item in values if (point := _normalise_point(item, field)) is not None
         ]
 
-    participants = _collection_items(normalised.get("participants"), "participants")
+    participants = _collection_items(payload.get("participants"), "participants")
     normalised["participants"] = [
         person.strip() for person in participants if isinstance(person, str) and person.strip()
     ]
