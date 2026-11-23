@@ -150,9 +150,7 @@ def _normalise_notes_payload(content: str) -> MeetingNotes:
 
     participants = _collection_items(normalised.get("participants"), "participants")
     normalised["participants"] = [
-        person.strip()
-        for person in participants
-        if isinstance(person, str) and person.strip()
+        person.strip() for person in participants if isinstance(person, str) and person.strip()
     ]
 
     return MeetingNotes.model_validate(normalised)
