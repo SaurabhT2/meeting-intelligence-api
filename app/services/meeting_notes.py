@@ -1,18 +1,161 @@
 import json
+from datetime import date, datetime
 
 import httpx
 
 from app.schemas.meeting_notes import MeetingNotes
 
 SYSTEM_PROMPT = """You create accurate, useful meeting notes from a transcript.
-Return only JSON matching the requested schema. Do not invent facts, attendees,
-owners, dates, decisions, or commitments. Use null when an owner, due date, or
-timestamp is not explicit. Distinguish a proposal from an agreed decision.
-Preserve technical names and numbers. Keep the executive summary concise.
-When transcript segments with timestamps are supplied, attach the closest
+Return only one JSON object matching the requested schema. Every collection
+field must always be a JSON array, including empty arrays when there is no
+content; never use null or an object for key_points, decisions, action_items,
+open_questions, or participants. Do not invent facts, attendees, owners, dates,
+decisions, or commitments. Use null when an owner, due date, or timestamp is
+not explicit. Distinguish a proposal from an agreed decision. Preserve
+technical names and numbers. Keep the executive summary concise. When
+transcript segments with timestamps are supplied, attach the closest
 supporting start timestamp to each key point, decision, action, or question.
 If speakers are labelled, use those labels when identifying participants or
 action owners; never infer a person's real name from a speaker label."""
+
+
+_LIST_FIELDS = ("key_points", "decisions", "action_items", "open_questions")
+_EMPTY_VALUES = {"", "none", "null", "n/a", "na", "[]", "no items", "not applicable"}
+_TEXT_ALIASES = {
+    "key_points": ("point", "key_point", "insight", "summary"),
+    "decisions": ("decision", "text"),
+    "action_items": ("action", "task", "item", "text"),
+    "open_questions": ("question", "text"),
+}
+
+
+def _collection_items(value: object, field: str) -> list[object]:
+    """Coerce common LLM collection shapes into a list without inventing content."""
+    if value is None:
+        return []
+    if isinstance(value, list):
+        return value
+    if isinstance(value, dict):
+        for key in (field, "items", "entries", "values", "results"):
+            nested = value.get(key)
+            if isinstance(nested, list):
+                return nested
+        return [value]
+    if isinstance(value, str):
+        stripped = value.strip()
+        if stripped.casefold() in _EMPTY_VALUES or stripped.casefold().startswith("no "):
+            return []
+        return [stripped]
+    return []
+
+
+def _optional_text(value: object) -> str | None:
+    if isinstance(value, str) and value.strip():
+        return value.strip()
+    return None
+
+
+def _normalise_due_date(value: object) -> str | None:
+    """Accept only explicit calendar dates; discard relative or ambiguous dates."""
+    if isinstance(value, datetime):
+        return value.date().isoformat()
+    if isinstance(value, date):
+        return value.isoformat()
+    if not isinstance(value, str) or not value.strip():
+        return None
+    candidate = value.strip()
+    try:
+        return date.fromisoformat(candidate[:10]).isoformat()
+    except ValueError:
+        pass
+    for pattern in ("%d/%m/%Y", "%d-%m-%Y", "%Y/%m/%d"):
+        try:
+            return datetime.strptime(candidate, pattern).date().isoformat()
+        except ValueError:
+            continue
+    return None
+
+
+def _normalise_point(value: object, field: str) -> dict[str, object] | None:
+    if isinstance(value, str):
+        point: dict[str, object] = {"text": value.strip()}
+    elif isinstance(value, dict):
+        point = dict(value)
+        if not isinstance(point.get("text"), str):
+            for alias in _TEXT_ALIASES.get(field, ("text",)):
+                candidate = point.get(alias)
+                if isinstance(candidate, str) and candidate.strip():
+                    point["text"] = candidate.strip()
+                    break
+    else:
+        return None
+
+    text = _optional_text(point.get("text"))
+    if text is None:
+        return None
+    result: dict[str, object] = {"text": text}
+
+    start_seconds = point.get("start_seconds")
+    if start_seconds is not None:
+        try:
+            numeric_start = float(start_seconds)
+        except (TypeError, ValueError):
+            numeric_start = -1
+        if numeric_start >= 0 and numeric_start < float("inf"):
+            result["start_seconds"] = numeric_start
+
+    if field == "decisions":
+        result["rationale"] = _optional_text(point.get("rationale"))
+    elif field == "action_items":
+        result["owner"] = _optional_text(point.get("owner"))
+        result["due_date"] = _normalise_due_date(point.get("due_date"))
+        result["status"] = _optional_text(point.get("status")) or "open"
+
+    return result
+
+
+def _normalise_notes_payload(content: str) -> MeetingNotes:
+    """Normalise frequent local-model JSON variations, then enforce the API schema."""
+    candidate = content.strip()
+    if candidate.startswith("```"):
+        lines = candidate.splitlines()
+        if lines and lines[0].lstrip().startswith("```"):
+            lines = lines[1:]
+        if lines and lines[-1].strip() == "```":
+            lines = lines[:-1]
+        candidate = "\n".join(lines).strip()
+
+    payload = json.loads(candidate)
+    if not isinstance(payload, dict):
+        raise ValueError("Meeting-notes model response must be a JSON object.")
+
+    for wrapper in ("meeting_notes", "notes", "result"):
+        nested = payload.get(wrapper)
+        if isinstance(nested, dict) and not any(
+            key in payload for key in ("title", "executive_summary", "summary")
+        ):
+            payload = nested
+            break
+
+    normalised = dict(payload)
+    if not isinstance(normalised.get("executive_summary"), str):
+        normalised["executive_summary"] = _optional_text(normalised.get("summary")) or ""
+    normalised["title"] = _optional_text(normalised.get("title")) or "Meeting notes"
+
+    for field in _LIST_FIELDS:
+        values = _collection_items(normalised.get(field), field)
+        normalised[field] = [
+            point for item in values if (point := _normalise_point(item, field)) is not None
+        ]
+
+    participants = _collection_items(normalised.get("participants"), "participants")
+    normalised["participants"] = [
+        person.strip()
+        for person in participants
+        if isinstance(person, str) and person.strip()
+    ]
+
+    return MeetingNotes.model_validate(normalised)
 
 
 class MeetingNotesService:
@@ -53,11 +196,12 @@ class MeetingNotesService:
                     "role": "user",
                     "content": (
                         "Create structured meeting notes from this source data. "
-                        "Return JSON with fields: title, executive_summary, key_points "
-                        "(text,start_seconds), decisions (text,rationale,start_seconds), "
-                        "action_items (text,owner,due_date,status,start_seconds), "
-                        "open_questions (text,start_seconds), participants. "
-                        "Do not add markdown fences.\n\n"
+                        "Return exactly one JSON object with fields: title, executive_summary, "
+                        "key_points (array of text,start_seconds objects), decisions (array of "
+                        "text,rationale,start_seconds objects), action_items (array of "
+                        "text,owner,due_date,status,start_seconds objects), open_questions "
+                        "(array of text,start_seconds objects), participants (array of strings). "
+                        "Use [] for every empty collection, never null. Do not add markdown fences.\n\n"
                         f"Speakers: {json.dumps(speakers or [], ensure_ascii=False)}\n"
                         f"Timestamped segments: {json.dumps(segments or [], ensure_ascii=False)}\n"
                         f"Transcript:\n{transcript}"
@@ -73,7 +217,7 @@ class MeetingNotesService:
         response.raise_for_status()
         body = response.json()
         content = body["choices"][0]["message"]["content"]
-        return MeetingNotes.model_validate_json(content), selected_model
+        return _normalise_notes_payload(content), selected_model
 
     def generate_chunked(
         self,

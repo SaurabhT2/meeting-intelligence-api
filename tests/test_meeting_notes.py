@@ -1,3 +1,5 @@
+import json
+
 import httpx
 import pytest
 
@@ -29,9 +31,10 @@ def test_meeting_notes_client_parses_structured_json() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         assert request.url.path == "/v1/chat/completions"
         assert request.headers["Authorization"] == "Bearer local-key"
-        payload = __import__("json").loads(request.content)
+        payload = json.loads(request.content)
         assert payload["model"] == "qwen2.5:7b-instruct"
         assert "transcript" in payload["messages"][1]["content"].lower()
+        assert "Use [] for every empty collection" in payload["messages"][1]["content"]
         return _response("Planning", "Agreed plan", "Ship pilot")
 
     client = httpx.Client(
@@ -54,6 +57,90 @@ def test_meeting_notes_client_parses_structured_json() -> None:
     assert notes.title == "Planning"
     assert notes.key_points[0].start_seconds == 12
     assert model == "qwen2.5:7b-instruct"
+
+
+def test_meeting_notes_normalises_qwen_null_and_wrapped_collections() -> None:
+    content = {
+        "title": "Pilot planning",
+        "summary": "The team reviewed the pilot.",
+        "key_points": "Reviewed readiness",
+        "decisions": None,
+        "action_items": {
+            "items": [
+                {
+                    "action": "Share the test report",
+                    "owner": "Speaker 1",
+                    "due_date": "next Friday",
+                    "status": "open",
+                }
+            ]
+        },
+        "open_questions": "none",
+        "participants": "Speaker 1",
+    }
+
+    def handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={"choices": [{"message": {"content": json.dumps(content)}}]},
+        )
+
+    client = httpx.Client(
+        base_url="http://local/v1",
+        transport=httpx.MockTransport(handler),
+    )
+    service = MeetingNotesService("http://local/v1", "qwen2.5:7b", client=client)
+
+    notes, _ = service.generate("We reviewed readiness and agreed to share a report.")
+
+    assert notes.executive_summary == "The team reviewed the pilot."
+    assert [point.text for point in notes.key_points] == ["Reviewed readiness"]
+    assert notes.decisions == []
+    assert len(notes.action_items) == 1
+    assert notes.action_items[0].text == "Share the test report"
+    assert notes.action_items[0].owner == "Speaker 1"
+    assert notes.action_items[0].due_date is None
+    assert notes.open_questions == []
+    assert notes.participants == ["Speaker 1"]
+
+
+def test_meeting_notes_normalises_string_entries_and_explicit_dates() -> None:
+    content = {
+        "title": "Planning",
+        "executive_summary": "A plan was discussed.",
+        "key_points": ["The pilot has two phases."],
+        "decisions": [{"decision": "Proceed with discovery", "rationale": "Scope is clear"}],
+        "action_items": [
+            {
+                "task": "Send the proposal",
+                "due_date": "2026-12-01",
+                "status": "open",
+            }
+        ],
+        "open_questions": [{"question": "Who owns rollout?"}],
+        "participants": ["Speaker 1"],
+    }
+
+    def handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={"choices": [{"message": {"content": json.dumps(content)}}]},
+        )
+
+    client = httpx.Client(
+        base_url="http://local/v1",
+        transport=httpx.MockTransport(handler),
+    )
+    service = MeetingNotesService("http://local/v1", "qwen2.5:7b", client=client)
+
+    notes, _ = service.generate("Discussed phases and ownership.")
+
+    assert notes.key_points[0].text == "The pilot has two phases."
+    assert notes.decisions[0].text == "Proceed with discovery"
+    assert notes.decisions[0].rationale == "Scope is clear"
+    assert notes.action_items[0].text == "Send the proposal"
+    assert notes.action_items[0].due_date.isoformat() == "2026-12-01"
+    assert notes.open_questions[0].text == "Who owns rollout?"
 
 
 def test_meeting_notes_rejects_empty_transcript() -> None:
@@ -98,7 +185,7 @@ def test_long_meeting_preserves_timestamps_and_speaker_segments() -> None:
     captured = []
 
     def handler(request: httpx.Request) -> httpx.Response:
-        payload = __import__("json").loads(request.content)
+        payload = json.loads(request.content)
         captured.append(payload["messages"][1]["content"])
         return _response("Meeting", "Summary", f"Point {len(captured)}")
 
