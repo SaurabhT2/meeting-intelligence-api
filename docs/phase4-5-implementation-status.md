@@ -4,110 +4,114 @@ Updated: 2026-11-29
 
 Branch: `feature/phase4-5-executive-memory-agents`
 
-## Phase 4 — first implementation slice
+## Phase 4 — Executive Memory and Intelligence
 
-### Committed
+### Implemented and committed
 
-- Added the additive migration `20261129210000_p4_executive_memory_foundation.sql`.
-- Added owner-private relational foundations for:
-  - memory entities (person, account, project, topic);
-  - entity aliases;
-  - typed entity relationships with optional meeting provenance and validity dates;
-  - evidence-backed observations with transcript/meeting references, evidence offsets, confidence, extraction metadata, and review state;
-  - interaction timeline entries and entity links.
-- Enabled RLS and owner policies on all new tables.
-- Added explicit table grants and indexes for owner-scoped retrieval.
-- Added FastAPI contracts, a service-role-only PostgREST repository adapter, and authenticated API routes for entity and alias management plus observation review.
-- Added API contract tests for authentication, entity type validation, and correction requirements.
-- Added mocked PostgREST repository tests for owner filters, authenticated owner assignment, review updates, idempotent ingestion, relationship queries and timeline filtering.
-- Added a structured-notes ingestion service that maps decisions, action-item candidates, key points and open questions into suggested memory observations.
-- Added deterministic source keys so retried ingestion does not duplicate observations.
-- Connected the local meeting-notes worker to persist observations and upsert one interaction timeline entry per meeting.
-- Exposed relationship CRUD and timeline read endpoints under the authenticated memory API.
-- The ingestion step deliberately does not guess people, accounts or relationships; entity resolution remains a separate step.
+**Executive Memory**
+- Owner-private entities for people, accounts, projects and topics.
+- Alias and relationship management with meeting provenance.
+- Evidence-backed observations with source meeting/transcript, evidence offset, confidence, extraction metadata and review state.
+- User review of suggested observations; a confirmed observation can be attached to a selected entity and its meeting timeline.
+- Interaction timeline with entity links.
+- Owner-scoped keyword search across observations, decisions and meeting summaries.
+- Executive Briefing API aggregates proposed decisions, open/overdue commitments, observations awaiting review and recent interactions.
 
-### API surface
+**Decision Ledger**
+- `memory_decisions` is the current decision projection; `memory_decision_revisions` is append-only history.
+- Meeting-notes worker now extracts decisions as proposed ledger records, with meeting/transcript/evidence provenance.
+- Deterministic source keys and a service-role-only ingestion RPC prevent duplicate decision creation on retries.
+- Revision writes use optimistic concurrency and reject stale expected revision numbers.
+- Explicit supersession links connect an accepted newer decision to an accepted/implemented previous decision. Superseding the previous decision and appending its revision are transactional.
+- Supersession link reads are owner-scoped.
 
-- `GET /api/v1/memory/entities`
-- `POST /api/v1/memory/entities`
-- `PATCH /api/v1/memory/entities/{entity_id}`
-- `DELETE /api/v1/memory/entities/{entity_id}`
-- `GET /api/v1/memory/entities/{entity_id}/aliases`
-- `POST /api/v1/memory/entities/{entity_id}/aliases`
+**Commitment Ledger**
+- Uses existing `public.action_items` as the operational source of truth; no parallel commitment table.
+- Idempotent ingestion, suggested/confirmed/rejected review, carry-forward, due-date preservation, evidence-backed closure and owner-scoped lifecycle events.
+- Authenticated Commitment Ledger Web page with filters, review actions, closure evidence, carry-forward and history.
+
+**Ingestion reliability**
+- Durable `memory_ingestion_runs` tracks status, attempts, extracted counts, errors and timestamps by owner/artifact.
+- Worker marks ingestion succeeded or failed without regenerating meeting notes.
+- Failed runs can be retried from the original stored meeting artifact; observation, decision and timeline writes are idempotent/upsert-safe.
+- Composite foreign keys enforce that ingestion runs cannot reference another owner's artifact or transcript.
+
+### API surface added or extended
+
+- `GET/POST /api/v1/memory/entities`
+- `PATCH/DELETE /api/v1/memory/entities/{entity_id}`
+- `GET/POST /api/v1/memory/entities/{entity_id}/aliases`
 - `GET /api/v1/memory/observations`
 - `PATCH /api/v1/memory/observations/{observation_id}/review`
-- `GET /api/v1/memory/relationships`
-- `POST /api/v1/memory/relationships`
+- `GET/POST /api/v1/memory/relationships`
 - `DELETE /api/v1/memory/relationships/{relationship_id}`
 - `GET /api/v1/memory/timeline`
+- `GET/POST /api/v1/memory/decisions`
+- `GET /api/v1/memory/decisions/{decision_id}`
+- `GET /api/v1/memory/decisions/{decision_id}/revisions`
+- `POST /api/v1/memory/decisions/{decision_id}/revisions`
+- `POST /api/v1/memory/decisions/{decision_id}/supersede`
+- `GET /api/v1/memory/decision-links`
+- `GET /api/v1/memory/search?q=...`
+- `GET /api/v1/memory/briefing`
+- `GET /api/v1/memory/ingestion-runs`
+- `POST /api/v1/memory/ingestion-runs/{run_id}/retry`
+- Existing Commitment API remains under `/api/v1/commitments`.
 
-All repository operations include the authenticated owner ID. The service-role credential remains server-side.
+All write operations derive owner ID from the authenticated account. Service-role credentials remain server-side; privileged RPC execution is not granted to authenticated clients.
 
-### Decision Ledger slice — committed
+### Database migrations applied to the Whisper test project
 
-- Added `memory_decisions` as the current decision projection and `memory_decision_revisions` as the append-only history.
-- Added transactional database RPCs for initial decision creation and revision append. Revision appends lock the current decision row and require the caller's expected revision number, preventing silent lost updates.
-- Each revision snapshots the decision title, text, lifecycle status, change note, and meeting/transcript/evidence provenance.
-- Revision rows reject direct updates and deletes. Parent/account cascade deletion remains permitted for privacy deletion.
-- RPC execution is revoked from public, anon and authenticated roles; only the server-side service role can execute these owner-ID-parameterized functions. API routes obtain owner ID from the authenticated account, never from request payload.
-- Added authenticated routes:
-  - `GET /api/v1/memory/decisions` (optional `status` filter)
-  - `POST /api/v1/memory/decisions`
-  - `GET /api/v1/memory/decisions/{decision_id}`
-  - `GET /api/v1/memory/decisions/{decision_id}/revisions`
-  - `POST /api/v1/memory/decisions/{decision_id}/revisions`
-- Added mocked repository tests and API/schema contract tests. They are authored but have not been executed.
+Project: `nxkooahxizfbqgrsnvjd` (ap-south-1)
 
-## Commitment Ledger slice — revised to use the existing action_items table
+- `p4_action_item_commitment_ledger`
+- `p4_action_item_commitment_fk_indexes`
+- `p4_executive_memory_foundation`
+- `p4_memory_ingestion_idempotency`
+- `p4_decision_ledger`
+- `p4_decision_ingestion_idempotency`
+- `p4_decision_supersession`
+- `p4_memory_ingestion_recovery`
+- `p4_memory_ingestion_owner_fk`
 
-### Live Whisper schema inspected
+RLS is enabled on the new owner-private tables. Authenticated users receive owner-scoped read policies where intended; privileged writes and RPCs are service-role-only. Ingestion run source references are protected by composite owner-matched foreign keys.
 
-- Confirmed the Whisper project (`nxkooahxizfbqgrsnvjd`, ap-south-1) is `ACTIVE_HEALTHY`.
-- The live database already contains `public.action_items` with `owner_id`, `meeting_id`, `text`, `assignee`, `due_date`, `status` (`open/done/dropped`), `evidence_start_seconds`, `carried_from`, and `completed_at`.
-- Existing ownership RLS policy binds rows to `auth.uid() = owner_id`; composite meeting/owner and carry-forward/owner foreign keys are present. The table currently has zero rows.
-- The earlier parallel `memory_commitments` design has been removed. The existing `action_items` table remains the single operational source of truth.
+### Validation completed
 
-### Committed integration
+- Transactional SQL test: decision creation and initial revision.
+- Transactional SQL test: duplicate decision ingestion returns the same row and does not create another revision.
+- Transactional SQL test: stale decision revision is rejected.
+- Transactional SQL test: accepted decision supersession creates an explicit link, marks the previous decision superseded and appends its next revision.
+- Transactional SQL test: ingestion-run identity is stable across retries, attempt count increments, and terminal metrics are persisted.
+- Transactional SQL test: cross-owner artifact and transcript references are rejected by composite foreign keys.
+- Earlier Commitment Ledger SQL test validated duplicate action-item ingestion, confirmation, carry-forward, due-date preservation, chain links, closure evidence and lifecycle events.
+- All SQL test data was rolled back. The test project currently has zero rows in the new Executive Memory, Decision Ledger, supersession-link and ingestion-run tables. Commitment test rows were also rolled back.
+- Backend GitHub Actions passed Ruff lint, Ruff format and Pytest on the Phase 4 API/repository/test changes (run for commit `783dd0ec2fb3d2fec52b6c9d68be27c58cad5d77`).
 
-- Added `20261129233000_p4_action_item_commitment_ledger.sql`:
-  - Reconstructs the base `action_items` table if absent in a fresh environment, without changing its shape when already present.
-  - Adds `source_key`, `review_state`, `closure_evidence`, `closed_by`, and `carried_to`.
-  - Adds owner-scoped `action_item_events` for an auditable lifecycle trail.
-  - Adds transactional, `SECURITY INVOKER` RPCs for idempotent ingestion, review, carry-forward and closure. Execute is restricted to `service_role`.
-- Meeting-notes worker writes extracted action items directly into `public.action_items`; generated items begin as `suggested`, and duplicate ingestion is prevented by a deterministic source key.
-- Carry-forward creates a new action item in the target meeting, links it through `carried_from` and `carried_to`, and preserves the due date unless explicitly changed. Historical rows remain available.
-- Closure updates the existing row to `done` and records required evidence, closing user and timestamp.
-- API routes remain under `/api/v1/commitments`, but read/write the existing `action_items` table and its event history. Listing hides superseded chain rows by default; `include_history=true` exposes them.
+### Web implementation
 
-### Validation and deployment
+- Added `/memory` Executive Memory workspace with overview, Decision Ledger, Memory Review, People & Projects and Timeline sections.
+- Added entity creation, relationship management, observation confirmation/rejection and entity association.
+- Added decision review, revision updates, implementation/reversal actions and supersession controls/history.
+- Added cross-meeting search, briefing panels and failed-ingestion retry controls.
+- Added `/commitments` navigation and Commitment Ledger page.
 
-- Whisper live schema and RLS policy were inspected read-only before migration.
-- Applied to the Whisper test project as migration `p4_action_item_commitment_ledger`; a follow-up index migration `p4_action_item_commitment_fk_indexes` was also applied.
-- Verified live columns, RLS policies, function grants and execution mode. All four RPCs are `SECURITY INVOKER`; authenticated users cannot execute them, while `service_role` can.
-- Ran a transactional SQL integration test covering idempotent ingestion, review confirmation, carry-forward with due-date preservation, chain linkage, closure evidence, closing actor/timestamp, and lifecycle events. The test rolled back its test records; live counts remain `action_items = 0` and `action_item_events = 0`.
-- Supabase Security Advisors show no new findings for the Commitment Ledger. Existing unrelated findings remain on meeting-assistant tables and Auth password protection. Performance Advisors no longer report unindexed foreign keys for the new action-item/ledger relationships; remaining findings are on pre-existing tables.
-- GitHub CI passed for the latest API and SQL changes. No Vercel deployment is planned.
+Web changes are committed to the feature branch, but the GitHub Web workflow jobs returned failure with no runner steps/logs. The Web TypeScript check, lint and production build therefore remain unverified. No Vercel deployment was attempted.
 
-## Validation status
+## Remaining Phase 4 work
 
-- GitHub source review completed for the new files and router integration.
-- GitHub Actions CI passed Ruff lint, Ruff format, and Pytest for the latest API and SQL changes.
-- Commitment Ledger migrations have been applied only to the Whisper test project. Executive Memory foundation, memory-ingestion, and Decision Ledger migrations have not been applied.
-- Cross-account/RLS integration tests and source-deletion tests remain open.
-- Vercel status is failing because the project has hit its build-rate quota; this is expected and is not treated as an application test result.
-- No preview or production deployment was initiated.
+1. Run the real worker → stored notes artifact → memory/decision/commitment ingestion → Web review flow using a fresh test meeting.
+2. Validate Web lint, TypeScript and production build, then test the authenticated browser workflow. This requires a functioning Web CI runner or a local project build.
+3. Add explicit cross-account RLS tests for all memory tables and APIs, plus source deletion/cascade tests.
+4. Improve entity resolution: candidate matching, alias suggestions, and reviewable linking across meetings. The current system deliberately does not auto-merge identities.
+5. Add decision-to-entity linking and reviewable contradiction suggestions. Explicit supersession is implemented; automatic contradiction detection is not.
+6. Add semantic retrieval that unifies Phase 3 transcript/vector search with Phase 4 entities, observations, decisions and commitments. The new Memory Search endpoint is currently keyword-based.
+7. Add equivalent compact memory/decision/commitment experiences to Android and iOS.
+8. Complete product-level privacy export/deletion and retention UX validation.
 
-## Next implementation slice
+## Deployment guardrails
 
-1. Add reviewed entity resolution and link timeline entries to confirmed people, accounts and projects.
-2. Add SQL/RLS integration tests, including cross-account access and source deletion behavior.
-3. Add explicit supersession links and contradiction detection across decisions; the append-only revision ledger is now in place.
-4. Add explicit commitment status transitions, reminders and user-reviewed cross-meeting matching.
-5. Add a recoverable ingestion job/status so memory ingestion failures can be retried without regenerating meeting notes.
-
-## Guardrails
-
-- Personal memory remains private to its owner.
-- Extracted observations remain suggestions until reviewed.
-- No persistent voiceprints in the default path.
-- No production database mutation or Vercel deployment under the current quota hold.
+- Continue using the Whisper Supabase test project for validation.
+- No production database migration or Vercel deployment until separately approved.
+- Vercel build quota remains exhausted; commits may show a Vercel status failure, which is not evidence of an application build or runtime failure.
+- Keep zero-cost/free-tier infrastructure as the default.
