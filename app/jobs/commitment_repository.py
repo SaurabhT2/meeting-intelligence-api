@@ -6,7 +6,7 @@ import httpx
 
 
 class CommitmentRepository:
-    """Owner-scoped persistence for commitments extracted from meeting notes."""
+    """Owner-scoped Commitment Ledger backed by the existing action_items table."""
 
     def __init__(
         self,
@@ -47,7 +47,7 @@ class CommitmentRepository:
         identity = {
             "meeting_id": meeting_id,
             "index": index,
-            "description": " ".join(str(item.get("text") or "").split()).casefold(),
+            "text": " ".join(str(item.get("text") or "").split()).casefold(),
             "assignee": " ".join(str(item.get("owner") or "").split()).casefold(),
             "due_date": str(item.get("due_date") or ""),
         }
@@ -62,26 +62,24 @@ class CommitmentRepository:
         artifact_id: str | None,
         notes: dict[str, Any],
     ) -> dict[str, int]:
+        del transcript_id, artifact_id  # Provenance is meeting_id + evidence offset on action_items.
         items = notes.get("action_items") or []
         inserted_count = 0
         for index, item in enumerate(items):
-            description = str(item.get("text") or "").strip()
-            if not description:
+            text = str(item.get("text") or "").strip()
+            if not text:
                 continue
-            source_key = self._source_key(meeting_id, index, item)
             result = self._request(
                 "POST",
-                "/rpc/ingest_memory_commitment",
+                "/rpc/ingest_action_item_commitment",
                 json={
                     "p_owner_id": owner_id,
-                    "p_source_action_key": source_key,
-                    "p_description": description,
-                    "p_assignee_label": item.get("owner"),
-                    "p_due_date": item.get("due_date"),
                     "p_meeting_id": meeting_id,
-                    "p_transcript_id": transcript_id,
-                    "p_artifact_id": artifact_id,
+                    "p_text": text,
+                    "p_assignee": item.get("owner"),
+                    "p_due_date": item.get("due_date"),
                     "p_evidence_start_seconds": item.get("start_seconds"),
+                    "p_source_key": self._source_key(meeting_id, index, item),
                 },
             )
             if isinstance(result, list):
@@ -110,13 +108,13 @@ class CommitmentRepository:
             params["status"] = f"eq.{status}"
         if review_state:
             params["review_state"] = f"eq.{review_state}"
-        return self._request("GET", "/memory_commitments", params=params) or []
+        return self._request("GET", "/action_items", params=params) or []
 
     def get_commitment(self, owner_id: str, commitment_id: str) -> dict[str, Any] | None:
         rows = (
             self._request(
                 "GET",
-                "/memory_commitments",
+                "/action_items",
                 params={
                     "select": "*",
                     "id": f"eq.{commitment_id}",
@@ -132,11 +130,11 @@ class CommitmentRepository:
         return (
             self._request(
                 "GET",
-                "/memory_commitment_events",
+                "/action_item_events",
                 params={
                     "select": "*",
                     "owner_id": f"eq.{owner_id}",
-                    "commitment_id": f"eq.{commitment_id}",
+                    "action_item_id": f"eq.{commitment_id}",
                     "order": "created_at.asc",
                     "limit": "500",
                 },
@@ -147,10 +145,10 @@ class CommitmentRepository:
     def review(self, owner_id: str, commitment_id: str, review_state: str) -> dict[str, Any] | None:
         result = self._request(
             "POST",
-            "/rpc/review_memory_commitment",
+            "/rpc/review_action_item_commitment",
             json={
                 "p_owner_id": owner_id,
-                "p_commitment_id": commitment_id,
+                "p_action_item_id": commitment_id,
                 "p_review_state": review_state,
                 "p_actor_id": owner_id,
             },
@@ -167,10 +165,10 @@ class CommitmentRepository:
     ) -> dict[str, Any] | None:
         result = self._request(
             "POST",
-            "/rpc/carry_forward_memory_commitment",
+            "/rpc/carry_forward_action_item_commitment",
             json={
                 "p_owner_id": owner_id,
-                "p_commitment_id": commitment_id,
+                "p_action_item_id": commitment_id,
                 "p_to_meeting_id": meeting_id,
                 "p_due_date": due_date,
                 "p_set_due_date": update_due_date,
@@ -184,10 +182,10 @@ class CommitmentRepository:
     ) -> dict[str, Any] | None:
         result = self._request(
             "POST",
-            "/rpc/close_memory_commitment",
+            "/rpc/close_action_item_commitment",
             json={
                 "p_owner_id": owner_id,
-                "p_commitment_id": commitment_id,
+                "p_action_item_id": commitment_id,
                 "p_closure_evidence": closure_evidence,
                 "p_actor_id": owner_id,
             },
