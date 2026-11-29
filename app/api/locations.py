@@ -1,4 +1,5 @@
 from datetime import datetime
+from functools import lru_cache
 from typing import Annotated
 from uuid import UUID
 
@@ -23,6 +24,7 @@ from app.schemas.locations import (
 router = APIRouter(tags=["locations"])
 
 
+@lru_cache(maxsize=1)
 def get_location_repository() -> LocationRepository | None:
     settings = get_settings()
     if (
