@@ -143,7 +143,10 @@ def test_disabling_global_exact_revokes_meeting_exact_consent() -> None:
             assert __import__("json").loads(request.content)["allow_exact"] is False
             assert request.url.params.get("allow_exact") == "eq.true"
             return httpx.Response(204)
-        if request.url.path.endswith("/meeting_location_consent_events") and request.method == "POST":
+        if (
+            request.url.path.endswith("/meeting_location_consent_events")
+            and request.method == "POST"
+        ):
             return httpx.Response(201, json=[])
         return httpx.Response(404, json={"message": "unexpected request"})
 
