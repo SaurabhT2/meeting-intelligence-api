@@ -257,7 +257,10 @@ def get_meeting_audio_download(
         settings.supabase_service_role_key,
         settings.audio_storage_bucket,
     )
-    result = storage.create_signed_download_url(object_path, expires_in_seconds=900)
+    try:
+        result = storage.create_signed_download_url(object_path, expires_in_seconds=900)
+    finally:
+        storage.close()
     return MeetingAudioDownload(
         url=result["signed_url"],
         expires_in_seconds=result["expires_in_seconds"],
