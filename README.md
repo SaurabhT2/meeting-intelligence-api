@@ -11,7 +11,7 @@ Shared backend for Transcribe AI web and Android clients, private audio storage,
 - W0.8: optional pyannote speaker diarization and timestamp-to-speaker alignment.
 - W0.9: bounded chunked meeting-notes generation for long recordings, preserving segment timestamps and speaker attribution.
 - W1.2: explicit CORS allow-list for the browser client.
-- P3: evidence-grounded per-meeting and cross-meeting Q&A, saved answers, and a durable local-inference assistant queue with owner-scoped polling.\n- P5: evidence-grounded specialist agents, cross-meeting My Actions, timezone-aware reminders, ICS export, signed webhooks, permission-scoped MCP, approval-gated workflow proposals, a leased internal-action worker and an automatically scheduled Supabase Edge worker. External OAuth and push delivery remain configuration-gated.
+- P3: evidence-grounded per-meeting and cross-meeting Q&A, saved answers, and a durable local-inference assistant queue with owner-scoped polling.\n- P5: evidence-grounded specialist agents, cross-meeting My Actions, timezone-aware reminders, ICS export, signed webhooks, permission-scoped MCP, approval-gated workflow proposals, a leased internal-action worker and an automatically scheduled Supabase Edge worker. Provider-specific OAuth adapters and push delivery remain outstanding.
 
 ## Local development
 
