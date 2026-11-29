@@ -62,6 +62,7 @@ class MeetingNotesWorker:
             transcript = meeting.get("transcript") or ""
             if not transcript.strip():
                 raise ValueError("MEETING_TRANSCRIPT_EMPTY")
+            human_notes = self.queue.get_human_notes(claimed.owner_id, claimed.meeting_id)
             template = None
             if claimed.template_id:
                 template = self.queue.get_template(claimed.owner_id, claimed.template_id)
@@ -73,6 +74,7 @@ class MeetingNotesWorker:
                 speakers=meeting.get("speakers") or [],
                 model_override=claimed.requested_model,
                 template=template,
+                human_notes=human_notes,
                 chunk_chars=settings.meeting_notes_chunk_chars,
                 max_chunks=settings.meeting_notes_max_chunks,
             )
