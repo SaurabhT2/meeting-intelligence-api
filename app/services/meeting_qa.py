@@ -4,6 +4,8 @@ from typing import Any
 
 import httpx
 
+PROMPT_VERSION = "phase3-grounded-qa-v1"
+
 SYSTEM_PROMPT = """You are Meeting Intelligence, a source-grounded meeting assistant.
 Answer only from the supplied meeting evidence. Do not use outside knowledge or infer
 unstated facts. Every factual claim must be supported by one or more supplied evidence IDs.
@@ -115,6 +117,7 @@ class MeetingQAService:
             "unanswered_questions": self._string_list(payload.get("unanswered_questions")),
             "contradictions": self._string_list(payload.get("contradictions")),
             "model": model_override or self.model,
+            "prompt_version": PROMPT_VERSION,
         }
 
     @staticmethod
@@ -132,6 +135,7 @@ class MeetingQAService:
             "unanswered_questions": [],
             "contradictions": [],
             "model": self.model,
+            "prompt_version": PROMPT_VERSION,
         }
 
 
