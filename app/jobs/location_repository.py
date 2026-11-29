@@ -45,12 +45,15 @@ class LocationRepository:
         result: list[dict] = []
         offset = 0
         while True:
-            rows = self._request(
-                "GET",
-                f"/{table}",
-                params={"select": "*", "owner_id": f"eq.{owner_id}", "order": "created_at.asc"},
-                headers={"Range": f"{offset}-{offset + 499}"},
-            ) or []
+            rows = (
+                self._request(
+                    "GET",
+                    f"/{table}",
+                    params={"select": "*", "owner_id": f"eq.{owner_id}", "order": "created_at.asc"},
+                    headers={"Range": f"{offset}-{offset + 499}"},
+                )
+                or []
+            )
             result.extend(rows)
             if len(rows) < 500:
                 return result
@@ -59,22 +62,28 @@ class LocationRepository:
     def _delete(self, table: str, owner_id: str, extra: dict[str, str] | None = None) -> int:
         params = {"owner_id": f"eq.{owner_id}"}
         params.update(extra or {})
-        rows = self._request(
-            "DELETE", f"/{table}", params=params, headers={"Prefer": "return=representation"}
-        ) or []
+        rows = (
+            self._request(
+                "DELETE", f"/{table}", params=params, headers={"Prefer": "return=representation"}
+            )
+            or []
+        )
         return len(rows)
 
     def list_meetings(self, owner_id: str, limit: int = 100) -> list[dict[str, Any]]:
-        return self._request(
-            "GET",
-            "/meetings",
-            params={
-                "select": "id,title,started_at,ended_at,source",
-                "owner_id": f"eq.{owner_id}",
-                "order": "started_at.desc",
-                "limit": str(min(max(limit, 1), 200)),
-            },
-        ) or []
+        return (
+            self._request(
+                "GET",
+                "/meetings",
+                params={
+                    "select": "id,title,started_at,ended_at,source",
+                    "owner_id": f"eq.{owner_id}",
+                    "order": "started_at.desc",
+                    "limit": str(min(max(limit, 1), 200)),
+                },
+            )
+            or []
+        )
 
     def get_preferences(self, owner_id: str) -> dict[str, Any]:
         rows = self._request(
@@ -284,17 +293,20 @@ class LocationRepository:
         return self._snapshot_response(rows[0])
 
     def list_meeting_snapshots(self, owner_id: str, meeting_id: str) -> list[dict[str, Any]]:
-        rows = self._request(
-            "GET",
-            "/meeting_location_snapshots",
-            params={
-                "select": "*",
-                "owner_id": f"eq.{owner_id}",
-                "meeting_id": f"eq.{meeting_id}",
-                "order": "captured_at.asc",
-                "limit": "100",
-            },
-        ) or []
+        rows = (
+            self._request(
+                "GET",
+                "/meeting_location_snapshots",
+                params={
+                    "select": "*",
+                    "owner_id": f"eq.{owner_id}",
+                    "meeting_id": f"eq.{meeting_id}",
+                    "order": "captured_at.asc",
+                    "limit": "100",
+                },
+            )
+            or []
+        )
         return [self._snapshot_response(row) for row in rows]
 
     def search(
@@ -314,21 +326,24 @@ class LocationRepository:
                 raise ValueError("A radius search requires latitude and longitude.")
             if not 1 <= radius_meters <= 100_000:
                 raise ValueError("Search radius must be between 1 and 100,000 metres.")
-        rows = self._request(
-            "POST",
-            "/rpc/search_meeting_locations",
-            json={
-                "p_owner_id": owner_id,
-                "p_query": query,
-                "p_from": from_at,
-                "p_to": to_at,
-                "p_latitude": latitude,
-                "p_longitude": longitude,
-                "p_radius_meters": radius_meters,
-                "p_entity_id": entity_id,
-                "p_limit": min(max(limit, 1), 500),
-            },
-        ) or []
+        rows = (
+            self._request(
+                "POST",
+                "/rpc/search_meeting_locations",
+                json={
+                    "p_owner_id": owner_id,
+                    "p_query": query,
+                    "p_from": from_at,
+                    "p_to": to_at,
+                    "p_latitude": latitude,
+                    "p_longitude": longitude,
+                    "p_radius_meters": radius_meters,
+                    "p_entity_id": entity_id,
+                    "p_limit": min(max(limit, 1), 500),
+                },
+            )
+            or []
+        )
         # A snapshot can be linked to both an account and a project. Return one
         # timeline/search row per physical capture while retaining the first link.
         unique: dict[str, dict[str, Any]] = {}
@@ -394,16 +409,19 @@ class LocationRepository:
         return rows[0]
 
     def delete_association(self, owner_id: str, snapshot_id: str, entity_id: str) -> bool:
-        rows = self._request(
-            "DELETE",
-            "/meeting_location_entity_links",
-            params={
-                "owner_id": f"eq.{owner_id}",
-                "snapshot_id": f"eq.{snapshot_id}",
-                "entity_id": f"eq.{entity_id}",
-            },
-            headers={"Prefer": "return=representation"},
-        ) or []
+        rows = (
+            self._request(
+                "DELETE",
+                "/meeting_location_entity_links",
+                params={
+                    "owner_id": f"eq.{owner_id}",
+                    "snapshot_id": f"eq.{snapshot_id}",
+                    "entity_id": f"eq.{entity_id}",
+                },
+                headers={"Prefer": "return=representation"},
+            )
+            or []
+        )
         return bool(rows)
 
     def travel_timeline(
@@ -421,8 +439,10 @@ class LocationRepository:
                 for key in ("latitude", "longitude")
             ):
                 distance = self._distance_meters(
-                    previous["latitude"], previous["longitude"],
-                    item["latitude"], item["longitude"],
+                    previous["latitude"],
+                    previous["longitude"],
+                    item["latitude"],
+                    item["longitude"],
                 )
             item["straight_line_distance_from_previous_meters"] = distance
             timeline.append(item)
@@ -471,9 +491,9 @@ class LocationRepository:
         }
 
     def delete_snapshot(self, owner_id: str, snapshot_id: str) -> bool:
-        return bool(self._delete(
-            "meeting_location_snapshots", owner_id, {"id": f"eq.{snapshot_id}"}
-        ))
+        return bool(
+            self._delete("meeting_location_snapshots", owner_id, {"id": f"eq.{snapshot_id}"})
+        )
 
     def delete_meeting_location_data(self, owner_id: str, meeting_id: str) -> dict[str, int]:
         snapshots = self._delete(
