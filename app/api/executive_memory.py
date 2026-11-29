@@ -57,7 +57,7 @@ def require_repository(
     dependencies=[Depends(get_current_account), Depends(require_repository)],
 )
 def executive_memory_retention_policy() -> dict:
-    # The policy is fixed by product policy; source meetings, transcripts and commitments are excluded.
+    # Fixed product policy; source meetings, transcripts and commitments are excluded.
     return {
         "policy_id": "executive-memory-365d-v1",
         "retention_days": 365,
