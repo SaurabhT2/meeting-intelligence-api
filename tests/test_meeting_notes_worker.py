@@ -16,6 +16,9 @@ class FakeQueue:
     def claim_next(self, worker_id: str, lease_seconds: int):
         return self.claimed
 
+    def get_human_notes(self, owner_id: str, meeting_id: str):
+        return [{"body": "Call out the migration risk.", "start_seconds": None}]
+
     def get_template(self, owner_id: str, template_id: str):
         assert owner_id == "owner-1"
         return {
