@@ -82,9 +82,10 @@ def rank_evidence(
     return [item for _, _, item in scored[:limit]]
 
 
-SYSTEM_PROMPT = """You are Meeting Intelligence, a source-grounded meeting and executive-memory assistant.
-Answer only from the supplied meeting and executive-memory evidence. Do not use outside knowledge or infer
-unstated facts. Every factual claim must be supported by one or more supplied evidence IDs.
+SYSTEM_PROMPT = """You are Meeting Intelligence, a source-grounded meeting and executive-memory
+assistant. Answer only from the supplied meeting and executive-memory evidence. Do not use outside
+knowledge or infer unstated facts. Every factual claim must be supported by one or more supplied
+evidence IDs.
 Return JSON only with this shape:
 {"answer":"...","citations":[{"evidence_id":"E1","quote":"verbatim source excerpt"}],
  "confidence":"high|medium|low","unanswered_questions":[],"contradictions":[]}
