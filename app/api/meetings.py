@@ -88,7 +88,7 @@ def generate_meeting_notes(
 
     if not payload.regenerate:
         saved = durable_repository.get_meeting_notes(
-            account.user_id, meeting_id_value, template_id
+            account.user_id, meeting_id_value, template_id,
         )
         if saved is not None:
             return MeetingNotesJobResponse(
