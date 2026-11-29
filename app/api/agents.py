@@ -67,9 +67,7 @@ _AGENT_INSTRUCTIONS = {
         "Act as the Commitment Agent. Identify owner, recipient, due date and whether "
         "carry-forward needs review."
     ),
-    "follow-up": (
-        "Act as the Follow-up Agent. Prepare a concise draft; do not claim it was sent."
-    ),
+    "follow-up": ("Act as the Follow-up Agent. Prepare a concise draft; do not claim it was sent."),
     "briefing": (
         "Act as the Briefing Agent. Produce a concise, prioritised briefing with source citations."
     ),
@@ -91,9 +89,7 @@ _AGENT_INSTRUCTIONS = {
 def _repositories() -> tuple[ExecutiveMemoryRepository, CommitmentRepository]:
     settings = get_settings()
     if not settings.supabase_url or not settings.supabase_service_role_key:
-        raise HTTPException(
-            status_code=503, detail={"code": "EXECUTIVE_MEMORY_STORE_REQUIRED"}
-        )
+        raise HTTPException(status_code=503, detail={"code": "EXECUTIVE_MEMORY_STORE_REQUIRED"})
     return (
         ExecutiveMemoryRepository(settings.supabase_url, settings.supabase_service_role_key),
         CommitmentRepository(settings.supabase_url, settings.supabase_service_role_key),
@@ -127,9 +123,7 @@ def run_agent(
     commitments = commitment_repository.list_commitments(
         account.user_id, status="open", review_state="confirmed", limit=100
     )
-    memory_results = memory_repository.search_memory(
-        account.user_id, payload.question, limit=30
-    )
+    memory_results = memory_repository.search_memory(account.user_id, payload.question, limit=30)
 
     if payload.entity_id:
         entity_context = memory_repository.get_entity_context(
@@ -140,8 +134,7 @@ def run_agent(
         memory_results = {
             "entities": [entity_context["entity"]],
             "aliases": [
-                {**alias, "entity": entity_context["entity"]}
-                for alias in entity_context["aliases"]
+                {**alias, "entity": entity_context["entity"]} for alias in entity_context["aliases"]
             ],
             "observations": entity_context["observations"],
             "decisions": entity_context["decisions"],
@@ -152,9 +145,7 @@ def run_agent(
     if payload.meeting_ids:
         durable = require_job_repository(job_repository)
         if not isinstance(durable, SupabaseJobRepository):
-            raise HTTPException(
-                status_code=503, detail={"code": "DURABLE_SYNC_STORE_REQUIRED"}
-            )
+            raise HTTPException(status_code=503, detail={"code": "DURABLE_SYNC_STORE_REQUIRED"})
         for index, meeting_id in enumerate(payload.meeting_ids):
             meeting = durable.get_meeting(account.user_id, str(meeting_id))
             if meeting is None:
@@ -207,20 +198,15 @@ def run_agent(
     instruction = (
         f"{_AGENT_INSTRUCTIONS[agent_name]} "
         "Answer only from the supplied source evidence. Do not assume an action was completed. "
-        "Distinguish suggestions from confirmed records. User request: "
-        + payload.question
+        "Distinguish suggestions from confirmed records. User request: " + payload.question
     )
     result = service.answer(instruction, selected)
     proposed_action = None
     if payload.create_proposal:
         if agent_name not in {"follow-up", "workflow", "escalation", "commitment"}:
-            raise HTTPException(
-                status_code=422, detail={"code": "AGENT_CANNOT_CREATE_PROPOSAL"}
-            )
+            raise HTTPException(status_code=422, detail={"code": "AGENT_CANNOT_CREATE_PROPOSAL"})
         if not payload.idempotency_key:
-            raise HTTPException(
-                status_code=422, detail={"code": "IDEMPOTENCY_KEY_REQUIRED"}
-            )
+            raise HTTPException(status_code=422, detail={"code": "IDEMPOTENCY_KEY_REQUIRED"})
         if result.get("abstained") or not result.get("citations"):
             raise HTTPException(
                 status_code=422,
@@ -238,9 +224,7 @@ def run_agent(
                 "question": payload.question,
             },
             "evidence": result["citations"],
-            "source_meeting_id": (
-                str(payload.meeting_ids[0]) if payload.meeting_ids else None
-            ),
+            "source_meeting_id": (str(payload.meeting_ids[0]) if payload.meeting_ids else None),
             "idempotency_key": payload.idempotency_key,
         }
         created = workflow_repo.create_action(account.user_id, proposal_payload)

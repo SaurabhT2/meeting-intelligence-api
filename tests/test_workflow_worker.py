@@ -126,8 +126,6 @@ def test_worker_sends_hmac_signed_webhook(monkeypatch) -> None:
     worker = WorkflowWorker(repository, "test-worker", client=client)
 
     assert worker.process_webhook() is True
-    expected = hmac.new(
-        b"test-signing-secret", captured["body"], hashlib.sha256
-    ).hexdigest()
+    expected = hmac.new(b"test-signing-secret", captured["body"], hashlib.sha256).hexdigest()
     assert captured["signature"] == f"sha256={expected}"
     assert captured["completed"] == ("delivery-1", "test-worker", 204)

@@ -189,9 +189,7 @@ def propose_workflow_rollback(
             account.user_id, str(action_id), payload.model_dump()
         )
     except LookupError as exc:
-        raise HTTPException(
-            status_code=404, detail={"code": "WORKFLOW_ACTION_NOT_FOUND"}
-        ) from exc
+        raise HTTPException(status_code=404, detail={"code": "WORKFLOW_ACTION_NOT_FOUND"}) from exc
     except Exception as exc:
         response_status = getattr(getattr(exc, "response", None), "status_code", None)
         if response_status in {400, 409}:

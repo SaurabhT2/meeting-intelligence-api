@@ -47,9 +47,7 @@ def export_calendar(
         raise HTTPException(status_code=503, detail={"code": "DURABLE_SYNC_STORE_REQUIRED"})
     commitments = CommitmentRepository(
         settings.supabase_url, settings.supabase_service_role_key
-    ).list_commitments(
-        account.user_id, status="open", review_state="confirmed", limit=200
-    )
+    ).list_commitments(account.user_id, status="open", review_state="confirmed", limit=200)
     lines = [
         "BEGIN:VCALENDAR",
         "VERSION:2.0",
@@ -62,16 +60,18 @@ def export_calendar(
         if not due_date:
             continue
         due = str(due_date).replace("-", "")
-        lines.extend([
-            "BEGIN:VTODO",
-            f"UID:commitment-{item['id']}@meeting-intelligence",
-            f"DTSTAMP:{datetime.now(UTC).strftime('%Y%m%dT%H%M%SZ')}",
-            f"DUE;VALUE=DATE:{due}",
-            f"SUMMARY:{_ics_escape(str(item.get('text') or 'Commitment'))}",
-            f"DESCRIPTION:{_ics_escape('Meeting: ' + str(item.get('meeting_id') or 'unknown'))}",
-            "STATUS:NEEDS-ACTION",
-            "END:VTODO",
-        ])
+        lines.extend(
+            [
+                "BEGIN:VTODO",
+                f"UID:commitment-{item['id']}@meeting-intelligence",
+                f"DTSTAMP:{datetime.now(UTC).strftime('%Y%m%dT%H%M%SZ')}",
+                f"DUE;VALUE=DATE:{due}",
+                f"SUMMARY:{_ics_escape(str(item.get('text') or 'Commitment'))}",
+                f"DESCRIPTION:{_ics_escape('Meeting: ' + str(item.get('meeting_id') or 'unknown'))}",
+                "STATUS:NEEDS-ACTION",
+                "END:VTODO",
+            ]
+        )
     for meeting_id in durable.list_meeting_ids(account.user_id, limit=200):
         meeting = durable.get_meeting(account.user_id, str(meeting_id))
         if not meeting:
@@ -81,17 +81,20 @@ def export_calendar(
             continue
         end = _ics_datetime(meeting.get("ended_at"))
         if not end:
-            end = (datetime.strptime(start, "%Y%m%dT%H%M%SZ").replace(tzinfo=UTC)
-                   + timedelta(hours=1)).strftime("%Y%m%dT%H%M%SZ")
-        lines.extend([
-            "BEGIN:VEVENT",
-            f"UID:meeting-{meeting_id}@meeting-intelligence",
-            f"DTSTAMP:{datetime.now(UTC).strftime('%Y%m%dT%H%M%SZ')}",
-            f"DTSTART:{start}",
-            f"DTEND:{end}",
-            f"SUMMARY:{_ics_escape(str(meeting.get('title') or 'Meeting'))}",
-            "END:VEVENT",
-        ])
+            end = (
+                datetime.strptime(start, "%Y%m%dT%H%M%SZ").replace(tzinfo=UTC) + timedelta(hours=1)
+            ).strftime("%Y%m%dT%H%M%SZ")
+        lines.extend(
+            [
+                "BEGIN:VEVENT",
+                f"UID:meeting-{meeting_id}@meeting-intelligence",
+                f"DTSTAMP:{datetime.now(UTC).strftime('%Y%m%dT%H%M%SZ')}",
+                f"DTSTART:{start}",
+                f"DTEND:{end}",
+                f"SUMMARY:{_ics_escape(str(meeting.get('title') or 'Meeting'))}",
+                "END:VEVENT",
+            ]
+        )
     lines.append("END:VCALENDAR")
     body = "\r\n".join(lines) + "\r\n"
     return Response(

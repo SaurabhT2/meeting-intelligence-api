@@ -24,10 +24,7 @@ def _validate_webhook_target(url: str) -> None:
     if host.lower() in {"localhost", "localhost.localdomain"} or host.lower().endswith(".local"):
         raise ValueError("Webhook target resolves to a local hostname.")
     addresses = {
-        item[4][0]
-        for item in socket.getaddrinfo(
-            host, parsed.port or 443, type=socket.SOCK_STREAM
-        )
+        item[4][0] for item in socket.getaddrinfo(host, parsed.port or 443, type=socket.SOCK_STREAM)
     }
     if not addresses:
         raise ValueError("Webhook target has no DNS address.")
@@ -121,13 +118,14 @@ class WorkflowWorker:
             else:
                 retry = response.status_code >= 500 or response.status_code in {408, 429}
                 self.repository.fail_webhook_delivery(
-                    delivery_id, self.worker_id, response.status_code,
-                    f"Webhook returned HTTP {response.status_code}", retry,
+                    delivery_id,
+                    self.worker_id,
+                    response.status_code,
+                    f"Webhook returned HTTP {response.status_code}",
+                    retry,
                 )
         except Exception as exc:
-            self.repository.fail_webhook_delivery(
-                delivery_id, self.worker_id, None, str(exc), True
-            )
+            self.repository.fail_webhook_delivery(delivery_id, self.worker_id, None, str(exc), True)
         return True
 
     def run_once(self) -> bool:

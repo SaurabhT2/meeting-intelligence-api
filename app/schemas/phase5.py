@@ -86,9 +86,14 @@ class WebhookSubscriptionCreate(APIModel):
     @classmethod
     def validate_events(cls, value: list[str]) -> list[str]:
         allowed = {
-            "action.proposed", "approval.granted", "approval.rejected",
-            "action.execution_started", "action.execution_succeeded",
-            "action.execution_failed", "action.retry_scheduled", "*",
+            "action.proposed",
+            "approval.granted",
+            "approval.rejected",
+            "action.execution_started",
+            "action.execution_succeeded",
+            "action.execution_failed",
+            "action.retry_scheduled",
+            "*",
         }
         if any(event not in allowed for event in value):
             raise ValueError("Unsupported webhook event type.")

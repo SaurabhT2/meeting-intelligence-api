@@ -11,6 +11,7 @@ Optional integrations:
 
 The runner never deploys or prints credentials. SQL fixtures are rolled back.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -49,9 +50,7 @@ def run_check(
     if show_command:
         print("$ " + " ".join(command), flush=True)
     try:
-        completed = subprocess.run(
-            command, cwd=cwd, text=True, check=False, timeout=timeout
-        )
+        completed = subprocess.run(command, cwd=cwd, text=True, check=False, timeout=timeout)
         status = "passed" if completed.returncode == 0 else "failed"
         detail = f"exit_code={completed.returncode}"
     except subprocess.TimeoutExpired:
@@ -98,15 +97,11 @@ def run_android_checks(required: bool) -> list[dict[str, Any]]:
             )
         ]
 
-    checks = [
-        run_check("Android unit tests", [str(wrapper), "testDebugUnitTest"], repo, 2400)
-    ]
+    checks = [run_check("Android unit tests", [str(wrapper), "testDebugUnitTest"], repo, 2400)]
     adb = shutil.which("adb")
     devices = ""
     if adb:
-        probe = subprocess.run(
-            [adb, "devices"], text=True, capture_output=True, check=False
-        )
+        probe = subprocess.run([adb, "devices"], text=True, capture_output=True, check=False)
         devices = probe.stdout
     emulator_ready = bool(adb) and any(
         line.rstrip().endswith("\tdevice") for line in devices.splitlines()[1:]
@@ -133,9 +128,7 @@ def run_android_checks(required: bool) -> list[dict[str, Any]]:
 
 
 def run_web_checks(required: bool) -> dict[str, Any]:
-    repo_value = os.environ.get(
-        "WEB_REPO", str(ROOT.parent / "whisper-platform-web")
-    ).strip()
+    repo_value = os.environ.get("WEB_REPO", str(ROOT.parent / "whisper-platform-web")).strip()
     repo = Path(repo_value).resolve()
     package_file = repo / "package.json"
     if not package_file.is_file():

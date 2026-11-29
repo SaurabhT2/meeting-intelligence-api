@@ -18,21 +18,15 @@ router = APIRouter(tags=["mcp"])
 TOOLS = [
     {
         "name": "list_my_actions",
-        "description": (
-            "List the authenticated user's open, confirmed cross-meeting actions."
-        ),
+        "description": ("List the authenticated user's open, confirmed cross-meeting actions."),
         "inputSchema": {
             "type": "object",
-            "properties": {
-                "limit": {"type": "integer", "minimum": 1, "maximum": 100}
-            },
+            "properties": {"limit": {"type": "integer", "minimum": 1, "maximum": 100}},
         },
     },
     {
         "name": "list_commitments",
-        "description": (
-            "List the authenticated user's commitments and their review state."
-        ),
+        "description": ("List the authenticated user's commitments and their review state."),
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -61,9 +55,7 @@ TOOLS = [
     },
     {
         "name": "search_memory",
-        "description": (
-            "Search only the authenticated user's permitted executive memory."
-        ),
+        "description": ("Search only the authenticated user's permitted executive memory."),
         "inputSchema": {
             "type": "object",
             "required": ["query"],
@@ -111,16 +103,10 @@ TOOLS = [
 def _stores() -> tuple[ExecutiveMemoryRepository, CommitmentRepository]:
     settings = get_settings()
     if not settings.supabase_url or not settings.supabase_service_role_key:
-        raise HTTPException(
-            status_code=503, detail={"code": "MCP_DATA_STORE_REQUIRED"}
-        )
+        raise HTTPException(status_code=503, detail={"code": "MCP_DATA_STORE_REQUIRED"})
     return (
-        ExecutiveMemoryRepository(
-            settings.supabase_url, settings.supabase_service_role_key
-        ),
-        CommitmentRepository(
-            settings.supabase_url, settings.supabase_service_role_key
-        ),
+        ExecutiveMemoryRepository(settings.supabase_url, settings.supabase_service_role_key),
+        CommitmentRepository(settings.supabase_url, settings.supabase_service_role_key),
     )
 
 
@@ -128,9 +114,7 @@ def _stores() -> tuple[ExecutiveMemoryRepository, CommitmentRepository]:
 def mcp_json_rpc(
     request: McpRequest,
     account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
-    workflow_repository: Annotated[
-        WorkflowRepository | None, Depends(get_workflow_repository)
-    ],
+    workflow_repository: Annotated[WorkflowRepository | None, Depends(get_workflow_repository)],
 ) -> dict:
     if request.method == "initialize":
         return {
@@ -167,9 +151,7 @@ def mcp_json_rpc(
     repository = require_workflow_repository(workflow_repository)
 
     if name == "list_my_actions":
-        result = repository.list_my_actions(
-            account.user_id, int(arguments.get("limit", 50))
-        )
+        result = repository.list_my_actions(account.user_id, int(arguments.get("limit", 50)))
     elif name == "list_commitments":
         result = commitments.list_commitments(
             account.user_id,
@@ -186,21 +168,15 @@ def mcp_json_rpc(
     elif name == "search_memory":
         query = str(arguments.get("query") or "").strip()
         if len(query) < 2:
-            raise HTTPException(
-                status_code=422, detail={"code": "SEARCH_QUERY_TOO_SHORT"}
-            )
-        result = memory.search_memory(
-            account.user_id, query, limit=int(arguments.get("limit", 20))
-        )
+            raise HTTPException(status_code=422, detail={"code": "SEARCH_QUERY_TOO_SHORT"})
+        result = memory.search_memory(account.user_id, query, limit=int(arguments.get("limit", 20)))
     elif name == "propose_workflow_action":
         evidence = arguments.get("evidence")
         key = str(arguments.get("idempotency_key") or "")
         if not isinstance(evidence, list) or not evidence or len(key) < 8:
             raise HTTPException(
                 status_code=422,
-                detail={
-                    "code": "GROUNDED_EVIDENCE_AND_IDEMPOTENCY_KEY_REQUIRED"
-                },
+                detail={"code": "GROUNDED_EVIDENCE_AND_IDEMPOTENCY_KEY_REQUIRED"},
             )
         created = repository.create_action(
             account.user_id,
@@ -231,9 +207,7 @@ def mcp_json_rpc(
         "jsonrpc": "2.0",
         "id": request.id,
         "result": {
-            "content": [
-                {"type": "text", "text": json.dumps(result, default=str)}
-            ],
+            "content": [{"type": "text", "text": json.dumps(result, default=str)}],
             "structuredContent": result,
             "isError": False,
         },
