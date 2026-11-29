@@ -43,6 +43,21 @@ Branch: `feature/phase4-5-executive-memory-agents`
 
 All repository operations include the authenticated owner ID. The service-role credential remains server-side.
 
+### Decision Ledger slice — committed
+
+- Added `memory_decisions` as the current decision projection and `memory_decision_revisions` as the append-only history.
+- Added transactional database RPCs for initial decision creation and revision append. Revision appends lock the current decision row and require the caller's expected revision number, preventing silent lost updates.
+- Each revision snapshots the decision title, text, lifecycle status, change note, and meeting/transcript/evidence provenance.
+- Revision rows reject direct updates and deletes. Parent/account cascade deletion remains permitted for privacy deletion.
+- RPC execution is revoked from public, anon and authenticated roles; only the server-side service role can execute these owner-ID-parameterized functions. API routes obtain owner ID from the authenticated account, never from request payload.
+- Added authenticated routes:
+  - `GET /api/v1/memory/decisions` (optional `status` filter)
+  - `POST /api/v1/memory/decisions`
+  - `GET /api/v1/memory/decisions/{decision_id}`
+  - `GET /api/v1/memory/decisions/{decision_id}/revisions`
+  - `POST /api/v1/memory/decisions/{decision_id}/revisions`
+- Added mocked repository tests and API/schema contract tests. They are authored but have not been executed.
+
 ## Validation status
 
 - GitHub source review completed for the new files and router integration.
