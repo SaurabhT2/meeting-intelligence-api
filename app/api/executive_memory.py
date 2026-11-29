@@ -78,6 +78,14 @@ def meeting_preparation_briefing(
     }
 
 
+@router.delete("")
+def delete_all_executive_memory(
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[ExecutiveMemoryRepository, Depends(require_repository)],
+) -> dict:
+    return repository.delete_all_memory(account.user_id)
+
+
 @router.get("/export")
 def export_executive_memory(
     account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
