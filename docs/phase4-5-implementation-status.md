@@ -14,9 +14,10 @@ Branch: `feature/phase4-5-executive-memory-agents`
 - Evidence-backed observations with source meeting/transcript, evidence offset, confidence, extraction metadata and review state.
 - User review of suggested observations; a confirmed observation can be attached to a selected entity and its meeting timeline.
 - Interaction timeline with entity links.
-- Owner-scoped keyword search across observations, decisions and meeting summaries.
+- Owner-scoped keyword search across observations, decisions and meeting summaries. The cross-meeting Ask flow also combines the existing semantic/hybrid meeting retrieval with Executive Memory and Commitment evidence, then ranks and cites evidence with source meeting and timestamp references.
 - Daily/weekly Executive Briefing API aggregates proposed decisions, open/overdue/due-soon commitments, observations awaiting review and recent interactions.
 - Entity-centered meeting preparation returns confirmed observations, active decisions, relationships, linked meeting history and open commitments.
+- Existing cross-meeting analysis can identify unanswered questions and contradictory claims across selected meetings; this is evidence-backed analysis, not yet automatic contradiction detection during Decision Ledger ingestion.
 - Owner-scoped paginated JSON export covers Executive Memory, Decision Ledger, ingestion runs and Commitment Ledger records/events.
 
 **Decision Ledger**
