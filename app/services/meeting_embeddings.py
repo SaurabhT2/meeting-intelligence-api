@@ -121,7 +121,7 @@ def build_meeting_chunks(
 def fuse_evidence(
     lexical: list[dict[str, Any]],
     semantic: list[dict[str, Any]],
-    limit: int = 120,
+    limit: int = 60,
 ) -> list[dict[str, Any]]:
     """Reciprocal-rank fusion over matching meeting/chunk identifiers."""
     if not semantic:
