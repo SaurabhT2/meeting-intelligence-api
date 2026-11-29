@@ -88,7 +88,10 @@ class CommitmentRepository:
                 result = result[0] if result else None
             if isinstance(result, dict) and result.get("created") is True:
                 inserted_count += 1
-        return {"action_items_considered": len(items), "commitments_created": inserted_count}
+        return {
+            "action_items_considered": len(items),
+            "commitments_created": inserted_count,
+        }
 
     def list_commitments(
         self,
@@ -135,7 +138,9 @@ class CommitmentRepository:
             },
         ) or []
 
-    def review(self, owner_id: str, commitment_id: str, review_state: str) -> dict[str, Any] | None:
+    def review(
+        self, owner_id: str, commitment_id: str, review_state: str
+    ) -> dict[str, Any] | None:
         result = self._request(
             "POST",
             "/rpc/review_memory_commitment",
