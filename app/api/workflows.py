@@ -1,0 +1,105 @@
+from typing import Annotated, Literal
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+
+from app.api.dependencies import get_current_account
+from app.core.config import get_settings
+from app.jobs.workflow_repository import WorkflowRepository
+from app.schemas.account import AuthenticatedAccount
+from app.schemas.workflows import WorkflowActionCreate, WorkflowApprovalDecision
+
+router = APIRouter(tags=["workflows"])
+
+
+def get_workflow_repository() -> WorkflowRepository | None:
+    settings = get_settings()
+    if settings.supabase_url and settings.supabase_service_role_key:
+        return WorkflowRepository(settings.supabase_url, settings.supabase_service_role_key)
+    return None
+
+
+def require_repository(
+    repository: Annotated[WorkflowRepository | None, Depends(get_workflow_repository)],
+) -> WorkflowRepository:
+    if repository is None:
+        raise HTTPException(status_code=503, detail={"code": "WORKFLOW_STORE_UNAVAILABLE"})
+    return repository
+
+
+@router.post("/actions", status_code=201)
+def create_workflow_action(
+    payload: WorkflowActionCreate,
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[WorkflowRepository, Depends(require_repository)],
+) -> dict:
+    try:
+        return repository.create_action(account.user_id, payload.model_dump(mode="json"))
+    except Exception as exc:
+        response_status = getattr(getattr(exc, "response", None), "status_code", None)
+        if response_status == 409:
+            raise HTTPException(
+                status_code=409, detail={"code": "WORKFLOW_IDEMPOTENCY_CONFLICT"}
+            ) from exc
+        raise
+
+
+@router.get("/actions")
+def list_workflow_actions(
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[WorkflowRepository, Depends(require_repository)],
+    action_status: Literal[
+        "proposed", "pending_approval", "approved", "executing", "succeeded",
+        "failed", "cancelled", "rolled_back", "rejected"
+    ] | None = Query(default=None, alias="status"),
+    limit: int = Query(default=50, ge=1, le=100),
+) -> list[dict]:
+    return repository.list_actions(account.user_id, action_status, limit)
+
+
+@router.get("/approvals")
+def list_workflow_approvals(
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[WorkflowRepository, Depends(require_repository)],
+    approval_status: Literal[
+        "pending", "approved", "rejected", "expired", "revoked"
+    ] = Query(default="pending", alias="status"),
+    limit: int = Query(default=50, ge=1, le=100),
+) -> list[dict]:
+    return repository.list_approvals(account.user_id, approval_status, limit)
+
+
+@router.post("/approvals/{approval_id}/decision")
+def decide_workflow_approval(
+    approval_id: UUID,
+    payload: WorkflowApprovalDecision,
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[WorkflowRepository, Depends(require_repository)],
+) -> dict:
+    try:
+        return repository.decide_approval(
+            account.user_id, str(approval_id), payload.decision, payload.reason
+        )
+    except Exception as exc:
+        response_status = getattr(getattr(exc, "response", None), "status_code", None)
+        if response_status == 404:
+            raise HTTPException(
+                status_code=404, detail={"code": "WORKFLOW_APPROVAL_NOT_FOUND"}
+            ) from exc
+        if response_status == 409:
+            raise HTTPException(
+                status_code=409, detail={"code": "WORKFLOW_APPROVAL_ALREADY_DECIDED"}
+            ) from exc
+        raise
+
+
+@router.get("/audit")
+def list_workflow_audit(
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[WorkflowRepository, Depends(require_repository)],
+    action_id: UUID | None = None,
+    limit: int = Query(default=100, ge=1, le=200),
+) -> list[dict]:
+    return repository.list_audit_events(
+        account.user_id, str(action_id) if action_id else None, limit
+    )
