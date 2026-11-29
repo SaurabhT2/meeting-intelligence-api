@@ -16,6 +16,15 @@ class FakeQueue:
     def claim_next(self, worker_id: str, lease_seconds: int):
         return self.claimed
 
+    def get_template(self, owner_id: str, template_id: str):
+        assert owner_id == "owner-1"
+        return {
+            "id": template_id,
+            "name": "Project review",
+            "prompt": "Focus on risks.",
+            "sections": [{"key": "risks", "heading": "Risks"}],
+        }
+
     def renew_lease(self, *args: Any) -> None:
         self.renewed.append(args)
 
