@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Annotated
 from uuid import UUID
 
@@ -163,8 +164,8 @@ def search_meeting_locations(
     account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
     repository: Annotated[LocationRepository | None, Depends(get_location_repository)],
     q: str | None = Query(default=None, min_length=1, max_length=200),
-    from_at: str | None = Query(default=None, alias="from"),
-    to_at: str | None = Query(default=None, alias="to"),
+    from_at: datetime | None = Query(default=None, alias="from"),
+    to_at: datetime | None = Query(default=None, alias="to"),
     latitude: float | None = Query(default=None, ge=-90, le=90),
     longitude: float | None = Query(default=None, ge=-180, le=180),
     radius_meters: float | None = Query(default=None, gt=0, le=100000),
@@ -175,8 +176,8 @@ def search_meeting_locations(
         return require_repository(repository).search(
             account.user_id,
             query=q,
-            from_at=from_at,
-            to_at=to_at,
+            from_at=from_at.isoformat() if from_at else None,
+            to_at=to_at.isoformat() if to_at else None,
             latitude=latitude,
             longitude=longitude,
             radius_meters=radius_meters,
@@ -237,7 +238,11 @@ def get_travel_timeline(
     to_at: str | None = Query(default=None, alias="to"),
 ) -> list[dict]:
     try:
-        return require_repository(repository).travel_timeline(account.user_id, from_at, to_at)
+        return require_repository(repository).travel_timeline(
+            account.user_id,
+            from_at.isoformat() if from_at else None,
+            to_at.isoformat() if to_at else None,
+        )
     except Exception as exc:
         raise translate_location_error(exc) from exc
 
