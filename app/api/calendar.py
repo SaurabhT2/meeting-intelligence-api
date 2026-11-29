@@ -60,6 +60,9 @@ def export_calendar(
         if not due_date:
             continue
         due = str(due_date).replace("-", "")
+        description = _ics_escape(
+            "Meeting: " + str(item.get("meeting_id") or "unknown")
+        )
         lines.extend(
             [
                 "BEGIN:VTODO",
@@ -67,7 +70,7 @@ def export_calendar(
                 f"DTSTAMP:{datetime.now(UTC).strftime('%Y%m%dT%H%M%SZ')}",
                 f"DUE;VALUE=DATE:{due}",
                 f"SUMMARY:{_ics_escape(str(item.get('text') or 'Commitment'))}",
-                f"DESCRIPTION:{_ics_escape('Meeting: ' + str(item.get('meeting_id') or 'unknown'))}",
+                f"DESCRIPTION:{description}",
                 "STATUS:NEEDS-ACTION",
                 "END:VTODO",
             ]
