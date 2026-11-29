@@ -70,7 +70,11 @@ class MeetingAssistantWorker:
             return True
         if processing_error is not None:
             retryable = not isinstance(processing_error, ValueError)
-            code = str(processing_error)[:100] or "MEETING_ASSISTANT_FAILED"
+            code = (
+                "MEETING_NOT_FOUND"
+                if isinstance(processing_error, ValueError)
+                else "MEETING_ASSISTANT_INFERENCE_FAILED"
+            )
             logger.error(
                 "Meeting assistant job %s failed",
                 claimed.job_id,
