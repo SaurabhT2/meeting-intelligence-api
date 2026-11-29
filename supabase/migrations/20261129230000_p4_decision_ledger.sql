@@ -155,13 +155,13 @@ $$;
 
 alter table public.memory_decisions enable row level security;
 alter table public.memory_decision_revisions enable row level security;
-create policy "Owners read and manage their decisions" on public.memory_decisions
-    for all to authenticated using ((select auth.uid()) = owner_id)
-    with check ((select auth.uid()) = owner_id);
+create policy "Owners read their decisions" on public.memory_decisions
+    for select to authenticated using ((select auth.uid()) = owner_id);
 create policy "Owners read their decision revisions" on public.memory_decision_revisions
     for select to authenticated using ((select auth.uid()) = owner_id);
 revoke all on public.memory_decisions, public.memory_decision_revisions from public, anon;
-grant select, insert, update, delete on public.memory_decisions to authenticated, service_role;
+grant select on public.memory_decisions to authenticated;
+grant select, insert, update, delete on public.memory_decisions to service_role;
 grant select on public.memory_decision_revisions to authenticated, service_role;
 revoke all on function public.create_memory_decision(uuid,text,text,text,uuid,uuid,uuid,numeric,numeric,text) from public, anon, authenticated;
 revoke all on function public.append_memory_decision_revision(uuid,uuid,integer,text,text,text,text,uuid,uuid,numeric,numeric) from public, anon, authenticated;
