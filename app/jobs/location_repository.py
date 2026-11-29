@@ -97,6 +97,18 @@ class LocationRepository:
             },
             headers={"Prefer": "resolution=merge-duplicates,return=representation"},
         )
+        if not enabled:
+            self._request(
+                "PATCH",
+                "/meeting_location_consents",
+                params={"owner_id": f"eq.{owner_id}", "enabled": "eq.true"},
+                json={
+                    "enabled": False,
+                    "allow_exact": False,
+                    "revoked_at": now,
+                    "updated_at": now,
+                },
+            )
         self._request(
             "POST",
             "/meeting_location_consent_events",
@@ -319,13 +331,14 @@ class LocationRepository:
         rows = self._request(
             "POST",
             "/meeting_location_entity_links",
+            params={"on_conflict": "snapshot_id,entity_id,association_type"},
             json={
                 "owner_id": owner_id,
                 "snapshot_id": snapshot_id,
                 "entity_id": entity_id,
                 "association_type": association_type,
             },
-            headers={"Prefer": "return=representation"},
+            headers={"Prefer": "resolution=merge-duplicates,return=representation"},
         )
         if not rows:
             rows = self._request(
