@@ -96,6 +96,7 @@ class CommitmentRepository:
         owner_id: str,
         status: str | None = None,
         review_state: str | None = None,
+        include_history: bool = False,
         limit: int = 100,
     ) -> list[dict[str, Any]]:
         params: dict[str, str] = {
@@ -104,6 +105,8 @@ class CommitmentRepository:
             "order": "updated_at.desc",
             "limit": str(min(max(limit, 1), 200)),
         }
+        if not include_history:
+            params["carried_to"] = "is.null"
         if status:
             params["status"] = f"eq.{status}"
         if review_state:
@@ -134,7 +137,11 @@ class CommitmentRepository:
                 params={
                     "select": "*",
                     "owner_id": f"eq.{owner_id}",
-                    "action_item_id": f"eq.{commitment_id}",
+                    "or": (
+                        f"(action_item_id.eq.{commitment_id},"
+                        f"from_action_item_id.eq.{commitment_id},"
+                        f"to_action_item_id.eq.{commitment_id})"
+                    ),
                     "order": "created_at.asc",
                     "limit": "500",
                 },
