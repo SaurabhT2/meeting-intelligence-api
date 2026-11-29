@@ -37,7 +37,7 @@ Real-time Q&A and asking while recording (P3-11/P3-12) remain Future and are not
 | P3-04 audio timestamp navigation | API returns citation timestamps; client integration in progress |
 | P3-05 abstention | Implemented when citations are absent or invalid |
 | P3-06 saved answers | Implemented: owner-scoped save/list/delete endpoints and additive RLS migration; migration applied to the dedicated Whisper test project only |
-| P3-07 selected-meeting reports | API endpoint scaffolded; persistence/UI pending |
+| P3-07 selected-meeting reports | Synchronous API endpoint scaffolded; persistence/UI pending |
 | P3-08 semantic search | Pending |
 | P3-09 hybrid lexical/vector retrieval | Pending |
 | P3-10 multilingual semantic retrieval | Pending |
@@ -49,6 +49,6 @@ Real-time Q&A and asking while recording (P3-11/P3-12) remain Future and are not
 | P3-18 interactive scheduler priority | Pending; depends on P0-18 |
 | P3-19 opt-in cloud model | Disabled; Phase 0 decision required |
 
-The initial Q&A service uses the configured OpenAI-compatible model endpoint and does not silently route to a cloud provider. **Deployment constraint:** a Vercel-hosted API cannot reach an Ollama process bound to the user's PC by default. Before production use, wire Q&A through a durable job queue consumed by the authenticated local GPU agent (or an explicitly approved private endpoint); do not expose the PC's Ollama port publicly.
+The synchronous Q&A endpoints use the configured OpenAI-compatible model endpoint and do not silently route to a cloud provider. A durable assistant job queue, owner-scoped status endpoint, SQL lease/retry functions, and local-worker processor are now committed on this branch. The worker shares the existing local Ollama endpoint and round-robins assistant jobs with transcription and meeting-notes jobs. The new `20261129220000_p3_assistant_jobs.sql` migration is committed but **not applied**. Client adoption of the asynchronous `/assistant/jobs` endpoints, test-project migration validation, and end-to-end GPU-worker testing remain pending. A Vercel-hosted API cannot reach an Ollama process bound to the user's PC by default; do not expose the PC's Ollama port publicly.
 
 The current cross-meeting retrieval is lexical, not semantic/vector. Phase 0 decisions on benchmark languages/embedding model and optional cloud-model routing remain open; cloud routing stays disabled. Do not call Phase 3 complete until all mandatory exit criteria pass.
