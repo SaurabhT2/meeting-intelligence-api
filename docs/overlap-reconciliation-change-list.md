@@ -19,7 +19,7 @@ The following 39 paths were changed in more than one successive phase increment.
 | File | Recommended baseline | Reconciliation note |
 |---|---|---|
 | `.env.example` | Phase 4–5 head | Retain latest consolidated variable list; validate names against Settings and worker startup. |
-| `.github/workflows/ci.yml` | Phase 4–5 head, with correction | **Action:** local-worker artifact packaging still filters for old branch names (`feature/m2-unified-local-agent` and `feature/phase3-conversational-intelligence`); include the current Phase 4–5 branch or use a durable workflow condition. |
+| `.github/workflows/ci.yml` | Phase 4–5 head, with correction | **Fixed:** the worker artifact packaging conditions now also include `feature/phase4-5-executive-memory-agents`. CI still needs to run and confirm artifact output. |
 | `README.md` | Phase 4–5 head | Retain latest setup and feature documentation; reconcile any stale deployment/branch references during release-doc review. |
 | `app/core/config.py` | Phase 4–5 head | Retain combined Phase 2/3/4/5 settings; verify environment names/defaults against all worker constructors. |
 | `app/jobs/supabase_repository.py` | Phase 4–5 head | Retain consolidated durable repository; regression-test owner scoping, job completion, notes retrieval and transcript provenance. |
@@ -50,7 +50,7 @@ The following 39 paths were changed in more than one successive phase increment.
 |---|---|---|
 | `.github/workflows/android.yml` | Phase 4–5 head | Retain unit, emulator, lint, APK and 16 KB alignment gates; run on the exact consolidated SHA. |
 | `README.md` | Phase 4–5 head | Retain latest setup instructions; reconcile API endpoint and release build instructions. |
-| `app/build.gradle.kts` | Phase 4–5 head, with correction | **Action:** debug API default points to an old Phase 3 Vercel preview; release API default is empty. Set explicit, safe release configuration and remove stale preview defaults before release. |
+| `app/build.gradle.kts` | Phase 4–5 head, with correction | **Fixed in branch:** debug and release now use the Vercel project's canonical domain `https://whisper-platform-api-saurabhtiwari.vercel.app`, with HTTPS validation and Gradle property overrides. Vercel currently reports the project as `live: false`; endpoint reachability must be verified after the planned deployment. |
 | `app/src/main/java/com/saurabhtiwari/voicetranscriber/LocalMeetingStore.kt` | Phase 4–5 head | Retain consolidated local persistence; regression-test migration, update and deletion behavior. |
 | `app/src/main/java/com/saurabhtiwari/voicetranscriber/MainActivity.kt` | Phase 4–5 head | Retain consolidated navigation and Phase 4 memory UI; run UI and navigation acceptance tests. |
 | `app/src/main/java/com/saurabhtiwari/voicetranscriber/SpeakerTranscript.kt` | Phase 4–5 head | Retain latest transcript/speaker model; test parsing and serialization compatibility. |
@@ -68,8 +68,8 @@ The following 39 paths were changed in more than one successive phase increment.
 |---|---|---|
 | `App/Models.swift` | Phase 4–5 head | Retain consolidated API and Executive Memory models; validate snake_case decoding and optional-field compatibility. |
 | `App/WorkspaceStore.swift` | Phase 4–5 head | Retain consolidated workspace, Ask and Memory state; test session restoration and offline/error behavior. |
-| `Config/MeetingWorkspace.xcconfig` | Phase 4–5 head, with correction | **Action:** API_BASE_URL points to an old Phase 3 Vercel preview. Replace with the approved stable endpoint or a local override before release. |
-| `MeetingWorkspaceIOS.xcodeproj/project.pbxproj` | Phase 4–5 head, with correction | **Action:** object identifier `F10000000000000000000014` is declared for both `ExecutiveMemoryView.swift` and `MeetingWorkspace.xcconfig`. Assign unique PBXFileReference IDs and update all corresponding references before Xcode validation. |
+| `Config/MeetingWorkspace.xcconfig` | Phase 4–5 head, with correction | **Fixed in branch:** API_BASE_URL now uses the canonical Vercel project domain `https://whisper-platform-api-saurabhtiwari.vercel.app`. The Vercel project is not yet marked live, so endpoint reachability remains a deployment gate. |
+| `MeetingWorkspaceIOS.xcodeproj/project.pbxproj` | Phase 4–5 head, with correction | **Fixed in branch:** `MeetingWorkspace.xcconfig` now has its own PBXFileReference identifier (`F10000000000000000000016`); the ExecutiveMemoryView reference remains unchanged. Xcode project parsing/build validation is still required. |
 | `Services/MeetingWorkspaceClient.swift` | Phase 4–5 head | Retain consolidated API client; test authentication refresh, decoding, owner-scoped calls and Phase 4 memory endpoints. |
 | `Views/WorkspaceView.swift` | Phase 4–5 head | Retain consolidated workspace/Ask UI; validate navigation, source citation playback and state refresh. |
 
@@ -77,9 +77,9 @@ The following 39 paths were changed in more than one successive phase increment.
 
 | Priority | Action | Files | Exit evidence |
 |---|---|---|---|
-| P0 | Correct duplicate Xcode project object ID | iOS `project.pbxproj` | Xcode project parses; simulator build and tests pass. |
-| P0 | Correct mobile API endpoint configuration | Android `app/build.gradle.kts`; iOS `MeetingWorkspace.xcconfig` | Debug/test and release configurations resolve to explicitly approved endpoints; no stale preview URL or empty release URL. |
-| P1 | Fix backend worker artifact workflow branch condition | Backend `.github/workflows/ci.yml` | Artifact packaging runs on the consolidated branch and produces the expected ZIP. |
+| P0 | Validate duplicate-ID correction | iOS `project.pbxproj` | **Code correction committed**; Xcode project parses and simulator build/tests pass. |
+| P0 | Validate mobile API endpoint configuration | Android `app/build.gradle.kts`; iOS `MeetingWorkspace.xcconfig` | **Code correction committed** using the canonical Vercel project domain; verify the endpoint responds after deployment and test both debug/release configuration. |
+| P1 | Validate backend worker artifact workflow | Backend `.github/workflows/ci.yml` | **Code correction committed**; CI packaging runs on the consolidated branch and produces the expected ZIP. |
 | P1 | Run cross-phase regression suites | All overlapping source/test files | Backend, Web, Android and iOS checks pass on frozen consolidated SHAs. |
 | P1 | Verify end-to-end integration | Backend + Web + mobile | Meeting → notes → memory/commitments → Ask/agent proposal → approval path succeeds with owner isolation. |
 
@@ -92,5 +92,14 @@ The following 39 paths were changed in more than one successive phase increment.
 5. Keep Vercel deployment activity separate from this reconciliation work; no web deployment is required to update this inventory.
 
 ## Review boundary
+
+## Corrections committed on the consolidated branches
+
+- iOS project file-reference ID correction: `e54ccaf2a291d359b8196f37d902de78d0d13f65`.
+- Backend worker packaging branch condition: `0c519005714de21b42105f4be6888250444c109a`.
+- Android API endpoint configuration: `b5d6a3a9d07847b1534f07814b13b3dd0cbdfc57`.
+- iOS API endpoint configuration: `d158019c274f68583e7e3424158eb476d053c5c1`.
+
+These are separate commits on the respective Phase 4–5 branches. No PR merge or Vercel deployment was performed. The Vercel project domain was confirmed from project metadata, but the project currently reports `live: false`; do not treat the endpoint as production-verified until deployment and health checks pass.
 
 This document records the overlap inventory and code-review findings. It does not claim that all 39 files have passed runtime regression tests, that all migrations have been applied, or that the product is release-ready.
