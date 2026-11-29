@@ -38,6 +38,7 @@ class Settings(BaseSettings):
     meeting_notes_timeout_seconds: int = 240
     meeting_embedding_model: str = "nomic-embed-text"
     meeting_embedding_batch_size: int = 16
+    meeting_assistant_owner_id: str | None = None
     meeting_notes_max_transcript_chars: int = 640000
     meeting_notes_chunk_chars: int = 16000
     meeting_notes_max_chunks: int = 40
