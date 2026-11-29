@@ -212,7 +212,7 @@ def run_forever(processor: TranscriptionProcessor | None = None) -> None:
             "Local inference workers enabled (model=%s, notes=%s, assistant=%s)",
             settings.meeting_notes_model,
             notes_worker.worker_id,
-            assistant_worker.worker_id,
+            assistant_worker.worker_id if assistant_worker else "disabled",
         )
     else:
         logger.warning(
