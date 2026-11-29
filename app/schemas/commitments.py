@@ -10,22 +10,20 @@ from app.schemas.common import APIModel
 class CommitmentResponse(APIModel):
     id: UUID
     owner_id: UUID
-    description: str
-    assignee_label: str | None = None
+    meeting_id: UUID
+    text: str
+    assignee: str | None = None
     due_date: date | None = None
-    status: Literal["open", "in_progress", "blocked", "completed", "cancelled", "deferred"]
-    review_state: Literal["suggested", "confirmed", "rejected"]
-    created_from_meeting_id: UUID
-    last_seen_meeting_id: UUID
-    source_transcript_id: UUID | None = None
-    source_artifact_id: UUID | None = None
+    status: Literal["open", "done", "dropped"]
     evidence_start_seconds: float | None = None
+    carried_from: UUID | None = None
+    source_key: str | None = None
+    review_state: Literal["suggested", "confirmed", "rejected"]
     closure_evidence: str | None = None
-    closed_at: datetime | None = None
     closed_by: UUID | None = None
     created_at: datetime
     updated_at: datetime
-    last_seen_at: datetime
+    completed_at: datetime | None = None
 
 
 class CommitmentReviewRequest(APIModel):
@@ -53,8 +51,10 @@ class CommitmentCloseRequest(APIModel):
 class CommitmentEventResponse(APIModel):
     id: UUID
     owner_id: UUID
-    commitment_id: UUID
+    action_item_id: UUID
     event_type: str
+    from_action_item_id: UUID | None = None
+    to_action_item_id: UUID | None = None
     from_meeting_id: UUID | None = None
     to_meeting_id: UUID | None = None
     actor_id: UUID | None = None
