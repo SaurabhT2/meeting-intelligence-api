@@ -1,0 +1,90 @@
+import json
+
+import httpx
+
+from app.jobs.executive_memory_repository import ExecutiveMemoryRepository
+
+
+def make_repository(handler) -> tuple[ExecutiveMemoryRepository, httpx.Client]:
+    client = httpx.Client(
+        base_url="https://supabase.example/rest/v1",
+        transport=httpx.MockTransport(handler),
+    )
+    repository = ExecutiveMemoryRepository(
+        "https://supabase.example", "service-role-test-key", client=client
+    )
+    return repository, client
+
+
+def test_list_entities_always_filters_by_owner() -> None:
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(200, json=[])
+
+    repository, client = make_repository(handler)
+    try:
+        assert repository.list_entities("owner-a", "person", 7) == []
+    finally:
+        client.close()
+
+    request = requests[0]
+    assert request.url.path == "/rest/v1/memory_entities"
+    assert request.url.params["owner_id"] == "eq.owner-a"
+    assert request.url.params["entity_type"] == "eq.person"
+    assert request.url.params["limit"] == "7"
+    assert request.headers["apikey"] == "service-role-test-key"
+
+
+def test_create_entity_uses_authenticated_owner_and_returns_representation() -> None:
+    requests: list[httpx.Request] = []
+    expected = {
+        "id": "00000000-0000-0000-0000-000000000010",
+        "owner_id": "owner-a",
+        "entity_type": "project",
+        "canonical_name": "Project North",
+        "attributes": {},
+    }
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(201, json=[expected])
+
+    repository, client = make_repository(handler)
+    try:
+        result = repository.create_entity("owner-a", "project", " Project North ", {})
+    finally:
+        client.close()
+
+    assert result == expected
+    assert json.loads(requests[0].content)["owner_id"] == "owner-a"
+    assert json.loads(requests[0].content)["canonical_name"] == "Project North"
+    assert requests[0].headers["Prefer"] == "return=representation"
+
+
+def test_review_observation_filters_by_owner_and_preserves_source_record() -> None:
+    requests: list[httpx.Request] = []
+    expected = {
+        "id": "00000000-0000-0000-0000-000000000020",
+        "owner_id": "owner-a",
+        "review_state": "confirmed",
+        "content": "The customer approved the revised launch date.",
+    }
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(200, json=[expected])
+
+    repository, client = make_repository(handler)
+    try:
+        result = repository.review_observation(
+            "owner-a", expected["id"], "confirmed", None
+        )
+    finally:
+        client.close()
+
+    assert result == expected
+    assert requests[0].url.params["id"] == f"eq.{expected['id']}"
+    assert requests[0].url.params["owner_id"] == "eq.owner-a"
+    assert "content" not in json.loads(requests[0].content)
