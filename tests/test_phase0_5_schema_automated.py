@@ -239,4 +239,3 @@ def test_workflow_compensation_requires_nonblank_reason_and_key():
     )
     assert value.reason == "Reverse duplicate task"
     assert value.idempotency_key == "comp-key-0001"
-
