@@ -114,7 +114,7 @@ def test_list_commitments_for_meeting_context_is_owner_scoped() -> None:
         requests.append(request)
         return httpx.Response(200, json=[])
 
-    repository, client = make_repository(handler)
+    repository = _repository(handler)
     try:
         result = repository.list_for_meetings(
             "owner-a",
@@ -122,7 +122,7 @@ def test_list_commitments_for_meeting_context_is_owner_scoped() -> None:
             12,
         )
     finally:
-        client.close()
+        repository._client.close()
 
     assert result == []
     assert requests[0].url.params["owner_id"] == "eq.owner-a"
