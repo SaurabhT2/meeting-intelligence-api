@@ -35,6 +35,44 @@ class LibraryRepository:
             return None
         return response.json()
 
+    def get_preferences(self, owner_id: str) -> dict[str, Any]:
+        rows = self._request(
+            "GET",
+            "/meeting_intelligence_preferences",
+            params={"select": "*", "owner_id": f"eq.{owner_id}", "limit": "1"},
+        )
+        if rows:
+            return rows[0]
+        return {
+            "owner_id": owner_id,
+            "auto_generate_notes": False,
+            "default_template_id": "00000000-0000-0000-0000-000000000001",
+            "updated_at": datetime.now(UTC).isoformat(),
+        }
+
+    def update_preferences(
+        self,
+        owner_id: str,
+        auto_generate_notes: bool,
+        default_template_id: str | None,
+    ) -> dict[str, Any]:
+        rows = self._request(
+            "POST",
+            "/meeting_intelligence_preferences",
+            params={"on_conflict": "owner_id"},
+            json={
+                "owner_id": owner_id,
+                "auto_generate_notes": auto_generate_notes,
+                "default_template_id": default_template_id
+                or "00000000-0000-0000-0000-000000000001",
+                "updated_at": datetime.now(UTC).isoformat(),
+            },
+            headers={"Prefer": "resolution=merge-duplicates,return=representation"},
+        )
+        if not rows:
+            raise RuntimeError("Meeting intelligence preferences were not saved.")
+        return rows[0]
+
     def list_folders(self, owner_id: str) -> list[dict[str, Any]]:
         return (
             self._request(
