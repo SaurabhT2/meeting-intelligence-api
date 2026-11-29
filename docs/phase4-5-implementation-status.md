@@ -12,13 +12,15 @@ Branch: `feature/phase4-5-executive-memory-agents`
 - Owner-private entities for people, accounts, projects and topics.
 - Alias and relationship management with meeting provenance.
 - Evidence-backed observations with source meeting/transcript, evidence offset, confidence, extraction metadata and review state.
-- User review of suggested observations; a confirmed observation can be attached to a selected entity and its meeting timeline.
+- User review of suggested observations supports confirmation, correction, rejection and explicit removal/change of an entity link.
+- Conservative ingestion-time entity suggestions match unique exact canonical names or aliases; ambiguous matches remain unlinked and identities are never auto-merged.
 - Interaction timeline with entity links.
-- Owner-scoped keyword search across observations, decisions and meeting summaries. The cross-meeting Ask flow also combines the existing semantic/hybrid meeting retrieval with Executive Memory and Commitment evidence, then ranks and cites evidence with source meeting and timestamp references.
+- Unified owner-scoped search spans entities, aliases, reviewed observations, decisions, interaction summaries and confirmed open commitments. Cross-meeting Ask combines existing transcript retrieval with Phase 4 memory evidence and preserves source-record identifiers in citations.
 - Daily/weekly Executive Briefing API aggregates proposed decisions, open/overdue/due-soon commitments, observations awaiting review and recent interactions.
 - Entity-centered meeting preparation returns confirmed observations, active decisions, relationships, linked meeting history and open commitments.
 - Existing cross-meeting analysis can identify unanswered questions and contradictory claims across selected meetings; this is evidence-backed analysis, not yet automatic contradiction detection during Decision Ledger ingestion.
 - Owner-scoped paginated JSON export covers Executive Memory, Decision Ledger, ingestion runs and Commitment Ledger records/events.
+- Privacy controls support individual observation/decision deletion and explicit full Executive Memory deletion (entities, aliases, observations, decisions/revisions, relationships, timeline and ingestion history). Meeting transcripts and Commitment Ledger items are intentionally retained by full-memory deletion.
 
 **Decision Ledger**
 - `memory_decisions` is the current decision projection; `memory_decision_revisions` is append-only history.
@@ -63,6 +65,7 @@ Branch: `feature/phase4-5-executive-memory-agents`
 - `GET /api/v1/memory/briefing?period=day|week`
 - `GET /api/v1/memory/meeting-prep?entity_id=...`
 - `GET /api/v1/memory/export`
+- `DELETE /api/v1/memory`
 - `GET /api/v1/memory/ingestion-runs`
 - `POST /api/v1/memory/ingestion-runs/{run_id}/retry`
 - Existing Commitment API remains under `/api/v1/commitments`.
@@ -97,6 +100,8 @@ RLS is enabled on the new owner-private tables. Authenticated users receive owne
 - Transactional SQL test: cross-owner artifact and transcript references are rejected by composite foreign keys.
 - Transactional RLS test: authenticated owner A can see only owner A rows across entities, aliases, relationships, observations, timelines, timeline links, decisions, revisions, supersession links and ingestion runs; owner B rows remain invisible.
 - Transactional source-deletion test: deleting a source meeting cascades through its observations, timeline, decisions, revisions, supersession links and ingestion runs.
+- Transactional privacy-deletion test: deleting an entity removes aliases/relationships and clears dependent links; deleting a decision removes its immutable revision history and supersession links.
+- Backend repository tests cover owner-scoped full-memory deletion order, explicit entity unlinking and conservative entity suggestions.
 - Earlier Commitment Ledger SQL test validated duplicate action-item ingestion, confirmation, carry-forward, due-date preservation, chain links, closure evidence and lifecycle events.
 - All SQL test data was rolled back. The test project currently has zero rows in the new Executive Memory, Decision Ledger, supersession-link and ingestion-run tables. Commitment test rows were also rolled back.
 - Backend GitHub Actions passed Ruff lint, Ruff format and Pytest on the expanded Phase 4 API/repository/test changes (run for commit `14554302095acb3f5091df1e2d6aa6f076f70d85`).
@@ -106,7 +111,7 @@ RLS is enabled on the new owner-private tables. Authenticated users receive owne
 - Added `/memory` Executive Memory workspace with overview, Decision Ledger, Memory Review, People & Projects and Timeline sections.
 - Added entity creation, alias management, relationship management, observation confirmation/correction/rejection and entity association.
 - Added decision review, revision updates, decision-to-entity linking, implementation/reversal actions, supersession controls/history and owner-confirmed deletion.
-- Added unified search results for entities, observations, decisions, interactions and confirmed commitments; daily/weekly briefing panels; entity-centered meeting preparation; memory export; failed-ingestion retry controls; and observation/decision deletion.
+- Added unified search results for entities, aliases, observations, decisions, interactions and confirmed commitments; daily/weekly briefing panels; entity-centered meeting preparation; memory export; failed-ingestion retry controls; individual observation/decision deletion and explicit full Executive Memory deletion.
 - Added `/commitments` navigation and Commitment Ledger page.
 
 Web changes are committed to the feature branch, but the GitHub Web workflow jobs returned failure with no runner steps/logs. The Web TypeScript check, lint and production build therefore remain unverified. No Vercel deployment was attempted.
@@ -122,7 +127,7 @@ Web changes are committed to the feature branch, but the GitHub Web workflow job
 2. Validate Web lint, TypeScript and production build, then test the authenticated browser workflow. The Web GitHub workflow has not produced runner steps/logs; Vercel deployment remains blocked by the build quota.
 3. Extend conservative entity matching with broader candidate ranking and reviewable identity suggestions. Exact unique canonical-name/alias matches are now suggested during ingestion; ambiguous matches remain unlinked and identities are never auto-merged.
 4. Add reviewable contradiction candidates during Decision Ledger ingestion. Explicit supersession is implemented, and the existing cross-meeting analysis endpoint detects contradictions on demand, but ingestion-time conflict detection is not yet implemented.
-5. Finish mobile validation and interactions: Android Executive Memory overview passed unit tests, lint and debug APK assembly; iOS overview is committed but its macOS workflow has no runner steps/logs. Add mobile observation review and decision/commitment actions after build validation.
+5. Finish mobile validation and interactions: Android Executive Memory overview passed unit tests, lint and debug APK assembly; iOS overview is committed but its macOS workflow has no runner steps/logs. Mobile observation review and decision actions are implemented; latest Android lint/APK checks and iOS Xcode build remain to be validated.
 6. Define and validate product-level retention policy and user-facing deletion/export lifecycle. Owner-scoped export, individual observation/decision deletion and source-meeting cascade behavior are implemented and tested; retention policy and full browser UX still need sign-off.
 
 ## Deployment guardrails
