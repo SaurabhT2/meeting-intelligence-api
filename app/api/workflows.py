@@ -111,3 +111,41 @@ def list_workflow_audit(
     return repository.list_audit_events(
         account.user_id, str(action_id) if action_id else None, limit
     )
+
+
+@router.get("/my-actions")
+def get_my_actions(
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[WorkflowRepository, Depends(require_repository)],
+    limit: int = Query(default=100, ge=1, le=200),
+) -> dict:
+    from datetime import date
+
+    items = repository.list_my_actions(account.user_id, limit)
+    today = date.today()
+    counts = {"overdue": 0, "due_today": 0, "due_soon": 0, "unscheduled": 0}
+    for item in items:
+        due_date = item.get("due_date")
+        if not due_date:
+            item["due_state"] = "unscheduled"
+        else:
+            due = date.fromisoformat(str(due_date)[:10])
+            if due < today:
+                item["due_state"] = "overdue"
+            elif due == today:
+                item["due_state"] = "due_today"
+            else:
+                item["due_state"] = "due_soon"
+        counts[item["due_state"]] += 1
+    workflow_actions = repository.list_actions(account.user_id, limit=limit)
+    approvals = repository.list_approvals(account.user_id, status="pending", limit=limit)
+    return {
+        "items": items,
+        "workflow_actions": workflow_actions,
+        "pending_approvals": approvals,
+        "summary": {
+            **counts,
+            "open_commitments": len(items),
+            "pending_approvals": len(approvals),
+        },
+    }
