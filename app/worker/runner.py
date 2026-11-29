@@ -8,6 +8,7 @@ from uuid import uuid4
 from app.core.config import get_settings
 from app.jobs.assistant_job_repository import MeetingAssistantJobRepository
 from app.jobs.executive_memory_repository import ExecutiveMemoryRepository
+from app.jobs.commitment_repository import CommitmentRepository
 from app.jobs.meeting_notes_repository import MeetingNotesJobRepository
 from app.jobs.supabase_repository import SupabaseJobRepository
 from app.services.meeting_embeddings import OllamaEmbeddingService
@@ -182,11 +183,16 @@ def run_forever(processor: TranscriptionProcessor | None = None) -> None:
             settings.supabase_url,
             settings.supabase_service_role_key,
         )
+        commitment_repository = CommitmentRepository(
+            settings.supabase_url,
+            settings.supabase_service_role_key,
+        )
         notes_worker = MeetingNotesWorker(
             notes_queue,
             repository,
             notes_service,
             memory_repository=memory_repository,
+            commitment_repository=commitment_repository,
         )
 
         assistant_queue = MeetingAssistantJobRepository(
