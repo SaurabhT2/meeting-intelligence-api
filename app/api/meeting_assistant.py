@@ -108,6 +108,30 @@ def create_meeting_report(
     return {**result, "report": True, "meeting_count": len(payload.meeting_ids)}
 
 
+@router.post("/analyze")
+def analyze_meetings(
+    payload: MeetingReportRequest,
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[JobRepository | None, Depends(get_job_repository)],
+    service: Annotated[MeetingQAService, Depends(get_qa_service)],
+) -> dict:
+    """Identify unresolved questions and contradictory claims across selected meetings."""
+    evidence: list[dict] = []
+    for meeting_id in payload.meeting_ids:
+        meeting = _meeting(account.user_id, str(meeting_id), repository)
+        evidence.extend(build_evidence(meeting, prefix=f"M{len(evidence) + 1}-"))
+        if len(evidence) >= 120:
+            break
+    question = (
+        "Across the supplied meeting evidence, identify unanswered questions, "
+        "contradictions between meetings, and the evidence-supported status of each. "
+        "Do not treat proposals as confirmed decisions. "
+        + payload.question
+    )
+    result = service.answer(question, evidence[:120], payload.model)
+    return {**result, "analysis": True, "meeting_count": len(payload.meeting_ids)}
+
+
 @router.get("/capabilities")
 def assistant_capabilities() -> dict:
     settings = get_settings()
