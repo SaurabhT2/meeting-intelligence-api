@@ -209,8 +209,6 @@ def search_meetings(
     to_date: date | None = None,
     meeting_id: UUID | None = None,
     speaker_id: str | None = Query(default=None, min_length=1, max_length=120),
-    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
-    repository: Annotated[LibraryRepository | None, Depends(get_library_repository)],
 ) -> list[MeetingSearchResult]:
     if from_date and to_date and from_date > to_date:
         raise HTTPException(status_code=422, detail={"code": "INVALID_DATE_RANGE"})
