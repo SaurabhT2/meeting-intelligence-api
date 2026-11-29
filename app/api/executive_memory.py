@@ -105,7 +105,18 @@ def search_executive_memory(
     q: str = Query(min_length=2, max_length=200),
     limit: int = Query(default=25, ge=1, le=50),
 ) -> dict:
-    return repository.search_memory(account.user_id, q, limit)
+    results = repository.search_memory(account.user_id, q, limit)
+    settings = get_settings()
+    if settings.supabase_url and settings.supabase_service_role_key:
+        commitment_repository = CommitmentRepository(
+            settings.supabase_url, settings.supabase_service_role_key
+        )
+        results["commitments"] = commitment_repository.search_commitments(
+            account.user_id, q, limit
+        )
+    else:
+        results["commitments"] = []
+    return results
 
 
 @router.get("/briefing")
