@@ -70,9 +70,7 @@ def test_push_subscription_accepts_supported_platforms(platform):
     assert value.platform == platform
 
 
-@pytest.mark.parametrize(
-    "endpoint", ["http://push.example.test/e", "ftp://push.example.test/e"]
-)
+@pytest.mark.parametrize("endpoint", ["http://push.example.test/e", "ftp://push.example.test/e"])
 def test_push_subscription_rejects_non_https_endpoints(endpoint):
     with pytest.raises(ValidationError):
         PushSubscriptionCreate(platform="web", endpoint=endpoint)
@@ -172,9 +170,12 @@ def test_commitment_close_trims_and_requires_evidence():
 def test_memory_observation_correction_requires_nonempty_replacement():
     with pytest.raises(ValidationError):
         MemoryObservationReview(review_state="corrected", content=" ")
-    assert MemoryObservationReview(
-        review_state="corrected", content="Corrected synthetic observation"
-    ).content == "Corrected synthetic observation"
+    assert (
+        MemoryObservationReview(
+            review_state="corrected", content="Corrected synthetic observation"
+        ).content
+        == "Corrected synthetic observation"
+    )
 
 
 def test_memory_decision_rejects_reversed_evidence_interval():
