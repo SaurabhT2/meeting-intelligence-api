@@ -195,12 +195,13 @@ def get_all_meeting_notes(
 )
 def get_latest_meeting_notes_status(
     meeting_id: UUID,
+    template_id: UUID = UUID(DEFAULT_NOTES_TEMPLATE_ID),
     account: AuthenticatedAccount = account_dependency,
     notes_queue: MeetingNotesJobRepository | None = notes_queue_dependency,
 ) -> MeetingNotesJobResponse:
     if notes_queue is None:
         raise HTTPException(status_code=503, detail={"code": "DURABLE_NOTES_QUEUE_REQUIRED"})
-    result = notes_queue.get_latest(account.user_id, str(meeting_id))
+    result = notes_queue.get_latest(account.user_id, str(meeting_id), str(template_id))
     if result is None:
         return MeetingNotesJobResponse(meeting_id=str(meeting_id), status="not_started")
     return MeetingNotesJobResponse(
