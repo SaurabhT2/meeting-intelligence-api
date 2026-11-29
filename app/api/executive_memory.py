@@ -34,9 +34,7 @@ def get_executive_memory_repository() -> ExecutiveMemoryRepository | None:
         and settings.supabase_url
         and settings.supabase_service_role_key
     ):
-        return ExecutiveMemoryRepository(
-            settings.supabase_url, settings.supabase_service_role_key
-        )
+        return ExecutiveMemoryRepository(settings.supabase_url, settings.supabase_service_role_key)
     return None
 
 
@@ -46,9 +44,7 @@ def require_repository(
     ],
 ) -> ExecutiveMemoryRepository:
     if repository is None:
-        raise HTTPException(
-            status_code=503, detail={"code": "EXECUTIVE_MEMORY_STORE_REQUIRED"}
-        )
+        raise HTTPException(status_code=503, detail={"code": "EXECUTIVE_MEMORY_STORE_REQUIRED"})
     return repository
 
 
@@ -56,18 +52,17 @@ def require_repository(
 def list_decisions(
     account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
     repository: Annotated[ExecutiveMemoryRepository, Depends(require_repository)],
-    decision_status: Literal[
-        "proposed", "accepted", "rejected", "superseded", "reversed", "implemented"
-    ] | None = Query(default=None, alias="status"),
+    decision_status: (
+        Literal["proposed", "accepted", "rejected", "superseded", "reversed", "implemented"]
+        | None
+    ) = Query(default=None, alias="status"),
     limit: int = Query(default=100, ge=1, le=200),
 ) -> list[MemoryDecision]:
     rows = repository.list_decisions(account.user_id, decision_status, limit)
     return [MemoryDecision(**row) for row in rows]
 
 
-@router.post(
-    "/decisions", response_model=MemoryDecision, status_code=status.HTTP_201_CREATED
-)
+@router.post("/decisions", response_model=MemoryDecision, status_code=status.HTTP_201_CREATED)
 def create_decision(
     payload: MemoryDecisionCreate,
     account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
@@ -112,9 +107,7 @@ def list_decision_revisions(
     return [MemoryDecisionRevision(**row) for row in rows]
 
 
-@router.post(
-    "/decisions/{decision_id}/revisions", response_model=MemoryDecision
-)
+@router.post("/decisions/{decision_id}/revisions", response_model=MemoryDecision)
 def append_decision_revision(
     decision_id: UUID,
     payload: MemoryDecisionRevisionCreate,
@@ -148,9 +141,7 @@ def list_entities(
     return [MemoryEntity(**row) for row in rows]
 
 
-@router.post(
-    "/entities", response_model=MemoryEntity, status_code=status.HTTP_201_CREATED
-)
+@router.post("/entities", response_model=MemoryEntity, status_code=status.HTTP_201_CREATED)
 def create_entity(
     payload: MemoryEntityCreate,
     account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
@@ -257,18 +248,13 @@ def review_observation(
     repository: Annotated[ExecutiveMemoryRepository, Depends(require_repository)],
 ) -> MemoryObservation:
     if payload.review_state == "corrected" and not payload.content:
-        raise HTTPException(
-            status_code=422, detail={"code": "CORRECTED_CONTENT_REQUIRED"}
-        )
+        raise HTTPException(status_code=422, detail={"code": "CORRECTED_CONTENT_REQUIRED"})
     row = repository.review_observation(
         account.user_id, str(observation_id), payload.review_state, payload.content
     )
     if row is None:
-        raise HTTPException(
-            status_code=404, detail={"code": "MEMORY_OBSERVATION_NOT_FOUND"}
-        )
+        raise HTTPException(status_code=404, detail={"code": "MEMORY_OBSERVATION_NOT_FOUND"})
     return MemoryObservation(**row)
-
 
 
 @router.get("/relationships", response_model=list[MemoryRelationship])
@@ -295,13 +281,9 @@ def create_relationship(
     repository: Annotated[ExecutiveMemoryRepository, Depends(require_repository)],
 ) -> MemoryRelationship:
     if payload.source_entity_id == payload.target_entity_id:
-        raise HTTPException(
-            status_code=422, detail={"code": "MEMORY_RELATIONSHIP_SELF_LINK"}
-        )
+        raise HTTPException(status_code=422, detail={"code": "MEMORY_RELATIONSHIP_SELF_LINK"})
     try:
-        row = repository.create_relationship(
-            account.user_id, payload.model_dump(mode="json")
-        )
+        row = repository.create_relationship(account.user_id, payload.model_dump(mode="json"))
     except Exception as exc:
         if getattr(getattr(exc, "response", None), "status_code", None) == 409:
             raise HTTPException(
@@ -315,18 +297,14 @@ def create_relationship(
     return MemoryRelationship(**row)
 
 
-@router.delete(
-    "/relationships/{relationship_id}", status_code=status.HTTP_204_NO_CONTENT
-)
+@router.delete("/relationships/{relationship_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_relationship(
     relationship_id: UUID,
     account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
     repository: Annotated[ExecutiveMemoryRepository, Depends(require_repository)],
 ) -> None:
     if not repository.delete_relationship(account.user_id, str(relationship_id)):
-        raise HTTPException(
-            status_code=404, detail={"code": "MEMORY_RELATIONSHIP_NOT_FOUND"}
-        )
+        raise HTTPException(status_code=404, detail={"code": "MEMORY_RELATIONSHIP_NOT_FOUND"})
 
 
 @router.get("/timeline", response_model=list[InteractionTimelineEntry])
