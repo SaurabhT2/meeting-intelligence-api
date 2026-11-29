@@ -91,6 +91,7 @@ def test_claim_and_complete_use_lease_checked_rpcs():
     assert b'"p_worker_id":"worker-1"' in calls[1].content
     assert b'"title":"Planning"' in calls[1].content
 
+
 def test_enqueue_passes_selected_template_id_to_rpc():
     template_id = "00000000-0000-0000-0000-000000000009"
 
