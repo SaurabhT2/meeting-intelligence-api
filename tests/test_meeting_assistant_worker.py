@@ -11,7 +11,8 @@ class FakeQueue:
         self.completed = []
         self.failed = []
 
-    def claim_next(self, worker_id: str, lease_seconds: int):
+    def claim_next(self, owner_id: str, worker_id: str, lease_seconds: int):
+        assert owner_id == "owner-1"
         return self.claimed
 
     def renew_lease(self, *args: Any):
