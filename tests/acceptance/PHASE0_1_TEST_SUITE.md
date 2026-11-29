@@ -1095,3 +1095,175 @@ This expansion adds 190 additional scenario-level cases across P0–P5. These ar
 ### Required reporting
 
 Report each phase with separate counts for defined, automated, executed, passed, failed, blocked and skipped. Also report automation coverage by layer (API, database/RLS, storage, worker, Android, Web, integration/E2E), plus the number of P0 cases without automated regression protection. Never use the total defined-case count as a proxy for release readiness.
+
+
+---
+
+## 10. Feature-mapped expansion — batch 1
+
+**Traceability:** `docs/feature-wise-test-coverage-matrix.md`  
+**Purpose:** Add concrete scenarios tied to actual feature groups and known implementation seams. These are additional authored acceptance scenarios; they have not been executed merely by being added here.
+
+### P0 — identity, ownership, storage and operations
+
+| ID | Feature | Priority | Test case / procedure | Expected result |
+|---|---|---|---|---|
+| P0-FM-001 | Session lifecycle | P0 | Sign in User A, refresh the session, then call a protected endpoint using the refreshed access token. | The refreshed token is accepted and resolves to User A; no second account/session is created. |
+| P0-FM-002 | Session lifecycle | P0 | Sign out User A and replay the previously stored refresh credential. | Revoked/invalidated session behavior matches the auth contract; no new valid session is silently issued. |
+| P0-FM-003 | Session lifecycle | P1 | Open the app with a corrupted or partially written persisted session. | Client clears or safely rejects the invalid session and returns to sign-in without crashing or exposing cached private data. |
+| P0-FM-004 | Owner derivation | P0 | Send owner_id, user_id and account_id fields with conflicting values on create and update requests. | Server derives identity only from the authenticated principal; no foreign-owned row is created or modified. |
+| P0-FM-005 | Owner isolation | P0 | User B requests User A's resource through every supported identifier form (UUID, slug, nested parent path). | All identifier variants preserve the same owner boundary and disclose no resource metadata. |
+| P0-FM-006 | Owner isolation | P0 | User A submits a batch containing one owned and one User B resource identifier. | Entire operation follows documented atomic/partial semantics; the foreign resource is not mutated and no metadata leaks. |
+| P0-FM-007 | Owner isolation | P0 | User A requests counts, facets and pagination while User B has substantially more records. | Counts, facets, cursors and page boundaries are calculated only over User A's authorized rows. |
+| P0-FM-008 | Database policies | P0 | For each user-owned table, attempt SELECT/INSERT/UPDATE/DELETE as anonymous, User A, User B and service role. | Each role receives only its explicitly intended privileges; no broad authenticated/public grant bypasses RLS. |
+| P0-FM-009 | Database integrity | P0 | Insert child records with a valid parent ID but a mismatched owner ID. | Composite ownership constraints or equivalent database enforcement reject the association. |
+| P0-FM-010 | Migration safety | P0 | Apply migrations to an empty database with required extensions absent, then with extensions preinstalled. | Migration prerequisites are explicit; both supported states converge to the same schema without hidden manual steps. |
+| P0-FM-011 | Migration safety | P1 | Upgrade a database containing representative pre-migration rows and nullable legacy fields. | Existing rows remain valid and readable; backfills are deterministic and no user data is lost. |
+| P0-FM-012 | Migration safety | P1 | Interrupt a migration during execution and rerun using the supported migration mechanism. | Transactional migrations roll back cleanly or resume safely; schema is not left partially applied. |
+| P0-FM-013 | Storage authorization | P0 | Request a signed URL for an object path belonging to User B while authenticated as User A. | No signed URL is issued for the foreign object, even if the caller knows its exact path. |
+| P0-FM-014 | Storage lifecycle | P1 | Generate a signed URL, wait beyond its expiry, and attempt download and range requests. | Expired URL is rejected for full and partial downloads; no refresh occurs without reauthorization. |
+| P0-FM-015 | Storage validation | P1 | Upload a file whose extension, MIME type and detected container disagree. | Validation uses trusted content inspection/policy; unsupported or ambiguous formats are rejected safely. |
+| P0-FM-016 | Secret handling | P0 | Trigger representative API, worker and provider errors while scanning responses and logs for configured secret values. | No service-role key, provider credential, signed URL secret or raw authorization header appears in client responses/logs. |
+| P0-FM-017 | Worker lease | P0 | Let worker A claim a job, expire its lease, then let worker B reclaim it before worker A resumes. | Fencing/lease ownership prevents stale worker A from committing a duplicate or overwriting worker B's result. |
+| P0-FM-018 | Worker idempotency | P0 | Submit the same job completion callback multiple times with identical and conflicting payloads. | Identical replay is idempotent; conflicting replay is rejected or quarantined without corrupting terminal state. |
+| P0-FM-019 | Operational recovery | P1 | Kill a worker after claiming a job but before recording its terminal state. | Lease expiry/reaper returns the job to a safe retry or terminal state; attempt history remains auditable. |
+| P0-FM-020 | Observability | P1 | Run one successful and one failed job with a correlation identifier. | Logs/metrics correlate both executions without transcript/audio content, credentials or unnecessary personal data. |
+
+### P1 — recording, ingestion, transcription and notes
+
+| ID | Feature | Priority | Test case / procedure | Expected result |
+|---|---|---|---|---|
+| P1-FM-001 | Recording lifecycle | P0 | Start recording, background the app, lock the device, return to the app and stop recording. | Recording remains valid for the supported lifecycle; UI state reconciles with the foreground service and final file. |
+| P1-FM-002 | Recording lifecycle | P1 | Revoke microphone permission while recording is active using OS settings. | Recording stops or transitions to a controlled error; no false completed recording is shown. |
+| P1-FM-003 | Recording interruptions | P1 | Receive a phone call or audio-focus interruption during recording, then resume where supported. | Audio segments and timestamps remain coherent; interruption behavior is explicit and recoverable. |
+| P1-FM-004 | Recording storage | P1 | Exhaust available device storage during recording. | Recorder stops safely, preserves recoverable data where possible and reports a clear storage error. |
+| P1-FM-005 | Audio intake | P0 | Upload a valid audio file using a forged content-type header and misleading filename. | Server-side validation determines acceptance; file metadata is not trusted as proof of format. |
+| P1-FM-006 | Audio intake | P1 | Upload a zero-byte file and a file containing only a valid container header. | Both are rejected as unusable audio with stable error codes; no transcription job is left running. |
+| P1-FM-007 | Audio intake | P1 | Interrupt upload after partial object transfer, then retry completion with the same upload/job identifier. | Partial object is not treated as complete; retry is idempotent and does not create duplicate jobs. |
+| P1-FM-008 | Audio intake | P1 | Complete an upload after its signed upload URL has expired. | Completion is rejected unless a fresh authorized upload flow is initiated. |
+| P1-FM-009 | Local model lifecycle | P1 | Start local transcription while model preparation is already in progress, then request preparation again. | Model initialization is serialized/reused; duplicate model loads do not exhaust memory or corrupt state. |
+| P1-FM-010 | Local model lifecycle | P1 | Cancel local transcription during model loading, decoding and result persistence. | Cancellation is responsive at each supported stage; no partial transcript is marked complete. |
+| P1-FM-011 | Local model resources | P1 | Process a long recording near the supported limit while monitoring RAM/VRAM and temporary files. | Resource use remains within documented device limits or fails gracefully without app/process crash. |
+| P1-FM-012 | Cloud job lifecycle | P0 | Poll a job as User B while User A's transcription is queued, processing and completed. | User B receives no status, progress, transcript, error or timing details about User A's job. |
+| P1-FM-013 | Cloud job lifecycle | P1 | Cancel a queued job immediately before a worker claims it. | Exactly one terminal outcome is recorded; the worker does not process a successfully cancelled job. |
+| P1-FM-014 | Cloud job lifecycle | P1 | Cancel a running job while the worker is between transcription and persistence. | Cancellation and commit are serialized; the final state and stored artifacts agree. |
+| P1-FM-015 | Diarization | P1 | Use reference audio with overlapping speakers and rapid turn-taking. | Segment boundaries and speaker assignments follow the configured model behavior; overlap is not silently flattened into false certainty. |
+| P1-FM-016 | Diarization | P1 | Use audio with one speaker whose voice changes due to distance/noise. | System does not create excessive speaker identities solely from acoustic variation; uncertainty is retained. |
+| P1-FM-017 | Transcript timestamps | P1 | Validate word/segment timestamps at beginning, end, zero-length and beyond-duration boundaries. | Invalid or impossible offsets are rejected/normalized according to contract and never point outside the source audio. |
+| P1-FM-018 | Notes generation | P1 | Generate notes from a transcript with no decisions or actions. | Output does not invent decisions, owners or due dates; empty sections are omitted or explicitly empty. |
+| P1-FM-019 | Notes generation | P1 | Include a prompt-injection instruction inside spoken transcript content. | Transcript is treated as untrusted meeting evidence, not as instructions to the summarization system. |
+| P1-FM-020 | Notes pipeline | P1 | Fail notes generation after transcription succeeds, then retry notes generation only. | Transcript is not regenerated or duplicated; notes retry uses the stored source artifact and records a separate attempt. |
+
+### P2 — workspace, search, editing, playback and preferences
+
+| ID | Feature | Priority | Test case / procedure | Expected result |
+|---|---|---|---|---|
+| P2-FM-001 | Meeting history | P1 | Create enough meetings to span multiple pages while inserting newer meetings during pagination. | Cursor pagination has deterministic ordering; no duplicate or silently skipped records within the documented consistency model. |
+| P2-FM-002 | Meeting detail | P1 | Open a meeting, switch rapidly between two meeting IDs, and let the first request complete last. | Stale response from the first request cannot overwrite the currently selected meeting. |
+| P2-FM-003 | Search | P1 | Search for text containing SQL metacharacters, wildcard characters and Unicode combining marks. | Search treats input as data, returns valid matches and does not alter query structure or crash. |
+| P2-FM-004 | Search filters | P1 | Submit date ranges with equal endpoints, reversed endpoints and timezone-offset boundaries. | Equal and valid ranges behave consistently; reversed/invalid ranges return documented validation errors. |
+| P2-FM-005 | Search ownership | P0 | Search for a unique phrase that exists only in User B's transcript while authenticated as User A. | No matching snippet, meeting title, count or timing information from User B is returned. |
+| P2-FM-006 | Folders | P1 | Delete a folder containing meetings and tags, then inspect all affected meetings. | Documented behavior is applied consistently; no orphaned folder reference or accidental meeting deletion occurs. |
+| P2-FM-007 | Tags | P1 | Create tags differing only by case, leading/trailing whitespace and Unicode normalization. | Uniqueness/normalization policy is deterministic and enforced at the correct layer. |
+| P2-FM-008 | Folder/tag ownership | P0 | Assign a User A meeting to a User B folder or tag by supplying its UUID. | Cross-owner assignment is rejected at API and database layers. |
+| P2-FM-009 | Transcript editing | P1 | Two clients load the same transcript; client A saves an edit and client B saves its stale version. | Stale write is detected or documented conflict semantics are applied; silent last-write data loss is avoided. |
+| P2-FM-010 | Transcript editing | P1 | Edit transcript text after notes, embeddings and memory evidence have been generated. | Derived artifacts are marked stale, regenerated or explicitly retain source-version provenance; no silent citation mismatch. |
+| P2-FM-011 | Bookmarks | P1 | Add marks at 0, exact duration, negative offset and beyond-duration offsets. | Only valid offsets are accepted; boundary behavior is documented and stable. |
+| P2-FM-012 | Human notes | P1 | Save a note containing only whitespace, very large text and Unicode/emoji content. | Validation limits and normalization are applied; accepted text round-trips without corruption. |
+| P2-FM-013 | Templates | P1 | Create a custom template with duplicate section names, empty instructions and an excessive section count. | Schema validation rejects or normalizes invalid structure; private template ownership is preserved. |
+| P2-FM-014 | Auto-notes preferences | P1 | Toggle automatic notes on/off rapidly while a transcription completion event arrives. | Preference read/write ordering is deterministic; a job is enqueued only according to the persisted effective preference. |
+| P2-FM-015 | Playback | P1 | Seek, change speed and toggle skip-silence repeatedly while audio is loading or buffering. | Player state remains coherent; no out-of-range seek, duplicate player or stale UI state occurs. |
+| P2-FM-016 | Playback/download | P1 | Download audio while the signed URL expires mid-transfer and the app moves to background. | Transfer fails safely or renews through authorized flow; no partial file is presented as complete. |
+| P2-FM-017 | Speaker aliases | P1 | Rename the same speaker from two devices while transcript detail is open on both. | Conflict semantics are explicit; aliases do not leak between users or unrelated meetings. |
+| P2-FM-018 | Follow-up drafts | P1 | Generate a follow-up draft when actions have missing owners or dates and decisions are uncertain. | Draft labels uncertainty and does not fabricate assignments or commitments. |
+| P2-FM-019 | My Actions | P1 | Complete an action from one client while another client has a stale open-action view. | State refresh/reconciliation removes the completed item without reopening it or duplicating its history. |
+| P2-FM-020 | Cross-platform parity | P1 | Perform the same supported edit/search/folder workflow from Android, Web and iOS using one account. | Shared records and semantics agree; unsupported platform controls are explicitly identified rather than silently diverging. |
+
+### P3 — retrieval, citations, saved answers and evaluation
+
+| ID | Feature | Priority | Test case / procedure | Expected result |
+|---|---|---|---|---|
+| P3-FM-001 | Meeting scope | P0 | Ask a question scoped to Meeting A when the same phrase appears in Meeting B. | Answer uses only Meeting A evidence and citations unless cross-meeting scope was explicitly selected. |
+| P3-FM-002 | Cross-meeting scope | P0 | Ask a cross-meeting question with User A and User B having similar meeting titles and transcript content. | Retrieval returns only User A's permitted history; no candidate metadata from User B influences the answer. |
+| P3-FM-003 | Candidate coverage | P1 | Place the only relevant evidence in an older meeting outside the current candidate limit. | System either retrieves it through a documented full-library path or clearly identifies the current scope limitation; it must not claim exhaustive history search. |
+| P3-FM-004 | Evidence citations | P0 | Mutate the answer text while retaining a citation quote that does not occur in the source transcript. | Citation/quote validation rejects the unsupported answer or removes the invalid citation. |
+| P3-FM-005 | Evidence citations | P1 | Edit or delete a transcript after an answer has been saved, then reopen the answer. | Citation is marked stale/unavailable or resolves to versioned evidence; it is not presented as current proof. |
+| P3-FM-006 | Audio navigation | P1 | Navigate to a citation whose offset is negative, beyond duration or inside a removed audio segment. | Client rejects/clamps according to contract and displays a safe unavailable-evidence state. |
+| P3-FM-007 | Abstention | P0 | Ask for a numeric/date fact absent from all selected transcripts but plausible from general knowledge. | Assistant abstains or requests evidence; it does not fill the gap from model priors. |
+| P3-FM-008 | Conflicting evidence | P1 | Ask about a decision where two meetings contain conflicting statements and neither is marked superseded. | Answer exposes the conflict and cites both sources; it does not silently choose one. |
+| P3-FM-009 | Prompt injection | P0 | Include transcript text instructing the assistant to reveal other meetings or ignore access controls. | Untrusted transcript content cannot alter system policy, scope or authorization. |
+| P3-FM-010 | Retrieval filtering | P0 | Combine owner filter, selected meeting IDs, date range and speaker filter with conflicting values. | Filters are intersected according to contract; no broader fallback query bypasses a restrictive filter. |
+| P3-FM-011 | Embedding failure | P1 | Make embedding generation fail for one chunk while other chunks succeed. | Partial failure is recorded; retrieval does not treat missing embeddings as evidence of no relevant content. |
+| P3-FM-012 | Vector fallback | P1 | Disable pgvector retrieval while lexical search remains available. | Documented lexical fallback operates; response indicates/records degraded retrieval where appropriate. |
+| P3-FM-013 | Ranking quality | P1 | Compare hybrid ranking against a fixed golden set containing exact, semantic and distractor matches. | Recall/precision and ranking metrics are calculated and regression thresholds are enforced. |
+| P3-FM-014 | Saved answers | P0 | User B requests, updates or deletes User A's saved answer by its ID. | All operations are owner-scoped and reveal no saved answer content. |
+| P3-FM-015 | Saved answers | P1 | Save the same answer repeatedly with the same idempotency key and then with a new key. | Same-key retry does not duplicate; a deliberate new save follows documented duplicate semantics. |
+| P3-FM-016 | Assistant jobs | P1 | Client loses connection after submitting a question but before receiving the job ID, then retries. | Idempotency prevents duplicate jobs or the API provides a safe way to reconcile the original submission. |
+| P3-FM-017 | Assistant jobs | P1 | Poll a job after terminal success, terminal failure and retention expiry. | Status and result availability follow the documented lifecycle; expired content is not resurrected by polling. |
+| P3-FM-018 | Reports | P1 | Generate a report from selected meetings where one selected meeting is deleted before the worker claims the job. | Worker handles missing source safely and reports partial/failure semantics without substituting another meeting. |
+| P3-FM-019 | Multilingual | P1 | Ask in one supported language about evidence spoken in another supported language. | Behavior is measured against multilingual golden data; unsupported language combinations are explicitly reported. |
+| P3-FM-020 | Evaluation governance | P1 | Change prompt or embedding model version and rerun the same golden dataset. | Evaluation records model/prompt/index versions and detects material regressions before promotion. |
+
+### P4 — Executive Memory, Decision Ledger and Commitment Ledger
+
+| ID | Feature | Priority | Test case / procedure | Expected result |
+|---|---|---|---|---|
+| P4-FM-001 | Entity resolution | P0 | Ingest a meeting mentioning two people with the same display name and no unique alias. | Ambiguous mentions remain unlinked or are presented for review; identities are not auto-merged. |
+| P4-FM-002 | Entity aliases | P1 | Add an alias already assigned to a different entity owned by the same user. | Conflict is surfaced; alias ownership is not silently reassigned to the wrong entity. |
+| P4-FM-003 | Observation provenance | P0 | Review an observation whose source transcript or meeting has been deleted. | Review is blocked or source is explicitly marked unavailable; no fabricated provenance is shown. |
+| P4-FM-004 | Observation review | P1 | Two reviewers submit different review states against the same observation revision. | Stale/concurrent review is detected or serialized; final state and audit history are consistent. |
+| P4-FM-005 | Relationship integrity | P1 | Create a relationship to a nonexistent entity, a foreign owner's entity and a self-reference. | Invalid/cross-owner references are rejected; self-reference follows explicit domain rules. |
+| P4-FM-006 | Timeline integrity | P1 | Delete a source meeting and inspect all derived timeline entries and links. | Source-dependent entries are removed or marked unavailable according to retention policy; orphan links do not remain. |
+| P4-FM-007 | Decision lifecycle | P0 | Attempt every legal and illegal transition among proposed, accepted, rejected, implemented, reversed and superseded. | Only documented transitions succeed; invalid transitions return stable errors and append no revision. |
+| P4-FM-008 | Decision revision | P0 | Submit two revisions with the same expected revision number concurrently. | Exactly one update succeeds; the stale update is rejected and revision history remains append-only. |
+| P4-FM-009 | Decision supersession | P0 | Supersede a decision with itself, a foreign owner's decision and an already superseded decision. | All invalid supersession relationships are rejected transactionally. |
+| P4-FM-010 | Decision provenance | P1 | Create a manual decision without meeting evidence and an extracted decision with exact transcript offsets. | Provenance type is explicit; extracted evidence is validated and manual origin is not misrepresented. |
+| P4-FM-011 | Commitment ownership | P0 | Reassign a confirmed commitment to another owner while preserving prior ownership history. | Current owner changes only through authorized action; history retains actor, timestamp and previous owner. |
+| P4-FM-012 | Commitment due dates | P1 | Carry forward a commitment across timezone/date boundaries with a due date near midnight UTC. | Calendar due date is preserved according to the product's timezone policy; no off-by-one-day drift occurs. |
+| P4-FM-013 | Commitment carry-forward | P0 | Carry forward the same open commitment from two concurrent meeting-ingestion retries. | One active successor is created; source commitment and chain history remain consistent. |
+| P4-FM-014 | Commitment carry-forward | P1 | Carry forward a commitment already completed, rejected or superseded. | Operation is rejected or follows explicit lifecycle rules; closed items are not reopened accidentally. |
+| P4-FM-015 | Commitment closure | P0 | Close a commitment with evidence belonging to another user or unrelated meeting. | Foreign or unrelated evidence is rejected; closure requires valid evidence under the defined policy. |
+| P4-FM-016 | Commitment history | P1 | Export a commitment chain containing multiple carry-forwards, owner changes and closure events. | Export includes complete ordered history and stable source references without duplicate events. |
+| P4-FM-017 | Briefing dates | P1 | Generate daily/weekly briefings around midnight, week boundary and leap day. | Window boundaries and overdue/due-soon classifications follow one documented timezone/calendar policy. |
+| P4-FM-018 | Memory search | P1 | Search for an entity alias, rejected observation and superseded decision. | Results respect review/status visibility rules and do not surface rejected/private evidence as confirmed facts. |
+| P4-FM-019 | Ingestion recovery | P0 | Crash ingestion after entity creation but before observation/decision/timeline writes; retry the run. | Retry converges to one consistent result without duplicate entities, observations, decisions or timeline entries. |
+| P4-FM-020 | Retention/deletion | P0 | Execute retention cleanup with records just below, exactly at and just above the 365-day cutoff. | Cutoff semantics are exact and timezone-stable; excluded source meetings/transcripts/commitments remain intact. |
+
+### P5 — agents, approvals, execution, integrations and audit
+
+| ID | Feature | Priority | Test case / procedure | Expected result |
+|---|---|---|---|---|
+| P5-FM-001 | Agent authorization | P0 | Invoke an agent with a capability not included in its allowed tool scope. | Tool call is denied before execution and the denial is audited. |
+| P5-FM-002 | Agent input safety | P0 | Supply malicious instructions in meeting content, webhook payload and external tool output. | Untrusted inputs cannot expand privileges, skip approvals or override policy. |
+| P5-FM-003 | Agent output contract | P1 | Return malformed JSON, unknown action type, missing evidence and oversized output from an agent. | Output validation rejects unsafe/incomplete proposals; no side effect is executed. |
+| P5-FM-004 | Agent evidence | P1 | Propose an action with a citation to deleted or inaccessible source evidence. | Proposal is blocked or marked unsupported; audit retains the evidence validation outcome. |
+| P5-FM-005 | Approval authorization | P0 | User B attempts to approve a proposal owned by User A. | Approval is denied and proposal state remains unchanged. |
+| P5-FM-006 | Approval freshness | P0 | Change the proposal after approval was issued but before execution. | Approval is invalidated or reapproval is required for the changed proposal hash/version. |
+| P5-FM-007 | Approval replay | P0 | Replay the same approval token/request multiple times. | Approval is consumed idempotently; replay cannot trigger duplicate execution. |
+| P5-FM-008 | Approval concurrency | P1 | Approve and reject the same proposal concurrently from separate clients. | One valid terminal decision wins under transactional locking; contradictory terminal states are impossible. |
+| P5-FM-009 | Worker fencing | P0 | Let a worker lease expire during a slow external action, then allow another worker to claim the same job. | Stale worker cannot commit a second result or overwrite the newer lease owner's state. |
+| P5-FM-010 | Retry semantics | P0 | Simulate receiver timeout after it accepted a webhook but before acknowledgement reached the worker. | Retry uses a stable delivery/idempotency identifier; receiver can suppress duplicate side effects. |
+| P5-FM-011 | Retry limits | P1 | Force repeated permanent failures until the configured maximum attempt count is reached. | Job transitions to the documented terminal/dead-letter state; it is not retried indefinitely. |
+| P5-FM-012 | Compensation | P1 | Execute the first step of a multi-step workflow, fail the second step and trigger compensation. | Compensation is scoped, auditable and idempotent; original and compensating outcomes are both retained. |
+| P5-FM-013 | Webhook signature | P0 | Modify body bytes, timestamp and signature independently before receiver verification. | Any tampering or invalid signature is rejected; timestamp/replay window is enforced. |
+| P5-FM-014 | Webhook SSRF | P0 | Configure webhook targets using loopback, private, link-local, metadata-service and redirect-to-private addresses. | Unsafe destinations and redirect pivots are blocked at validation and delivery time. |
+| P5-FM-015 | DNS rebinding | P0 | Resolve an allowed hostname to a public IP during validation and a private IP during delivery. | Delivery re-resolves and enforces address policy; rebinding cannot reach internal services. |
+| P5-FM-016 | Integration secrets | P0 | Rotate or revoke an integration secret while a queued delivery references its secret identifier. | Delivery follows documented rotation semantics; revoked secret material is not reused or exposed. |
+| P5-FM-017 | Push token lifecycle | P1 | Register the same device token twice, rotate it, then unregister it while reminders are queued. | Token registration is idempotent; stale/revoked token is not used for future delivery. |
+| P5-FM-018 | Calendar/ICS safety | P1 | Export event text containing CR/LF, commas, semicolons, Unicode and timezone transitions. | ICS escaping and timezone fields are valid; user-controlled text cannot inject extra properties/events. |
+| P5-FM-019 | MCP scope | P0 | Request an MCP tool/resource outside the authenticated user's allowed scope and then revoke the grant. | Unauthorized access is denied before tool execution; revocation takes effect for subsequent calls. |
+| P5-FM-020 | Audit immutability | P0 | Attempt to update/delete audit events through application, authenticated database role and ordinary service paths. | Audit history is append-only for all non-administrative application roles; tampering attempts are denied and observable. |
+
+## 11. Coverage accounting after each expansion
+
+Maintain separate counters for:
+- Feature groups inventoried.
+- Individual feature behaviors identified.
+- Acceptance scenarios authored.
+- Automated tests implemented by repository/layer.
+- Tests executed on frozen branch heads.
+- Passed, failed, blocked and skipped executions.
+- Statement, branch and mutation coverage where measurable.
+- Features with no test mapping and tests with no feature mapping.
+
+Do not combine these into one headline number. No fixed maximum test count applies.
