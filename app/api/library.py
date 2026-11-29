@@ -83,9 +83,7 @@ def get_meeting_folder(
     account: AuthenticatedAccount = account_dependency,
     repository: LibraryRepository | None = library_dependency,
 ) -> dict[str, str | None]:
-    folder_id = require_library(repository).get_meeting_folder(
-        account.user_id, str(meeting_id)
-    )
+    folder_id = require_library(repository).get_meeting_folder(account.user_id, str(meeting_id))
     return {"folder_id": folder_id}
 
 
