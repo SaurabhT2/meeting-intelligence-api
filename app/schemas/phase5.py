@@ -100,3 +100,17 @@ class McpRequest(APIModel):
     id: str | int | None = None
     method: str
     params: dict[str, Any] = Field(default_factory=dict)
+
+
+class WorkflowCompensationCreate(APIModel):
+    reason: str = Field(min_length=3, max_length=2000)
+    payload: dict[str, Any] = Field(default_factory=dict)
+    idempotency_key: str = Field(min_length=8, max_length=200)
+
+    @field_validator("reason", "idempotency_key")
+    @classmethod
+    def require_nonblank_compensation_fields(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Value must not be blank.")
+        return cleaned
