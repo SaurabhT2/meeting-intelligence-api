@@ -90,7 +90,6 @@ def test_memory_entity_create_derives_owner_from_verified_claims(client):
             "entity_type": "project",
             "canonical_name": "Project North",
             "attributes": {"source": "test"},
-            "owner_id": "00000000-0000-0000-0000-000000000099",
         },
     )
     assert response.status_code == 201
@@ -211,3 +210,21 @@ def test_workflow_approval_list_defaults_to_pending(client):
     )
     assert response.status_code == 200
     assert repository.calls == [("approvals", OWNER, "pending", 50)]
+
+
+
+def test_memory_entity_create_rejects_client_supplied_owner_id(client):
+    repository = MemoryRepositoryDouble()
+    app.dependency_overrides[get_executive_memory_repository] = lambda: repository
+    response = client.post(
+        "/api/v1/memory/entities",
+        headers={"Authorization": "Bearer synthetic-test-token"},
+        json={
+            "entity_type": "project",
+            "canonical_name": "Project North",
+            "attributes": {"source": "test"},
+            "owner_id": "00000000-0000-0000-0000-000000000099",
+        },
+    )
+    assert response.status_code == 422
+    assert repository.calls == []
