@@ -53,8 +53,7 @@ def list_decisions(
     account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
     repository: Annotated[ExecutiveMemoryRepository, Depends(require_repository)],
     decision_status: (
-        Literal["proposed", "accepted", "rejected", "superseded", "reversed", "implemented"]
-        | None
+        Literal["proposed", "accepted", "rejected", "superseded", "reversed", "implemented"] | None
     ) = Query(default=None, alias="status"),
     limit: int = Query(default=100, ge=1, le=200),
 ) -> list[MemoryDecision]:
@@ -314,7 +313,5 @@ def list_interaction_timeline(
     entity_id: UUID | None = None,
     limit: int = Query(default=100, ge=1, le=200),
 ) -> list[InteractionTimelineEntry]:
-    rows = repository.list_timeline(
-        account.user_id, str(entity_id) if entity_id else None, limit
-    )
+    rows = repository.list_timeline(account.user_id, str(entity_id) if entity_id else None, limit)
     return [InteractionTimelineEntry(**row) for row in rows]
