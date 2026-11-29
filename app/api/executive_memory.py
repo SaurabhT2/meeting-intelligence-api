@@ -22,7 +22,11 @@ router = APIRouter(tags=["executive-memory"])
 
 def get_executive_memory_repository() -> ExecutiveMemoryRepository | None:
     settings = get_settings()
-    if settings.supabase_url and settings.supabase_service_role_key:
+    if (
+        settings.job_store_backend == "supabase"
+        and settings.supabase_url
+        and settings.supabase_service_role_key
+    ):
         return ExecutiveMemoryRepository(
             settings.supabase_url, settings.supabase_service_role_key
         )
