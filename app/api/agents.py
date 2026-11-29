@@ -143,7 +143,10 @@ def run_agent(
             raise HTTPException(status_code=404, detail={"code": "MEMORY_ENTITY_NOT_FOUND"})
         memory_results = {
             "entities": [entity_context["entity"]],
-            "aliases": entity_context["aliases"],
+            "aliases": [
+                {**alias, "entity": entity_context["entity"]}
+                for alias in entity_context["aliases"]
+            ],
             "observations": entity_context["observations"],
             "decisions": entity_context["decisions"],
             "timeline": entity_context["recent_interactions"],
