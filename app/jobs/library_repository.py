@@ -7,7 +7,12 @@ import httpx
 class LibraryRepository:
     """Owner-scoped Phase 2 library persistence; uses the server-side service role."""
 
-    def __init__(self, supabase_url: str, service_role_key: str, client: httpx.Client | None = None) -> None:
+    def __init__(
+        self,
+        supabase_url: str,
+        service_role_key: str,
+        client: httpx.Client | None = None,
+    ) -> None:
         if not supabase_url or not service_role_key:
             raise ValueError("Supabase URL and service-role key are required.")
         headers = {
@@ -32,20 +37,29 @@ class LibraryRepository:
 
     def search(self, owner_id: str, query: str, limit: int = 50) -> list[dict[str, Any]]:
         return self._request(
-            "POST", "/rpc/search_meetings",
+            "POST",
+            "/rpc/search_meetings",
             json={"p_owner_id": owner_id, "p_query": query, "p_limit": limit},
         ) or []
 
     def list_marks(self, owner_id: str, meeting_id: str) -> list[dict[str, Any]]:
         return self._request(
-            "GET", "/meeting_marks",
-            params={"select": "*", "owner_id": f"eq.{owner_id}",
-                    "meeting_id": f"eq.{meeting_id}", "order": "start_seconds.asc"},
+            "GET",
+            "/meeting_marks",
+            params={
+                "select": "*",
+                "owner_id": f"eq.{owner_id}",
+                "meeting_id": f"eq.{meeting_id}",
+                "order": "start_seconds.asc",
+            },
         ) or []
 
-    def create_mark(self, owner_id: str, meeting_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+    def create_mark(
+        self, owner_id: str, meeting_id: str, payload: dict[str, Any]
+    ) -> dict[str, Any]:
         rows = self._request(
-            "POST", "/meeting_marks",
+            "POST",
+            "/meeting_marks",
             json={"owner_id": owner_id, "meeting_id": meeting_id, **payload},
             headers={"Prefer": "return=representation"},
         )
@@ -55,23 +69,35 @@ class LibraryRepository:
 
     def delete_mark(self, owner_id: str, meeting_id: str, mark_id: str) -> bool:
         rows = self._request(
-            "DELETE", "/meeting_marks",
-            params={"id": f"eq.{mark_id}", "owner_id": f"eq.{owner_id}",
-                    "meeting_id": f"eq.{meeting_id}"},
+            "DELETE",
+            "/meeting_marks",
+            params={
+                "id": f"eq.{mark_id}",
+                "owner_id": f"eq.{owner_id}",
+                "meeting_id": f"eq.{meeting_id}",
+            },
             headers={"Prefer": "return=representation"},
         )
         return bool(rows)
 
     def list_human_notes(self, owner_id: str, meeting_id: str) -> list[dict[str, Any]]:
         return self._request(
-            "GET", "/meeting_human_notes",
-            params={"select": "*", "owner_id": f"eq.{owner_id}",
-                    "meeting_id": f"eq.{meeting_id}", "order": "created_at.asc"},
+            "GET",
+            "/meeting_human_notes",
+            params={
+                "select": "*",
+                "owner_id": f"eq.{owner_id}",
+                "meeting_id": f"eq.{meeting_id}",
+                "order": "created_at.asc",
+            },
         ) or []
 
-    def create_human_note(self, owner_id: str, meeting_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+    def create_human_note(
+        self, owner_id: str, meeting_id: str, payload: dict[str, Any]
+    ) -> dict[str, Any]:
         rows = self._request(
-            "POST", "/meeting_human_notes",
+            "POST",
+            "/meeting_human_notes",
             json={"owner_id": owner_id, "meeting_id": meeting_id, **payload},
             headers={"Prefer": "return=representation"},
         )
@@ -81,16 +107,22 @@ class LibraryRepository:
 
     def delete_human_note(self, owner_id: str, meeting_id: str, note_id: str) -> bool:
         rows = self._request(
-            "DELETE", "/meeting_human_notes",
-            params={"id": f"eq.{note_id}", "owner_id": f"eq.{owner_id}",
-                    "meeting_id": f"eq.{meeting_id}"},
+            "DELETE",
+            "/meeting_human_notes",
+            params={
+                "id": f"eq.{note_id}",
+                "owner_id": f"eq.{owner_id}",
+                "meeting_id": f"eq.{meeting_id}",
+            },
             headers={"Prefer": "return=representation"},
         )
         return bool(rows)
 
     def list_actions(self, owner_id: str, status: str | None = None) -> list[dict[str, Any]]:
         params: dict[str, str] = {
-            "select": "*", "owner_id": f"eq.{owner_id}", "order": "due_date.asc.nullslast,created_at.desc"
+            "select": "*",
+            "owner_id": f"eq.{owner_id}",
+            "order": "due_date.asc.nullslast,created_at.desc",
         }
         if status:
             params["status"] = f"eq.{status}"
@@ -98,7 +130,8 @@ class LibraryRepository:
 
     def create_action(self, owner_id: str, payload: dict[str, Any]) -> dict[str, Any]:
         rows = self._request(
-            "POST", "/action_items",
+            "POST",
+            "/action_items",
             json={"owner_id": owner_id, **payload},
             headers={"Prefer": "return=representation"},
         )
@@ -106,7 +139,9 @@ class LibraryRepository:
             raise RuntimeError("The action item was not saved.")
         return rows[0]
 
-    def update_action(self, owner_id: str, action_id: str, payload: dict[str, Any]) -> dict[str, Any] | None:
+    def update_action(
+        self, owner_id: str, action_id: str, payload: dict[str, Any]
+    ) -> dict[str, Any] | None:
         update = dict(payload)
         update["updated_at"] = datetime.now(UTC).isoformat()
         if update.get("status") == "done":
@@ -114,15 +149,18 @@ class LibraryRepository:
         elif update.get("status") in {"open", "dropped"}:
             update["completed_at"] = None
         rows = self._request(
-            "PATCH", "/action_items",
+            "PATCH",
+            "/action_items",
             params={"id": f"eq.{action_id}", "owner_id": f"eq.{owner_id}"},
-            json=update, headers={"Prefer": "return=representation"},
+            json=update,
+            headers={"Prefer": "return=representation"},
         )
         return rows[0] if rows else None
 
     def delete_action(self, owner_id: str, action_id: str) -> bool:
         rows = self._request(
-            "DELETE", "/action_items",
+            "DELETE",
+            "/action_items",
             params={"id": f"eq.{action_id}", "owner_id": f"eq.{owner_id}"},
             headers={"Prefer": "return=representation"},
         )
