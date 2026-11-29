@@ -1,3 +1,52 @@
+-- The live Whisper project already has this table. Keep its original schema in
+-- version control so fresh environments also have the operational source of truth.
+create table if not exists public.action_items (
+    id uuid primary key default gen_random_uuid(),
+    owner_id uuid not null references auth.users(id) on delete cascade,
+    meeting_id uuid not null,
+    text text not null check (char_length(text) between 1 and 4000),
+    assignee text,
+    due_date date,
+    status text not null default 'open'
+        check (status in ('open', 'done', 'dropped')),
+    evidence_start_seconds numeric
+        check (evidence_start_seconds is null or evidence_start_seconds >= 0),
+    carried_from uuid,
+    created_at timestamptz not null default now(),
+    updated_at timestamptz not null default now(),
+    completed_at timestamptz,
+    unique (id, owner_id),
+    foreign key (meeting_id, owner_id)
+        references public.meetings(id, owner_id) on delete cascade,
+    foreign key (carried_from, owner_id)
+        references public.action_items(id, owner_id) on delete set null (carried_from)
+);
+
+create index if not exists action_items_meeting_owner_idx
+    on public.action_items(meeting_id, owner_id);
+create index if not exists action_items_owner_status_due_idx
+    on public.action_items(owner_id, status, due_date);
+
+alter table public.action_items enable row level security;
+grant select, insert, update, delete on public.action_items to authenticated;
+grant select, insert, update, delete on public.action_items to service_role;
+
+do $
+begin
+    if not exists (
+        select 1 from pg_policies
+         where schemaname = 'public'
+           and tablename = 'action_items'
+           and policyname = 'Owners manage their action items'
+    ) then
+        create policy "Owners manage their action items"
+            on public.action_items for all to authenticated
+            using ((select auth.uid()) = owner_id)
+            with check ((select auth.uid()) = owner_id);
+    end if;
+end;
+$;
+
 -- Phase 4 Commitment Ledger integration.
 -- Extend the existing public.action_items table; do not create a parallel task store.
 
@@ -129,7 +178,7 @@ as $$
 declare
     v_row public.action_items%rowtype;
 begin
-    if p_review_state not in ('confirmed', 'rejected') then
+    if p_review_state is null or p_review_state not in ('confirmed', 'rejected') then
         raise exception 'Unsupported review state' using errcode = '22023';
     end if;
 
