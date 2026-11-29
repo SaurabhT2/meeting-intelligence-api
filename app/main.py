@@ -3,8 +3,8 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api import (
     account,
-    commitments,
     assistant_jobs,
+    commitments,
     executive_memory,
     health,
     library,
