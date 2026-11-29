@@ -124,3 +124,36 @@ def test_exact_snapshot_is_rejected_without_both_exact_consents() -> None:
 def test_straight_line_distance_is_not_presented_as_route_distance() -> None:
     distance = LocationRepository._distance_meters(0, 0, 0, 1)
     assert 111_000 <= distance <= 112_000
+
+def test_disabling_global_exact_revokes_meeting_exact_consent() -> None:
+    owner_id = str(uuid4())
+    now = datetime.now(UTC).isoformat()
+    patched_meeting_consent = False
+    preference_row = {
+        "owner_id": owner_id, "enabled": True, "allow_exact": False,
+        "consent_version": "phase6-v1", "updated_at": now,
+    }
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal patched_meeting_consent
+        if request.url.path.endswith("/meeting_location_preferences") and request.method == "POST":
+            return httpx.Response(200, json=[preference_row])
+        if request.url.path.endswith("/meeting_location_consents") and request.method == "PATCH":
+            patched_meeting_consent = True
+            assert __import__("json").loads(request.content)["allow_exact"] is False
+            assert request.url.params.get("allow_exact") == "eq.true"
+            return httpx.Response(204)
+        if request.url.path.endswith("/meeting_location_consent_events") and request.method == "POST":
+            return httpx.Response(201, json=[])
+        return httpx.Response(404, json={"message": "unexpected request"})
+
+    client = httpx.Client(
+        base_url="https://supabase.test/rest/v1",
+        transport=httpx.MockTransport(handler),
+    )
+    repository = LocationRepository("https://supabase.test", "service-role-test", client=client)
+    result = repository.update_preferences(owner_id, enabled=True, allow_exact=False)
+    assert result["allow_exact"] is False
+    assert patched_meeting_consent
+    client.close()
+
