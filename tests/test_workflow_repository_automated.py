@@ -52,7 +52,7 @@ def test_create_action_calls_owner_scoped_rpc_and_hashes_request():
 
 
 def test_create_action_rejects_invalid_rpc_response():
-    repository = make_repository(lambda request: httpx.Response(200, json={"unexpected": True}))
+    repository = make_repository(lambda request: httpx.Response(200, json=[]))
     with pytest.raises(RuntimeError, match="invalid response"):
         repository.create_action(
             "owner-a",
