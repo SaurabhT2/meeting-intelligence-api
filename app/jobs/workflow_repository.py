@@ -302,3 +302,76 @@ class WorkflowRepository:
                 "p_retry": retry,
             },
         )
+
+
+    def get_action(self, owner_id: str, action_id: str) -> dict[str, Any] | None:
+        rows = self._request(
+            "GET",
+            "/workflow_actions",
+            params={
+                "select": "*",
+                "id": f"eq.{action_id}",
+                "owner_id": f"eq.{owner_id}",
+                "limit": "1",
+            },
+        )
+        return rows[0] if rows else None
+
+    def list_action_attempts(
+        self, owner_id: str, action_id: str
+    ) -> list[dict[str, Any]]:
+        return self._request(
+            "GET",
+            "/workflow_action_attempts",
+            params={
+                "select": "*",
+                "owner_id": f"eq.{owner_id}",
+                "action_id": f"eq.{action_id}",
+                "order": "started_at.asc",
+                "limit": "100",
+            },
+        ) or []
+
+    def propose_compensation(
+        self, owner_id: str, action_id: str, payload: dict[str, Any]
+    ) -> dict[str, Any]:
+        import hashlib
+        import json
+
+        original = self.get_action(owner_id, action_id)
+        if original is None:
+            raise LookupError("Workflow action not found.")
+        action_type = f"compensate_{original['action_type']}"[:120]
+        request_body = {
+            "owner_id": owner_id,
+            "action_id": action_id,
+            "action_type": action_type,
+            "destination": original["destination"],
+            "payload": payload["payload"],
+            "evidence": original.get("evidence") or [],
+            "idempotency_key": payload["idempotency_key"],
+            "reason": payload["reason"],
+        }
+        canonical = json.dumps(
+            request_body, sort_keys=True, separators=(",", ":"), default=str
+        )
+        request_hash = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+        result = self._request(
+            "POST",
+            "/rpc/propose_workflow_compensation",
+            json={
+                "p_owner_id": owner_id,
+                "p_action_id": action_id,
+                "p_action_type": action_type,
+                "p_destination": original["destination"],
+                "p_payload": {
+                    **payload["payload"],
+                    "compensates_action_id": action_id,
+                    "reason": payload["reason"],
+                },
+                "p_evidence": original.get("evidence") or [],
+                "p_idempotency_key": payload["idempotency_key"],
+                "p_request_hash": request_hash,
+            },
+        )
+        return self._rpc_row(result)
