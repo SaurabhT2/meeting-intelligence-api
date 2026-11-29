@@ -18,7 +18,9 @@ class ClaimedMeetingAssistantJob:
 class MeetingAssistantJobRepository:
     """Service-role PostgREST adapter for durable local-inference assistant jobs."""
 
-    def __init__(self, supabase_url: str, service_role_key: str, client: httpx.Client | None = None):
+    def __init__(
+        self, supabase_url: str, service_role_key: str, client: httpx.Client | None = None
+    ):
         if not supabase_url or not service_role_key:
             raise ValueError("Supabase URL and service-role key are required.")
         headers = {
@@ -38,7 +40,11 @@ class MeetingAssistantJobRepository:
         return response.json() if response.content else None
 
     def enqueue(
-        self, owner_id: str, meeting_ids: list[str], question: str, requested_model: str | None = None
+        self,
+        owner_id: str,
+        meeting_ids: list[str],
+        question: str,
+        requested_model: str | None = None,
     ) -> dict[str, Any]:
         rows = self._request(
             "POST", "/rpc/enqueue_meeting_assistant_job",
