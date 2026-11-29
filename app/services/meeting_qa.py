@@ -178,7 +178,7 @@ def build_evidence(meeting: dict[str, Any], prefix: str = "E") -> list[dict[str,
         chunks = [transcript]
     bounded: list[str] = []
     for chunk in chunks:
-        bounded.extend(chunk[index:index + 1200] for index in range(0, len(chunk), 1200))
+        bounded.extend(chunk[index : index + 1200] for index in range(0, len(chunk), 1200))
     return [
         {
             "evidence_id": f"{prefix}{index + 1}",
