@@ -70,9 +70,7 @@ def test_assistant_worker_uses_owner_scoped_meeting_evidence(monkeypatch):
             max_attempts=3,
         )
     )
-    worker = MeetingAssistantWorker(
-        queue, FakeMeetings(), FakeQAService(), worker_id="worker-1"
-    )
+    worker = MeetingAssistantWorker(queue, FakeMeetings(), FakeQAService(), worker_id="worker-1")
     assert worker.run_once() is True
     assert queue.completed[0][0:2] == ("job-1", "worker-1")
     assert queue.completed[0][2]["answer"] == "Friday."
