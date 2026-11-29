@@ -1,6 +1,7 @@
 from datetime import date
 
 import pytest
+from fastapi import HTTPException
 from pydantic import ValidationError
 
 from app.api.calendar import _ics_escape
@@ -52,8 +53,9 @@ def test_webhook_subscription_requires_https_and_supported_events() -> None:
 
 
 def test_webhook_rejects_private_ip_literal() -> None:
-    with pytest.raises(Exception):
+    with pytest.raises(HTTPException) as error:
         _reject_private_ip_literal("https://127.0.0.1/hook")
+    assert error.value.status_code == 422
     _reject_private_ip_literal("https://hooks.example.test/hook")
 
 
