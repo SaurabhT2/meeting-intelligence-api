@@ -45,6 +45,7 @@ class MemoryAlias(APIModel):
 class MemoryObservation(APIModel):
     id: UUID
     owner_id: UUID
+    source_key: str | None = None
     entity_id: UUID | None = None
     source_meeting_id: UUID
     source_transcript_id: UUID | None = None
