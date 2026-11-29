@@ -297,7 +297,7 @@ def test_propose_compensation_fails_closed_for_unknown_action():
         )
 
 
-def test_list_my_actions_filters_to_confirmed_open_un_carried_items():
+def test_my_actions_query_filters_confirmed_open_items_without_carry_forward():
     captured = {}
 
     def handler(request):
