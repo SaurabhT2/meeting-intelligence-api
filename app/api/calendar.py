@@ -60,9 +60,8 @@ def export_calendar(
         if not due_date:
             continue
         due = str(due_date).replace("-", "")
-        description = _ics_escape(
-            "Meeting: " + str(item.get("meeting_id") or "unknown")
-        )
+        meeting_label = "Meeting: " + str(item.get("meeting_id") or "unknown")
+        description = _ics_escape(meeting_label)
         lines.extend(
             [
                 "BEGIN:VTODO",
