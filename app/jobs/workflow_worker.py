@@ -24,7 +24,12 @@ def _validate_webhook_target(url: str) -> None:
     host = parsed.hostname
     if host.lower() in {"localhost", "localhost.localdomain"} or host.lower().endswith(".local"):
         raise ValueError("Webhook target resolves to a local hostname.")
-    addresses = {item[4][0] for item in socket.getaddrinfo(host, parsed.port or 443, type=socket.SOCK_STREAM)}
+    addresses = {
+        item[4][0]
+        for item in socket.getaddrinfo(
+            host, parsed.port or 443, type=socket.SOCK_STREAM
+        )
+    }
     if not addresses:
         raise ValueError("Webhook target has no DNS address.")
     if any(not ip_address(address).is_global for address in addresses):
