@@ -22,15 +22,32 @@ class FakeEngine:
         gpu_name="NVIDIA GeForce RTX 3070",
     )
 
-    def transcribe_stream(self, audio_path, language, beam_size, use_vad):
+    def transcribe_stream(
+        self,
+        audio_path,
+        language,
+        beam_size,
+        use_vad,
+        initial_prompt=None,
+        word_timestamps=False,
+    ):
         assert audio_path.suffix == ".mp4"
         assert language == "en"
         assert beam_size == 5
         assert use_vad is True
+        assert initial_prompt == "Navkarbytes, Samanvay"
+        assert word_timestamps is True
         segments = iter(
             [
-                SimpleNamespace(start=0.0, end=2.5, text="Existing engine"),
-                SimpleNamespace(start=2.5, end=4.0, text="is being reused."),
+                SimpleNamespace(
+                    start=0.0,
+                    end=2.5,
+                    text="Existing engine",
+                    words=[
+                        SimpleNamespace(start=0.0, end=0.5, word="Existing", probability=0.99)
+                    ],
+                ),
+                SimpleNamespace(start=2.5, end=4.0, text="is being reused.", words=[]),
             ]
         )
         info = SimpleNamespace(detected_language="en", language_confidence=0.98)
@@ -47,6 +64,7 @@ def make_claimed(path: str = "owner/audio.mp4") -> ClaimedJob:
         updated_at=now,
         language="en",
         requested_model="medium",
+        initial_prompt="Navkarbytes, Samanvay",
     )
     return ClaimedJob(
         job=job,
@@ -96,6 +114,8 @@ def test_queue_processor_uses_existing_transcription_engine(monkeypatch):
     assert result["gpu_name"] == "NVIDIA GeForce RTX 3070"
     assert result["faster_whisper_version"] == "1.2.0"
     assert result["segments"][0]["start"] == 0.0
+    assert result["segments"][0]["words"][0]["word"] == "Existing"
+    assert result["segments"][0]["words"][0]["probability"] == 0.99
 
 
 def test_queue_processor_rejects_unsupported_media_extension():
