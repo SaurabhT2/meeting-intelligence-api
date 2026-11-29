@@ -351,39 +351,48 @@ class ExecutiveMemoryRepository:
             return {"observations": [], "decisions": [], "timeline": []}
         pattern = f"*{cleaned}*"
         safe_limit = min(max(limit, 1), 50)
-        observations = self._request(
-            "GET",
-            "/memory_observations",
-            params={
-                "select": "*",
-                "owner_id": f"eq.{owner_id}",
-                "content": f"ilike.{pattern}",
-                "order": "created_at.desc",
-                "limit": str(safe_limit),
-            },
-        ) or []
-        decisions = self._request(
-            "GET",
-            "/memory_decisions",
-            params={
-                "select": "*",
-                "owner_id": f"eq.{owner_id}",
-                "or": f"(title.ilike.{pattern},decision_text.ilike.{pattern})",
-                "order": "updated_at.desc",
-                "limit": str(safe_limit),
-            },
-        ) or []
-        timeline = self._request(
-            "GET",
-            "/interaction_timeline",
-            params={
-                "select": "*",
-                "owner_id": f"eq.{owner_id}",
-                "summary": f"ilike.{pattern}",
-                "order": "occurred_at.desc.nullslast,created_at.desc",
-                "limit": str(safe_limit),
-            },
-        ) or []
+        observations = (
+            self._request(
+                "GET",
+                "/memory_observations",
+                params={
+                    "select": "*",
+                    "owner_id": f"eq.{owner_id}",
+                    "content": f"ilike.{pattern}",
+                    "order": "created_at.desc",
+                    "limit": str(safe_limit),
+                },
+            )
+            or []
+        )
+        decisions = (
+            self._request(
+                "GET",
+                "/memory_decisions",
+                params={
+                    "select": "*",
+                    "owner_id": f"eq.{owner_id}",
+                    "or": f"(title.ilike.{pattern},decision_text.ilike.{pattern})",
+                    "order": "updated_at.desc",
+                    "limit": str(safe_limit),
+                },
+            )
+            or []
+        )
+        timeline = (
+            self._request(
+                "GET",
+                "/interaction_timeline",
+                params={
+                    "select": "*",
+                    "owner_id": f"eq.{owner_id}",
+                    "summary": f"ilike.{pattern}",
+                    "order": "occurred_at.desc.nullslast,created_at.desc",
+                    "limit": str(safe_limit),
+                },
+            )
+            or []
+        )
         return {
             "observations": observations,
             "decisions": decisions,
