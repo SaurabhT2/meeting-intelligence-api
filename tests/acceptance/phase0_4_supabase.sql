@@ -120,7 +120,7 @@ begin
   end if;
   select * into v_job from public.complete_meeting_assistant_job(
     v_job_id,'acceptance-worker',
-    '{"answer":"Deliver the revised proposal by 15 December.","citations":[{"meeting_id":"'||v_meeting_1::text||'","start_seconds":42.5}],"confidence":"high"}'::jsonb
+    jsonb_build_object('answer','Deliver the revised proposal by 15 December.','citations',jsonb_build_array(jsonb_build_object('meeting_id',v_meeting_1,'start_seconds',42.5)),'confidence','high')
   );
   if v_job.status <> 'succeeded' or v_job.result is null then
     raise exception 'AT-P3-003: assistant result was not persisted';
@@ -130,7 +130,7 @@ begin
   ) values (
     v_owner,'AT saved answer','What was agreed about the proposal?',
     'Deliver the revised proposal by 15 December.',array[v_meeting_1]::uuid[],
-    '[{"meeting_id":"'||v_meeting_1::text||'","start_seconds":42.5}]'::jsonb,'high','acceptance-v1'
+    jsonb_build_array(jsonb_build_object('meeting_id',v_meeting_1,'start_seconds',42.5)),'high','acceptance-v1'
   );
   select count(*) into v_count from public.meeting_assistant_answers
    where owner_id=v_owner and question='What was agreed about the proposal?';
