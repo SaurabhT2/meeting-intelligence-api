@@ -2,7 +2,6 @@
 
 from datetime import date
 
-import httpx
 import pytest
 from pydantic import ValidationError
 
