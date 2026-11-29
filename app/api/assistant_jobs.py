@@ -54,7 +54,14 @@ def enqueue_meeting_assistant_job(
     else:
         library = require_library(library_repository)
         matches = library.search(account.user_id, payload.question, limit=20)
-        meeting_ids = list(dict.fromkeys(str(row["meeting_id"]) for row in matches))[:20]
+        durable = require_repository(job_repository)
+        if not isinstance(durable, SupabaseJobRepository):
+            raise HTTPException(
+                status_code=503, detail={"code": "DURABLE_SYNC_STORE_REQUIRED"}
+            )
+        candidates = [str(row["meeting_id"]) for row in matches]
+        candidates.extend(durable.list_meeting_ids(account.user_id, limit=20))
+        meeting_ids = list(dict.fromkeys(candidates))[:20]
 
     if not meeting_ids:
         raise HTTPException(status_code=422, detail={"code": "NO_RELEVANT_MEETINGS"})
