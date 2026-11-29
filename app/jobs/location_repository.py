@@ -284,7 +284,7 @@ class LocationRepository:
                 raise ValueError("A radius search requires latitude and longitude.")
             if not 1 <= radius_meters <= 100_000:
                 raise ValueError("Search radius must be between 1 and 100,000 metres.")
-        return self._request(
+        rows = self._request(
             "POST",
             "/rpc/search_meeting_locations",
             json={
@@ -299,6 +299,12 @@ class LocationRepository:
                 "p_limit": min(max(limit, 1), 500),
             },
         ) or []
+        # A snapshot can be linked to both an account and a project. Return one
+        # timeline/search row per physical capture while retaining the first link.
+        unique: dict[str, dict[str, Any]] = {}
+        for row in rows:
+            unique.setdefault(row["id"], row)
+        return list(unique.values())
 
     def create_association(
         self, owner_id: str, snapshot_id: str, entity_id: str, association_type: str
