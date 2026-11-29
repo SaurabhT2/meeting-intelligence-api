@@ -28,7 +28,9 @@ from app.schemas.phase5 import (
 )
 
 
-@pytest.mark.parametrize("timezone", ["UTC", "Asia/Kolkata", "America/Los_Angeles", "Europe/London"])
+@pytest.mark.parametrize(
+    "timezone", ["UTC", "Asia/Kolkata", "America/Los_Angeles", "Europe/London"]
+)
 def test_notification_timezone_accepts_valid_iana_zones(timezone):
     assert NotificationPreferencesUpdate(timezone=timezone).timezone == timezone
 
@@ -117,12 +119,16 @@ def test_agent_rejects_too_short_question(question):
 
 def test_agent_rejects_more_than_twenty_meetings():
     with pytest.raises(ValidationError):
-        AgentRunRequest(question="Summarize project status", meeting_ids=[str(i) for i in range(21)])
+        AgentRunRequest(
+            question="Summarize project status", meeting_ids=[str(i) for i in range(21)]
+        )
 
 
 def test_agent_proposal_idempotency_key_has_minimum_length():
     with pytest.raises(ValidationError):
-        AgentRunRequest(question="Prepare a follow up", create_proposal=True, idempotency_key="short")
+        AgentRunRequest(
+            question="Prepare a follow up", create_proposal=True, idempotency_key="short"
+        )
 
 
 def test_mcp_request_requires_jsonrpc_2():
@@ -141,7 +147,8 @@ def test_commitment_carry_forward_requires_uuid_meeting_id():
 
 
 def test_commitment_close_trims_and_requires_evidence():
-    assert CommitmentCloseRequest(closure_evidence="  Verified in Jira  ").closure_evidence == "Verified in Jira"
+    value = CommitmentCloseRequest(closure_evidence="  Verified in Jira  ")
+    assert value.closure_evidence == "Verified in Jira"
     with pytest.raises(ValidationError):
         CommitmentCloseRequest(closure_evidence="   ")
 
