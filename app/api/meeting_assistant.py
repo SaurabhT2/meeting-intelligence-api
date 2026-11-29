@@ -24,9 +24,7 @@ def get_qa_service() -> MeetingQAService:
             status_code=503,
             detail={
                 "code": "MEETING_ASSISTANT_MODEL_NOT_CONFIGURED",
-                "message": (
-                    "Configure the local OpenAI-compatible model endpoint to enable Ask."
-                ),
+                "message": ("Configure the local OpenAI-compatible model endpoint to enable Ask."),
             },
         )
     return MeetingQAService(
