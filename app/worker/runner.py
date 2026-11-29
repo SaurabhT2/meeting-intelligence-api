@@ -25,10 +25,12 @@ class JobWorker:
         repository: SupabaseJobRepository,
         processor: TranscriptionProcessor,
         worker_id: str | None = None,
+        notes_queue: MeetingNotesJobRepository | None = None,
     ) -> None:
         self.repository = repository
         self.processor = processor
         self.worker_id = worker_id or str(uuid4())
+        self.notes_queue = notes_queue
 
     def run_once(self) -> bool:
         settings = get_settings()
@@ -105,6 +107,20 @@ class JobWorker:
                 self.processor.provider_id,
                 result or {},
             )
+            if self.notes_queue and claimed.job.meeting_id:
+                try:
+                    preferences = self.repository.get_auto_notes_preferences(claimed.owner_id)
+                    if preferences.get("auto_generate_notes"):
+                        self.notes_queue.enqueue(
+                            owner_id=claimed.owner_id,
+                            meeting_id=claimed.job.meeting_id,
+                            template_id=preferences.get("default_template_id"),
+                        )
+                except Exception:
+                    logger.exception(
+                        "Automatic notes enqueue failed for meeting %s",
+                        claimed.job.meeting_id,
+                    )
         return True
 
 
@@ -142,9 +158,8 @@ def run_forever(processor: TranscriptionProcessor | None = None) -> None:
         settings.supabase_url,
         settings.supabase_service_role_key,
     )
-    worker = JobWorker(repository, active_processor)
-    logger.info("Starting transcription worker %s", worker.worker_id)
 
+    notes_queue = None
     notes_worker = None
     if settings.meeting_notes_base_url:
         notes_queue = MeetingNotesJobRepository(
@@ -167,6 +182,9 @@ def run_forever(processor: TranscriptionProcessor | None = None) -> None:
         logger.warning(
             "Meeting-notes worker is disabled because MEETING_NOTES_BASE_URL is not configured."
         )
+
+    worker = JobWorker(repository, active_processor, notes_queue=notes_queue)
+    logger.info("Starting transcription worker %s", worker.worker_id)
 
     prefer_notes = True
     while True:
