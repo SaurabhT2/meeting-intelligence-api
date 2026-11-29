@@ -35,6 +35,142 @@ class LibraryRepository:
             return None
         return response.json()
 
+    def list_folders(self, owner_id: str) -> list[dict[str, Any]]:
+        return self._request(
+            "GET",
+            "/meeting_folders",
+            params={"select": "*", "owner_id": f"eq.{owner_id}", "order": "name.asc"},
+        ) or []
+
+    def create_folder(self, owner_id: str, name: str) -> dict[str, Any]:
+        rows = self._request(
+            "POST",
+            "/meeting_folders",
+            json={"owner_id": owner_id, "name": name.strip()},
+            headers={"Prefer": "return=representation"},
+        )
+        if not rows:
+            raise RuntimeError("The meeting folder was not saved.")
+        return rows[0]
+
+    def delete_folder(self, owner_id: str, folder_id: str) -> bool:
+        rows = self._request(
+            "DELETE",
+            "/meeting_folders",
+            params={"id": f"eq.{folder_id}", "owner_id": f"eq.{owner_id}"},
+            headers={"Prefer": "return=representation"},
+        )
+        return bool(rows)
+
+    def set_meeting_folder(
+        self, owner_id: str, meeting_id: str, folder_id: str | None
+    ) -> bool:
+        if folder_id is None:
+            rows = self._request(
+                "DELETE",
+                "/meeting_folder_assignments",
+                params={"meeting_id": f"eq.{meeting_id}", "owner_id": f"eq.{owner_id}"},
+                headers={"Prefer": "return=representation"},
+            )
+            return bool(rows)
+        rows = self._request(
+            "POST",
+            "/meeting_folder_assignments",
+            params={"on_conflict": "meeting_id,owner_id"},
+            json={
+                "owner_id": owner_id,
+                "meeting_id": meeting_id,
+                "folder_id": folder_id,
+            },
+            headers={"Prefer": "resolution=merge-duplicates,return=representation"},
+        )
+        return bool(rows)
+
+    def list_tags(self, owner_id: str) -> list[dict[str, Any]]:
+        return self._request(
+            "GET",
+            "/meeting_tags",
+            params={"select": "*", "owner_id": f"eq.{owner_id}", "order": "name.asc"},
+        ) or []
+
+    def create_tag(self, owner_id: str, name: str, color: str | None) -> dict[str, Any]:
+        rows = self._request(
+            "POST",
+            "/meeting_tags",
+            json={"owner_id": owner_id, "name": name.strip(), "color": color},
+            headers={"Prefer": "return=representation"},
+        )
+        if not rows:
+            raise RuntimeError("The meeting tag was not saved.")
+        return rows[0]
+
+    def delete_tag(self, owner_id: str, tag_id: str) -> bool:
+        rows = self._request(
+            "DELETE",
+            "/meeting_tags",
+            params={"id": f"eq.{tag_id}", "owner_id": f"eq.{owner_id}"},
+            headers={"Prefer": "return=representation"},
+        )
+        return bool(rows)
+
+    def list_meeting_tags(self, owner_id: str, meeting_id: str) -> list[dict[str, Any]]:
+        return self._request(
+            "GET",
+            "/meeting_tag_assignments",
+            params={
+                "select": "tag:meeting_tags(id,owner_id,name,color,created_at)",
+                "owner_id": f"eq.{owner_id}",
+                "meeting_id": f"eq.{meeting_id}",
+            },
+        ) or []
+
+    def assign_tag(self, owner_id: str, meeting_id: str, tag_id: str) -> bool:
+        rows = self._request(
+            "POST",
+            "/meeting_tag_assignments",
+            params={"on_conflict": "meeting_id,tag_id"},
+            json={"owner_id": owner_id, "meeting_id": meeting_id, "tag_id": tag_id},
+            headers={"Prefer": "resolution=ignore-duplicates,return=representation"},
+        )
+        return bool(rows)
+
+    def unassign_tag(self, owner_id: str, meeting_id: str, tag_id: str) -> bool:
+        rows = self._request(
+            "DELETE",
+            "/meeting_tag_assignments",
+            params={
+                "owner_id": f"eq.{owner_id}",
+                "meeting_id": f"eq.{meeting_id}",
+                "tag_id": f"eq.{tag_id}",
+            },
+            headers={"Prefer": "return=representation"},
+        )
+        return bool(rows)
+
+    def update_transcript(self, owner_id: str, meeting_id: str, content: str) -> dict[str, Any] | None:
+        transcripts = self._request(
+            "GET",
+            "/transcripts",
+            params={
+                "select": "id",
+                "owner_id": f"eq.{owner_id}",
+                "meeting_id": f"eq.{meeting_id}",
+                "order": "created_at.desc",
+                "limit": "1",
+            },
+        )
+        if not transcripts:
+            return None
+        transcript_id = transcripts[0]["id"]
+        rows = self._request(
+            "PATCH",
+            "/transcripts",
+            params={"id": f"eq.{transcript_id}", "owner_id": f"eq.{owner_id}"},
+            json={"content": content, "updated_at": datetime.now(UTC).isoformat()},
+            headers={"Prefer": "return=representation"},
+        )
+        return rows[0] if rows else None
+
     def search(self, owner_id: str, query: str, limit: int = 50) -> list[dict[str, Any]]:
         return (
             self._request(
