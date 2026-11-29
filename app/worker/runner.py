@@ -7,8 +7,8 @@ from uuid import uuid4
 
 from app.core.config import get_settings
 from app.jobs.assistant_job_repository import MeetingAssistantJobRepository
-from app.jobs.executive_memory_repository import ExecutiveMemoryRepository
 from app.jobs.commitment_repository import CommitmentRepository
+from app.jobs.executive_memory_repository import ExecutiveMemoryRepository
 from app.jobs.meeting_notes_repository import MeetingNotesJobRepository
 from app.jobs.supabase_repository import SupabaseJobRepository
 from app.services.meeting_embeddings import OllamaEmbeddingService
