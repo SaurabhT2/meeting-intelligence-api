@@ -37,7 +37,10 @@ def create_app() -> FastAPI:
         )
     application.include_router(health.router)
     application.include_router(library.router, prefix=f"{settings.api_v1_prefix}/library")
-    application.include_router(notes_templates.router, prefix=f"{settings.api_v1_prefix}/notes/templates")
+    application.include_router(
+        notes_templates.router,
+        prefix=f"{settings.api_v1_prefix}/notes/templates",
+    )
     application.include_router(v1.router, prefix=settings.api_v1_prefix)
     application.include_router(account.router, prefix=settings.api_v1_prefix)
     application.include_router(
