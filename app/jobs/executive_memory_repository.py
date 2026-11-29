@@ -316,6 +316,24 @@ class ExecutiveMemoryRepository:
             },
         )
 
+    def delete_all_memory(self, owner_id: str) -> dict[str, int]:
+        deleted: dict[str, int] = {}
+        for name, path in (
+            ("observations", "/memory_observations"),
+            ("decisions", "/memory_decisions"),
+            ("timeline", "/interaction_timeline"),
+            ("entities", "/memory_entities"),
+            ("ingestion_runs", "/memory_ingestion_runs"),
+        ):
+            rows = self._request(
+                "DELETE",
+                path,
+                params={"owner_id": f"eq.{owner_id}"},
+                headers={"Prefer": "return=representation"},
+            ) or []
+            deleted[name] = len(rows)
+        return deleted
+
     def export_memory(self, owner_id: str) -> dict[str, list[dict[str, Any]]]:
         collections = {
             "entities": ("/memory_entities", "updated_at.desc"),
