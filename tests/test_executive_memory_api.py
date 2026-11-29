@@ -55,3 +55,11 @@ def test_decision_supersession_requires_authentication() -> None:
         },
     )
     assert response.status_code == 401
+
+
+def test_memory_ingestion_recovery_requires_authentication() -> None:
+    assert client.get("/api/v1/memory/ingestion-runs").status_code == 401
+    response = client.post(
+        "/api/v1/memory/ingestion-runs/00000000-0000-0000-0000-000000000001/retry"
+    )
+    assert response.status_code == 401
