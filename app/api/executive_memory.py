@@ -52,11 +52,11 @@ def require_repository(
     return repository
 
 
-@router.get("/retention")
-def executive_memory_retention_policy(
-    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
-    repository: Annotated[ExecutiveMemoryRepository, Depends(require_repository)],
-) -> dict:
+@router.get(
+    "/retention",
+    dependencies=[Depends(get_current_account), Depends(require_repository)],
+)
+def executive_memory_retention_policy() -> dict:
     # The policy is fixed by product policy; source meetings, transcripts and commitments are excluded.
     return {
         "policy_id": "executive-memory-365d-v1",
