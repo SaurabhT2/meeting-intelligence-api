@@ -169,16 +169,19 @@ class ExecutiveMemoryRepository:
             return None
         reviewed = rows[0]
         if entity_id is not None:
-            timeline_rows = self._request(
-                "GET",
-                "/interaction_timeline",
-                params={
-                    "select": "id",
-                    "owner_id": f"eq.{owner_id}",
-                    "meeting_id": f"eq.{reviewed['source_meeting_id']}",
-                    "limit": "1",
-                },
-            ) or []
+            timeline_rows = (
+                self._request(
+                    "GET",
+                    "/interaction_timeline",
+                    params={
+                        "select": "id",
+                        "owner_id": f"eq.{owner_id}",
+                        "meeting_id": f"eq.{reviewed['source_meeting_id']}",
+                        "limit": "1",
+                    },
+                )
+                or []
+            )
             if timeline_rows:
                 self._request(
                     "POST",
@@ -259,9 +262,7 @@ class ExecutiveMemoryRepository:
                 },
             )
             if not isinstance(result, dict) or not result.get("decision", {}).get("id"):
-                raise RuntimeError(
-                    "The decision ledger did not return an ingested decision."
-                )
+                raise RuntimeError("The decision ledger did not return an ingested decision.")
             decision_results.append(result)
 
         return {
@@ -269,9 +270,7 @@ class ExecutiveMemoryRepository:
             "observations_inserted": len(inserted or []),
             "timeline_rows": len(timeline_rows),
             "decisions_considered": len(decisions),
-            "decisions_inserted": sum(
-                1 for result in decision_results if result.get("inserted")
-            ),
+            "decisions_inserted": sum(1 for result in decision_results if result.get("inserted")),
         }
 
     def list_relationships(
