@@ -182,7 +182,7 @@ def propose_workflow_rollback(
         ) from exc
     except Exception as exc:
         response_status = getattr(getattr(exc, "response", None), "status_code", None)
-        if response_status == 409:
+        if response_status in {400, 409}:
             raise HTTPException(
                 status_code=409, detail={"code": "WORKFLOW_COMPENSATION_CONFLICT"}
             ) from exc
