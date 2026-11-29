@@ -108,3 +108,87 @@ class InteractionTimelineEntry(APIModel):
     metadata: dict[str, Any]
     created_at: datetime
     updated_at: datetime
+
+class MemoryDecisionCreate(APIModel):
+    title: str = Field(min_length=1, max_length=240)
+    decision_text: str = Field(min_length=1, max_length=8000)
+    status: Literal["proposed", "accepted", "rejected"] = "proposed"
+    entity_id: UUID | None = None
+    source_meeting_id: UUID | None = None
+    source_transcript_id: UUID | None = None
+    evidence_start_seconds: float | None = Field(default=None, ge=0)
+    evidence_end_seconds: float | None = Field(default=None, ge=0)
+    change_note: str | None = Field(default=None, max_length=2000)
+
+    @model_validator(mode="after")
+    def validate_evidence_range(self) -> "MemoryDecisionCreate":
+        if (
+            self.evidence_start_seconds is not None
+            and self.evidence_end_seconds is not None
+            and self.evidence_end_seconds < self.evidence_start_seconds
+        ):
+            raise ValueError("Evidence end must not precede evidence start.")
+        return self
+
+
+class MemoryDecisionRevisionCreate(APIModel):
+    expected_revision: int = Field(ge=1)
+    title: str | None = Field(default=None, min_length=1, max_length=240)
+    decision_text: str | None = Field(default=None, min_length=1, max_length=8000)
+    status: Literal["proposed", "accepted", "rejected", "superseded", "reversed", "implemented"] | None = None
+    change_note: str | None = Field(default=None, max_length=2000)
+    source_meeting_id: UUID | None = None
+    source_transcript_id: UUID | None = None
+    evidence_start_seconds: float | None = Field(default=None, ge=0)
+    evidence_end_seconds: float | None = Field(default=None, ge=0)
+
+    @model_validator(mode="after")
+    def require_change_and_valid_evidence(self) -> "MemoryDecisionRevisionCreate":
+        if not any(
+            value is not None
+            for value in (
+                self.title, self.decision_text, self.status, self.change_note,
+                self.source_meeting_id, self.source_transcript_id,
+                self.evidence_start_seconds, self.evidence_end_seconds,
+            )
+        ):
+            raise ValueError("At least one revision field or change note is required.")
+        if (
+            self.evidence_start_seconds is not None
+            and self.evidence_end_seconds is not None
+            and self.evidence_end_seconds < self.evidence_start_seconds
+        ):
+            raise ValueError("Evidence end must not precede evidence start.")
+        return self
+
+
+class MemoryDecision(APIModel):
+    id: UUID
+    owner_id: UUID
+    title: str
+    decision_text: str
+    status: Literal["proposed", "accepted", "rejected", "superseded", "reversed", "implemented"]
+    current_revision: int
+    entity_id: UUID | None = None
+    source_meeting_id: UUID | None = None
+    source_transcript_id: UUID | None = None
+    evidence_start_seconds: float | None = None
+    evidence_end_seconds: float | None = None
+    created_at: datetime
+    updated_at: datetime
+
+
+class MemoryDecisionRevision(APIModel):
+    id: UUID
+    owner_id: UUID
+    decision_id: UUID
+    revision_number: int
+    title: str
+    decision_text: str
+    status: Literal["proposed", "accepted", "rejected", "superseded", "reversed", "implemented"]
+    change_note: str | None = None
+    source_meeting_id: UUID | None = None
+    source_transcript_id: UUID | None = None
+    evidence_start_seconds: float | None = None
+    evidence_end_seconds: float | None = None
+    created_at: datetime
