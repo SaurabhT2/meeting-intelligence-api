@@ -61,12 +61,17 @@ def translate_repository_error(exc: httpx.HTTPStatusError) -> HTTPException:
 def list_commitments(
     status: str | None = Query(default=None),
     review_state: str | None = Query(default=None),
+    include_history: bool = Query(default=False),
     limit: int = Query(default=100, ge=1, le=200),
     account: AuthenticatedAccount = account_dependency,
     repository: CommitmentRepository | None = repository_dependency,
 ) -> list[CommitmentResponse]:
     rows = require_repository(repository).list_commitments(
-        account.user_id, status=status, review_state=review_state, limit=limit
+        account.user_id,
+        status=status,
+        review_state=review_state,
+        include_history=include_history,
+        limit=limit,
     )
     return [CommitmentResponse(**row) for row in rows]
 
