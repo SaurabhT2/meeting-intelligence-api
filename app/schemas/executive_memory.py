@@ -1,0 +1,66 @@
+from datetime import datetime
+from typing import Any, Literal
+from uuid import UUID
+
+from pydantic import Field
+
+from app.schemas.common import APIModel
+
+
+class MemoryEntityCreate(APIModel):
+    entity_type: Literal["person", "account", "project", "topic"]
+    canonical_name: str = Field(min_length=1, max_length=240)
+    attributes: dict[str, Any] = Field(default_factory=dict)
+
+
+class MemoryEntityUpdate(APIModel):
+    canonical_name: str | None = Field(default=None, min_length=1, max_length=240)
+    lifecycle_state: Literal["active", "archived"] | None = None
+    attributes: dict[str, Any] | None = None
+
+
+class MemoryEntity(APIModel):
+    id: UUID
+    owner_id: UUID
+    entity_type: Literal["person", "account", "project", "topic"]
+    canonical_name: str
+    lifecycle_state: Literal["active", "archived"]
+    attributes: dict[str, Any]
+    created_at: datetime
+    updated_at: datetime
+
+
+class MemoryAliasCreate(APIModel):
+    alias: str = Field(min_length=1, max_length=240)
+
+
+class MemoryAlias(APIModel):
+    id: UUID
+    owner_id: UUID
+    entity_id: UUID
+    alias: str
+    created_at: datetime
+
+
+class MemoryObservation(APIModel):
+    id: UUID
+    owner_id: UUID
+    entity_id: UUID | None = None
+    source_meeting_id: UUID
+    source_transcript_id: UUID | None = None
+    observation_type: str
+    content: str
+    evidence_start_seconds: float | None = None
+    evidence_end_seconds: float | None = None
+    confidence: float | None = None
+    extraction_model: str | None = None
+    prompt_version: str | None = None
+    review_state: Literal["suggested", "confirmed", "corrected", "rejected"]
+    reviewed_at: datetime | None = None
+    created_at: datetime
+    updated_at: datetime
+
+
+class MemoryObservationReview(APIModel):
+    review_state: Literal["confirmed", "corrected", "rejected"]
+    content: str | None = Field(default=None, min_length=1, max_length=8000)
