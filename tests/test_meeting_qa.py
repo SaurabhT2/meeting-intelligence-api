@@ -1,0 +1,141 @@
+import json
+
+import httpx
+
+from app.services.meeting_qa import MeetingQAService, build_evidence
+
+
+def test_build_evidence_preserves_segment_timestamps_and_meeting_identity():
+    evidence = build_evidence(
+        {
+            "meeting_id": "meeting-1",
+            "title": "Pilot planning",
+            "segments": [
+                {"start": 12.5, "end": 18.0, "text": "We agreed to ship the pilot."}
+            ],
+            "transcript": "ignored when timestamped segments exist",
+        }
+    )
+    assert evidence == [
+        {
+            "evidence_id": "E1",
+            "meeting_id": "meeting-1",
+            "title": "Pilot planning",
+            "start_seconds": 12.5,
+            "end_seconds": 18.0,
+            "text": "We agreed to ship the pilot.",
+        }
+    ]
+
+
+def test_build_evidence_falls_back_to_bounded_transcript_chunks():
+    evidence = build_evidence(
+        {
+            "meeting_id": "meeting-2",
+            "title": "Discovery",
+            "segments": [],
+            "transcript": "A" * 2500,
+        }
+    )
+    assert len(evidence) == 3
+    assert [len(item["text"]) for item in evidence] == [1200, 1200, 100]
+
+
+def test_answer_accepts_only_exact_quotes_from_supplied_evidence():
+    evidence = [
+        {
+            "evidence_id": "E1",
+            "meeting_id": "meeting-1",
+            "title": "Pilot planning",
+            "start_seconds": 12.5,
+            "end_seconds": 18.0,
+            "text": "We agreed to ship the pilot by Friday.",
+        }
+    ]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        payload = json.loads(request.content)
+        assert payload["model"] == "qwen2.5:7b"
+        return httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {
+                        "message": {
+                            "content": json.dumps(
+                                {
+                                    "answer": "The team agreed to ship by Friday.",
+                                    "citations": [
+                                        {
+                                            "evidence_id": "E1",
+                                            "quote": "ship the pilot by Friday",
+                                        },
+                                        {
+                                            "evidence_id": "E99",
+                                            "quote": "invented evidence",
+                                        },
+                                    ],
+                                    "confidence": "high",
+                                }
+                            )
+                        }
+                    }
+                ]
+            },
+        )
+
+    client = httpx.Client(
+        base_url="http://local/v1",
+        transport=httpx.MockTransport(handler),
+    )
+    service = MeetingQAService("http://local/v1", "qwen2.5:7b", client=client)
+    result = service.answer("When is the pilot shipping?", evidence)
+
+    assert result["abstained"] is False
+    assert result["confidence"] == "high"
+    assert len(result["citations"]) == 1
+    assert result["citations"][0]["start_seconds"] == 12.5
+
+
+def test_answer_abstains_when_model_returns_no_valid_citations():
+    evidence = [
+        {
+            "evidence_id": "E1",
+            "meeting_id": "meeting-1",
+            "title": "Pilot planning",
+            "start_seconds": None,
+            "end_seconds": None,
+            "text": "The team discussed launch readiness.",
+        }
+    ]
+
+    def handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {
+                        "message": {
+                            "content": json.dumps(
+                                {
+                                    "answer": "The launch is next month.",
+                                    "citations": [],
+                                    "confidence": "high",
+                                }
+                            )
+                        }
+                    }
+                ]
+            },
+        )
+
+    client = httpx.Client(
+        base_url="http://local/v1",
+        transport=httpx.MockTransport(handler),
+    )
+    service = MeetingQAService("http://local/v1", "qwen2.5:7b", client=client)
+    result = service.answer("When is launch?", evidence)
+
+    assert result["abstained"] is True
+    assert result["citations"] == []
+    assert "couldn't verify" in result["answer"]
