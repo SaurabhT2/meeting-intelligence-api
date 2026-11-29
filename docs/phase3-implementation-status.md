@@ -36,16 +36,16 @@ Real-time Q&A and asking while recording (P3-11/P3-12) remain Future and are not
 | P3-03 evidence citations | Implemented with exact-quote validation |
 | P3-04 audio timestamp navigation | API returns citation timestamps; client integration in progress |
 | P3-05 abstention | Implemented when citations are absent or invalid |
-| P3-06 saved answers | Pending |
+| P3-06 saved answers | Implemented: owner-scoped save/list/delete endpoints and additive RLS migration; migration applied to the dedicated Whisper test project only |
 | P3-07 selected-meeting reports | API endpoint scaffolded; persistence/UI pending |
 | P3-08 semantic search | Pending |
 | P3-09 hybrid lexical/vector retrieval | Pending |
 | P3-10 multilingual semantic retrieval | Pending |
-| P3-13 unanswered questions | Response contract only; analysis workflow pending |
-| P3-14 contradiction detection | Response contract only; cross-meeting analysis pending |
+| P3-13 unanswered questions | Initial selected-meeting analysis endpoint implemented; quality evaluation pending |
+| P3-14 contradiction detection | Initial selected-meeting analysis endpoint implemented; quality evaluation pending |
 | P3-15 owner/tenant retrieval isolation | Owner-scoped API path; automated adversarial tests pending |
 | P3-16 evaluation harness | Unit tests for evidence/citation/abstention; golden-set harness pending |
-| P3-17 prompt versioning/output validation | Partial; prompt contract and schema checks exist |
+| P3-17 prompt versioning/output validation | Initial versioned prompt and exact-quote/citation validation implemented |
 | P3-18 interactive scheduler priority | Pending; depends on P0-18 |
 | P3-19 opt-in cloud model | Disabled; Phase 0 decision required |
 
