@@ -1,0 +1,45 @@
+from fastapi.testclient import TestClient
+
+from app.main import app
+from app.schemas.workflows import WorkflowActionCreate, WorkflowApprovalDecision
+
+client = TestClient(app)
+
+
+def test_workflow_routes_require_authentication() -> None:
+    for method, path in (
+        ("get", "/api/v1/workflows/actions"),
+        ("get", "/api/v1/workflows/approvals"),
+        ("get", "/api/v1/workflows/audit"),
+    ):
+        response = getattr(client, method)(path)
+        assert response.status_code == 401
+
+
+def test_workflow_action_requires_idempotency_key() -> None:
+    try:
+        WorkflowActionCreate(
+            workflow_type="follow_up",
+            action_type="draft_email",
+            idempotency_key=" ",
+        )
+    except ValueError:
+        return
+    raise AssertionError("Blank idempotency keys must be rejected.")
+
+
+def test_workflow_action_validates_evidence_and_destination() -> None:
+    payload = WorkflowActionCreate(
+        workflow_type="follow_up",
+        action_type="draft_email",
+        destination="email",
+        idempotency_key="test-idempotency-01",
+        evidence=[{"meeting_id": "meeting-1", "start_seconds": 10}],
+    )
+    assert payload.evidence[0]["start_seconds"] == 10
+    assert payload.destination == "email"
+
+
+def test_workflow_approval_decision_is_explicit() -> None:
+    payload = WorkflowApprovalDecision(decision="approved", reason="Reviewed")
+    assert payload.decision == "approved"
