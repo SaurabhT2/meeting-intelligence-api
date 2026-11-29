@@ -25,7 +25,11 @@ router = APIRouter(tags=["locations"])
 
 def get_location_repository() -> LocationRepository | None:
     settings = get_settings()
-    if settings.job_store_backend == "supabase" and settings.supabase_url and settings.supabase_service_role_key:
+    if (
+        settings.job_store_backend == "supabase"
+        and settings.supabase_url
+        and settings.supabase_service_role_key
+    ):
         return LocationRepository(settings.supabase_url, settings.supabase_service_role_key)
     return None
 
@@ -40,10 +44,19 @@ def translate_location_error(exc: Exception) -> HTTPException:
     if isinstance(exc, LookupError):
         return HTTPException(status_code=404, detail={"code": "LOCATION_RESOURCE_NOT_FOUND"})
     if isinstance(exc, PermissionError):
-        return HTTPException(status_code=409, detail={"code": "LOCATION_CONSENT_REQUIRED", "message": str(exc)})
+        return HTTPException(
+            status_code=409,
+            detail={"code": "LOCATION_CONSENT_REQUIRED", "message": str(exc)},
+        )
     if isinstance(exc, ValueError):
-        return HTTPException(status_code=422, detail={"code": "INVALID_LOCATION_REQUEST", "message": str(exc)})
-    return HTTPException(status_code=400, detail={"code": "LOCATION_OPERATION_FAILED", "message": str(exc)})
+        return HTTPException(
+            status_code=422,
+            detail={"code": "INVALID_LOCATION_REQUEST", "message": str(exc)},
+        )
+    return HTTPException(
+        status_code=400,
+        detail={"code": "LOCATION_OPERATION_FAILED", "message": str(exc)},
+    )
 
 
 @router.get("/preferences", response_model=LocationPreferences)
@@ -111,7 +124,9 @@ def list_meeting_location_snapshots(
     repository: Annotated[LocationRepository | None, Depends(get_location_repository)],
 ) -> list[LocationSnapshot]:
     try:
-        rows = require_repository(repository).list_meeting_snapshots(account.user_id, str(meeting_id))
+        rows = require_repository(repository).list_meeting_snapshots(
+            account.user_id, str(meeting_id)
+        )
     except Exception as exc:
         raise translate_location_error(exc) from exc
     return [LocationSnapshot(**row) for row in rows]
@@ -204,7 +219,10 @@ def associate_location_with_entity(
     return LocationAssociation(**row)
 
 
-@router.delete("/snapshots/{snapshot_id}/associations/{entity_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/snapshots/{snapshot_id}/associations/{entity_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
 def remove_location_entity_association(
     snapshot_id: UUID,
     entity_id: UUID,
