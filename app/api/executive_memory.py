@@ -15,6 +15,9 @@ from app.schemas.executive_memory import (
     MemoryEntityUpdate,
     MemoryObservation,
     MemoryObservationReview,
+    MemoryRelationship,
+    MemoryRelationshipCreate,
+    InteractionTimelineEntry,
 )
 
 router = APIRouter(tags=["executive-memory"])
@@ -176,3 +179,75 @@ def review_observation(
             status_code=404, detail={"code": "MEMORY_OBSERVATION_NOT_FOUND"}
         )
     return MemoryObservation(**row)
+
+
+
+@router.get("/relationships", response_model=list[MemoryRelationship])
+def list_relationships(
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[ExecutiveMemoryRepository, Depends(require_repository)],
+    entity_id: UUID | None = None,
+    limit: int = Query(default=100, ge=1, le=200),
+) -> list[MemoryRelationship]:
+    rows = repository.list_relationships(
+        account.user_id, str(entity_id) if entity_id else None, limit
+    )
+    return [MemoryRelationship(**row) for row in rows]
+
+
+@router.post(
+    "/relationships",
+    response_model=MemoryRelationship,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_relationship(
+    payload: MemoryRelationshipCreate,
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[ExecutiveMemoryRepository, Depends(require_repository)],
+) -> MemoryRelationship:
+    if payload.source_entity_id == payload.target_entity_id:
+        raise HTTPException(
+            status_code=422, detail={"code": "MEMORY_RELATIONSHIP_SELF_LINK"}
+        )
+    try:
+        row = repository.create_relationship(
+            account.user_id, payload.model_dump(mode="json")
+        )
+    except Exception as exc:
+        if getattr(getattr(exc, "response", None), "status_code", None) == 409:
+            raise HTTPException(
+                status_code=409, detail={"code": "MEMORY_RELATIONSHIP_CONFLICT"}
+            ) from exc
+        if getattr(getattr(exc, "response", None), "status_code", None) == 400:
+            raise HTTPException(
+                status_code=404, detail={"code": "MEMORY_RELATIONSHIP_REFERENCE_NOT_FOUND"}
+            ) from exc
+        raise
+    return MemoryRelationship(**row)
+
+
+@router.delete(
+    "/relationships/{relationship_id}", status_code=status.HTTP_204_NO_CONTENT
+)
+def delete_relationship(
+    relationship_id: UUID,
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[ExecutiveMemoryRepository, Depends(require_repository)],
+) -> None:
+    if not repository.delete_relationship(account.user_id, str(relationship_id)):
+        raise HTTPException(
+            status_code=404, detail={"code": "MEMORY_RELATIONSHIP_NOT_FOUND"}
+        )
+
+
+@router.get("/timeline", response_model=list[InteractionTimelineEntry])
+def list_interaction_timeline(
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[ExecutiveMemoryRepository, Depends(require_repository)],
+    entity_id: UUID | None = None,
+    limit: int = Query(default=100, ge=1, le=200),
+) -> list[InteractionTimelineEntry]:
+    rows = repository.list_timeline(
+        account.user_id, str(entity_id) if entity_id else None, limit
+    )
+    return [InteractionTimelineEntry(**row) for row in rows]
