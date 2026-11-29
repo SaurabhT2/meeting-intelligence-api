@@ -126,6 +126,7 @@ class MeetingIntelligencePreferencesUpdate(APIModel):
     auto_generate_notes: bool
     default_template_id: UUID | None = None
 
+
 class MeetingAudioDownload(APIModel):
     url: str
     expires_in_seconds: int
