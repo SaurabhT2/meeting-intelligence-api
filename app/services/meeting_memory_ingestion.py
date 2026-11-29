@@ -80,6 +80,41 @@ class MeetingMemoryIngestionService:
                 )
         return observations
 
+    def build_decisions(
+        self,
+        meeting_id: str,
+        transcript_id: str | None,
+        notes: dict[str, Any],
+    ) -> list[dict[str, Any]]:
+        decisions: list[dict[str, Any]] = []
+        for item in notes.get("decisions") or []:
+            if not isinstance(item, dict):
+                continue
+            content = str(item.get("text") or "").strip()
+            if not content:
+                continue
+            start_seconds = item.get("start_seconds")
+            if start_seconds is not None:
+                start_seconds = float(start_seconds)
+                if start_seconds < 0:
+                    continue
+            source_material = json.dumps(
+                [meeting_id, transcript_id, "decision", content, start_seconds],
+                ensure_ascii=False,
+                separators=(",", ":"),
+            )
+            decisions.append(
+                {
+                    "source_key": hashlib.sha256(source_material.encode("utf-8")).hexdigest(),
+                    "title": content[:240],
+                    "decision_text": content[:8000],
+                    "source_meeting_id": meeting_id,
+                    "source_transcript_id": transcript_id,
+                    "evidence_start_seconds": start_seconds,
+                }
+            )
+        return decisions
+
     @staticmethod
     def build_timeline_summary(notes: dict[str, Any]) -> str:
         summary = str(notes.get("executive_summary") or "").strip()
