@@ -293,3 +293,34 @@ def test_alias_listing_is_owner_scoped() -> None:
     assert requests[0].url.path.endswith("/memory_entity_aliases")
     assert requests[0].url.params["owner_id"] == "eq.owner-a"
     assert requests[0].url.params["limit"] == "17"
+
+
+def test_memory_export_pages_each_collection_with_owner_filter() -> None:
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(200, json=[])
+
+    repository, client = make_repository(handler)
+    try:
+        result = repository.export_memory("owner-a")
+    finally:
+        client.close()
+
+    assert set(result) == {
+        "entities",
+        "aliases",
+        "relationships",
+        "observations",
+        "timeline",
+        "timeline_entity_links",
+        "decisions",
+        "decision_revisions",
+        "decision_links",
+        "ingestion_runs",
+    }
+    assert all(value == [] for value in result.values())
+    assert len(requests) == 10
+    assert all(request.url.params["owner_id"] == "eq.owner-a" for request in requests)
+    assert all(request.url.params["limit"] == "1000" for request in requests)
