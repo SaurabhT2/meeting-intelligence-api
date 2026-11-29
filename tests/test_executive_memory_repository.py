@@ -257,7 +257,9 @@ def test_failed_memory_ingestion_can_retry_from_original_artifact() -> None:
         if request.url.path.endswith("/interaction_timeline"):
             return httpx.Response(201, json=[{"id": "timeline-retry"}])
         if request.url.path.endswith("/rpc/ingest_memory_decision"):
-            return httpx.Response(200, json={"decision": {"id": "decision-retry"}, "inserted": True})
+            return httpx.Response(
+                200, json={"decision": {"id": "decision-retry"}, "inserted": True}
+            )
         if request.url.path.endswith("/rpc/finish_memory_ingestion"):
             return httpx.Response(200, json={"id": "run-retry", "status": "succeeded"})
         return httpx.Response(404)
