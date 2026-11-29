@@ -21,9 +21,13 @@ try {
     throw "Ollama is not reachable on this PC. Start the Ollama Windows app and confirm http://127.0.0.1:11434 is available."
 }
 $modelName = "qwen2.5:7b"
+$embeddingModel = "nomic-embed-text"
 $installedModels = @($ollama.models | ForEach-Object { [string]$_.name })
 if (-not ($installedModels | Where-Object { $_ -eq $modelName -or $_.StartsWith($modelName + ":") })) {
     throw "Ollama model '$modelName' is missing. Run 'ollama pull $modelName' once, then start Meeting Workspace again."
+}
+if (-not ($installedModels | Where-Object { $_ -eq $embeddingModel -or $_.StartsWith($embeddingModel + ":") })) {
+    throw "Ollama embedding model '$embeddingModel' is missing. Run 'ollama pull $embeddingModel' once, then start Meeting Workspace again."
 }
 
 $python = Get-Command python.exe -ErrorAction SilentlyContinue
