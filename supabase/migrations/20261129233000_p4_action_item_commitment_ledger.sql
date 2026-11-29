@@ -217,21 +217,25 @@ begin
         raise exception 'Unsupported review state' using errcode = '22023';
     end if;
 
-    update public.action_items
-       set review_state = p_review_state,
-           status = case
-               when p_review_state = 'rejected' then 'dropped'
-               when review_state = 'rejected' and p_review_state = 'confirmed' then 'open'
-               else status
-           end,
-           updated_at = now()
-     where id = p_action_item_id
-       and owner_id = p_owner_id
-    returning * into v_row;
+    select * into v_row
+      from public.action_items
+     where id = p_action_item_id and owner_id = p_owner_id
+     for update;
 
     if not found then
         raise exception 'Action item not found' using errcode = 'P0002';
     end if;
+    if v_row.review_state <> 'suggested' or v_row.carried_to is not null then
+        raise exception 'Action item has already been reviewed or carried forward'
+            using errcode = '55000';
+    end if;
+
+    update public.action_items
+       set review_state = p_review_state,
+           status = case when p_review_state = 'rejected' then 'dropped' else status end,
+           updated_at = now()
+     where id = p_action_item_id and owner_id = p_owner_id
+    returning * into v_row;
 
     insert into public.action_item_events (
         owner_id, action_item_id, event_type, actor_id
@@ -353,6 +357,7 @@ begin
        and owner_id = p_owner_id
        and review_state = 'confirmed'
        and status = 'open'
+       and carried_to is null
     returning * into v_row;
 
     if not found then
