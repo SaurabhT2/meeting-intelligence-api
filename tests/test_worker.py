@@ -177,6 +177,7 @@ def test_worker_renews_lease_during_processing(monkeypatch: Any) -> None:
     assert repository.renewed
     assert repository.completed
 
+
 class AutoNotesRepository(FakeRepository):
     def get_auto_notes_preferences(self, owner_id: str) -> dict[str, Any]:
         return {
