@@ -32,10 +32,10 @@ Real-time Q&A and asking while recording (P3-11/P3-12) remain Future and are not
 | Feature | Status |
 |---|---|
 | P3-01 per-meeting Q&A | Implemented through durable local-worker queue; client E2E pending |
-| P3-02 cross-meeting Q&A | Hybrid lexical/vector retrieval across up to 20 lexical + recent candidate meetings; full-library candidate coverage pending |
+| P3-02 cross-meeting Q&A | Hybrid lexical/vector retrieval across up to 20 candidate meetings (top 10 lexical + 10 recent); full-library candidate coverage pending |
 | P3-03 evidence citations | Implemented with exact-quote validation |
 | P3-04 audio timestamp navigation | Web/Android/iOS citation navigation integrated; physical-device E2E pending |
-| P3-05 abstention | Implemented when citations are absent or invalid |
+| P3-05 abstention | Implemented when citations are absent/invalid and when lexical retrieval finds no evidence (semantic-only matches remain eligible) |
 | P3-06 saved answers | Owner-scoped save/list/delete API; Web, Android and iOS browse/delete UI implemented; RLS migration applied to test project only |
 | P3-07 selected-meeting reports | Synchronous API endpoint scaffolded; persistence/UI pending |
 | P3-08 semantic search | Local Ollama embeddings (`nomic-embed-text`) + pgvector index and owner-filtered RPC implemented; local worker E2E pending |
