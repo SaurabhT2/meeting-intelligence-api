@@ -5,7 +5,7 @@ from uuid import uuid4
 from app.core.config import get_settings
 from app.jobs.assistant_job_repository import MeetingAssistantJobRepository
 from app.jobs.supabase_repository import SupabaseJobRepository
-from app.services.meeting_qa import MeetingQAService, build_evidence
+from app.services.meeting_qa import MeetingQAService, build_evidence, rank_evidence
 
 logger = logging.getLogger(__name__)
 
@@ -57,9 +57,8 @@ class MeetingAssistantWorker:
                 if meeting is None:
                     raise ValueError("MEETING_NOT_FOUND")
                 evidence.extend(build_evidence(meeting, prefix=f"M{index + 1}-"))
-                if len(evidence) >= 120:
-                    break
-            result = self.service.answer(claimed.question, evidence[:120], claimed.requested_model)
+            selected = rank_evidence(claimed.question, evidence)
+            result = self.service.answer(claimed.question, selected, claimed.requested_model)
         except Exception as exc:
             processing_error = exc
         finally:
