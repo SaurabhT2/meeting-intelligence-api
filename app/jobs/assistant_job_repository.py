@@ -148,11 +148,17 @@ class MeetingAssistantJobRepository:
             for row in rows or []
         ]
 
-    def claim_next(self, worker_id: str, lease_seconds: int) -> ClaimedMeetingAssistantJob | None:
+    def claim_next(
+        self, owner_id: str, worker_id: str, lease_seconds: int
+    ) -> ClaimedMeetingAssistantJob | None:
         rows = self._request(
             "POST",
             "/rpc/claim_meeting_assistant_job",
-            json={"p_worker_id": worker_id, "p_lease_seconds": lease_seconds},
+            json={
+                "p_owner_id": owner_id,
+                "p_worker_id": worker_id,
+                "p_lease_seconds": lease_seconds,
+            },
         )
         if not rows:
             return None
