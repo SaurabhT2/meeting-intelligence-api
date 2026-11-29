@@ -146,14 +146,23 @@ def test_memory_search_uses_owner_filters_for_all_evidence_sources() -> None:
     finally:
         client.close()
 
-    assert result == {"observations": [], "decisions": [], "timeline": []}
-    assert len(requests) == 3
+    assert result == {
+        "entities": [],
+        "aliases": [],
+        "observations": [],
+        "decisions": [],
+        "timeline": [],
+    }
+    assert len(requests) == 5
     assert all(request.url.params["owner_id"] == "eq.owner-a" for request in requests)
-    assert requests[0].url.params["content"] == "ilike.*launch plan*"
-    assert requests[1].url.params["or"] == (
+    assert requests[0].url.params["canonical_name"] == "ilike.*launch plan*"
+    assert requests[1].url.params["alias"] == "ilike.*launch plan*"
+    assert requests[2].url.params["content"] == "ilike.*launch plan*"
+    assert requests[2].url.params["review_state"] == "in.(confirmed,corrected)"
+    assert requests[3].url.params["or"] == (
         "(title.ilike.*launch plan*,decision_text.ilike.*launch plan*)"
     )
-    assert requests[2].url.params["summary"] == "ilike.*launch plan*"
+    assert requests[4].url.params["summary"] == "ilike.*launch plan*"
 
 
 def test_memory_search_removes_postgrest_filter_operators_from_query() -> None:
@@ -169,7 +178,7 @@ def test_memory_search_removes_postgrest_filter_operators_from_query() -> None:
     finally:
         client.close()
 
-    assert requests[0].url.params["content"] == "ilike.*launch status.eq.open*"
+    assert requests[0].url.params["canonical_name"] == "ilike.*launch status.eq.open*"
 
 
 def test_decision_link_queries_are_owner_scoped() -> None:
