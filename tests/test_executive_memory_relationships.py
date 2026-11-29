@@ -2,6 +2,7 @@ import httpx
 
 from app.jobs.executive_memory_repository import ExecutiveMemoryRepository
 
+
 def test_relationship_queries_are_owner_scoped() -> None:
     requests: list[httpx.Request] = []
 
