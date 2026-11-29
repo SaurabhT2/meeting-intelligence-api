@@ -54,7 +54,7 @@ begin
     end if;
 
     select count(distinct meeting_id) into v_count
-      from unnest(p_meeting_ids) as meeting_id;
+      from unnest(p_meeting_ids) as ids(meeting_id);
     if v_count <> cardinality(p_meeting_ids) then
         raise exception 'Duplicate meeting identifiers are not allowed';
     end if;
