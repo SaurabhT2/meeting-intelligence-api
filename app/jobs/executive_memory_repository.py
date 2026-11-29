@@ -412,6 +412,23 @@ class ExecutiveMemoryRepository:
             params["status"] = f"eq.{status}"
         return self._request("GET", "/memory_decisions", params=params) or []
 
+    def list_decision_links(
+        self, owner_id: str, limit: int = 200
+    ) -> list[dict[str, Any]]:
+        return (
+            self._request(
+                "GET",
+                "/memory_decision_links",
+                params={
+                    "select": "*",
+                    "owner_id": f"eq.{owner_id}",
+                    "order": "created_at.desc",
+                    "limit": str(min(max(limit, 1), 200)),
+                },
+            )
+            or []
+        )
+
     def get_decision(self, owner_id: str, decision_id: str) -> dict[str, Any] | None:
         rows = (
             self._request(
