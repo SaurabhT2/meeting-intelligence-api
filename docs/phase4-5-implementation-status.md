@@ -121,7 +121,7 @@ Web changes are committed to the feature branch, but the GitHub Web workflow job
 ### Mobile implementation
 
 - Android now has an Executive Memory navigation destination with a daily/weekly briefing, pending decisions, open commitments, observation review and suggested entity display. The screen supports accepting/rejecting proposed decisions and confirming/rejecting memory observations. The latest entity-suggestion and review-action revision passed Android unit tests, lint, debug APK assembly and 16 KB native-library alignment; the artifact upload step completed successfully.
-- iOS now has an Executive Memory navigation destination with daily/weekly briefing selection, decision/commitment/observation summaries, pull-to-refresh, decision accept/reject and observation confirm/reject. Source and Xcode project registration are committed, but the iOS workflow has not produced runner steps or build logs, so compilation is unverified.
+- iOS now has an Executive Memory navigation destination with daily/weekly briefing selection, decision/commitment/observation summaries, pull-to-refresh, decision accept/reject and observation confirm/reject. Source and Xcode project registration are committed. Swift parser checks passed locally for the changed view and API method snippets, but the iOS workflow has no runner steps/logs, so full Xcode compilation is unverified.
 
 ## Remaining Phase 4 work
 
@@ -129,7 +129,7 @@ Web changes are committed to the feature branch, but the GitHub Web workflow job
 2. Validate Web lint, TypeScript and production build, then test the authenticated browser workflow. The Web GitHub workflow has not produced runner steps/logs; Vercel deployment remains blocked by the build quota.
 3. Consider broader entity candidate ranking beyond the implemented exact canonical-name/alias suggestions. Ambiguous matches remain unlinked and identities are never auto-merged.
 4. Add reviewable contradiction candidates during Decision Ledger ingestion. Explicit supersession is implemented, and the existing cross-meeting analysis endpoint detects contradictions on demand, but ingestion-time conflict detection is not yet implemented.
-5. Finish mobile validation and interactions: Android Executive Memory overview passed unit tests, lint and debug APK assembly; iOS overview is committed but its macOS workflow has no runner steps/logs. Mobile observation review and decision actions are implemented; latest Android lint/APK checks and iOS Xcode build remain to be validated.
+5. Finish iOS build validation. Android Executive Memory and review actions passed unit tests, lint, APK assembly and 16 KB alignment. iOS source and review actions are committed and Swift parser-checked locally, but the macOS workflow has no runner steps/logs; full Xcode compilation remains unverified.
 6. Agree and implement the retention policy (retention duration and whether derived commitments are included). Owner-scoped export, individual observation/decision deletion, full Executive Memory deletion and source-meeting cascade behavior are implemented; retention automation and final browser UX sign-off remain.
 
 ## Deployment guardrails
