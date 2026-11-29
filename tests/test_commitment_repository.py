@@ -126,7 +126,5 @@ def test_list_commitments_for_meeting_context_is_owner_scoped() -> None:
 
     assert result == []
     assert requests[0].url.params["owner_id"] == "eq.owner-a"
-    assert requests[0].url.params["meeting_id"] == (
-        "in.(00000000-0000-0000-0000-000000000001)"
-    )
+    assert requests[0].url.params["meeting_id"] == ("in.(00000000-0000-0000-0000-000000000001)")
     assert requests[0].url.params["review_state"] == "eq.confirmed"
