@@ -170,6 +170,18 @@ class MemoryDecisionRevisionCreate(APIModel):
         return self
 
 
+class MemoryDecisionSupersedeRequest(APIModel):
+    previous_decision_id: UUID
+    expected_revision: int = Field(gt=0)
+    change_note: str = Field(min_length=1, max_length=2000)
+
+    @model_validator(mode="after")
+    def require_nonblank_change_note(self) -> "MemoryDecisionSupersedeRequest":
+        if not self.change_note.strip():
+            raise ValueError("A supersession reason is required.")
+        return self
+
+
 class MemoryDecision(APIModel):
     id: UUID
     owner_id: UUID
