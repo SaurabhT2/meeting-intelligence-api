@@ -113,34 +113,38 @@ class CommitmentRepository:
         return self._request("GET", "/memory_commitments", params=params) or []
 
     def get_commitment(self, owner_id: str, commitment_id: str) -> dict[str, Any] | None:
-        rows = self._request(
-            "GET",
-            "/memory_commitments",
-            params={
-                "select": "*",
-                "id": f"eq.{commitment_id}",
-                "owner_id": f"eq.{owner_id}",
-                "limit": "1",
-            },
-        ) or []
+        rows = (
+            self._request(
+                "GET",
+                "/memory_commitments",
+                params={
+                    "select": "*",
+                    "id": f"eq.{commitment_id}",
+                    "owner_id": f"eq.{owner_id}",
+                    "limit": "1",
+                },
+            )
+            or []
+        )
         return rows[0] if rows else None
 
     def list_events(self, owner_id: str, commitment_id: str) -> list[dict[str, Any]]:
-        return self._request(
-            "GET",
-            "/memory_commitment_events",
-            params={
-                "select": "*",
-                "owner_id": f"eq.{owner_id}",
-                "commitment_id": f"eq.{commitment_id}",
-                "order": "created_at.asc",
-                "limit": "500",
-            },
-        ) or []
+        return (
+            self._request(
+                "GET",
+                "/memory_commitment_events",
+                params={
+                    "select": "*",
+                    "owner_id": f"eq.{owner_id}",
+                    "commitment_id": f"eq.{commitment_id}",
+                    "order": "created_at.asc",
+                    "limit": "500",
+                },
+            )
+            or []
+        )
 
-    def review(
-        self, owner_id: str, commitment_id: str, review_state: str
-    ) -> dict[str, Any] | None:
+    def review(self, owner_id: str, commitment_id: str, review_state: str) -> dict[str, Any] | None:
         result = self._request(
             "POST",
             "/rpc/review_memory_commitment",
