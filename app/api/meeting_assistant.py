@@ -17,7 +17,7 @@ from app.schemas.meeting_qa import (
     MeetingReportRequest,
     SaveMeetingAnswerRequest,
 )
-from app.services.meeting_qa import MeetingQAService, build_evidence
+from app.services.meeting_qa import MeetingQAService, build_evidence, rank_evidence
 
 router = APIRouter(tags=["meeting-assistant"])
 
@@ -63,7 +63,7 @@ def ask_about_meeting(
     service: Annotated[MeetingQAService, Depends(get_qa_service)],
 ) -> dict:
     meeting = _meeting(account.user_id, str(meeting_id), repository)
-    evidence = build_evidence(meeting)
+    evidence = rank_evidence(payload.question, build_evidence(meeting))
     if not evidence:
         raise HTTPException(status_code=422, detail={"code": "MEETING_TRANSCRIPT_EMPTY"})
     return service.answer(payload.question, evidence, payload.model)
@@ -83,15 +83,14 @@ def ask_across_meetings(
     durable = require_repository(job_repository)
     if not isinstance(durable, SupabaseJobRepository):
         raise HTTPException(status_code=503, detail={"code": "DURABLE_SYNC_STORE_REQUIRED"})
-    for match in matches[:12]:
+    for index, match in enumerate(matches[:12]):
         meeting = durable.get_meeting(account.user_id, str(match["meeting_id"]))
         if meeting:
-            evidence.extend(build_evidence(meeting, prefix=f"M{len(evidence) + 1}-"))
-        if len(evidence) >= 120:
-            break
+            evidence.extend(build_evidence(meeting, prefix=f"M{index + 1}-"))
     if not evidence:
         return service.answer(payload.question, [])
-    return service.answer(payload.question, evidence[:120], payload.model)
+    selected = rank_evidence(payload.question, evidence)
+    return service.answer(payload.question, selected, payload.model)
 
 
 @router.post("/reports")
@@ -102,12 +101,11 @@ def create_meeting_report(
     service: Annotated[MeetingQAService, Depends(get_qa_service)],
 ) -> dict:
     evidence: list[dict] = []
-    for meeting_id in payload.meeting_ids:
+    for index, meeting_id in enumerate(payload.meeting_ids):
         meeting = _meeting(account.user_id, str(meeting_id), repository)
-        evidence.extend(build_evidence(meeting, prefix=f"M{len(evidence) + 1}-"))
-        if len(evidence) >= 120:
-            break
-    result = service.answer(payload.question, evidence[:120], payload.model)
+        evidence.extend(build_evidence(meeting, prefix=f"M{index + 1}-"))
+    selected = rank_evidence(payload.question, evidence)
+    result = service.answer(payload.question, selected, payload.model)
     return {**result, "report": True, "meeting_count": len(payload.meeting_ids)}
 
 
@@ -120,17 +118,15 @@ def analyze_meetings(
 ) -> dict:
     """Identify unresolved questions and contradictory claims across selected meetings."""
     evidence: list[dict] = []
-    for meeting_id in payload.meeting_ids:
+    for index, meeting_id in enumerate(payload.meeting_ids):
         meeting = _meeting(account.user_id, str(meeting_id), repository)
-        evidence.extend(build_evidence(meeting, prefix=f"M{len(evidence) + 1}-"))
-        if len(evidence) >= 120:
-            break
+        evidence.extend(build_evidence(meeting, prefix=f"M{index + 1}-"))
     question = (
         "Across the supplied meeting evidence, identify unanswered questions, "
         "contradictions between meetings, and the evidence-supported status of each. "
         "Do not treat proposals as confirmed decisions. " + payload.question
     )
-    result = service.answer(question, evidence[:120], payload.model)
+    result = service.answer(question, rank_evidence(question, evidence), payload.model)
     return {**result, "analysis": True, "meeting_count": len(payload.meeting_ids)}
 
 
