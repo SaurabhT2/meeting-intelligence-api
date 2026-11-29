@@ -16,6 +16,7 @@ from app.schemas.executive_memory import (
     MemoryDecision,
     MemoryDecisionCreate,
     MemoryDecisionRevision,
+    MemoryDecisionSupersedeRequest,
     MemoryDecisionRevisionCreate,
     MemoryEntity,
     MemoryEntityCreate,
@@ -181,6 +182,38 @@ def append_decision_revision(
     if row is None:
         raise HTTPException(status_code=404, detail={"code": "MEMORY_DECISION_NOT_FOUND"})
     return MemoryDecision(**row)
+
+
+@router.post("/decisions/{decision_id}/supersede")
+def supersede_decision(
+    decision_id: UUID,
+    payload: MemoryDecisionSupersedeRequest,
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[ExecutiveMemoryRepository, Depends(require_repository)],
+) -> dict:
+    if decision_id == payload.previous_decision_id:
+        raise HTTPException(
+            status_code=422, detail={"code": "MEMORY_DECISION_SELF_SUPERSESSION"}
+        )
+    try:
+        result = repository.supersede_decision(
+            account.user_id,
+            str(decision_id),
+            str(payload.previous_decision_id),
+            payload.expected_revision,
+            payload.change_note,
+        )
+    except httpx.HTTPStatusError as exc:
+        if exc.response.status_code == 400:
+            raise HTTPException(
+                status_code=409, detail={"code": "MEMORY_DECISION_SUPERSESSION_CONFLICT"}
+            ) from exc
+        raise
+    if not result:
+        raise HTTPException(
+            status_code=404, detail={"code": "MEMORY_DECISION_NOT_FOUND"}
+        )
+    return result
 
 
 @router.get("/entities", response_model=list[MemoryEntity])
