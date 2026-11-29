@@ -23,8 +23,8 @@ class MeetingAssistantWorker:
         queue: MeetingAssistantJobRepository,
         meetings: SupabaseJobRepository,
         service: MeetingQAService,
-        worker_id: str | None = None,
         owner_id: str,
+        worker_id: str | None = None,
         embedding_service: OllamaEmbeddingService | None = None,
         embedding_model: str = "nomic-embed-text",
     ) -> None:
