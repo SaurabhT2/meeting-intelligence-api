@@ -215,5 +215,3 @@ def test_worker_enqueues_notes_after_transcription_when_opted_in(monkeypatch: An
             "template_id": "00000000-0000-0000-0000-000000000001",
         }
     ]
-
-
