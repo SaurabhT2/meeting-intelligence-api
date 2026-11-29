@@ -12,6 +12,7 @@ class ClaimedMeetingNotesJob:
     requested_model: str | None
     attempt_count: int
     max_attempts: int
+    template_id: str | None = None
 
 
 class MeetingNotesJobRepository:
@@ -50,6 +51,7 @@ class MeetingNotesJobRepository:
         owner_id: str,
         meeting_id: str,
         requested_model: str | None = None,
+        template_id: str | None = None,
     ) -> dict[str, Any]:
         rows = self._request(
             "POST",
@@ -58,6 +60,7 @@ class MeetingNotesJobRepository:
                 "p_owner_id": owner_id,
                 "p_meeting_id": meeting_id,
                 "p_requested_model": requested_model,
+                "p_template_id": template_id,
             },
         )
         if not rows:
@@ -71,7 +74,7 @@ class MeetingNotesJobRepository:
             params={
                 "select": (
                     "id,owner_id,meeting_id,status,artifact_id,generated_by,error_code,"
-                    "created_at,updated_at,completed_at"
+                    "created_at,updated_at,completed_at,template_id"
                 ),
                 "id": f"eq.{job_id}",
                 "owner_id": f"eq.{owner_id}",
@@ -98,6 +101,68 @@ class MeetingNotesJobRepository:
         )
         return rows[0] if rows else None
 
+    def get_template(self, owner_id: str, template_id: str) -> dict[str, Any] | None:
+        rows = self._request(
+            "GET",
+            "/notes_templates",
+            params={
+                "select": "id,owner_id,name,description,prompt,sections,is_builtin",
+                "id": f"eq.{template_id}",
+                "or": f"(owner_id.is.null,owner_id.eq.{owner_id})",
+                "limit": "1",
+            },
+        )
+        return rows[0] if rows else None
+
+    def list_templates(self, owner_id: str) -> list[dict[str, Any]]:
+        return self._request(
+            "GET",
+            "/notes_templates",
+            params={
+                "select": "id,owner_id,name,description,prompt,sections,is_builtin,created_at",
+                "or": f"(owner_id.is.null,owner_id.eq.{owner_id})",
+                "order": "is_builtin.desc,name.asc",
+            },
+        ) or []
+
+    def create_template(
+        self,
+        owner_id: str,
+        name: str,
+        description: str,
+        prompt: str,
+        sections: list[dict[str, Any]],
+    ) -> dict[str, Any]:
+        rows = self._request(
+            "POST",
+            "/notes_templates",
+            json={
+                "owner_id": owner_id,
+                "name": name.strip(),
+                "description": description.strip(),
+                "prompt": prompt.strip(),
+                "sections": sections,
+                "is_builtin": False,
+            },
+            headers={"Prefer": "return=representation"},
+        )
+        if not rows:
+            raise RuntimeError("The meeting-notes template was not saved.")
+        return rows[0]
+
+    def delete_template(self, owner_id: str, template_id: str) -> bool:
+        rows = self._request(
+            "DELETE",
+            "/notes_templates",
+            params={
+                "id": f"eq.{template_id}",
+                "owner_id": f"eq.{owner_id}",
+                "is_builtin": "eq.false",
+            },
+            headers={"Prefer": "return=representation"},
+        )
+        return bool(rows)
+
     def claim_next(self, worker_id: str, lease_seconds: int) -> ClaimedMeetingNotesJob | None:
         rows = self._request(
             "POST",
@@ -114,6 +179,7 @@ class MeetingNotesJobRepository:
             requested_model=row.get("requested_model"),
             attempt_count=row["attempt_count"],
             max_attempts=row["max_attempts"],
+            template_id=row.get("template_id"),
         )
 
     def renew_lease(self, job_id: str, worker_id: str, lease_seconds: int) -> None:
