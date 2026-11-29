@@ -32,72 +32,84 @@ def _executive_memory_evidence(
     for item in results.get("entities", []):
         entity_type = item.get("entity_type") or "entity"
         name = item.get("canonical_name") or "Unnamed entity"
-        evidence.append({
-            "evidence_id": f"P4-entity-{item['id']}",
-            "meeting_id": None,
-            "source_type": "memory_entity",
-            "source_record_id": item["id"],
-            "title": f"Executive memory entity · {entity_type}",
-            "start_seconds": None,
-            "text": f"{entity_type}: {name}",
-        })
+        evidence.append(
+            {
+                "evidence_id": f"P4-entity-{item['id']}",
+                "meeting_id": None,
+                "source_type": "memory_entity",
+                "source_record_id": item["id"],
+                "title": f"Executive memory entity · {entity_type}",
+                "start_seconds": None,
+                "text": f"{entity_type}: {name}",
+            }
+        )
     for item in results.get("aliases", []):
         entity = item.get("entity") or {}
-        evidence.append({
-            "evidence_id": f"P4-alias-{item['id']}",
-            "meeting_id": None,
-            "source_type": "memory_alias",
-            "source_record_id": item["id"],
-            "title": f"Known alias · {entity.get('canonical_name') or 'Entity'}",
-            "start_seconds": None,
-            "text": (
-                f"Alias {item.get('alias')} refers to "
-                f"{entity.get('canonical_name') or 'a known entity'}."
-            ),
-        })
+        evidence.append(
+            {
+                "evidence_id": f"P4-alias-{item['id']}",
+                "meeting_id": None,
+                "source_type": "memory_alias",
+                "source_record_id": item["id"],
+                "title": f"Known alias · {entity.get('canonical_name') or 'Entity'}",
+                "start_seconds": None,
+                "text": (
+                    f"Alias {item.get('alias')} refers to "
+                    f"{entity.get('canonical_name') or 'a known entity'}."
+                ),
+            }
+        )
     for item in results.get("observations", []):
-        evidence.append({
-            "evidence_id": f"P4-observation-{item['id']}",
-            "meeting_id": item.get("source_meeting_id"),
-            "source_type": "memory_observation",
-            "source_record_id": item["id"],
-            "title": f"Confirmed memory · {item.get('observation_type') or 'observation'}",
-            "start_seconds": item.get("evidence_start_seconds"),
-            "text": str(item.get("content") or ""),
-        })
+        evidence.append(
+            {
+                "evidence_id": f"P4-observation-{item['id']}",
+                "meeting_id": item.get("source_meeting_id"),
+                "source_type": "memory_observation",
+                "source_record_id": item["id"],
+                "title": f"Confirmed memory · {item.get('observation_type') or 'observation'}",
+                "start_seconds": item.get("evidence_start_seconds"),
+                "text": str(item.get("content") or ""),
+            }
+        )
     for item in results.get("decisions", []):
-        evidence.append({
-            "evidence_id": f"P4-decision-{item['id']}",
-            "meeting_id": item.get("source_meeting_id"),
-            "source_type": "memory_decision",
-            "source_record_id": item["id"],
-            "title": (
-                f"Decision · {item.get('title') or 'Untitled'} · "
-                f"{item.get('status') or 'unknown status'}"
-            ),
-            "start_seconds": item.get("evidence_start_seconds"),
-            "text": str(item.get("decision_text") or ""),
-        })
+        evidence.append(
+            {
+                "evidence_id": f"P4-decision-{item['id']}",
+                "meeting_id": item.get("source_meeting_id"),
+                "source_type": "memory_decision",
+                "source_record_id": item["id"],
+                "title": (
+                    f"Decision · {item.get('title') or 'Untitled'} · "
+                    f"{item.get('status') or 'unknown status'}"
+                ),
+                "start_seconds": item.get("evidence_start_seconds"),
+                "text": str(item.get("decision_text") or ""),
+            }
+        )
     for item in results.get("timeline", []):
-        evidence.append({
-            "evidence_id": f"P4-timeline-{item['id']}",
-            "meeting_id": item.get("meeting_id"),
-            "source_type": "interaction_timeline",
-            "source_record_id": item["id"],
-            "title": "Interaction timeline",
-            "start_seconds": None,
-            "text": str(item.get("summary") or ""),
-        })
+        evidence.append(
+            {
+                "evidence_id": f"P4-timeline-{item['id']}",
+                "meeting_id": item.get("meeting_id"),
+                "source_type": "interaction_timeline",
+                "source_record_id": item["id"],
+                "title": "Interaction timeline",
+                "start_seconds": None,
+                "text": str(item.get("summary") or ""),
+            }
+        )
     for item in commitments:
-        evidence.append({
-            "evidence_id": f"P4-commitment-{item['id']}",
-            "meeting_id": item.get("meeting_id"),
-            "source_type": "commitment",
-            "source_record_id": item["id"],
-            "title": f"Confirmed open commitment · due {item.get('due_date') or 'date not set'}",
-            "start_seconds": item.get("evidence_start_seconds"),
-            "text": str(item.get("text") or ""),
-        })
+        evidence.append(
+            {
+                "evidence_id": f"P4-commitment-{item['id']}",
+                "meeting_id": item.get("meeting_id"),
+                "source_type": "commitment",
+                "source_record_id": item["id"],
+                "title": f"Confirmed open commitment · due {item.get('due_date') or 'date not set'}",
+                "start_seconds": item.get("evidence_start_seconds"),
+                "text": str(item.get("text") or ""),
+            }
+        )
     return [item for item in evidence if item["text"].strip()]
 
 
