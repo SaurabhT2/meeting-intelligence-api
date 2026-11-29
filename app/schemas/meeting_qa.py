@@ -32,7 +32,11 @@ class MeetingQuestionResponse(APIModel):
 
 class MeetingReportRequest(APIModel):
     meeting_ids: list[UUID] = Field(min_length=1, max_length=20)
-    question: str = Field(default="Prepare a concise report of key themes, decisions, risks and actions.", min_length=3, max_length=4000)
+    question: str = Field(
+        default="Prepare a concise report of key themes, decisions, risks and actions.",
+        min_length=3,
+        max_length=4000,
+    )
     model: str | None = Field(default=None, max_length=120)
 
 
