@@ -64,3 +64,13 @@ Cross-meeting candidate selection balances the top 10 lexical matches with the 1
 - Supabase security advisor reports the expected informational RLS-without-policy notices for the service-role-only jobs/chunks tables, plus an unrelated Auth leaked-password-protection warning. No production schema or deployment changes were made.
 
 Remaining release gates: execute the API test suite and static checks on the final branch head; restore a successful deployment/CI signal; verify the local GPU worker against the real Ollama + Supabase test environment; run adversarial cross-account retrieval tests; complete report persistence/UI and mobile saved-answer browsing; and perform browser plus physical-device E2E tests. Phase 3 is not release-complete.
+
+
+## Integration configuration update — 29 November 2026
+
+- Android debug and iOS default API bases now target the verified Phase 3 API preview alias: `https://whisper-platform-api-git-feature-phase3-co-f77106-saurabhtiwari.vercel.app`. Android release builds now require an explicit `RELEASE_API_BASE_URL` instead of silently falling back to a preview API.
+- Phase 3 branch-scoped, non-secret Vercel environment variables are configured for the API and web projects. The web branch now has the API preview URL, Supabase project URL, publishable key and private audio bucket configured. The web `.env.example` matches those test settings.
+- The API branch still needs `SUPABASE_SERVICE_ROLE_KEY` added as a sensitive Preview environment variable scoped only to `feature/phase3-conversational-intelligence`. It was not read, copied, or exposed in chat. Until that is added, the API preview cannot access the durable Supabase queue/repositories.
+- The existing READY API preview alias currently points to commit `6ccd0e5`; it predates the latest retrieval-abstention and worker-startup fixes. A new deployment is required to include those changes and pick up the new environment variables.
+- A new web preview deployment was attempted but Vercel returned HTTP 402 `api-deployments-free-per-day` (retry after 24 hours). The API Vercel check also reports the account build-rate limit. No production deployment was attempted.
+- The Android and iOS update commits have no check statuses or workflow runs exposed by the GitHub status endpoint at this time; their CI results remain unverified.
