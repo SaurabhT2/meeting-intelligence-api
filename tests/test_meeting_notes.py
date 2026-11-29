@@ -221,3 +221,112 @@ def test_chunk_limit_fails_closed() -> None:
     service = MeetingNotesService("http://local/v1", "model")
     with pytest.raises(ValueError, match="chunk limit"):
         service.generate_chunked("word " * 10000, chunk_chars=1000, max_chunks=1)
+
+def test_template_generation_preserves_requested_sections_and_prompt() -> None:
+    captured = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        payload = json.loads(request.content)
+        captured["system"] = payload["messages"][0]["content"]
+        captured["user"] = payload["messages"][1]["content"]
+        return httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {
+                        "message": {
+                            "content": json.dumps(
+                                {
+                                    "title": "Project review",
+                                    "executive_summary": "The release is on track.",
+                                    "participants": ["Speaker 1"],
+                                    "sections": [
+                                        {
+                                            "key": "risks",
+                                            "heading": "Risks",
+                                            "items": [
+                                                {
+                                                    "text": "Test lab capacity is constrained.",
+                                                    "start_seconds": 31,
+                                                    "owner": "Speaker 1",
+                                                }
+                                            ],
+                                        }
+                                    ],
+                                }
+                            )
+                        }
+                    }
+                ]
+            },
+        )
+
+    client = httpx.Client(
+        base_url="http://local/v1",
+        transport=httpx.MockTransport(handler),
+    )
+    service = MeetingNotesService("http://local/v1", "test-model", client=client)
+    notes, _ = service.generate(
+        "The release is on track but test lab capacity is constrained.",
+        template={
+            "name": "Project review",
+            "prompt": "Focus on delivery risks and owners.",
+            "sections": [
+                {"key": "risks", "heading": "Risks"},
+                {"key": "actions", "heading": "Actions"},
+            ],
+        },
+    )
+
+    assert "Project review" in captured["system"]
+    assert "delivery risks and owners" in captured["system"]
+    assert '"key": "risks"' in captured["user"]
+    assert notes.sections[0].key == "risks"
+    assert notes.sections[0].items[0].text == "Test lab capacity is constrained."
+    assert notes.sections[0].items[0].owner == "Speaker 1"
+
+
+def test_template_sections_merge_across_long_meeting_chunks() -> None:
+    calls = 0
+
+    def handler(_: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        payload = {
+            "title": "Review",
+            "executive_summary": f"Part {calls}",
+            "participants": [],
+            "sections": [
+                {
+                    "key": "risks",
+                    "heading": "Risks",
+                    "items": [
+                        {"text": "Shared risk"} if calls == 1 else {"text": f"Risk {calls}"}
+                    ],
+                }
+            ],
+        }
+        return httpx.Response(
+            200,
+            json={"choices": [{"message": {"content": json.dumps(payload)}}]},
+        )
+
+    client = httpx.Client(
+        base_url="http://local/v1",
+        transport=httpx.MockTransport(handler),
+    )
+    service = MeetingNotesService("http://local/v1", "test-model", client=client)
+    notes, _ = service.generate_chunked(
+        "Some discussion " * 200,
+        template={
+            "name": "Review",
+            "prompt": "Group risks.",
+            "sections": [{"key": "risks", "heading": "Risks"}],
+        },
+        chunk_chars=1000,
+        max_chunks=10,
+    )
+
+    assert calls > 1
+    assert notes.sections[0].key == "risks"
+    assert len(notes.sections[0].items) == calls
