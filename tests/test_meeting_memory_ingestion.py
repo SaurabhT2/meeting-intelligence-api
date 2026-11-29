@@ -10,9 +10,7 @@ def test_build_observations_preserves_evidence_and_marks_as_suggested() -> None:
         "open_questions": [{"text": "Who owns the final sign-off?"}],
     }
 
-    rows = service.build_observations(
-        "meeting-1", "transcript-1", notes, "qwen2.5:7b"
-    )
+    rows = service.build_observations("meeting-1", "transcript-1", notes, "qwen2.5:7b")
 
     assert [row["observation_type"] for row in rows] == [
         "decision",
@@ -35,7 +33,8 @@ def test_source_keys_are_stable_and_change_with_evidence() -> None:
     first = service.build_observations("m1", "t1", item, "model")
     retry = service.build_observations("m1", "t1", item, "model")
     changed = service.build_observations(
-        "m1", "t1",
+        "m1",
+        "t1",
         {"decisions": [{"text": "Approve the revised pilot", "start_seconds": 12.5}]},
         "model",
     )
@@ -60,6 +59,9 @@ def test_memory_ingestion_does_not_guess_entities_or_relationships() -> None:
 
 def test_timeline_summary_uses_executive_summary() -> None:
     service = MeetingMemoryIngestionService()
-    assert service.build_timeline_summary(
-        {"title": "Pilot review", "executive_summary": "The pilot is approved."}
-    ) == "The pilot is approved."
+    assert (
+        service.build_timeline_summary(
+            {"title": "Pilot review", "executive_summary": "The pilot is approved."}
+        )
+        == "The pilot is approved."
+    )
