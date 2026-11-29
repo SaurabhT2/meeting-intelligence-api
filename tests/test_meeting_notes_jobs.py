@@ -90,3 +90,46 @@ def test_claim_and_complete_use_lease_checked_rpcs():
     assert calls[1].url.path.endswith("/rpc/complete_meeting_notes_job")
     assert b'"p_worker_id":"worker-1"' in calls[1].content
     assert b'"title":"Planning"' in calls[1].content
+
+def test_enqueue_passes_selected_template_id_to_rpc():
+    template_id = "00000000-0000-0000-0000-000000000009"
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path.endswith("/rpc/enqueue_meeting_notes_job")
+        assert b'"p_template_id":"' + template_id.encode() + b'"' in request.content
+        return httpx.Response(
+            200,
+            json=[{"id": "job-3", "status": "queued", "template_id": template_id}],
+        )
+
+    job = _repository(handler).enqueue(
+        "owner-1", "meeting-1", "qwen2.5:7b", template_id=template_id
+    )
+    assert job["template_id"] == template_id
+
+
+def test_get_template_is_scoped_to_builtin_or_current_owner():
+    template_id = "00000000-0000-0000-0000-000000000009"
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path.endswith("/notes_templates")
+        assert request.url.params["id"] == f"eq.{template_id}"
+        assert request.url.params["or"] == "(owner_id.is.null,owner_id.eq.owner-1)"
+        return httpx.Response(
+            200,
+            json=[
+                {
+                    "id": template_id,
+                    "owner_id": None,
+                    "name": "General",
+                    "description": "General",
+                    "prompt": "Summarize.",
+                    "sections": [],
+                    "is_builtin": True,
+                }
+            ],
+        )
+
+    template = _repository(handler).get_template("owner-1", template_id)
+    assert template is not None
+    assert template["is_builtin"] is True
