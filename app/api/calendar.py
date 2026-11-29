@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -30,8 +30,8 @@ def _ics_datetime(value: str | None) -> str | None:
         return None
     parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
     if parsed.tzinfo is None:
-        parsed = parsed.replace(tzinfo=timezone.utc)
-    return parsed.astimezone(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+        parsed = parsed.replace(tzinfo=UTC)
+    return parsed.astimezone(UTC).strftime("%Y%m%dT%H%M%SZ")
 
 
 @router.get("/ics")
@@ -65,7 +65,7 @@ def export_calendar(
         lines.extend([
             "BEGIN:VTODO",
             f"UID:commitment-{item['id']}@meeting-intelligence",
-            f"DTSTAMP:{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}",
+            f"DTSTAMP:{datetime.now(UTC).strftime('%Y%m%dT%H%M%SZ')}",
             f"DUE;VALUE=DATE:{due}",
             f"SUMMARY:{_ics_escape(str(item.get('text') or 'Commitment'))}",
             f"DESCRIPTION:{_ics_escape('Meeting: ' + str(item.get('meeting_id') or 'unknown'))}",
@@ -81,12 +81,12 @@ def export_calendar(
             continue
         end = _ics_datetime(meeting.get("ended_at"))
         if not end:
-            end = (datetime.strptime(start, "%Y%m%dT%H%M%SZ").replace(tzinfo=timezone.utc)
+            end = (datetime.strptime(start, "%Y%m%dT%H%M%SZ").replace(tzinfo=UTC)
                    + timedelta(hours=1)).strftime("%Y%m%dT%H%M%SZ")
         lines.extend([
             "BEGIN:VEVENT",
             f"UID:meeting-{meeting_id}@meeting-intelligence",
-            f"DTSTAMP:{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}",
+            f"DTSTAMP:{datetime.now(UTC).strftime('%Y%m%dT%H%M%SZ')}",
             f"DTSTART:{start}",
             f"DTEND:{end}",
             f"SUMMARY:{_ics_escape(str(meeting.get('title') or 'Meeting'))}",
