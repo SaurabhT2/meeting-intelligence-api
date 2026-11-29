@@ -13,7 +13,7 @@ create table if not exists public.meeting_assistant_chunks (
     embedding_model text not null,
     embedding extensions.vector(768) not null,
     updated_at timestamptz not null default now(),
-    unique (owner_id, meeting_id, chunk_index, embedding_model),
+    unique (owner_id, meeting_id, chunk_index, embedding_model)
 );
 
 create index if not exists meeting_assistant_chunks_owner_meeting_idx
