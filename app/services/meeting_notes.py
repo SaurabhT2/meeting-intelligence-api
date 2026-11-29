@@ -254,7 +254,8 @@ class MeetingNotesService:
                         + " Do not add markdown fences.\\n\\n"
                         f"Speakers: {json.dumps(speakers or [], ensure_ascii=False)}\\n"
                         f"Timestamped segments: {json.dumps(segments or [], ensure_ascii=False)}\\n"
-                        f"User notes (context only; not transcript evidence): {json.dumps(human_notes or [], ensure_ascii=False)}\\n"
+                        "User notes (context only; not transcript evidence): "
+                        f"{json.dumps(human_notes or [], ensure_ascii=False)}\\n"
                         f"Transcript:\\n{transcript}"
                     ),
                 },
