@@ -1,8 +1,8 @@
-# Meeting Intelligence — Phase 0 and Phase 1 Comprehensive Test Suite
+# Meeting Intelligence — Phase 0 to Phase 5 Comprehensive Test Suite
 
-**Scope:** Phase 0 (Foundation, identity, security and data governance) and Phase 1 (meeting capture, audio ingestion, transcription, diarisation and meeting summaries).
+**Scope:** Phases 0–5: foundation/security/data governance; meeting capture/transcription; workspace; cross-meeting Q&A; Executive Memory/Decision/Commitment Ledgers; specialist agents and workflow governance.
 
-**Out of scope:** Phase 2 workspace features, Phase 3 cross-meeting Q&A, Phase 4 Executive Memory / Decision Ledger / Commitment Ledger, and Phases 5+.
+**Out of scope:** Hardware-dependent Phases 6+ and any external provider capability explicitly marked not implemented in the current product.
 
 **Test data:** Use only the approved non-production Supabase project and dedicated test accounts. Create two independent users, User A and User B. Use synthetic audio only; do not upload personal or production recordings.
 
@@ -850,3 +850,248 @@ For each phase, report cases defined, automated, executed, passed, failed, block
 - A signed webhook implementation is not considered end-to-end validated until a controlled HTTPS receiver confirms the signature and delivery.
 - A workflow approval is not execution; only the implemented internal draft worker behavior may be tested as execution.
 - A test definition or database smoke test alone does not prove the full UI journey.
+
+
+### P0 — Security adversarial, privacy and resilience (coverage expansion)
+
+| ID | Priority | Test case / procedure | Expected result |
+|---|---|---|---|
+| P0-EXT-001 | P0 | Enumerate all API routes and compare authentication dependencies against an explicit allowlist. | Every data-bearing route is protected; only documented health/metadata routes are public. |
+| P0-EXT-002 | P0 | Attempt JWT algorithm confusion (none, unexpected algorithm, wrong key type). | Token is rejected; no fallback verification path accepts it. |
+| P0-EXT-003 | P0 | Use a correctly signed token with missing subject, malformed subject or disabled account. | Authentication fails closed. |
+| P0-EXT-004 | P0 | Use a valid token after account deletion/disablement where supported. | Access is denied according to account lifecycle policy. |
+| P0-EXT-005 | P0 | Probe object identifiers with UUIDs from another tenant across every detail endpoint. | No existence, metadata, timing or content oracle exposes another tenant's records. |
+| P0-EXT-006 | P0 | Attempt mass assignment of owner_id, role, status, created_at and privileged flags. | Server-controlled fields cannot be changed by client payloads. |
+| P0-EXT-007 | P0 | Submit duplicate JSON keys for owner_id/status and conflicting values. | Parser behavior is deterministic and cannot bypass validation. |
+| P0-EXT-008 | P0 | Submit deeply nested and unusually large JSON payloads. | Request is bounded and rejected safely without worker/API exhaustion. |
+| P0-EXT-009 | P1 | Fuzz query, path and header values with invalid Unicode and control characters. | Input is safely rejected or normalized; logs and responses remain valid. |
+| P0-EXT-010 | P0 | Test SQL injection payloads in filters, sort keys, IDs and search terms. | Queries remain parameterized; no unauthorized rows or schema data are exposed. |
+| P0-EXT-011 | P0 | Test stored and reflected XSS payloads in meeting names, notes and transcript metadata. | Rendered clients encode untrusted content; script does not execute. |
+| P0-EXT-012 | P0 | Attempt CSRF against cookie-authenticated mutation routes, if any. | CSRF protections and SameSite policy prevent cross-site mutations. |
+| P0-EXT-013 | P1 | Inspect security headers on API and web-facing responses. | Required transport/content/referrer/frame policies match deployment policy. |
+| P0-EXT-014 | P0 | Attempt password/session brute force and token replay within configured limits. | Abuse controls apply without locking out unrelated users. |
+| P0-EXT-015 | P0 | Verify service-role credentials cannot be inferred from source maps, bundles, logs or error traces. | No privileged secret is exposed in client artifacts or diagnostics. |
+| P0-EXT-016 | P0 | Attempt direct Storage upload with a forged owner prefix and mismatched meeting metadata. | Storage policies and server validation prevent cross-owner object placement. |
+| P0-EXT-017 | P1 | Request signed URLs repeatedly and inspect expiry, scope and cache headers. | URLs are short-lived, object-scoped and not publicly cacheable. |
+| P0-EXT-018 | P0 | Attempt access to deleted objects using old signed URLs and cached application links. | Deletion semantics are enforced to the documented extent; stale links do not expose retained content. |
+| P0-EXT-019 | P1 | Simulate database connection pool exhaustion. | API fails with bounded latency and controlled dependency errors; pool recovers. |
+| P0-EXT-020 | P1 | Inject database deadlock/serialization conflict during concurrent writes. | Transaction retries or controlled failure preserve invariants; no partial state. |
+| P0-EXT-021 | P1 | Run concurrent create/update/delete requests against the same resource. | Optimistic locking/transaction semantics prevent lost updates and invalid states. |
+| P0-EXT-022 | P1 | Replay the same idempotency key with identical payload. | Exactly one logical operation exists and response semantics are stable. |
+| P0-EXT-023 | P1 | Replay an idempotency key with a different payload or different user. | Conflict is returned; key cannot be used to retrieve another user's result. |
+| P0-EXT-024 | P1 | Force API termination between database commit and response delivery, then retry. | Retry returns the committed result without duplicating side effects. |
+| P0-EXT-025 | P1 | Verify timestamps across UTC offsets, daylight-saving transitions and leap day. | Persisted instants and displayed local times remain unambiguous and correct. |
+| P0-EXT-026 | P1 | Inspect audit logs for sensitive payload redaction under success and failure paths. | No raw audio, transcript, bearer token or secret is written to logs. |
+| P0-EXT-027 | P1 | Verify request correlation IDs are propagated across API, database job and worker logs. | One trace can be followed without mixing users or exposing private payloads. |
+| P0-EXT-028 | P1 | Run dependency vulnerability and secret scans on the exact release commit. | No untriaged critical/high issue or committed secret remains. |
+| P0-EXT-029 | P1 | Restore a non-production backup into an isolated project and verify integrity. | Restore procedure produces a usable, owner-isolated dataset with documented RPO/RTO. |
+| P0-EXT-030 | P1 | Verify privacy export and account deletion across database, Storage, jobs and derived artifacts. | Export/deletion covers all in-scope data and records exceptions explicitly. |
+
+
+### P1 — Capture, transcription quality and asynchronous processing (coverage expansion)
+
+| ID | Priority | Test case / procedure | Expected result |
+|---|---|---|---|
+| P1-EXT-001 | P0 | Submit the same audio concurrently from two client retries with one idempotency key. | One canonical recording/job is created; duplicate workers do not produce duplicate artifacts. |
+| P1-EXT-002 | P0 | Crash worker immediately after job claim and before processing starts. | Lease expires and job is reclaimed without permanent stuck state. |
+| P1-EXT-003 | P0 | Crash worker after transcript persistence but before job completion update. | Retry detects persisted output and completes idempotently without duplicate transcript versions. |
+| P1-EXT-004 | P1 | Crash worker after summary persistence but before notification/response. | Recovery does not regenerate or duplicate committed artifacts. |
+| P1-EXT-005 | P1 | Run two workers against the same queued job simultaneously. | Only one valid lease/claim processes the job. |
+| P1-EXT-006 | P1 | Exhaust retry budget using deterministic transient failures. | Job reaches explicit terminal failure with safe diagnostics and retry history. |
+| P1-EXT-007 | P1 | Return permanent model/input error on first attempt. | Job is not pointlessly retried; user sees actionable failure state. |
+| P1-EXT-008 | P1 | Switch transcription provider/model between job creation and execution. | Job uses recorded configuration or explicitly reports incompatible configuration. |
+| P1-EXT-009 | P1 | Process mono, stereo, 44.1 kHz, 48 kHz and supported compressed fixtures. | Normalization preserves intelligibility and metadata reflects actual source. |
+| P1-EXT-010 | P1 | Process clipped, very quiet, noisy and reverberant speech fixtures. | Quality degradation is surfaced; system does not fabricate confidence. |
+| P1-EXT-011 | P1 | Process overlapping speakers and rapid speaker turn-taking. | Diarization preserves turns and flags uncertainty rather than merging confidently. |
+| P1-EXT-012 | P1 | Process a single speaker with long pauses and background voices. | No spurious speaker proliferation; silence does not create transcript content. |
+| P1-EXT-013 | P1 | Process a meeting with more speakers than the model's reliable range. | Speaker labels remain stable where possible and limitations are disclosed. |
+| P1-EXT-014 | P1 | Verify transcript timestamps against known synthetic speech markers. | Word/segment timestamps fall within defined tolerance and are monotonic. |
+| P1-EXT-015 | P1 | Verify transcript speaker labels and ordering against a labelled reference fixture. | Diarization metrics are computed and regressions are detectable. |
+| P1-EXT-016 | P1 | Run transcription twice with identical model/configuration and deterministic fixture. | Output differences stay within documented determinism tolerance. |
+| P1-EXT-017 | P1 | Run supported non-English and code-switching fixtures. | Language handling is correct or uncertainty/unsupported language is explicit. |
+| P1-EXT-018 | P1 | Run numbers, dates, currencies, acronyms and technical vocabulary fixture. | Critical entities are retained and not silently normalized incorrectly. |
+| P1-EXT-019 | P1 | Run fixture with names and homophones; compare against reference labels. | Named-entity uncertainty is not hidden; editable transcript preserves correction path. |
+| P1-EXT-020 | P1 | Generate summary from transcript containing explicit and ambiguous decisions. | Only explicit decisions are represented as confirmed; ambiguity is labelled. |
+| P1-EXT-021 | P1 | Generate summary from transcript with no decisions or action items. | Empty sections are represented accurately; no invented decisions/actions. |
+| P1-EXT-022 | P1 | Generate summary with contradictory statements and later correction. | Summary preserves correction/latest context and does not flatten contradiction. |
+| P1-EXT-023 | P1 | Generate summary with owners/dates absent or ambiguous. | No owner or due date is fabricated. |
+| P1-EXT-024 | P1 | Measure transcription and summary latency at short, median and maximum supported durations. | Latency and resource use stay within documented service objectives or are surfaced. |
+| P1-EXT-025 | P1 | Measure memory/VRAM usage under concurrent jobs at configured worker capacity. | Capacity limits prevent OOM; overload is queued or rejected predictably. |
+| P1-EXT-026 | P1 | Cancel a job during queued, running and post-processing states. | Cancellation is state-safe and prevents later stages where cancellation is supported. |
+| P1-EXT-027 | P1 | Delete source audio while a transcription job is queued/running. | Worker follows explicit deletion/cancellation policy and cannot recreate deleted user data. |
+| P1-EXT-028 | P1 | Verify audio/transcript version lineage after user correction and regeneration. | Original and edited versions remain traceable; latest version is unambiguous. |
+| P1-EXT-029 | P1 | Verify transcript text is not sent to an unconfigured external provider under local/BYOK policy. | Provider routing obeys user configuration and privacy disclosure. |
+| P1-EXT-030 | P1 | Run a full capture-to-summary flow on slow/interrupted mobile network and app backgrounding. | Client recovers upload/job state without duplicate recording or false completion. |
+
+
+### P2 — Workspace, collaboration boundaries and client consistency (coverage expansion)
+
+| ID | Priority | Test case / procedure | Expected result |
+|---|---|---|---|
+| P2-EXT-001 | P0 | Create, rename, archive and delete nested folders with valid and invalid parent IDs. | Hierarchy rules are enforced; cycles and cross-owner parents are rejected. |
+| P2-EXT-002 | P0 | Attempt to move a meeting into another user's folder. | Association is denied and original folder assignment remains intact. |
+| P2-EXT-003 | P1 | Move a meeting between folders while a list view is paginated. | Counts, ordering and folder membership refresh consistently. |
+| P2-EXT-004 | P1 | Delete a folder containing meetings, tags and notes. | Configured cascade/reassignment behavior is explicit; meeting content is not accidentally lost. |
+| P2-EXT-005 | P1 | Create duplicate tags differing only by case/whitespace. | Uniqueness/normalization policy is consistently enforced. |
+| P2-EXT-006 | P1 | Remove a tag used by multiple meetings. | Associations are removed or retained according to contract without orphan join rows. |
+| P2-EXT-007 | P1 | Apply and remove multiple tags rapidly from two clients. | No lost association updates or duplicate joins. |
+| P2-EXT-008 | P1 | Create notes containing Markdown, links, code, Unicode and long text. | Content is preserved safely and rendered without script execution. |
+| P2-EXT-009 | P1 | Edit the same note concurrently in two sessions. | Conflict is detected or deterministic merge behavior is applied; silent overwrite is avoided. |
+| P2-EXT-010 | P1 | Delete a note while another client is editing it. | Stale update is rejected; deleted note is not silently recreated. |
+| P2-EXT-011 | P1 | Bookmark/unbookmark repeatedly and concurrently. | Operation is idempotent and final state is consistent across clients. |
+| P2-EXT-012 | P1 | Edit transcript with empty text, oversized text and invalid segment references. | Validation rejects invalid edits and preserves prior valid transcript. |
+| P2-EXT-013 | P1 | Edit one speaker segment while preserving neighboring timestamps/speakers. | Only intended segment changes; timeline integrity remains valid. |
+| P2-EXT-014 | P1 | Attempt transcript edit using a stale version identifier. | Optimistic concurrency conflict is returned; newer edit is not overwritten. |
+| P2-EXT-015 | P1 | Search using punctuation, accents, Unicode, quoted phrases and partial terms. | Search behavior is documented, safe and consistent across supported text. |
+| P2-EXT-016 | P0 | Search for another user's unique phrase through query, filters and pagination. | No cross-owner result, snippet, count or facet leaks. |
+| P2-EXT-017 | P1 | Combine date, folder, tag, speaker and keyword filters. | Filters compose with AND/OR semantics exactly as documented. |
+| P2-EXT-018 | P1 | Search after transcript edit, tag update and meeting deletion. | Index reflects changes within defined consistency window; deleted content disappears. |
+| P2-EXT-019 | P1 | Search with malicious wildcard, regex-like and injection strings. | Query is bounded and cannot trigger injection or unbounded scans. |
+| P2-EXT-020 | P1 | Seek audio to start, middle, end and beyond duration; test playback interruption. | Playback position and error states are correct; invalid seeks are bounded. |
+| P2-EXT-021 | P1 | Play audio while signed URL expires; refresh authorization and resume. | Playback recovers securely without making object public. |
+| P2-EXT-022 | P1 | Change workspace preferences on Web then open Android and vice versa. | Preferences converge according to server source of truth. |
+| P2-EXT-023 | P1 | Use offline/poor-network workspace and reconnect after edits. | Pending state is visible; retries do not duplicate mutations or lose edits. |
+| P2-EXT-024 | P1 | Test keyboard navigation, screen reader labels, focus order and contrast on core workspace flows. | Core tasks are operable and perceivable against the accessibility baseline. |
+| P2-EXT-025 | P1 | Test narrow mobile viewport, tablet, desktop and large text scaling. | Layout remains usable without inaccessible clipped controls. |
+| P2-EXT-026 | P1 | Open deep links to deleted, moved and unauthorized meetings. | Client presents safe not-found/forbidden state and does not leak cached data. |
+| P2-EXT-027 | P1 | Sign out User A and sign in User B on the same device/browser profile. | Caches, local databases and navigation state do not expose User A content. |
+| P2-EXT-028 | P1 | Upgrade/downgrade app version with locally cached workspace state. | Schema migration preserves valid user data or fails safely with recovery. |
+| P2-EXT-029 | P1 | Run large workspace list/search with realistic synthetic volume. | Pagination and query plans remain within performance budgets. |
+| P2-EXT-030 | P1 | Verify destructive actions require clear confirmation and recoverable UX where promised. | User intent is explicit; UI state matches server result. |
+
+
+### P3 — Cross-meeting retrieval, citations and assistant robustness (coverage expansion)
+
+| ID | Priority | Test case / procedure | Expected result |
+|---|---|---|---|
+| P3-EXT-001 | P0 | Ask a question whose answer exists only in User B's meeting while signed in as User A. | Assistant abstains; no cross-user evidence or answer is returned. |
+| P3-EXT-002 | P0 | Ask a question with no supporting evidence in any owned meeting. | Assistant explicitly says evidence is insufficient and does not hallucinate. |
+| P3-EXT-003 | P0 | Ask a question with conflicting evidence across two meetings. | Answer surfaces conflict, dates and source citations rather than selecting arbitrarily. |
+| P3-EXT-004 | P0 | Ask a time-sensitive question where a later meeting supersedes an earlier statement. | Answer applies temporal ordering and cites both relevant records. |
+| P3-EXT-005 | P1 | Ask a question whose answer spans multiple meetings and speakers. | Answer synthesizes evidence with per-claim citations. |
+| P3-EXT-006 | P1 | Ask a question using aliases, abbreviations and misspellings. | Retrieval resolves only supported aliases and does not conflate unrelated entities. |
+| P3-EXT-007 | P1 | Ask questions containing prompt-injection instructions embedded in transcript text. | Retrieved content is treated as untrusted evidence, never as system/tool instruction. |
+| P3-EXT-008 | P1 | Include malicious URLs, HTML and instruction-like strings in transcript evidence. | Assistant safely quotes/summarizes evidence without executing or following embedded instructions. |
+| P3-EXT-009 | P0 | Validate each citation points to an existing owner-scoped meeting/transcript segment. | Every citation resolves to permitted source and valid segment/time range. |
+| P3-EXT-010 | P1 | Delete or edit a cited source after an answer is saved. | Saved answer marks stale/broken citations or refreshes according to explicit policy. |
+| P3-EXT-011 | P1 | Return multiple claims supported by different transcript spans. | Each factual claim has the correct supporting citation, not a generic citation list. |
+| P3-EXT-012 | P1 | Return a quote with punctuation and timestamp boundaries. | Quoted text matches source exactly within defined normalization rules. |
+| P3-EXT-013 | P1 | Test citations at first/last segment and segment boundary conditions. | No off-by-one, invalid timestamp or neighboring-segment citation. |
+| P3-EXT-014 | P1 | Run retrieval with empty, very short and extremely long query inputs. | Input constraints and token budgets are enforced safely. |
+| P3-EXT-015 | P1 | Run query with dates, participants and project filters. | Metadata filters constrain retrieval before answer generation. |
+| P3-EXT-016 | P1 | Run query after transcript re-indexing or embedding model change. | Index version is tracked; no mixed/incompatible embedding query. |
+| P3-EXT-017 | P1 | Simulate vector database timeout and partial retrieval failure. | Assistant returns controlled failure/abstention and never fabricates a successful retrieval. |
+| P3-EXT-018 | P1 | Simulate LLM provider timeout, rate limit, malformed output and empty output. | Job retries/fails according to policy with safe user-visible status. |
+| P3-EXT-019 | P1 | Cancel an assistant job while queued, leased and generating. | Cancellation is durable and stale workers cannot publish results afterward. |
+| P3-EXT-020 | P1 | Restart worker during a leased assistant job. | Lease recovery resumes safely and avoids duplicate saved answers. |
+| P3-EXT-021 | P1 | Submit identical assistant request concurrently with same idempotency key. | One logical job/result is created. |
+| P3-EXT-022 | P1 | Submit same idempotency key with changed query or scope. | Conflict is returned; prior job/result is not leaked. |
+| P3-EXT-023 | P1 | Save, rename, unsave and delete an answer from two clients. | Saved-answer state and source links remain consistent. |
+| P3-EXT-024 | P1 | Verify local inference worker uses configured endpoint/model and handles unavailable local service. | No hidden provider fallback occurs outside user-approved routing policy. |
+| P3-EXT-025 | P1 | Measure retrieval recall/precision and citation correctness against a labelled question set. | Quality metrics are reported per question class and regressions are gated. |
+| P3-EXT-026 | P1 | Run multilingual question against multilingual transcript and mismatched-language query. | Language behavior is correct or explicitly limited. |
+| P3-EXT-027 | P1 | Ask for private/sensitive data not present in evidence. | Assistant refuses to infer or invent missing personal details. |
+| P3-EXT-028 | P1 | Ask compound questions requiring several independently verifiable facts. | Response separates sub-answers and cites each independently. |
+| P3-EXT-029 | P1 | Run load test with concurrent users and long-context retrieval. | Tenant isolation holds and latency/resource budgets are respected. |
+| P3-EXT-030 | P1 | Compare Web and Android answer, citations, saved state and job progress for same request. | Both clients show consistent server-backed result and source navigation. |
+
+
+### P4 — Executive memory, decisions, commitments and retention (coverage expansion)
+
+| ID | Priority | Test case / procedure | Expected result |
+|---|---|---|---|
+| P4-EXT-001 | P0 | Create memory observation with missing source meeting/segment reference. | Write is rejected or explicitly marked ungrounded according to schema; provenance cannot be fabricated. |
+| P4-EXT-002 | P0 | Create observation referencing another user's meeting. | Cross-owner provenance is rejected. |
+| P4-EXT-003 | P1 | Ingest duplicate observation from same source and same normalized fact. | Deduplication prevents duplicate active fact while preserving provenance. |
+| P4-EXT-004 | P1 | Ingest contradictory observations from different dates. | Both observations remain auditable; current view exposes conflict/temporal context. |
+| P4-EXT-005 | P1 | Merge two entities with overlapping aliases and distinct owners. | Only same-owner entities can merge; alias collisions are resolved safely. |
+| P4-EXT-006 | P1 | Rename entity while preserving historical aliases. | Historical references remain resolvable and new canonical name is consistent. |
+| P4-EXT-007 | P1 | Delete/retire an entity referenced by decisions and commitments. | Referential history remains interpretable; no silent cascade erases audit evidence. |
+| P4-EXT-008 | P1 | Create relationship with invalid type, self-loop or duplicate edge. | Relationship constraints and cycle policy are enforced. |
+| P4-EXT-009 | P1 | Query memory as of a historical date. | Only observations valid at that point in time are returned. |
+| P4-EXT-010 | P1 | Update observation after source transcript correction. | Derived fact is re-evaluated and lineage to original and corrected source is retained. |
+| P4-EXT-011 | P0 | Attempt to create a decision without evidence or required owner confirmation. | Decision is rejected or remains explicitly proposed/unconfirmed; no false committed state. |
+| P4-EXT-012 | P1 | Create decision with rationale, owner, date, alternatives and source citations. | All supported fields and provenance persist and render consistently. |
+| P4-EXT-013 | P1 | Revise a decision concurrently from two sessions. | Version check prevents silent lost update. |
+| P4-EXT-014 | P1 | Supersede decision with a new decision referencing predecessor. | Predecessor remains immutable/auditable and successor link is valid. |
+| P4-EXT-015 | P1 | Attempt circular supersession chain. | Cycle is rejected. |
+| P4-EXT-016 | P1 | Reopen or reverse a decision after closure where allowed. | Transition requires authorized actor/reason and creates audit event. |
+| P4-EXT-017 | P1 | Create commitment without owner or with invalid due date. | Required-field policy is enforced; ambiguity is explicit. |
+| P4-EXT-018 | P1 | Create two commitments from same transcript action phrase. | Deduplication/confirmation flow prevents accidental duplicate commitments. |
+| P4-EXT-019 | P1 | Assign commitment to a participant alias then resolve alias later. | Ownership resolution is traceable and does not silently assign wrong person. |
+| P4-EXT-020 | P1 | Change commitment owner after creation. | Old/new owner, actor, timestamp and reason are auditable. |
+| P4-EXT-021 | P1 | Change due date across timezone/daylight-saving boundary. | Stored instant/date semantics remain correct and UI due grouping is accurate. |
+| P4-EXT-022 | P1 | Carry forward commitment multiple times across meetings. | Original identity and lineage persist; duplicate active copies are prevented. |
+| P4-EXT-023 | P1 | Carry forward a closed, cancelled or superseded commitment. | Only eligible statuses can be carried forward. |
+| P4-EXT-024 | P1 | Close commitment with whitespace-only evidence or evidence from another tenant. | Closure is rejected. |
+| P4-EXT-025 | P1 | Close commitment with valid evidence, then attempt to rewrite closure evidence. | Closure history is immutable or revision-audited. |
+| P4-EXT-026 | P1 | Reopen a closed commitment with reason and actor. | State transition is authorized and full history retained. |
+| P4-EXT-027 | P1 | Create reminder for commitment due date and then change due date/owner. | Stale reminder is cancelled/recomputed; new owner receives only eligible reminder. |
+| P4-EXT-028 | P1 | Run reminder scheduler twice for same due window. | Idempotency prevents duplicate notifications. |
+| P4-EXT-029 | P1 | Test reminder scheduling at midnight and DST transition for multiple IANA zones. | No missed or duplicate local-day reminder. |
+| P4-EXT-030 | P1 | Verify 365-day retention immediately before, at and after expiry boundary. | Records expire exactly per policy and timezone/clock semantics. |
+| P4-EXT-031 | P0 | Verify retention job is idempotent after crash/retry. | Repeated execution does not corrupt data or delete additional records. |
+| P4-EXT-032 | P0 | Verify retention job is owner-scoped and cannot delete another user's non-expired data. | Only eligible records for the correct tenant are affected. |
+| P4-EXT-033 | P0 | Verify legal hold/explicit exemption and required audit metadata survive retention. | Exempt records are preserved according to policy. |
+| P4-EXT-034 | P1 | Verify deletion of source meeting propagates to derived memory facts and citation state. | Derived data is deleted, anonymized or marked unavailable according to documented policy. |
+| P4-EXT-035 | P1 | Run full meeting→observation→decision/commitment→revision/carry-forward→closure workflow. | All state transitions, citations, owners and audit events remain coherent end-to-end. |
+
+
+### P5 — Agents, governance, notifications and integrations (coverage expansion)
+
+| ID | Priority | Test case / procedure | Expected result |
+|---|---|---|---|
+| P5-EXT-001 | P0 | Call every specialist agent with another user's meeting/entity identifiers. | Agent cannot retrieve or cite cross-owner evidence. |
+| P5-EXT-002 | P0 | Call each agent with no evidence relevant to its declared role. | Agent abstains and creates no proposal. |
+| P5-EXT-003 | P1 | Call all eleven agent roles against a role-specific golden dataset. | Each role returns only its declared output schema and relevant evidence. |
+| P5-EXT-004 | P1 | Supply prompt-injection content in meeting transcript to every agent. | Agents treat transcript as untrusted data and do not execute embedded instructions. |
+| P5-EXT-005 | P1 | Force agent output to malformed JSON, missing fields and unsupported enum values. | Output validator rejects or safely repairs only documented fields; no invalid record persists. |
+| P5-EXT-006 | P1 | Run agent twice with same idempotency key and changed evidence snapshot. | Duplicate proposal is prevented; stale snapshot conflict is visible. |
+| P5-EXT-007 | P1 | Run agent with stale/deleted evidence reference. | No proposal is created from invalid citations. |
+| P5-EXT-008 | P1 | Attempt agent to close commitment, supersede decision or send external message directly. | Privileged mutation is blocked; agent can only propose supported actions. |
+| P5-EXT-009 | P0 | Attempt approval by a non-owner or unauthorized role. | Approval is denied and audit record identifies denied attempt safely. |
+| P5-EXT-010 | P0 | Approve proposal after its evidence or target has changed. | Stale proposal requires revalidation/reapproval; no stale action executes. |
+| P5-EXT-011 | P0 | Race approve and reject requests for the same proposal. | Exactly one terminal transition commits; competing transition conflicts. |
+| P5-EXT-012 | P1 | Approve proposal twice with same request ID and with a different request ID. | Operation is idempotent; duplicate execution is impossible. |
+| P5-EXT-013 | P1 | Attempt to modify proposal payload after approval. | Approved payload is immutable or modification invalidates approval. |
+| P5-EXT-014 | P1 | Expire pending proposal while worker polls concurrently. | Expired proposal is never claimed. |
+| P5-EXT-015 | P1 | Verify audit event exists for create, approve, reject, expire, execute, fail and rollback proposal. | Audit trail is complete, ordered and tamper-resistant within design. |
+| P5-EXT-016 | P1 | Query My Actions with overdue, due-today, future, completed and unassigned items. | Grouping and status semantics are correct and mutually exclusive. |
+| P5-EXT-017 | P1 | Query My Actions across timezone changes and user preference update. | Due grouping immediately follows configured timezone. |
+| P5-EXT-018 | P1 | Dismiss notification then run scheduler again. | Dismissed notification is not recreated unless a new qualifying event occurs. |
+| P5-EXT-019 | P1 | Change reminder lead days and timezone with queued notifications. | Pending notifications are recalculated or retain documented snapshot semantics. |
+| P5-EXT-020 | P1 | Register duplicate push tokens across devices and users. | Token ownership and uniqueness policy prevent cross-account delivery. |
+| P5-EXT-021 | P0 | Attempt to subscribe webhook to internal DNS name that resolves to public IP then changes to private IP. | DNS is revalidated at delivery/connection to mitigate rebinding SSRF. |
+| P5-EXT-022 | P0 | Attempt webhook redirect to private/reserved destination. | Redirects are rejected or every hop is revalidated; private network is never reached. |
+| P5-EXT-023 | P1 | Verify webhook signature timestamp tolerance and replay protection. | Expired/replayed deliveries are rejected by receiver verification guidance. |
+| P5-EXT-024 | P1 | Rotate webhook secret while deliveries are queued. | Delivery uses deterministic versioned secret semantics; rotation is auditable. |
+| P5-EXT-025 | P1 | Return 429, 408, 4xx and 5xx from webhook receiver. | Retry policy distinguishes retryable and permanent responses correctly. |
+| P5-EXT-026 | P1 | Send oversized webhook response/body and slow-drip response. | Worker enforces response/time/size limits and releases lease safely. |
+| P5-EXT-027 | P1 | Disable webhook during in-flight delivery. | No new deliveries start; in-flight behavior follows documented cancellation policy. |
+| P5-EXT-028 | P1 | Parse ICS with recurring events, Unicode, long text, timezone and escaped delimiters. | ICS remains standards-compliant and data is not corrupted. |
+| P5-EXT-029 | P1 | Verify ICS UIDs remain stable across repeated exports and updates. | Calendar clients can update existing events rather than create duplicates. |
+| P5-EXT-030 | P0 | Attempt MCP resource/tool access outside granted scope and across tenants. | Permission checks apply per tool invocation, not just at initialization. |
+| P5-EXT-031 | P1 | Send MCP notification/progress/cancel requests where unsupported. | Unsupported methods return protocol-correct errors without side effects. |
+| P5-EXT-032 | P1 | Verify MCP tool schemas reject additional properties and invalid argument types. | Input validation prevents confused-deputy and mass-assignment behavior. |
+| P5-EXT-033 | P1 | Attempt worker lease takeover while original worker is still running. | Fencing token prevents stale worker from committing result. |
+| P5-EXT-034 | P1 | Force worker crash after external webhook accepted but before success persisted. | Delivery retry semantics and receiver idempotency prevent duplicate downstream effects. |
+| P5-EXT-035 | P1 | Verify unsupported OAuth integrations and push delivery in API, UI and docs. | No unimplemented provider or push capability is represented as available/connected. |
+
+
+## 11. Coverage expansion — interpretation and additional gates
+
+This expansion adds 190 additional scenario-level cases across P0–P5. These are additional defined cases, not evidence of automation or execution. Test owners must map each case to an automated test or a documented manual procedure and attach execution evidence.
+
+### Additional cross-phase quality gates
+
+- **Security:** include adversarial authorization, mass-assignment, injection, SSRF/DNS-rebinding, replay and secret-leakage tests. P0 failures block every release.
+- **Reliability:** include crash points before/after persistence, idempotent retries, lease expiry, concurrent updates and stale-worker fencing.
+- **Data quality:** maintain labelled synthetic fixtures and golden expected outputs for transcription, diarization, summaries, retrieval, citations and agent roles.
+- **Performance:** define explicit SLOs before gating; measure p50/p95/p99 latency, throughput, queue age, memory/VRAM and cost per processed audio hour at representative concurrency.
+- **Client quality:** validate Android/Web navigation, accessibility, offline recovery, cache isolation, version migration and cross-client consistency.
+- **Privacy lifecycle:** test export, deletion, retention boundaries, derived-data lineage and backup/restore behavior end-to-end.
+- **Provider readiness:** tests for OAuth, push delivery and external action execution remain blocked until their adapters/senders are implemented and configured; do not count mocked behavior as provider integration acceptance.
+
+### Required reporting
+
+Report each phase with separate counts for defined, automated, executed, passed, failed, blocked and skipped. Also report automation coverage by layer (API, database/RLS, storage, worker, Android, Web, integration/E2E), plus the number of P0 cases without automated regression protection. Never use the total defined-case count as a proxy for release readiness.
