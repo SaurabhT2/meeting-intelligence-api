@@ -81,7 +81,10 @@ def test_phase5_data_and_integration_routes_require_authentication() -> None:
     assert client.get("/api/v1/calendar/ics").status_code == 401
     assert client.get("/api/v1/notifications").status_code == 401
     assert client.get("/api/v1/notifications/preferences").status_code == 401
-    assert client.post("/api/v1/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"}).status_code == 401
+    assert client.post(
+        "/api/v1/mcp",
+        json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
+    ).status_code == 401
     assert client.post(
         "/api/v1/agents/briefing/run",
         json={"question": "Prepare my weekly briefing"},
