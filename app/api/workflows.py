@@ -49,9 +49,17 @@ def list_workflow_actions(
     account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
     repository: Annotated[WorkflowRepository, Depends(require_repository)],
     action_status: Literal[
-        "proposed", "pending_approval", "approved", "executing", "succeeded",
-        "failed", "cancelled", "rolled_back", "rejected"
-    ] | None = Query(default=None, alias="status"),
+        "proposed",
+        "pending_approval",
+        "approved",
+        "executing",
+        "succeeded",
+        "failed",
+        "cancelled",
+        "rolled_back",
+        "rejected",
+    ]
+    | None = Query(default=None, alias="status"),
     limit: int = Query(default=50, ge=1, le=100),
 ) -> list[dict]:
     return repository.list_actions(account.user_id, action_status, limit)
@@ -61,9 +69,9 @@ def list_workflow_actions(
 def list_workflow_approvals(
     account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
     repository: Annotated[WorkflowRepository, Depends(require_repository)],
-    approval_status: Literal[
-        "pending", "approved", "rejected", "expired", "revoked"
-    ] = Query(default="pending", alias="status"),
+    approval_status: Literal["pending", "approved", "rejected", "expired", "revoked"] = Query(
+        default="pending", alias="status"
+    ),
     limit: int = Query(default=50, ge=1, le=100),
 ) -> list[dict]:
     return repository.list_approvals(account.user_id, approval_status, limit)
