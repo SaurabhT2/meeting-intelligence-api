@@ -72,6 +72,7 @@ class SupabaseJobRepository(JobRepository):
             transcript_id=row.get("transcript_id"),
             language=row.get("language"),
             requested_model=row.get("requested_model"),
+            initial_prompt=row.get("initial_prompt"),
         )
 
     def create(
@@ -87,6 +88,7 @@ class SupabaseJobRepository(JobRepository):
             "source": TranscriptionSource(payload.source).value,
             "language": payload.language,
             "requested_model": payload.model,
+            "initial_prompt": payload.initial_prompt,
             "idempotency_key": idempotency_key,
         }
         return self._insert_job(row, owner_id, idempotency_key)
@@ -105,6 +107,7 @@ class SupabaseJobRepository(JobRepository):
             "source": TranscriptionSource(payload.source).value,
             "language": payload.language,
             "requested_model": payload.model,
+            "initial_prompt": payload.initial_prompt,
             "idempotency_key": idempotency_key,
             "status": TranscriptionStatus.UPLOAD_PENDING.value,
             "audio_object_path": object_path,
