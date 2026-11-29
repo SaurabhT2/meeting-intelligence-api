@@ -8,9 +8,13 @@ from app.schemas.common import APIModel
 
 class WorkflowActionCreate(APIModel):
     workflow_type: str = Field(min_length=1, max_length=120)
-    trigger_type: Literal["user", "meeting", "commitment", "decision", "schedule", "webhook", "agent"] = "user"
+    trigger_type: Literal[
+        "user", "meeting", "commitment", "decision", "schedule", "webhook", "agent"
+    ] = "user"
     action_type: str = Field(min_length=1, max_length=120)
-    destination: Literal["internal", "email", "calendar", "task_manager", "crm", "webhook", "mcp"] = "internal"
+    destination: Literal[
+        "internal", "email", "calendar", "task_manager", "crm", "webhook", "mcp"
+    ] = "internal"
     payload: dict[str, Any] = Field(default_factory=dict)
     evidence: list[dict[str, Any]] = Field(default_factory=list, max_length=50)
     source_meeting_id: UUID | None = None
