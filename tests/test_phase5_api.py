@@ -10,6 +10,7 @@ from app.schemas.phase5 import (
     NotificationPreferencesUpdate,
     PushSubscriptionCreate,
     WebhookSubscriptionCreate,
+    WorkflowCompensationCreate,
 )
 
 
@@ -81,6 +82,13 @@ def test_phase5_data_and_integration_routes_require_authentication() -> None:
     assert client.get("/api/v1/calendar/ics").status_code == 401
     assert client.get("/api/v1/notifications").status_code == 401
     assert client.get("/api/v1/notifications/preferences").status_code == 401
+    assert client.get(
+        "/api/v1/workflows/actions/00000000-0000-0000-0000-000000000001/attempts"
+    ).status_code == 401
+    assert client.post(
+        "/api/v1/workflows/actions/00000000-0000-0000-0000-000000000001/rollback",
+        json={"reason": "Reverse it", "idempotency_key": "rollback-key-0001"},
+    ).status_code == 401
     assert client.post(
         "/api/v1/mcp",
         json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
@@ -89,3 +97,14 @@ def test_phase5_data_and_integration_routes_require_authentication() -> None:
         "/api/v1/agents/briefing/run",
         json={"question": "Prepare my weekly briefing"},
     ).status_code == 401
+
+
+def test_workflow_compensation_requires_reason_and_idempotency_key() -> None:
+    value = WorkflowCompensationCreate(
+        reason="Reverse the previously approved action",
+        payload={"operation": "compensate"},
+        idempotency_key="compensation-key-0001",
+    )
+    assert value.reason.startswith("Reverse")
+    with pytest.raises(ValidationError):
+        WorkflowCompensationCreate(reason=" ", idempotency_key="short")
