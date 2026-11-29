@@ -31,6 +31,7 @@ class TranscriptionCreate(APIModel):
     source: TranscriptionSource
     language: str | None = Field(default=None, max_length=32)
     model: str | None = Field(default=None, max_length=100)
+    initial_prompt: str | None = Field(default=None, max_length=2000)
 
 
 class TranscriptionJob(APIModel):
@@ -45,6 +46,7 @@ class TranscriptionJob(APIModel):
     transcript_id: UUID | None = None
     language: str | None = None
     requested_model: str | None = None
+    initial_prompt: str | None = None
 
 
 class UploadSession(APIModel):
