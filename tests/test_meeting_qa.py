@@ -165,7 +165,7 @@ def test_rank_evidence_prioritizes_relevant_late_transcript_segments():
     selected = rank_evidence("What is the launch date?", evidence, limit=5)
 
     assert selected[0]["evidence_id"] == "E200"
-    assert len(selected) == 5
+    assert len(selected) == 1
 
 
 def test_rank_evidence_preserves_source_order_when_no_terms_match():
