@@ -147,8 +147,8 @@ class MeetingNotesWorker:
                         ingestion_result,
                     )
                 except Exception:
-                    # Notes completion remains successful; ingestion can be retried
-                    # independently without turning a completed notes job into a failure.
+                    # Notes completion remains successful; record the ingestion failure
+                    # for operator remediation without rewriting the completed notes job.
                     logger.exception(
                         "Meeting memory ingestion failed for meeting %s",
                         claimed.meeting_id,
