@@ -7,7 +7,7 @@ on:
     branches: [main, "feature/**"]
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   quality:
@@ -28,44 +28,6 @@ jobs:
 
       - name: Ruff lint
         run: ruff check .
-
-      - name: Temporary Ruff formatting pass
-        run: >-
-          ruff format
-          app/api/agents.py app/api/calendar.py app/api/mcp.py app/api/workflows.py
-          app/jobs/workflow_repository.py app/jobs/workflow_worker.py
-          app/schemas/phase5.py scripts/acceptance/run_phase0_4.py
-          tests/test_phase5_api.py tests/test_workflow_worker.py
-
-      - name: Export formatted source for reconciliation
-        uses: actions/upload-artifact@v4
-        with:
-          name: phase5-ruff-formatted-files
-          path: |
-            app/api/agents.py
-            app/api/calendar.py
-            app/api/mcp.py
-            app/api/workflows.py
-            app/jobs/workflow_repository.py
-            app/jobs/workflow_worker.py
-            app/schemas/phase5.py
-            scripts/acceptance/run_phase0_4.py
-            tests/test_phase5_api.py
-            tests/test_workflow_worker.py
-          if-no-files-found: error
-          retention-days: 1
-
-      - name: Commit Ruff formatting
-        shell: bash
-        run: |
-          set -euo pipefail
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add app/api/agents.py app/api/calendar.py app/api/mcp.py app/api/workflows.py app/jobs/workflow_repository.py app/jobs/workflow_worker.py app/schemas/phase5.py scripts/acceptance/run_phase0_4.py tests/test_phase5_api.py tests/test_workflow_worker.py
-          if ! git diff --cached --quiet; then
-            git commit -m "style: apply Ruff formatting to Phase 5 backend"
-            git push origin "HEAD:${GITHUB_REF_NAME}"
-          fi
 
       - name: Ruff format
         run: ruff format --check .
