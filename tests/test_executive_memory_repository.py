@@ -78,9 +78,7 @@ def test_review_observation_filters_by_owner_and_preserves_source_record() -> No
 
     repository, client = make_repository(handler)
     try:
-        result = repository.review_observation(
-            "owner-a", expected["id"], "confirmed", None
-        )
+        result = repository.review_observation("owner-a", expected["id"], "confirmed", None)
     finally:
         client.close()
 
