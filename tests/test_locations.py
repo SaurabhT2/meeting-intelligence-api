@@ -242,3 +242,49 @@ def test_location_meeting_picker_is_owner_scoped() -> None:
     assert len(rows) == 1
     assert rows[0]["id"] == meeting_id
     client.close()
+
+def test_search_and_timeline_preserve_precision_from_location_rpc() -> None:
+    owner_id = str(uuid4())
+    snapshot_id = str(uuid4())
+    meeting_id = str(uuid4())
+    captured_at = datetime.now(UTC).isoformat()
+    rpc_row = {
+        "id": snapshot_id,
+        "meeting_id": meeting_id,
+        "boundary": "start",
+        "precision_level": "exact",
+        "latitude": 18.5,
+        "longitude": 73.8,
+        "venue_label": "Conference room",
+        "captured_at": captured_at,
+        "source": "device_location",
+        "consent_version": "phase6-v1",
+        "meeting_title": "Planning",
+        "meeting_started_at": captured_at,
+        "meeting_ended_at": None,
+        "entity_id": None,
+        "entity_name": None,
+        "association_type": None,
+        "distance_meters": None,
+    }
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path.endswith("/rpc/search_meeting_locations")
+        assert __import__("json").loads(request.content)["p_owner_id"] == owner_id
+        return httpx.Response(200, json=[rpc_row])
+
+    client = httpx.Client(
+        base_url="https://supabase.test/rest/v1",
+        transport=httpx.MockTransport(handler),
+    )
+    repository = LocationRepository("https://supabase.test", "service-role-test", client=client)
+
+    search_results = repository.search(owner_id)
+    timeline = repository.travel_timeline(owner_id)
+
+    assert search_results[0]["precision"] == "exact"
+    assert "precision_level" not in search_results[0]
+    assert timeline[0]["precision"] == "exact"
+    assert "precision_level" not in timeline[0]
+    client.close()
+
