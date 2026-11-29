@@ -105,7 +105,7 @@ class FasterWhisperProcessor(TranscriptionProcessor):
                         "start": float(segment.start),
                         "end": float(segment.end),
                         "text": segment.text.strip(),
-                        "words": segment.words or [],
+                        "words": getattr(segment, "words", None) or [],
                     }
                     for segment in segments_iter
                 ]
