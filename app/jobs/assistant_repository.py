@@ -50,7 +50,10 @@ class AssistantRepository:
             "GET",
             "/meeting_assistant_answers",
             params={
-                "select": "id,title,question,answer,source_meeting_ids,citations,confidence,prompt_version,created_at",
+                "select": (
+                    "id,title,question,answer,source_meeting_ids,citations,"
+                    "confidence,prompt_version,created_at"
+                ),
                 "owner_id": f"eq.{owner_id}",
                 "order": "created_at.desc",
                 "limit": str(max(1, min(limit, 100))),
