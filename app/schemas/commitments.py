@@ -17,6 +17,7 @@ class CommitmentResponse(APIModel):
     status: Literal["open", "done", "dropped"]
     evidence_start_seconds: float | None = None
     carried_from: UUID | None = None
+    carried_to: UUID | None = None
     source_key: str | None = None
     review_state: Literal["suggested", "confirmed", "rejected"]
     closure_evidence: str | None = None
