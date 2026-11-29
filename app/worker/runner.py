@@ -193,7 +193,6 @@ def run_forever(processor: TranscriptionProcessor | None = None) -> None:
             base_url=settings.meeting_notes_base_url,
             model=settings.meeting_embedding_model,
             timeout_seconds=settings.meeting_notes_timeout_seconds,
-            dimensions=settings.meeting_embedding_dimensions,
         )
         assistant_worker = MeetingAssistantWorker(
             assistant_queue,
