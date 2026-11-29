@@ -118,15 +118,18 @@ class MeetingNotesJobRepository:
         return rows[0] if rows else None
 
     def list_templates(self, owner_id: str) -> list[dict[str, Any]]:
-        return self._request(
-            "GET",
-            "/notes_templates",
-            params={
-                "select": "id,owner_id,name,description,prompt,sections,is_builtin,created_at",
-                "or": f"(owner_id.is.null,owner_id.eq.{owner_id})",
-                "order": "is_builtin.desc,name.asc",
-            },
-        ) or []
+        return (
+            self._request(
+                "GET",
+                "/notes_templates",
+                params={
+                    "select": "id,owner_id,name,description,prompt,sections,is_builtin,created_at",
+                    "or": f"(owner_id.is.null,owner_id.eq.{owner_id})",
+                    "order": "is_builtin.desc,name.asc",
+                },
+            )
+            or []
+        )
 
     def create_template(
         self,
