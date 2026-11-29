@@ -168,13 +168,14 @@ def test_rank_evidence_prioritizes_relevant_late_transcript_segments():
     assert len(selected) == 1
 
 
-def test_rank_evidence_preserves_source_order_when_no_terms_match():
+def test_rank_evidence_returns_no_evidence_when_no_terms_match():
     evidence = [
         {"evidence_id": "E1", "text": "First segment"},
         {"evidence_id": "E2", "text": "Second segment"},
     ]
 
-    assert rank_evidence("What is the launch date?", evidence) == evidence
+    assert rank_evidence("What is the launch date?", evidence) == []
+    assert rank_evidence("and or to", evidence) == []
 
 
 def test_qa_prompt_caps_evidence_to_sixty_chunks():
