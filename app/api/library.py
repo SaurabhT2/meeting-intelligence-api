@@ -10,11 +10,18 @@ from app.schemas.library import (
     ActionItem,
     ActionItemCreate,
     ActionItemUpdate,
+    FolderAssignmentUpdate,
+    FolderCreate,
     HumanNote,
     HumanNoteCreate,
     MeetingMark,
     MeetingMarkCreate,
+    MeetingFolder,
     MeetingSearchResult,
+    MeetingTag,
+    TagCreate,
+    TranscriptUpdate,
+    TranscriptUpdateResponse,
 )
 
 router = APIRouter(tags=["library"])
@@ -39,6 +46,132 @@ def require_library(repository: LibraryRepository | None) -> LibraryRepository:
     if repository is None:
         raise HTTPException(status_code=503, detail={"code": "LIBRARY_STORE_REQUIRED"})
     return repository
+
+
+@router.get("/folders", response_model=list[MeetingFolder])
+def list_folders(
+    account: AuthenticatedAccount = account_dependency,
+    repository: LibraryRepository | None = library_dependency,
+) -> list[MeetingFolder]:
+    rows = require_library(repository).list_folders(account.user_id)
+    return [MeetingFolder(**row) for row in rows]
+
+
+@router.post("/folders", response_model=MeetingFolder, status_code=status.HTTP_201_CREATED)
+def create_folder(
+    payload: FolderCreate,
+    account: AuthenticatedAccount = account_dependency,
+    repository: LibraryRepository | None = library_dependency,
+) -> MeetingFolder:
+    row = require_library(repository).create_folder(account.user_id, payload.name)
+    return MeetingFolder(**row)
+
+
+@router.delete("/folders/{folder_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_folder(
+    folder_id: UUID,
+    account: AuthenticatedAccount = account_dependency,
+    repository: LibraryRepository | None = library_dependency,
+) -> None:
+    if not require_library(repository).delete_folder(account.user_id, str(folder_id)):
+        raise HTTPException(status_code=404, detail={"code": "MEETING_FOLDER_NOT_FOUND"})
+
+
+@router.put("/meetings/{meeting_id}/folder")
+def set_meeting_folder(
+    meeting_id: UUID,
+    payload: FolderAssignmentUpdate,
+    account: AuthenticatedAccount = account_dependency,
+    repository: LibraryRepository | None = library_dependency,
+) -> dict[str, str | None]:
+    changed = require_library(repository).set_meeting_folder(
+        account.user_id,
+        str(meeting_id),
+        str(payload.folder_id) if payload.folder_id else None,
+    )
+    if payload.folder_id and not changed:
+        raise HTTPException(status_code=404, detail={"code": "MEETING_FOLDER_NOT_FOUND"})
+    return {"folder_id": str(payload.folder_id) if payload.folder_id else None}
+
+
+@router.get("/tags", response_model=list[MeetingTag])
+def list_tags(
+    account: AuthenticatedAccount = account_dependency,
+    repository: LibraryRepository | None = library_dependency,
+) -> list[MeetingTag]:
+    rows = require_library(repository).list_tags(account.user_id)
+    return [MeetingTag(**row) for row in rows]
+
+
+@router.post("/tags", response_model=MeetingTag, status_code=status.HTTP_201_CREATED)
+def create_tag(
+    payload: TagCreate,
+    account: AuthenticatedAccount = account_dependency,
+    repository: LibraryRepository | None = library_dependency,
+) -> MeetingTag:
+    row = require_library(repository).create_tag(account.user_id, payload.name, payload.color)
+    return MeetingTag(**row)
+
+
+@router.delete("/tags/{tag_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_tag(
+    tag_id: UUID,
+    account: AuthenticatedAccount = account_dependency,
+    repository: LibraryRepository | None = library_dependency,
+) -> None:
+    if not require_library(repository).delete_tag(account.user_id, str(tag_id)):
+        raise HTTPException(status_code=404, detail={"code": "MEETING_TAG_NOT_FOUND"})
+
+
+@router.get("/meetings/{meeting_id}/tags", response_model=list[MeetingTag])
+def list_meeting_tags(
+    meeting_id: UUID,
+    account: AuthenticatedAccount = account_dependency,
+    repository: LibraryRepository | None = library_dependency,
+) -> list[MeetingTag]:
+    rows = require_library(repository).list_meeting_tags(account.user_id, str(meeting_id))
+    return [MeetingTag(**row["tag"]) for row in rows if row.get("tag")]
+
+
+@router.post("/meetings/{meeting_id}/tags/{tag_id}", status_code=status.HTTP_204_NO_CONTENT)
+def assign_meeting_tag(
+    meeting_id: UUID,
+    tag_id: UUID,
+    account: AuthenticatedAccount = account_dependency,
+    repository: LibraryRepository | None = library_dependency,
+) -> None:
+    require_library(repository).assign_tag(account.user_id, str(meeting_id), str(tag_id))
+
+
+@router.delete("/meetings/{meeting_id}/tags/{tag_id}", status_code=status.HTTP_204_NO_CONTENT)
+def unassign_meeting_tag(
+    meeting_id: UUID,
+    tag_id: UUID,
+    account: AuthenticatedAccount = account_dependency,
+    repository: LibraryRepository | None = library_dependency,
+) -> None:
+    require_library(repository).unassign_tag(account.user_id, str(meeting_id), str(tag_id))
+
+
+@router.patch(
+    "/meetings/{meeting_id}/transcript",
+    response_model=TranscriptUpdateResponse,
+)
+def update_meeting_transcript(
+    meeting_id: UUID,
+    payload: TranscriptUpdate,
+    account: AuthenticatedAccount = account_dependency,
+    repository: LibraryRepository | None = library_dependency,
+) -> TranscriptUpdateResponse:
+    row = require_library(repository).update_transcript(
+        account.user_id, str(meeting_id), payload.content
+    )
+    if row is None:
+        raise HTTPException(status_code=404, detail={"code": "MEETING_TRANSCRIPT_NOT_FOUND"})
+    return TranscriptUpdateResponse(
+        transcript_id=row["id"],
+        updated_at=row["updated_at"],
+    )
 
 
 @router.get("/search", response_model=list[MeetingSearchResult])
