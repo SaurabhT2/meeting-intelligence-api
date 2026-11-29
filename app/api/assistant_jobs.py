@@ -42,9 +42,7 @@ def enqueue_meeting_assistant_job(
     assistant_repository: Annotated[
         MeetingAssistantJobRepository | None, Depends(get_assistant_job_repository)
     ],
-    library_repository: Annotated[
-        LibraryRepository | None, Depends(get_library_repository)
-    ],
+    library_repository: Annotated[LibraryRepository | None, Depends(get_library_repository)],
 ) -> dict:
     if assistant_repository is None:
         raise HTTPException(status_code=503, detail={"code": "ASSISTANT_JOB_STORE_REQUIRED"})
