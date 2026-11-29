@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Any, Literal
 from uuid import UUID
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from app.schemas.common import APIModel
 
@@ -64,3 +64,9 @@ class MemoryObservation(APIModel):
 class MemoryObservationReview(APIModel):
     review_state: Literal["confirmed", "corrected", "rejected"]
     content: str | None = Field(default=None, min_length=1, max_length=8000)
+
+    @model_validator(mode="after")
+    def require_corrected_content(self) -> "MemoryObservationReview":
+        if self.review_state == "corrected" and not self.content:
+            raise ValueError("Corrected observations require replacement content.")
+        return self
