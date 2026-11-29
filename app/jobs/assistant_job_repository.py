@@ -1,3 +1,4 @@
+import json
 from dataclasses import dataclass
 from typing import Any
 
@@ -72,6 +73,83 @@ class MeetingAssistantJobRepository:
             },
         )
         return rows[0] if rows else None
+
+    def get_chunk_hashes(
+        self, owner_id: str, meeting_id: str, embedding_model: str
+    ) -> dict[int, str]:
+        rows = self._request(
+            "GET",
+            "/meeting_assistant_chunks",
+            params={
+                "select": "chunk_index,content_hash",
+                "owner_id": f"eq.{owner_id}",
+                "meeting_id": f"eq.{meeting_id}",
+                "embedding_model": f"eq.{embedding_model}",
+            },
+        )
+        return {
+            int(row["chunk_index"]): row["content_hash"]
+            for row in rows or []
+        }
+
+    def upsert_chunks(
+        self,
+        owner_id: str,
+        meeting_id: str,
+        embedding_model: str,
+        chunks: list[dict[str, Any]],
+        chunk_count: int,
+    ) -> None:
+        payload = [
+            {
+                "chunk_index": chunk["chunk_index"],
+                "title": chunk["title"],
+                "content": chunk["text"],
+                "content_hash": chunk["content_hash"],
+                "start_seconds": chunk.get("start_seconds"),
+                "end_seconds": chunk.get("end_seconds"),
+                "embedding": chunk["embedding"],
+            }
+            for chunk in chunks
+        ]
+        self._request(
+            "POST",
+            "/rpc/upsert_meeting_assistant_chunks",
+            json={
+                "p_owner_id": owner_id,
+                "p_meeting_id": meeting_id,
+                "p_embedding_model": embedding_model,
+                "p_chunks": payload,
+                "p_chunk_count": chunk_count,
+            },
+        )
+
+    def search_chunks(
+        self,
+        owner_id: str,
+        embedding: list[float],
+        embedding_model: str,
+        meeting_ids: list[str],
+        limit: int = 80,
+    ) -> list[dict[str, Any]]:
+        rows = self._request(
+            "POST",
+            "/rpc/search_meeting_assistant_chunks",
+            json={
+                "p_owner_id": owner_id,
+                "p_embedding": json.dumps(embedding, separators=(",", ":")),
+                "p_embedding_model": embedding_model,
+                "p_meeting_ids": meeting_ids,
+                "p_limit": limit,
+            },
+        )
+        return [
+            {
+                **row,
+                "text": row.get("content", ""),
+            }
+            for row in rows or []
+        ]
 
     def claim_next(self, worker_id: str, lease_seconds: int) -> ClaimedMeetingAssistantJob | None:
         rows = self._request(
