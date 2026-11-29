@@ -31,8 +31,8 @@ create table if not exists public.memory_commitments (
         references public.meetings(id, owner_id) on delete cascade,
     foreign key (last_seen_meeting_id, owner_id)
         references public.meetings(id, owner_id) on delete cascade,
-    foreign key (source_transcript_id, owner_id)
-        references public.transcripts(id, owner_id) on delete set null,
+    foreign key (source_transcript_id)
+        references public.transcripts(id) on delete set null,
     check (
         (status = 'completed' and closed_at is not null and closure_evidence is not null
             and char_length(btrim(closure_evidence)) > 0)
