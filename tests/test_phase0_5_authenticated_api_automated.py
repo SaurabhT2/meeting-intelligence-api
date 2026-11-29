@@ -1,8 +1,6 @@
 """Authenticated API behavior tests using isolated in-memory repository doubles."""
 
 from datetime import UTC, datetime
-from uuid import UUID
-
 import pytest
 from fastapi.testclient import TestClient
 
