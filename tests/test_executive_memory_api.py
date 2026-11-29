@@ -1,0 +1,36 @@
+from fastapi.testclient import TestClient
+
+from app.main import app
+from app.schemas.executive_memory import MemoryEntityCreate, MemoryObservationReview
+
+client = TestClient(app)
+
+
+def test_executive_memory_entities_require_authentication() -> None:
+    response = client.get("/api/v1/memory/entities")
+    assert response.status_code == 401
+    assert response.json()["detail"]["code"] == "AUTHENTICATION_REQUIRED"
+
+
+def test_executive_memory_entity_creation_requires_authentication() -> None:
+    response = client.post(
+        "/api/v1/memory/entities",
+        json={"entity_type": "person", "canonical_name": "Alex"},
+    )
+    assert response.status_code == 401
+
+
+def test_memory_entity_contract_rejects_unknown_types() -> None:
+    try:
+        MemoryEntityCreate(entity_type="vendor", canonical_name="Acme")
+    except ValueError:
+        return
+    raise AssertionError("Unsupported memory entity type should be rejected.")
+
+
+def test_corrected_observation_requires_replacement_content() -> None:
+    try:
+        MemoryObservationReview(review_state="corrected")
+    except ValueError:
+        return
+    raise AssertionError("Corrected observation must include replacement content.")
