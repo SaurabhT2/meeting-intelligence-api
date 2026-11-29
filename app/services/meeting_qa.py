@@ -185,16 +185,18 @@ class MeetingQAService:
                 continue
             if quote.casefold() not in source["text"].casefold():
                 continue
-            citations.append(
-                {
-                    "evidence_id": source["evidence_id"],
-                    "meeting_id": source["meeting_id"],
-                    "title": source["title"],
-                    "start_seconds": source.get("start_seconds"),
-                    "end_seconds": source.get("end_seconds"),
-                    "quote": quote,
-                }
-            )
+            citation_result = {
+                "evidence_id": source["evidence_id"],
+                "meeting_id": source.get("meeting_id"),
+                "title": source["title"],
+                "start_seconds": source.get("start_seconds"),
+                "end_seconds": source.get("end_seconds"),
+                "quote": quote,
+            }
+            for field in ("source_type", "source_record_id"):
+                if source.get(field) is not None:
+                    citation_result[field] = source[field]
+            citations.append(citation_result)
         answer = payload.get("answer")
         if not isinstance(answer, str) or not answer.strip() or not citations:
             return self._abstain("I couldn't verify an answer from the available meeting evidence.")
