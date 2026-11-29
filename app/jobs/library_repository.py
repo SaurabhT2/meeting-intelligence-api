@@ -231,6 +231,22 @@ class LibraryRepository:
         )
         return rows[0] if rows else None
 
+    def get_audio_object_path(self, owner_id: str, meeting_id: str) -> str | None:
+        rows = self._request(
+            "GET",
+            "/transcription_jobs",
+            params={
+                "select": "audio_object_path",
+                "owner_id": f"eq.{owner_id}",
+                "meeting_id": f"eq.{meeting_id}",
+                "status": "eq.succeeded",
+                "audio_object_path": "not.is.null",
+                "order": "created_at.desc",
+                "limit": "1",
+            },
+        )
+        return rows[0].get("audio_object_path") if rows else None
+
     def search(
         self,
         owner_id: str,
