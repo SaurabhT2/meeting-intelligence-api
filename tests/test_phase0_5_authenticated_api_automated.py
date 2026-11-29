@@ -212,7 +212,6 @@ def test_workflow_approval_list_defaults_to_pending(client):
     assert repository.calls == [("approvals", OWNER, "pending", 50)]
 
 
-
 def test_memory_entity_create_rejects_client_supplied_owner_id(client):
     repository = MemoryRepositoryDouble()
     app.dependency_overrides[get_executive_memory_repository] = lambda: repository
