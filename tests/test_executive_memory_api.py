@@ -78,3 +78,10 @@ def test_meeting_preparation_requires_authentication() -> None:
         "/api/v1/memory/meeting-prep?entity_id=00000000-0000-0000-0000-000000000001"
     )
     assert response.status_code == 401
+
+
+def test_memory_record_deletion_requires_authentication() -> None:
+    observation_id = "00000000-0000-0000-0000-000000000011"
+    decision_id = "00000000-0000-0000-0000-000000000012"
+    assert client.delete(f"/api/v1/memory/observations/{observation_id}").status_code == 401
+    assert client.delete(f"/api/v1/memory/decisions/{decision_id}").status_code == 401
