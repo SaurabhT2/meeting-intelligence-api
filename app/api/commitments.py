@@ -41,14 +41,24 @@ def translate_repository_error(exc: httpx.HTTPStatusError) -> HTTPException:
     except ValueError:
         payload = {}
     code = payload.get("code")
-    message = payload.get("message") or payload.get("details") or "Commitment operation failed."
+    message = (
+        payload.get("message")
+        or payload.get("details")
+        or "Commitment operation failed."
+    )
     if code == "P0002":
         return HTTPException(status_code=404, detail={"code": "COMMITMENT_OR_MEETING_NOT_FOUND"})
     if code == "55000":
         return HTTPException(status_code=409, detail={"code": "COMMITMENT_STATE_CONFLICT"})
     if code == "22023":
-        return HTTPException(status_code=422, detail={"code": "INVALID_COMMITMENT_OPERATION", "message": message})
-    return HTTPException(status_code=400, detail={"code": "COMMITMENT_OPERATION_FAILED", "message": message})
+        return HTTPException(
+            status_code=422,
+            detail={"code": "INVALID_COMMITMENT_OPERATION", "message": message},
+        )
+    return HTTPException(
+        status_code=400,
+        detail={"code": "COMMITMENT_OPERATION_FAILED", "message": message},
+    )
 
 
 @router.get("", response_model=list[CommitmentResponse])
@@ -71,7 +81,9 @@ def get_commitment(
     account: AuthenticatedAccount = account_dependency,
     repository: CommitmentRepository | None = repository_dependency,
 ) -> CommitmentResponse:
-    row = require_repository(repository).get_commitment(account.user_id, str(commitment_id))
+    row = require_repository(repository).get_commitment(
+        account.user_id, str(commitment_id)
+    )
     if row is None:
         raise HTTPException(status_code=404, detail={"code": "COMMITMENT_NOT_FOUND"})
     return CommitmentResponse(**row)
