@@ -105,9 +105,7 @@ class MeetingMemoryIngestionService:
             )
             decisions.append(
                 {
-                    "source_key": hashlib.sha256(
-                        source_material.encode("utf-8")
-                    ).hexdigest(),
+                    "source_key": hashlib.sha256(source_material.encode("utf-8")).hexdigest(),
                     "title": content[:240],
                     "decision_text": content[:8000],
                     "source_meeting_id": meeting_id,
