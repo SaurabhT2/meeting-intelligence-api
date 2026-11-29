@@ -269,19 +269,27 @@ class WorkflowRepository:
             result = result[0] if result else None
         return result if isinstance(result, dict) else None
 
-    def complete_webhook_delivery(self, delivery_id: str, status_code: int) -> None:
+    def complete_webhook_delivery(
+        self, delivery_id: str, worker_id: str, status_code: int
+    ) -> None:
         self._request(
             "POST", "/rpc/complete_webhook_delivery",
-            json={"p_delivery_id": delivery_id, "p_status_code": status_code},
+            json={
+                "p_delivery_id": delivery_id,
+                "p_worker_id": worker_id,
+                "p_status_code": status_code,
+            },
         )
 
     def fail_webhook_delivery(
-        self, delivery_id: str, status_code: int | None, error: str, retry: bool = True
+        self, delivery_id: str, worker_id: str, status_code: int | None,
+        error: str, retry: bool = True
     ) -> None:
         self._request(
             "POST", "/rpc/fail_webhook_delivery",
             json={
                 "p_delivery_id": delivery_id,
+                "p_worker_id": worker_id,
                 "p_status_code": status_code,
                 "p_error": error[:2000],
                 "p_retry": retry,
