@@ -87,10 +87,7 @@ class MeetingAssistantJobRepository:
                 "embedding_model": f"eq.{embedding_model}",
             },
         )
-        return {
-            int(row["chunk_index"]): row["content_hash"]
-            for row in rows or []
-        }
+        return {int(row["chunk_index"]): row["content_hash"] for row in rows or []}
 
     def upsert_chunks(
         self,
