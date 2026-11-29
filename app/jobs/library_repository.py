@@ -231,12 +231,29 @@ class LibraryRepository:
         )
         return rows[0] if rows else None
 
-    def search(self, owner_id: str, query: str, limit: int = 50) -> list[dict[str, Any]]:
+    def search(
+        self,
+        owner_id: str,
+        query: str,
+        limit: int = 50,
+        from_date: str | None = None,
+        to_date: str | None = None,
+        meeting_id: str | None = None,
+        speaker_id: str | None = None,
+    ) -> list[dict[str, Any]]:
         return (
             self._request(
                 "POST",
                 "/rpc/search_meetings",
-                json={"p_owner_id": owner_id, "p_query": query, "p_limit": limit},
+                json={
+                    "p_owner_id": owner_id,
+                    "p_query": query,
+                    "p_limit": limit,
+                    "p_from_date": from_date,
+                    "p_to_date": to_date,
+                    "p_meeting_id": meeting_id,
+                    "p_speaker_id": speaker_id,
+                },
             )
             or []
         )
