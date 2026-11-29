@@ -106,3 +106,36 @@ def test_vector_chunk_upsert_sends_hashes_and_embedding():
         ],
         1,
     )
+
+
+def test_claim_next_is_scoped_to_configured_owner():
+    def handler(request: httpx.Request) -> httpx.Response:
+        payload = json.loads(request.content)
+        assert request.url.path.endswith("/rpc/claim_meeting_assistant_job")
+        assert payload["p_owner_id"] == "owner-5"
+        assert payload["p_worker_id"] == "worker-5"
+        return httpx.Response(
+            200,
+            json=[
+                {
+                    "id": "job-5",
+                    "owner_id": "owner-5",
+                    "meeting_ids": ["meeting-5"],
+                    "question": "What was decided?",
+                    "requested_model": None,
+                    "attempt_count": 1,
+                    "max_attempts": 3,
+                }
+            ],
+        )
+
+    client = httpx.Client(
+        base_url="https://supabase.local/rest/v1",
+        transport=httpx.MockTransport(handler),
+    )
+    repository = MeetingAssistantJobRepository("https://supabase.local", "service-role", client)
+    claimed = repository.claim_next("owner-5", "worker-5", 300)
+
+    assert claimed is not None
+    assert claimed.owner_id == "owner-5"
+    assert claimed.meeting_ids == ["meeting-5"]
