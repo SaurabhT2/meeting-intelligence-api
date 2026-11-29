@@ -58,9 +58,7 @@ class HybridMeetings:
         return {
             "meeting_id": meeting_id,
             "title": "Planning",
-            "segments": [
-                {"start": 5.0, "end": 9.0, "text": "We agreed to ship Friday."}
-            ],
+            "segments": [{"start": 5.0, "end": 9.0, "text": "We agreed to ship Friday."}],
         }
 
 
