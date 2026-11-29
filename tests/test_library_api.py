@@ -59,7 +59,16 @@ class FakeLibraryRepository:
             "updated_at": "2026-11-29T00:00:00Z",
         }
 
-    def search(self, owner_id, query, limit=50):
+    def search(
+        self,
+        owner_id,
+        query,
+        limit=50,
+        from_date=None,
+        to_date=None,
+        meeting_id=None,
+        speaker_id=None,
+    ):
         assert owner_id == OWNER
         return [
             {
@@ -241,3 +250,22 @@ def test_update_meeting_transcript_is_owner_scoped(monkeypatch):
 def test_assign_meeting_tag_requires_authentication():
     response = client.post(f"/api/v1/library/meetings/{MEETING}/tags/{ACTION}")
     assert response.status_code == 401
+
+
+def test_library_search_accepts_date_meeting_and_speaker_filters(monkeypatch):
+    _auth(monkeypatch)
+    try:
+        response = client.get(
+            "/api/v1/library/search",
+            params={
+                "query": "pilot",
+                "from_date": "2026-11-01",
+                "to_date": "2026-11-30",
+                "meeting_id": MEETING,
+                "speaker_id": "speaker_1",
+            },
+            headers={"Authorization": "Bearer test-token"},
+        )
+        assert response.status_code == 200
+    finally:
+        app.dependency_overrides.clear()
