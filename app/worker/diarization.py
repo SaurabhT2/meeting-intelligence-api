@@ -85,6 +85,7 @@ class PyannoteDiarizer:
                         end=end,
                         text=str(item["text"]),
                         speaker_id=speaker_ids.get(raw_speaker) if raw_speaker else None,
+                        words=item.get("words") or [],
                     )
                 )
             speakers = [
