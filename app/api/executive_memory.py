@@ -202,9 +202,7 @@ def supersede_decision(
     repository: Annotated[ExecutiveMemoryRepository, Depends(require_repository)],
 ) -> dict:
     if decision_id == payload.previous_decision_id:
-        raise HTTPException(
-            status_code=422, detail={"code": "MEMORY_DECISION_SELF_SUPERSESSION"}
-        )
+        raise HTTPException(status_code=422, detail={"code": "MEMORY_DECISION_SELF_SUPERSESSION"})
     try:
         result = repository.supersede_decision(
             account.user_id,
@@ -220,9 +218,7 @@ def supersede_decision(
             ) from exc
         raise
     if not result:
-        raise HTTPException(
-            status_code=404, detail={"code": "MEMORY_DECISION_NOT_FOUND"}
-        )
+        raise HTTPException(status_code=404, detail={"code": "MEMORY_DECISION_NOT_FOUND"})
     return result
 
 
