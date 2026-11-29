@@ -68,7 +68,7 @@ All repository operations include the authenticated owner ID. The service-role c
 
 ### Committed implementation
 
-- Added `20261129240000_p4_commitment_ledger.sql`:
+- Added `20261130000000_p4_commitment_ledger.sql`:
   - `memory_commitments` stores the durable commitment projection, original meeting, latest carried-forward meeting, source transcript/artifact, evidence offset, assignee label, due date, review state and lifecycle.
   - `memory_commitment_events` stores the lifecycle trail for suggestions, confirmation/rejection, carry-forward, due-date changes and closure.
   - Owner-scoped RLS read policies; service-role-only writes; composite owner/meeting foreign keys and source artifact/transcript provenance.
