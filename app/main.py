@@ -1,7 +1,15 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import account, health, library, meetings, notes_templates, transcriptions, v1
+from app.api import (
+    account,
+    health,
+    library,
+    meetings,
+    notes_templates,
+    transcriptions,
+    v1,
+)
 from app.core.config import get_settings
 
 
