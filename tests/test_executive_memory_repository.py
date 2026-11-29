@@ -454,3 +454,34 @@ def test_observation_review_can_clear_a_suggested_entity_link() -> None:
     assert result is not None
     assert json.loads(requests[0].content)["entity_id"] is None
     assert requests[0].url.params["owner_id"] == "eq.owner-a"
+
+
+def test_full_memory_deletion_is_owner_scoped_and_orders_parent_cascades() -> None:
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(200, json=[{"id": f"row-{len(requests)}"}])
+
+    repository, client = make_repository(handler)
+    try:
+        result = repository.delete_all_memory("owner-a")
+    finally:
+        client.close()
+
+    assert result == {
+        "observations": 1,
+        "decisions": 1,
+        "timeline": 1,
+        "entities": 1,
+        "ingestion_runs": 1,
+    }
+    assert [request.url.path.rsplit("/", 1)[-1] for request in requests] == [
+        "memory_observations",
+        "memory_decisions",
+        "interaction_timeline",
+        "memory_entities",
+        "memory_ingestion_runs",
+    ]
+    assert all(request.method == "DELETE" for request in requests)
+    assert all(request.url.params["owner_id"] == "eq.owner-a" for request in requests)
