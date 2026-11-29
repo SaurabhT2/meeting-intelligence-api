@@ -136,8 +136,7 @@ class MemoryDecisionRevisionCreate(APIModel):
     title: str | None = Field(default=None, min_length=1, max_length=240)
     decision_text: str | None = Field(default=None, min_length=1, max_length=8000)
     status: (
-        Literal["proposed", "accepted", "rejected", "superseded", "reversed", "implemented"]
-        | None
+        Literal["proposed", "accepted", "rejected", "superseded", "reversed", "implemented"] | None
     ) = None
     change_note: str | None = Field(default=None, max_length=2000)
     source_meeting_id: UUID | None = None
