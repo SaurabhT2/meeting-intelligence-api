@@ -387,6 +387,19 @@ class SupabaseJobRepository(JobRepository):
             "diarization_model": transcript.get("diarization_model"),
         }
 
+    def list_meeting_ids(self, owner_id: str, limit: int = 20) -> list[str]:
+        rows = self._request(
+            "GET",
+            "/meetings",
+            params={
+                "select": "id",
+                "owner_id": f"eq.{owner_id}",
+                "order": "created_at.desc",
+                "limit": str(min(max(limit, 1), 100)),
+            },
+        )
+        return [str(row["id"]) for row in rows or []]
+
     def save_meeting_notes(
         self,
         owner_id: str,
