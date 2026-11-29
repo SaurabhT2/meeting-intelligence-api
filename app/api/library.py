@@ -6,7 +6,6 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from app.api.dependencies import get_current_account
 from app.core.config import get_settings
 from app.jobs.library_repository import LibraryRepository
-from app.storage.supabase import SupabaseStorage
 from app.schemas.account import AuthenticatedAccount
 from app.schemas.library import (
     ActionItem,
