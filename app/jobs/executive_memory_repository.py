@@ -101,6 +101,21 @@ class ExecutiveMemoryRepository:
         )
         return bool(rows)
 
+    def list_all_aliases(self, owner_id: str, limit: int = 200) -> list[dict[str, Any]]:
+        return (
+            self._request(
+                "GET",
+                "/memory_entity_aliases",
+                params={
+                    "select": "*",
+                    "owner_id": f"eq.{owner_id}",
+                    "order": "created_at.asc",
+                    "limit": str(min(max(limit, 1), 500)),
+                },
+            )
+            or []
+        )
+
     def list_aliases(self, owner_id: str, entity_id: str) -> list[dict[str, Any]]:
         return (
             self._request(
