@@ -275,3 +275,21 @@ def test_failed_memory_ingestion_can_retry_from_original_artifact() -> None:
     assert requests[0].url.params["owner_id"] == "eq.owner-a"
     assert requests[1].url.params["owner_id"] == "eq.owner-a"
     assert requests[-1].url.path.endswith("/rpc/finish_memory_ingestion")
+
+
+def test_alias_listing_is_owner_scoped() -> None:
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(200, json=[])
+
+    repository, client = make_repository(handler)
+    try:
+        assert repository.list_all_aliases("owner-a", 17) == []
+    finally:
+        client.close()
+
+    assert requests[0].url.path.endswith("/memory_entity_aliases")
+    assert requests[0].url.params["owner_id"] == "eq.owner-a"
+    assert requests[0].url.params["limit"] == "17"
