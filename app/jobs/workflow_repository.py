@@ -240,3 +240,50 @@ class WorkflowRepository:
             "id": f"eq.{webhook_id}", "owner_id": f"eq.{owner_id}"
         }, headers={"Prefer": "return=representation"})
         return bool(rows)
+
+
+    def create_webhook(self, owner_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+        import secrets
+
+        signing_secret = secrets.token_urlsafe(48)
+        response = self._request(
+            "POST",
+            "/rpc/create_webhook_subscription",
+            json={
+                "p_owner_id": owner_id,
+                "p_name": payload["name"],
+                "p_target_url": payload["target_url"],
+                "p_event_types": payload["event_types"],
+                "p_secret": signing_secret,
+            },
+        )
+        result = self._rpc_row(response)
+        result["secret"] = signing_secret
+        return result
+
+    def claim_webhook_delivery(self, worker_id: str) -> dict[str, Any] | None:
+        result = self._request(
+            "POST", "/rpc/claim_webhook_delivery", json={"p_worker_id": worker_id}
+        )
+        if isinstance(result, list):
+            result = result[0] if result else None
+        return result if isinstance(result, dict) else None
+
+    def complete_webhook_delivery(self, delivery_id: str, status_code: int) -> None:
+        self._request(
+            "POST", "/rpc/complete_webhook_delivery",
+            json={"p_delivery_id": delivery_id, "p_status_code": status_code},
+        )
+
+    def fail_webhook_delivery(
+        self, delivery_id: str, status_code: int | None, error: str, retry: bool = True
+    ) -> None:
+        self._request(
+            "POST", "/rpc/fail_webhook_delivery",
+            json={
+                "p_delivery_id": delivery_id,
+                "p_status_code": status_code,
+                "p_error": error[:2000],
+                "p_retry": retry,
+            },
+        )
