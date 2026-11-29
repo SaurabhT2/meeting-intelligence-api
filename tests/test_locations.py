@@ -212,4 +212,3 @@ def test_disabling_global_exact_revokes_meeting_exact_consent() -> None:
     assert result["allow_exact"] is False
     assert patched_meeting_consent
     client.close()
-
