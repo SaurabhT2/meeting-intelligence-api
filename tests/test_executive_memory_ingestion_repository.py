@@ -101,3 +101,33 @@ def test_ingest_meeting_notes_uses_owner_scoped_idempotent_writes() -> None:
     assert finish_payload["p_run_id"] == "run-a"
     assert finish_payload["p_status"] == "succeeded"
     assert finish_payload["p_decisions_inserted"] == 1
+
+
+def test_entity_candidate_matching_leaves_ambiguous_matches_unlinked() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/memory_entities"):
+            return httpx.Response(
+                200,
+                json=[
+                    {"id": "entity-a", "canonical_name": "Launch Plan"},
+                    {"id": "entity-b", "canonical_name": "Launch Plan"},
+                ],
+            )
+        if request.url.path.endswith("/memory_entity_aliases"):
+            return httpx.Response(200, json=[])
+        return httpx.Response(404)
+
+    client = httpx.Client(
+        base_url="https://supabase.example/rest/v1",
+        transport=httpx.MockTransport(handler),
+    )
+    repository = ExecutiveMemoryRepository(
+        "https://supabase.example", "service-role-test-key", client=client
+    )
+    observations = [{"content": "The Launch Plan was approved."}]
+    try:
+        repository._suggest_observation_entities("owner-a", observations)
+    finally:
+        client.close()
+
+    assert "entity_id" not in observations[0]
