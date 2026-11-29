@@ -4,6 +4,7 @@ from typing import Any
 from uuid import uuid4
 
 from app.core.config import get_settings
+from app.jobs.executive_memory_repository import ExecutiveMemoryRepository
 from app.jobs.meeting_notes_repository import MeetingNotesJobRepository
 from app.jobs.supabase_repository import SupabaseJobRepository
 from app.services.meeting_notes import MeetingNotesService
@@ -20,11 +21,13 @@ class MeetingNotesWorker:
         meetings: SupabaseJobRepository,
         service: MeetingNotesService,
         worker_id: str | None = None,
+        memory_repository: ExecutiveMemoryRepository | None = None,
     ) -> None:
         self.queue = queue
         self.meetings = meetings
         self.service = service
         self.worker_id = worker_id or str(uuid4())
+        self.memory_repository = memory_repository
 
     def run_once(self) -> bool:
         settings = get_settings()
@@ -116,12 +119,40 @@ class MeetingNotesWorker:
 
         notes, model_name = result
         try:
-            self.queue.complete(
+            completed = self.queue.complete(
                 claimed.job_id,
                 self.worker_id,
                 notes.model_dump(mode="json"),
                 model_name,
             )
+            if self.memory_repository is not None:
+                try:
+                    meeting = self.meetings.get_meeting(
+                        claimed.owner_id, claimed.meeting_id
+                    )
+                    if meeting is None:
+                        raise RuntimeError("MEETING_NOT_FOUND_AFTER_NOTES_COMPLETION")
+                    ingestion_result = self.memory_repository.ingest_meeting_notes(
+                        owner_id=claimed.owner_id,
+                        meeting_id=claimed.meeting_id,
+                        transcript_id=meeting.get("transcript_id"),
+                        occurred_at=meeting.get("started_at") or meeting.get("created_at"),
+                        notes=notes.model_dump(mode="json"),
+                        generated_by=model_name,
+                        artifact_id=completed.get("artifact_id") if completed else None,
+                    )
+                    logger.info(
+                        "Meeting memory ingested for %s: %s",
+                        claimed.meeting_id,
+                        ingestion_result,
+                    )
+                except Exception:
+                    # Notes completion remains successful; ingestion can be retried
+                    # independently without turning a completed notes job into a failure.
+                    logger.exception(
+                        "Meeting memory ingestion failed for meeting %s",
+                        claimed.meeting_id,
+                    )
         except Exception:
             logger.exception("Could not persist completed meeting notes for job %s", claimed.job_id)
             raise
