@@ -67,3 +67,7 @@ def test_memory_ingestion_recovery_requires_authentication() -> None:
 
 def test_memory_alias_listing_requires_authentication() -> None:
     assert client.get("/api/v1/memory/aliases").status_code == 401
+
+
+def test_memory_export_requires_authentication() -> None:
+    assert client.get("/api/v1/memory/export").status_code == 401
