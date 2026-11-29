@@ -228,40 +228,52 @@ def test_executive_memory_evidence_keeps_source_and_evidence_identifiers() -> No
     from app.api.meeting_assistant import _executive_memory_evidence
 
     results = {
-        "entities": [{"id": "entity-1", "entity_type": "account", "canonical_name": "Acme"}],
-        "aliases": [{
-            "id": "alias-1",
-            "alias": "ACME",
-            "entity": {"canonical_name": "Acme", "entity_type": "account"},
-        }],
-        "observations": [{
-            "id": "observation-1",
-            "source_meeting_id": "meeting-1",
-            "observation_type": "key_point",
-            "content": "Acme approved the pilot.",
-            "evidence_start_seconds": 12.5,
-        }],
-        "decisions": [{
-            "id": "decision-1",
-            "source_meeting_id": "meeting-1",
-            "title": "Pilot",
-            "status": "accepted",
-            "decision_text": "Proceed with the pilot.",
-            "evidence_start_seconds": 20.0,
-        }],
-        "timeline": [{
-            "id": "timeline-1",
-            "meeting_id": "meeting-1",
-            "summary": "Discussed the pilot.",
-        }],
+        "entities": [
+            {"id": "entity-1", "entity_type": "account", "canonical_name": "Acme"}
+        ],
+        "aliases": [
+            {
+                "id": "alias-1",
+                "alias": "ACME",
+                "entity": {"canonical_name": "Acme", "entity_type": "account"},
+            }
+        ],
+        "observations": [
+            {
+                "id": "observation-1",
+                "source_meeting_id": "meeting-1",
+                "observation_type": "key_point",
+                "content": "Acme approved the pilot.",
+                "evidence_start_seconds": 12.5,
+            }
+        ],
+        "decisions": [
+            {
+                "id": "decision-1",
+                "source_meeting_id": "meeting-1",
+                "title": "Pilot",
+                "status": "accepted",
+                "decision_text": "Proceed with the pilot.",
+                "evidence_start_seconds": 20.0,
+            }
+        ],
+        "timeline": [
+            {
+                "id": "timeline-1",
+                "meeting_id": "meeting-1",
+                "summary": "Discussed the pilot.",
+            }
+        ],
     }
-    commitments = [{
-        "id": "commitment-1",
-        "meeting_id": "meeting-1",
-        "text": "Send the pilot plan.",
-        "due_date": "2026-12-05",
-        "evidence_start_seconds": 30.0,
-    }]
+    commitments = [
+        {
+            "id": "commitment-1",
+            "meeting_id": "meeting-1",
+            "text": "Send the pilot plan.",
+            "due_date": "2026-12-05",
+            "evidence_start_seconds": 30.0,
+        }
+    ]
 
     evidence = _executive_memory_evidence(results, commitments)
 
@@ -275,5 +287,6 @@ def test_executive_memory_evidence_keeps_source_and_evidence_identifiers() -> No
     ]
     assert evidence[2]["meeting_id"] == "meeting-1"
     assert evidence[2]["start_seconds"] == 12.5
+    assert evidence[2]["source_type"] == "memory_observation"
     assert evidence[3]["title"].endswith("accepted")
     assert evidence[5]["title"].endswith("2026-12-05")
