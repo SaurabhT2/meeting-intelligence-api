@@ -249,7 +249,11 @@ def review_observation(
     if payload.review_state == "corrected" and not payload.content:
         raise HTTPException(status_code=422, detail={"code": "CORRECTED_CONTENT_REQUIRED"})
     row = repository.review_observation(
-        account.user_id, str(observation_id), payload.review_state, payload.content
+        account.user_id,
+        str(observation_id),
+        payload.review_state,
+        payload.content,
+        str(payload.entity_id) if payload.entity_id else None,
     )
     if row is None:
         raise HTTPException(status_code=404, detail={"code": "MEMORY_OBSERVATION_NOT_FOUND"})
