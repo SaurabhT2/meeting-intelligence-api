@@ -80,7 +80,8 @@ class MeetingAssistantJobRepository:
             return None
         row = rows[0]
         return ClaimedMeetingAssistantJob(
-            job_id=row["id"], owner_id=row["owner_id"],
+            job_id=row["id"],
+            owner_id=row["owner_id"],
             meeting_ids=[str(value) for value in row["meeting_ids"]],
             question=row["question"],
             requested_model=row.get("requested_model"),
