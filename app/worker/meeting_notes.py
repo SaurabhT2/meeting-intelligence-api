@@ -128,47 +128,60 @@ class MeetingNotesWorker:
                 notes.model_dump(mode="json"),
                 model_name,
             )
-            if self.memory_repository is not None:
+            if self.memory_repository is not None or self.commitment_repository is not None:
                 try:
                     meeting = self.meetings.get_meeting(
                         claimed.owner_id, claimed.meeting_id
                     )
                     if meeting is None:
                         raise RuntimeError("MEETING_NOT_FOUND_AFTER_NOTES_COMPLETION")
-                    ingestion_result = self.memory_repository.ingest_meeting_notes(
-                        owner_id=claimed.owner_id,
-                        meeting_id=claimed.meeting_id,
-                        transcript_id=meeting.get("transcript_id"),
-                        occurred_at=meeting.get("started_at") or meeting.get("created_at"),
-                        notes=notes.model_dump(mode="json"),
-                        generated_by=model_name,
-                        artifact_id=completed.get("artifact_id") if completed else None,
-                    )
-                    logger.info(
-                        "Meeting memory ingested for %s: %s",
-                        claimed.meeting_id,
-                        ingestion_result,
-                    )
-                    if self.commitment_repository is not None:
-                        commitment_result = self.commitment_repository.ingest_action_items(
-                            owner_id=claimed.owner_id,
-                            meeting_id=claimed.meeting_id,
-                            transcript_id=meeting.get("transcript_id"),
-                            artifact_id=completed.get("artifact_id") if completed else None,
-                            notes=notes.model_dump(mode="json"),
-                        )
-                        logger.info(
-                            "Commitments extracted for meeting %s: %s",
-                            claimed.meeting_id,
-                            commitment_result,
-                        )
                 except Exception:
-                    # Notes completion remains successful; record the ingestion failure
-                    # for operator remediation without rewriting the completed notes job.
                     logger.exception(
-                        "Meeting memory ingestion failed for meeting %s",
+                        "Could not load meeting provenance for memory ingestion: %s",
                         claimed.meeting_id,
                     )
+                else:
+                    notes_payload = notes.model_dump(mode="json")
+                    if self.memory_repository is not None:
+                        try:
+                            ingestion_result = self.memory_repository.ingest_meeting_notes(
+                                owner_id=claimed.owner_id,
+                                meeting_id=claimed.meeting_id,
+                                transcript_id=meeting.get("transcript_id"),
+                                occurred_at=meeting.get("started_at") or meeting.get("created_at"),
+                                notes=notes_payload,
+                                generated_by=model_name,
+                                artifact_id=completed.get("artifact_id") if completed else None,
+                            )
+                            logger.info(
+                                "Meeting memory ingested for %s: %s",
+                                claimed.meeting_id,
+                                ingestion_result,
+                            )
+                        except Exception:
+                            logger.exception(
+                                "Meeting memory ingestion failed for meeting %s",
+                                claimed.meeting_id,
+                            )
+                    if self.commitment_repository is not None:
+                        try:
+                            commitment_result = self.commitment_repository.ingest_action_items(
+                                owner_id=claimed.owner_id,
+                                meeting_id=claimed.meeting_id,
+                                transcript_id=meeting.get("transcript_id"),
+                                artifact_id=completed.get("artifact_id") if completed else None,
+                                notes=notes_payload,
+                            )
+                            logger.info(
+                                "Commitments extracted for meeting %s: %s",
+                                claimed.meeting_id,
+                                commitment_result,
+                            )
+                        except Exception:
+                            logger.exception(
+                                "Commitment ingestion failed for meeting %s",
+                                claimed.meeting_id,
+                            )
         except Exception:
             logger.exception("Could not persist completed meeting notes for job %s", claimed.job_id)
             raise
