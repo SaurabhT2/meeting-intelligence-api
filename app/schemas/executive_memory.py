@@ -73,7 +73,6 @@ class MemoryObservationReview(APIModel):
         return self
 
 
-
 class MemoryRelationshipCreate(APIModel):
     source_entity_id: UUID
     target_entity_id: UUID
@@ -109,6 +108,7 @@ class InteractionTimelineEntry(APIModel):
     created_at: datetime
     updated_at: datetime
 
+
 class MemoryDecisionCreate(APIModel):
     title: str = Field(min_length=1, max_length=240)
     decision_text: str = Field(min_length=1, max_length=8000)
@@ -135,9 +135,10 @@ class MemoryDecisionRevisionCreate(APIModel):
     expected_revision: int = Field(ge=1)
     title: str | None = Field(default=None, min_length=1, max_length=240)
     decision_text: str | None = Field(default=None, min_length=1, max_length=8000)
-    status: Literal[
-        "proposed", "accepted", "rejected", "superseded", "reversed", "implemented"
-    ] | None = None
+    status: (
+        Literal["proposed", "accepted", "rejected", "superseded", "reversed", "implemented"]
+        | None
+    ) = None
     change_note: str | None = Field(default=None, max_length=2000)
     source_meeting_id: UUID | None = None
     source_transcript_id: UUID | None = None
@@ -149,9 +150,14 @@ class MemoryDecisionRevisionCreate(APIModel):
         if not any(
             value is not None
             for value in (
-                self.title, self.decision_text, self.status, self.change_note,
-                self.source_meeting_id, self.source_transcript_id,
-                self.evidence_start_seconds, self.evidence_end_seconds,
+                self.title,
+                self.decision_text,
+                self.status,
+                self.change_note,
+                self.source_meeting_id,
+                self.source_transcript_id,
+                self.evidence_start_seconds,
+                self.evidence_end_seconds,
             )
         ):
             raise ValueError("At least one revision field or change note is required.")
