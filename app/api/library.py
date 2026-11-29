@@ -66,7 +66,7 @@ def get_meeting_intelligence_preferences(
 def update_meeting_intelligence_preferences(
     payload: MeetingIntelligencePreferencesUpdate,
     account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
-    repository: Annotated[LibraryRepository | None, library_dependency],
+    repository: Annotated[LibraryRepository | None, Depends(library_dependency)],
 ) -> MeetingIntelligencePreferences:
     row = require_library(repository).update_preferences(
         account.user_id,
@@ -79,7 +79,7 @@ def update_meeting_intelligence_preferences(
 @router.get("/folders", response_model=list[MeetingFolder])
 def list_folders(
     account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
-    repository: Annotated[LibraryRepository | None, library_dependency],
+    repository: Annotated[LibraryRepository | None, Depends(library_dependency)],
 ) -> list[MeetingFolder]:
     rows = require_library(repository).list_folders(account.user_id)
     return [MeetingFolder(**row) for row in rows]
@@ -89,7 +89,7 @@ def list_folders(
 def create_folder(
     payload: FolderCreate,
     account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
-    repository: Annotated[LibraryRepository | None, library_dependency],
+    repository: Annotated[LibraryRepository | None, Depends(library_dependency)],
 ) -> MeetingFolder:
     row = require_library(repository).create_folder(account.user_id, payload.name)
     return MeetingFolder(**row)
@@ -99,7 +99,7 @@ def create_folder(
 def delete_folder(
     folder_id: UUID,
     account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
-    repository: Annotated[LibraryRepository | None, library_dependency],
+    repository: Annotated[LibraryRepository | None, Depends(library_dependency)],
 ) -> None:
     if not require_library(repository).delete_folder(account.user_id, str(folder_id)):
         raise HTTPException(status_code=404, detail={"code": "MEETING_FOLDER_NOT_FOUND"})
@@ -109,7 +109,7 @@ def delete_folder(
 def get_meeting_folder(
     meeting_id: UUID,
     account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
-    repository: Annotated[LibraryRepository | None, library_dependency],
+    repository: Annotated[LibraryRepository | None, Depends(library_dependency)],
 ) -> dict[str, str | None]:
     folder_id = require_library(repository).get_meeting_folder(account.user_id, str(meeting_id))
     return {"folder_id": folder_id}
@@ -120,7 +120,7 @@ def set_meeting_folder(
     meeting_id: UUID,
     payload: FolderAssignmentUpdate,
     account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
-    repository: Annotated[LibraryRepository | None, library_dependency],
+    repository: Annotated[LibraryRepository | None, Depends(library_dependency)],
 ) -> dict[str, str | None]:
     changed = require_library(repository).set_meeting_folder(
         account.user_id,
@@ -135,7 +135,7 @@ def set_meeting_folder(
 @router.get("/tags", response_model=list[MeetingTag])
 def list_tags(
     account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
-    repository: Annotated[LibraryRepository | None, library_dependency],
+    repository: Annotated[LibraryRepository | None, Depends(library_dependency)],
 ) -> list[MeetingTag]:
     rows = require_library(repository).list_tags(account.user_id)
     return [MeetingTag(**row) for row in rows]
@@ -145,7 +145,7 @@ def list_tags(
 def create_tag(
     payload: TagCreate,
     account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
-    repository: Annotated[LibraryRepository | None, library_dependency],
+    repository: Annotated[LibraryRepository | None, Depends(library_dependency)],
 ) -> MeetingTag:
     row = require_library(repository).create_tag(account.user_id, payload.name, payload.color)
     return MeetingTag(**row)
@@ -155,7 +155,7 @@ def create_tag(
 def delete_tag(
     tag_id: UUID,
     account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
-    repository: Annotated[LibraryRepository | None, library_dependency],
+    repository: Annotated[LibraryRepository | None, Depends(library_dependency)],
 ) -> None:
     if not require_library(repository).delete_tag(account.user_id, str(tag_id)):
         raise HTTPException(status_code=404, detail={"code": "MEETING_TAG_NOT_FOUND"})
@@ -165,7 +165,7 @@ def delete_tag(
 def list_meeting_tags(
     meeting_id: UUID,
     account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
-    repository: Annotated[LibraryRepository | None, library_dependency],
+    repository: Annotated[LibraryRepository | None, Depends(library_dependency)],
 ) -> list[MeetingTag]:
     rows = require_library(repository).list_meeting_tags(account.user_id, str(meeting_id))
     return [MeetingTag(**row["tag"]) for row in rows if row.get("tag")]
@@ -176,7 +176,7 @@ def assign_meeting_tag(
     meeting_id: UUID,
     tag_id: UUID,
     account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
-    repository: Annotated[LibraryRepository | None, library_dependency],
+    repository: Annotated[LibraryRepository | None, Depends(library_dependency)],
 ) -> None:
     require_library(repository).assign_tag(account.user_id, str(meeting_id), str(tag_id))
 
@@ -186,7 +186,7 @@ def unassign_meeting_tag(
     meeting_id: UUID,
     tag_id: UUID,
     account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
-    repository: Annotated[LibraryRepository | None, library_dependency],
+    repository: Annotated[LibraryRepository | None, Depends(library_dependency)],
 ) -> None:
     require_library(repository).unassign_tag(account.user_id, str(meeting_id), str(tag_id))
 
@@ -199,7 +199,7 @@ def update_meeting_transcript(
     meeting_id: UUID,
     payload: TranscriptUpdate,
     account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
-    repository: Annotated[LibraryRepository | None, library_dependency],
+    repository: Annotated[LibraryRepository | None, Depends(library_dependency)],
 ) -> TranscriptUpdateResponse:
     row = require_library(repository).update_transcript(
         account.user_id, str(meeting_id), payload.content
@@ -215,7 +215,7 @@ def update_meeting_transcript(
 @router.get("/search", response_model=list[MeetingSearchResult])
 def search_meetings(
     account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
-    repository: Annotated[LibraryRepository | None, library_dependency],
+    repository: Annotated[LibraryRepository | None, Depends(library_dependency)],
     query: str = Query(min_length=2, max_length=200),
     limit: int = Query(default=50, ge=1, le=100),
     from_date: date | None = None,
@@ -244,7 +244,7 @@ def search_meetings(
 def get_meeting_audio_download(
     meeting_id: UUID,
     account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
-    repository: Annotated[LibraryRepository | None, library_dependency],
+    repository: Annotated[LibraryRepository | None, Depends(library_dependency)],
 ) -> MeetingAudioDownload:
     library = require_library(repository)
     object_path = library.get_audio_object_path(account.user_id, str(meeting_id))
@@ -270,7 +270,7 @@ def get_meeting_audio_download(
 def list_meeting_marks(
     meeting_id: UUID,
     account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
-    repository: Annotated[LibraryRepository | None, library_dependency],
+    repository: Annotated[LibraryRepository | None, Depends(library_dependency)],
 ) -> list[MeetingMark]:
     rows = require_library(repository).list_marks(account.user_id, str(meeting_id))
     return [MeetingMark(**row) for row in rows]
@@ -285,7 +285,7 @@ def create_meeting_mark(
     meeting_id: UUID,
     payload: MeetingMarkCreate,
     account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
-    repository: Annotated[LibraryRepository | None, library_dependency],
+    repository: Annotated[LibraryRepository | None, Depends(library_dependency)],
 ) -> MeetingMark:
     row = require_library(repository).create_mark(
         account.user_id, str(meeting_id), payload.model_dump()
@@ -301,7 +301,7 @@ def delete_meeting_mark(
     meeting_id: UUID,
     mark_id: UUID,
     account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
-    repository: Annotated[LibraryRepository | None, library_dependency],
+    repository: Annotated[LibraryRepository | None, Depends(library_dependency)],
 ) -> None:
     deleted = require_library(repository).delete_mark(
         account.user_id, str(meeting_id), str(mark_id)
@@ -314,7 +314,7 @@ def delete_meeting_mark(
 def list_human_notes(
     meeting_id: UUID,
     account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
-    repository: Annotated[LibraryRepository | None, library_dependency],
+    repository: Annotated[LibraryRepository | None, Depends(library_dependency)],
 ) -> list[HumanNote]:
     rows = require_library(repository).list_human_notes(account.user_id, str(meeting_id))
     return [HumanNote(**row) for row in rows]
@@ -329,7 +329,7 @@ def create_human_note(
     meeting_id: UUID,
     payload: HumanNoteCreate,
     account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
-    repository: Annotated[LibraryRepository | None, library_dependency],
+    repository: Annotated[LibraryRepository | None, Depends(library_dependency)],
 ) -> HumanNote:
     row = require_library(repository).create_human_note(
         account.user_id, str(meeting_id), payload.model_dump()
@@ -345,7 +345,7 @@ def delete_human_note(
     meeting_id: UUID,
     note_id: UUID,
     account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
-    repository: Annotated[LibraryRepository | None, library_dependency],
+    repository: Annotated[LibraryRepository | None, Depends(library_dependency)],
 ) -> None:
     deleted = require_library(repository).delete_human_note(
         account.user_id, str(meeting_id), str(note_id)
@@ -357,7 +357,7 @@ def delete_human_note(
 @router.get("/actions", response_model=list[ActionItem])
 def list_actions(
     account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
-    repository: Annotated[LibraryRepository | None, library_dependency],
+    repository: Annotated[LibraryRepository | None, Depends(library_dependency)],
     status_filter: str | None = Query(
         default=None, alias="status", pattern="^(open|done|dropped)$"
     ),
@@ -370,7 +370,7 @@ def list_actions(
 def create_action(
     payload: ActionItemCreate,
     account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
-    repository: Annotated[LibraryRepository | None, library_dependency],
+    repository: Annotated[LibraryRepository | None, Depends(library_dependency)],
 ) -> ActionItem:
     row = require_library(repository).create_action(
         account.user_id, payload.model_dump(mode="json")
@@ -383,7 +383,7 @@ def update_action(
     action_id: UUID,
     payload: ActionItemUpdate,
     account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
-    repository: Annotated[LibraryRepository | None, library_dependency],
+    repository: Annotated[LibraryRepository | None, Depends(library_dependency)],
 ) -> ActionItem:
     row = require_library(repository).update_action(
         account.user_id,
@@ -399,7 +399,7 @@ def update_action(
 def delete_action(
     action_id: UUID,
     account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
-    repository: Annotated[LibraryRepository | None, library_dependency],
+    repository: Annotated[LibraryRepository | None, Depends(library_dependency)],
 ) -> None:
     if not require_library(repository).delete_action(account.user_id, str(action_id)):
         raise HTTPException(status_code=404, detail={"code": "ACTION_ITEM_NOT_FOUND"})
