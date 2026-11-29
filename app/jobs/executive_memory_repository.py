@@ -325,12 +325,15 @@ class ExecutiveMemoryRepository:
             ("entities", "/memory_entities"),
             ("ingestion_runs", "/memory_ingestion_runs"),
         ):
-            rows = self._request(
-                "DELETE",
-                path,
-                params={"owner_id": f"eq.{owner_id}"},
-                headers={"Prefer": "return=representation"},
-            ) or []
+            rows = (
+                self._request(
+                    "DELETE",
+                    path,
+                    params={"owner_id": f"eq.{owner_id}"},
+                    headers={"Prefer": "return=representation"},
+                )
+                or []
+            )
             deleted[name] = len(rows)
         return deleted
 
