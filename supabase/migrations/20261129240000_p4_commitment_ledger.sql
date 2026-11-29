@@ -16,7 +16,7 @@ create table if not exists public.memory_commitments (
     created_from_meeting_id uuid not null,
     last_seen_meeting_id uuid not null,
     source_transcript_id uuid,
-    source_artifact_id uuid,
+    source_artifact_id uuid references public.meeting_artifacts(id) on delete set null,
     evidence_start_seconds double precision
         check (evidence_start_seconds is null or evidence_start_seconds >= 0),
     closure_evidence text,
@@ -167,6 +167,10 @@ begin
        or v_row.status in ('completed', 'cancelled') then
         raise exception 'Only confirmed unresolved commitments can be carried forward'
             using errcode = '55000';
+    end if;
+
+    if v_row.last_seen_meeting_id = p_to_meeting_id then
+        raise exception 'Commitment is already linked to this meeting' using errcode = '55000';
     end if;
 
     v_old_due_date := v_row.due_date;
