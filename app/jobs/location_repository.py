@@ -425,9 +425,9 @@ class LocationRepository:
             "entity_id": entity_id,
             "generated_at": datetime.now(UTC).isoformat(),
             "location_context_count": len(rows),
-            "latest_location": self._snapshot_response(rows[0]) if rows else None,
+            "latest_location": rows[0] if rows else None,
             "recent_venues": list(dict.fromkeys(venues))[:10],
-            "recent_locations": [self._snapshot_response(row) for row in rows[:10]],
+            "recent_locations": rows[:10],
             "inference_policy": "Only explicitly associated meeting locations are included; no sensitive inference is performed.",
         }
 
