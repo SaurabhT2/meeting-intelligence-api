@@ -63,7 +63,12 @@ def test_fuse_evidence_combines_lexical_and_semantic_rankings():
     ]
     semantic = [
         {"evidence_id": "m1:1", "meeting_id": "m1", "text": "Owner is Maya.", "similarity": 0.9},
-        {"evidence_id": "m2:0", "meeting_id": "m2", "text": "Release date Friday.", "similarity": 0.8},
+        {
+            "evidence_id": "m2:0",
+            "meeting_id": "m2",
+            "text": "Release date Friday.",
+            "similarity": 0.8,
+        },
     ]
 
     fused = fuse_evidence(lexical, semantic)
