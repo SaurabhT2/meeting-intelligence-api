@@ -109,7 +109,7 @@ def run_android_checks(required: bool) -> list[dict[str, Any]]:
         checks.append(
             run_check(
                 "Android emulator instrumentation",
-                [str(wrapper), "connectedDebugAndroidTest"],
+                [str(wrapper), "connectedDebugAndroidTest", "-PwhisperAbis=arm64-v8a,x86_64"],
                 repo,
                 3600,
             )
