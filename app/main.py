@@ -3,6 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api import (
     account,
+    executive_memory,
     assistant_jobs,
     health,
     library,
@@ -53,6 +54,10 @@ def create_app() -> FastAPI:
     )
     application.include_router(v1.router, prefix=settings.api_v1_prefix)
     application.include_router(account.router, prefix=settings.api_v1_prefix)
+    application.include_router(
+        executive_memory.router,
+        prefix=f"{settings.api_v1_prefix}/memory",
+    )
     application.include_router(
         transcriptions.router,
         prefix=f"{settings.api_v1_prefix}/transcriptions",
