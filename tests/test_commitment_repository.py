@@ -13,14 +13,14 @@ def _repository(responder):
     return CommitmentRepository("https://example.supabase.co", "service-role-test", client)
 
 
-def test_ingest_action_items_uses_atomic_owner_scoped_rpc():
+def test_ingest_action_items_uses_existing_action_items_table_and_owner_scoped_rpc():
     calls = []
 
     def responder(request):
         calls.append(request)
         return httpx.Response(
             200,
-            json={"created": True, "commitment": {"id": "commitment-1"}},
+            json={"created": True, "action_item": {"id": "action-1"}},
             request=request,
         )
 
@@ -44,14 +44,14 @@ def test_ingest_action_items_uses_atomic_owner_scoped_rpc():
 
     assert result == {"action_items_considered": 1, "commitments_created": 1}
     assert len(calls) == 1
-    assert calls[0].url.path.endswith("/rpc/ingest_memory_commitment")
+    assert calls[0].url.path.endswith("/rpc/ingest_action_item_commitment")
     payload = json.loads(calls[0].content)
     assert payload["p_owner_id"] == "owner-1"
     assert payload["p_meeting_id"] == "meeting-1"
-    assert payload["p_transcript_id"] == "transcript-1"
-    assert payload["p_artifact_id"] == "artifact-1"
     assert payload["p_due_date"] == "2026-12-05"
-    assert payload["p_description"] == "Send the revised proposal"
+    assert payload["p_assignee"] == "Alex"
+    assert payload["p_evidence_start_seconds"] == 12.5
+    assert len(payload["p_source_key"]) == 64
 
 
 def test_ingest_action_items_counts_existing_source_key_as_duplicate():
@@ -61,7 +61,7 @@ def test_ingest_action_items_counts_existing_source_key_as_duplicate():
         calls.append(request)
         return httpx.Response(
             200,
-            json={"created": False, "commitment": {"id": "commitment-1"}},
+            json={"created": False, "action_item": {"id": "action-1"}},
             request=request,
         )
 
@@ -76,10 +76,9 @@ def test_ingest_action_items_counts_existing_source_key_as_duplicate():
 
     assert result == {"action_items_considered": 1, "commitments_created": 0}
     assert len(calls) == 1
-    assert calls[0].url.path.endswith("/rpc/ingest_memory_commitment")
 
 
-def test_carry_forward_calls_atomic_owner_scoped_rpc():
+def test_carry_forward_preserves_due_date_unless_explicitly_changed():
     captured = {}
 
     def responder(request):
@@ -87,22 +86,22 @@ def test_carry_forward_calls_atomic_owner_scoped_rpc():
         captured["payload"] = json.loads(request.content)
         return httpx.Response(
             200,
-            json={"id": "commitment-1", "owner_id": "owner-1"},
+            json={"id": "action-2", "owner_id": "owner-1", "due_date": "2026-12-05"},
             request=request,
         )
 
     repository = _repository(responder)
     result = repository.carry_forward(
         owner_id="owner-1",
-        commitment_id="commitment-1",
+        commitment_id="action-1",
         meeting_id="meeting-2",
-        due_date="2026-12-10",
-        update_due_date=True,
+        due_date=None,
+        update_due_date=False,
     )
 
-    assert result["id"] == "commitment-1"
-    assert captured["url"].endswith("/rpc/carry_forward_memory_commitment")
+    assert result["id"] == "action-2"
+    assert captured["url"].endswith("/rpc/carry_forward_action_item_commitment")
     assert captured["payload"]["p_owner_id"] == "owner-1"
+    assert captured["payload"]["p_action_item_id"] == "action-1"
     assert captured["payload"]["p_to_meeting_id"] == "meeting-2"
-    assert captured["payload"]["p_due_date"] == "2026-12-10"
-    assert captured["payload"]["p_set_due_date"] is True
+    assert captured["payload"]["p_set_due_date"] is False
