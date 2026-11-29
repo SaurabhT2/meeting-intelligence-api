@@ -14,22 +14,28 @@ ACTION = "00000000-0000-0000-0000-000000000003"
 class FakeLibraryRepository:
     def search(self, owner_id, query, limit=50):
         assert owner_id == OWNER
-        return [{
-            "meeting_id": MEETING,
-            "title": "Planning",
-            "snippet": "We agreed to <mark>ship</mark> the pilot.",
-            "rank": 0.5,
-            "created_at": "2026-11-29T00:00:00Z",
-        }]
+        return [
+            {
+                "meeting_id": MEETING,
+                "title": "Planning",
+                "snippet": "We agreed to <mark>ship</mark> the pilot.",
+                "rank": 0.5,
+                "created_at": "2026-11-29T00:00:00Z",
+            }
+        ]
 
     def list_marks(self, owner_id, meeting_id):
         return []
 
     def create_mark(self, owner_id, meeting_id, payload):
         return {
-            "id": ACTION, "owner_id": owner_id, "meeting_id": meeting_id,
-            "start_seconds": payload["start_seconds"], "kind": payload["kind"],
-            "label": payload.get("label"), "note": payload.get("note"),
+            "id": ACTION,
+            "owner_id": owner_id,
+            "meeting_id": meeting_id,
+            "start_seconds": payload["start_seconds"],
+            "kind": payload["kind"],
+            "label": payload.get("label"),
+            "note": payload.get("note"),
             "created_at": "2026-11-29T00:00:00Z",
         }
 
@@ -41,8 +47,11 @@ class FakeLibraryRepository:
 
     def create_human_note(self, owner_id, meeting_id, payload):
         return {
-            "id": ACTION, "owner_id": owner_id, "meeting_id": meeting_id,
-            "start_seconds": payload.get("start_seconds"), "body": payload["body"],
+            "id": ACTION,
+            "owner_id": owner_id,
+            "meeting_id": meeting_id,
+            "start_seconds": payload.get("start_seconds"),
+            "body": payload["body"],
             "created_at": "2026-11-29T00:00:00Z",
             "updated_at": "2026-11-29T00:00:00Z",
         }
@@ -55,8 +64,11 @@ class FakeLibraryRepository:
 
     def create_action(self, owner_id, payload):
         return {
-            "id": ACTION, "owner_id": owner_id, **payload,
-            "status": "open", "carried_from": None,
+            "id": ACTION,
+            "owner_id": owner_id,
+            **payload,
+            "status": "open",
+            "carried_from": None,
             "created_at": "2026-11-29T00:00:00Z",
             "updated_at": "2026-11-29T00:00:00Z",
             "completed_at": None,
