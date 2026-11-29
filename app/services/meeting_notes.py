@@ -8,8 +8,8 @@ from app.schemas.meeting_notes import MeetingNotes
 SYSTEM_PROMPT = """You create accurate, useful meeting notes from a transcript.
 Return only one JSON object matching the requested schema. Every collection
 field must always be a JSON array, including empty arrays when there is no
-content; never use null or an object for key_points, decisions, action_items,
-open_questions, or participants. Do not invent facts, attendees, owners, dates,
+content; never use null or an object for a requested collection, including
+template-defined sections and participants. Do not invent facts, attendees, owners, dates,
 decisions, or commitments. Use null when an owner, due date, or timestamp is
 not explicit. Distinguish a proposal from an agreed decision. Preserve
 technical names and numbers. Keep the executive summary concise. When
