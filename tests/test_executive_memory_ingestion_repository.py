@@ -1,0 +1,64 @@
+import json
+
+import httpx
+
+from app.jobs.executive_memory_repository import ExecutiveMemoryRepository
+
+
+def test_ingest_meeting_notes_uses_owner_scoped_idempotent_writes() -> None:
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        if request.url.path.endswith("/memory_observations"):
+            return httpx.Response(201, json=[{"id": "observation-1"}])
+        if request.url.path.endswith("/interaction_timeline"):
+            return httpx.Response(201, json=[{"id": "timeline-1"}])
+        return httpx.Response(404)
+
+    client = httpx.Client(
+        base_url="https://supabase.example/rest/v1",
+        transport=httpx.MockTransport(handler),
+    )
+    repository = ExecutiveMemoryRepository(
+        "https://supabase.example", "service-role-test-key", client=client
+    )
+    try:
+        result = repository.ingest_meeting_notes(
+            owner_id="owner-a",
+            meeting_id="meeting-a",
+            transcript_id="transcript-a",
+            occurred_at="2026-11-29T10:00:00+00:00",
+            notes={
+                "title": "Account review",
+                "executive_summary": "The launch plan was approved.",
+                "decisions": [{"text": "Approve the launch plan", "start_seconds": 15}],
+            },
+            generated_by="qwen2.5:7b",
+            artifact_id="artifact-a",
+        )
+    finally:
+        client.close()
+
+    assert result == {
+        "observations_considered": 1,
+        "observations_inserted": 1,
+        "timeline_rows": 1,
+    }
+    observation_request, timeline_request = requests
+    assert observation_request.url.params["on_conflict"] == "owner_id,source_key"
+    assert observation_request.headers["Prefer"] == (
+        "resolution=ignore-duplicates,return=representation"
+    )
+    observation_payload = json.loads(observation_request.content)[0]
+    assert observation_payload["owner_id"] == "owner-a"
+    assert observation_payload["source_meeting_id"] == "meeting-a"
+    assert observation_payload["source_transcript_id"] == "transcript-a"
+    assert observation_payload["review_state"] == "suggested"
+
+    assert timeline_request.url.params["on_conflict"] == "meeting_id,owner_id"
+    timeline_payload = json.loads(timeline_request.content)
+    assert timeline_payload["owner_id"] == "owner-a"
+    assert timeline_payload["meeting_id"] == "meeting-a"
+    assert timeline_payload["summary"] == "The launch plan was approved."
+    assert timeline_payload["metadata"]["artifact_id"] == "artifact-a"
