@@ -46,8 +46,10 @@ def test_ingest_meeting_notes_uses_owner_scoped_idempotent_writes() -> None:
         "observations_considered": 1,
         "observations_inserted": 1,
         "timeline_rows": 1,
+        "decisions_considered": 1,
+        "decisions_inserted": 1,
     }
-    observation_request, timeline_request = requests
+    observation_request, timeline_request, decision_request = requests
     assert observation_request.url.params["on_conflict"] == "owner_id,source_key"
     assert observation_request.headers["Prefer"] == (
         "resolution=ignore-duplicates,return=representation"
