@@ -29,6 +29,10 @@ create index if not exists action_items_meeting_owner_idx
     on public.action_items(meeting_id, owner_id);
 create index if not exists action_items_owner_status_due_idx
     on public.action_items(owner_id, status, due_date);
+create index if not exists action_items_carried_from_owner_idx
+    on public.action_items(carried_from, owner_id);
+create index if not exists action_items_carried_to_owner_idx
+    on public.action_items(carried_to, owner_id);
 
 alter table public.action_items enable row level security;
 grant select, insert, update, delete on public.action_items to authenticated;
@@ -120,6 +124,14 @@ create table if not exists public.action_item_events (
 
 create index if not exists action_item_events_owner_item_created_idx
     on public.action_item_events(owner_id, action_item_id, created_at);
+create index if not exists action_item_events_from_item_owner_idx
+    on public.action_item_events(from_action_item_id, owner_id);
+create index if not exists action_item_events_to_item_owner_idx
+    on public.action_item_events(to_action_item_id, owner_id);
+create index if not exists action_item_events_from_meeting_owner_idx
+    on public.action_item_events(from_meeting_id, owner_id);
+create index if not exists action_item_events_to_meeting_owner_idx
+    on public.action_item_events(to_meeting_id, owner_id);
 
 alter table public.action_item_events enable row level security;
 revoke all on table public.action_item_events from public, anon;
