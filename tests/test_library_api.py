@@ -283,6 +283,9 @@ def test_meeting_audio_download_uses_short_lived_signed_url(monkeypatch):
         def __init__(self, supabase_url, service_role_key, bucket):
             assert bucket == "meeting-audio"
 
+        def close(self):
+            return None
+
         def create_signed_download_url(self, object_path, expires_in_seconds):
             assert object_path == "owner/audio.mp4"
             assert expires_in_seconds == 900
