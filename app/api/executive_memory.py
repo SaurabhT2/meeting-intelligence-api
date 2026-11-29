@@ -1,0 +1,166 @@
+from typing import Annotated, Literal
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+
+from app.api.dependencies import get_current_account
+from app.core.config import get_settings
+from app.jobs.executive_memory_repository import ExecutiveMemoryRepository
+from app.schemas.account import AuthenticatedAccount
+from app.schemas.executive_memory import (
+    MemoryAlias,
+    MemoryAliasCreate,
+    MemoryEntity,
+    MemoryEntityCreate,
+    MemoryEntityUpdate,
+    MemoryObservation,
+    MemoryObservationReview,
+)
+
+router = APIRouter(tags=["executive-memory"])
+
+
+def get_executive_memory_repository() -> ExecutiveMemoryRepository | None:
+    settings = get_settings()
+    if settings.supabase_url and settings.supabase_service_role_key:
+        return ExecutiveMemoryRepository(
+            settings.supabase_url, settings.supabase_service_role_key
+        )
+    return None
+
+
+def require_repository(
+    repository: Annotated[
+        ExecutiveMemoryRepository | None, Depends(get_executive_memory_repository)
+    ],
+) -> ExecutiveMemoryRepository:
+    if repository is None:
+        raise HTTPException(
+            status_code=503, detail={"code": "EXECUTIVE_MEMORY_STORE_REQUIRED"}
+        )
+    return repository
+
+
+@router.get("/entities", response_model=list[MemoryEntity])
+def list_entities(
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[ExecutiveMemoryRepository, Depends(require_repository)],
+    entity_type: Literal["person", "account", "project", "topic"] | None = None,
+    limit: int = Query(default=100, ge=1, le=200),
+) -> list[MemoryEntity]:
+    rows = repository.list_entities(account.user_id, entity_type, limit)
+    return [MemoryEntity(**row) for row in rows]
+
+
+@router.post(
+    "/entities", response_model=MemoryEntity, status_code=status.HTTP_201_CREATED
+)
+def create_entity(
+    payload: MemoryEntityCreate,
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[ExecutiveMemoryRepository, Depends(require_repository)],
+) -> MemoryEntity:
+    try:
+        row = repository.create_entity(
+            account.user_id,
+            payload.entity_type,
+            payload.canonical_name,
+            payload.attributes,
+        )
+    except Exception as exc:
+        if getattr(getattr(exc, "response", None), "status_code", None) == 409:
+            raise HTTPException(
+                status_code=409, detail={"code": "MEMORY_ENTITY_ALREADY_EXISTS"}
+            ) from exc
+        raise
+    return MemoryEntity(**row)
+
+
+@router.patch("/entities/{entity_id}", response_model=MemoryEntity)
+def update_entity(
+    entity_id: UUID,
+    payload: MemoryEntityUpdate,
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[ExecutiveMemoryRepository, Depends(require_repository)],
+) -> MemoryEntity:
+    row = repository.update_entity(
+        account.user_id, str(entity_id), payload.model_dump(exclude_unset=True)
+    )
+    if row is None:
+        raise HTTPException(status_code=404, detail={"code": "MEMORY_ENTITY_NOT_FOUND"})
+    return MemoryEntity(**row)
+
+
+@router.delete("/entities/{entity_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_entity(
+    entity_id: UUID,
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[ExecutiveMemoryRepository, Depends(require_repository)],
+) -> None:
+    if not repository.delete_entity(account.user_id, str(entity_id)):
+        raise HTTPException(status_code=404, detail={"code": "MEMORY_ENTITY_NOT_FOUND"})
+
+
+@router.get("/entities/{entity_id}/aliases", response_model=list[MemoryAlias])
+def list_aliases(
+    entity_id: UUID,
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[ExecutiveMemoryRepository, Depends(require_repository)],
+) -> list[MemoryAlias]:
+    rows = repository.list_aliases(account.user_id, str(entity_id))
+    return [MemoryAlias(**row) for row in rows]
+
+
+@router.post(
+    "/entities/{entity_id}/aliases",
+    response_model=MemoryAlias,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_alias(
+    entity_id: UUID,
+    payload: MemoryAliasCreate,
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[ExecutiveMemoryRepository, Depends(require_repository)],
+) -> MemoryAlias:
+    try:
+        row = repository.create_alias(account.user_id, str(entity_id), payload.alias)
+    except Exception as exc:
+        if getattr(getattr(exc, "response", None), "status_code", None) in (404, 409):
+            raise HTTPException(
+                status_code=404 if exc.response.status_code == 404 else 409,
+                detail={"code": "MEMORY_ENTITY_NOT_FOUND" if exc.response.status_code == 404 else "MEMORY_ALIAS_ALREADY_EXISTS"},
+            ) from exc
+        raise
+    return MemoryAlias(**row)
+
+
+@router.get("/observations", response_model=list[MemoryObservation])
+def list_observations(
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[ExecutiveMemoryRepository, Depends(require_repository)],
+    review_state: Literal["suggested", "confirmed", "corrected", "rejected"] | None = None,
+    limit: int = Query(default=100, ge=1, le=200),
+) -> list[MemoryObservation]:
+    rows = repository.list_observations(account.user_id, review_state, limit)
+    return [MemoryObservation(**row) for row in rows]
+
+
+@router.patch("/observations/{observation_id}/review", response_model=MemoryObservation)
+def review_observation(
+    observation_id: UUID,
+    payload: MemoryObservationReview,
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[ExecutiveMemoryRepository, Depends(require_repository)],
+) -> MemoryObservation:
+    if payload.review_state == "corrected" and not payload.content:
+        raise HTTPException(
+            status_code=422, detail={"code": "CORRECTED_CONTENT_REQUIRED"}
+        )
+    row = repository.review_observation(
+        account.user_id, str(observation_id), payload.review_state, payload.content
+    )
+    if row is None:
+        raise HTTPException(
+            status_code=404, detail={"code": "MEMORY_OBSERVATION_NOT_FOUND"}
+        )
+    return MemoryObservation(**row)
