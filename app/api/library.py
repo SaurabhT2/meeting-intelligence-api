@@ -27,7 +27,6 @@ from app.schemas.library import (
     TranscriptUpdate,
     TranscriptUpdateResponse,
 )
-
 from app.storage.supabase import SupabaseStorage
 
 
