@@ -68,6 +68,16 @@ def update_location_preferences(
     return LocationPreferences(**row)
 
 
+@router.get("/meetings/{meeting_id}/consent", response_model=MeetingLocationConsent | None)
+def get_meeting_location_consent(
+    meeting_id: UUID,
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[LocationRepository | None, Depends(get_location_repository)],
+) -> MeetingLocationConsent | None:
+    row = require_repository(repository).get_meeting_consent(account.user_id, str(meeting_id))
+    return MeetingLocationConsent(**row) if row else None
+
+
 @router.put("/meetings/{meeting_id}/consent", response_model=MeetingLocationConsent)
 def update_meeting_location_consent(
     meeting_id: UUID,
