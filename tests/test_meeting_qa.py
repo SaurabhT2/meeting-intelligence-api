@@ -10,9 +10,7 @@ def test_build_evidence_preserves_segment_timestamps_and_meeting_identity():
         {
             "meeting_id": "meeting-1",
             "title": "Pilot planning",
-            "segments": [
-                {"start": 12.5, "end": 18.0, "text": "We agreed to ship the pilot."}
-            ],
+            "segments": [{"start": 12.5, "end": 18.0, "text": "We agreed to ship the pilot."}],
             "transcript": "ignored when timestamped segments exist",
         }
     )
