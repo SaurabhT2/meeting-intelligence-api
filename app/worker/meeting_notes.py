@@ -62,11 +62,17 @@ class MeetingNotesWorker:
             transcript = meeting.get("transcript") or ""
             if not transcript.strip():
                 raise ValueError("MEETING_TRANSCRIPT_EMPTY")
+            template = None
+            if claimed.template_id:
+                template = self.queue.get_template(claimed.owner_id, claimed.template_id)
+                if template is None:
+                    raise ValueError("MEETING_NOTES_TEMPLATE_NOT_FOUND")
             result = self.service.generate_chunked(
                 transcript=transcript,
                 segments=meeting.get("segments") or [],
                 speakers=meeting.get("speakers") or [],
                 model_override=claimed.requested_model,
+                template=template,
                 chunk_chars=settings.meeting_notes_chunk_chars,
                 max_chunks=settings.meeting_notes_max_chunks,
             )
