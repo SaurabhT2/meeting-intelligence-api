@@ -128,12 +128,16 @@ class WorkflowRepository:
 
 
     def claim_action(self, worker_id: str) -> dict[str, Any] | None:
-        result = self._request("POST", "/rpc/claim_workflow_action", json={"p_worker_id": worker_id})
+        result = self._request(
+            "POST", "/rpc/claim_workflow_action", json={"p_worker_id": worker_id}
+        )
         if isinstance(result, list):
             result = result[0] if result else None
         return result if isinstance(result, dict) else None
 
-    def complete_action(self, action_id: str, worker_id: str, result: dict[str, Any]) -> dict[str, Any]:
+    def complete_action(
+        self, action_id: str, worker_id: str, result: dict[str, Any]
+    ) -> dict[str, Any]:
         response = self._request("POST", "/rpc/complete_workflow_action", json={
             "p_action_id": action_id, "p_worker_id": worker_id, "p_result": result
         })
@@ -217,7 +221,10 @@ class WorkflowRepository:
 
     def list_integrations(self, owner_id: str) -> list[dict[str, Any]]:
         return self._request("GET", "/integration_connections", params={
-            "select": "id,provider,status,granted_scopes,external_account_id,metadata,connected_at,updated_at",
+            "select": (
+                "id,provider,status,granted_scopes,external_account_id,"
+                "metadata,connected_at,updated_at"
+            ),
             "owner_id": f"eq.{owner_id}", "order": "updated_at.desc"
         }) or []
 
