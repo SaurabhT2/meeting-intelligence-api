@@ -46,19 +46,22 @@ class AssistantRepository:
         return rows[0]
 
     def list_saved(self, owner_id: str, limit: int = 50) -> list[dict[str, Any]]:
-        return self._request(
-            "GET",
-            "/meeting_assistant_answers",
-            params={
-                "select": (
-                    "id,title,question,answer,source_meeting_ids,citations,"
-                    "confidence,prompt_version,created_at"
-                ),
-                "owner_id": f"eq.{owner_id}",
-                "order": "created_at.desc",
-                "limit": str(max(1, min(limit, 100))),
-            },
-        ) or []
+        return (
+            self._request(
+                "GET",
+                "/meeting_assistant_answers",
+                params={
+                    "select": (
+                        "id,title,question,answer,source_meeting_ids,citations,"
+                        "confidence,prompt_version,created_at"
+                    ),
+                    "owner_id": f"eq.{owner_id}",
+                    "order": "created_at.desc",
+                    "limit": str(max(1, min(limit, 100))),
+                },
+            )
+            or []
+        )
 
     def delete(self, owner_id: str, answer_id: str) -> bool:
         rows = self._request(
