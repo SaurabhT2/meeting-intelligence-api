@@ -91,6 +91,13 @@ PY
   unset SERVICE_KEY ASSISTANT_OWNER_ID
 fi
 
+if ! grep -q '^MEETING_ASSISTANT_OWNER_ID=' "$ENV_FILE"; then
+  read -r -p "Supabase Auth user ID allowed for local assistant Q&A (blank disables Q&A): " ASSISTANT_OWNER_ID
+  printf '\nMEETING_ASSISTANT_OWNER_ID=%s\n' "$ASSISTANT_OWNER_ID" >> "$ENV_FILE"
+  chmod 600 "$ENV_FILE"
+  unset ASSISTANT_OWNER_ID
+fi
+
 # Keep the Ollama endpoint local to the Windows/WSL virtual network. The Windows
 # launcher binds a narrow relay to the WSL gateway; Ollama itself stays on 127.0.0.1.
 "$VENV_DIR/bin/python" - "$ENV_FILE" "$MEETING_NOTES_BASE_URL" "$MEETING_NOTES_MODEL" <<'PY'
