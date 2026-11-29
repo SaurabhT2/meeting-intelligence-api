@@ -186,9 +186,7 @@ def list_assistant_answers(
 def delete_assistant_answer(
     answer_id: UUID,
     account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
-    assistant_repository: Annotated[
-        AssistantRepository | None, Depends(get_assistant_repository)
-    ],
+    assistant_repository: Annotated[AssistantRepository | None, Depends(get_assistant_repository)],
 ) -> None:
     if assistant_repository is None:
         raise HTTPException(status_code=503, detail={"code": "ASSISTANT_ANSWER_STORE_REQUIRED"})
