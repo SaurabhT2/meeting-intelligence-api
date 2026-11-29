@@ -26,6 +26,7 @@ declare
   v_due date := date '2026-12-15';
   v_source_key text := repeat('b',64);
   v_count integer;
+  v_rls_enabled boolean;
   v_table text;
   v_required_tables text[] := array[
     'meetings','transcripts','meeting_artifacts','transcription_jobs',
@@ -58,10 +59,10 @@ begin
     end if;
   end loop;
   foreach v_table in array v_rls_tables loop
-    select c.relrowsecurity into v_count
+    select c.relrowsecurity into v_rls_enabled
       from pg_class c join pg_namespace n on n.oid=c.relnamespace
      where n.nspname='public' and c.relname=v_table;
-    if not coalesce(v_count::boolean,false) then
+    if not coalesce(v_rls_enabled,false) then
       raise exception 'AT-P0-003: RLS is not enabled on %',v_table;
     end if;
     if not exists (
