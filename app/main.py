@@ -13,6 +13,7 @@ from app.api import (
     notes_templates,
     transcriptions,
     v1,
+    workflows,
 )
 from app.core.config import get_settings
 
@@ -62,6 +63,10 @@ def create_app() -> FastAPI:
     application.include_router(
         executive_memory.router,
         prefix=f"{settings.api_v1_prefix}/memory",
+    )
+    application.include_router(
+        workflows.router,
+        prefix=f"{settings.api_v1_prefix}/workflows",
     )
     application.include_router(
         transcriptions.router,
