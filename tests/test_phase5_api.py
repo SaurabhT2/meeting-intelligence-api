@@ -69,3 +69,20 @@ def test_agent_request_requires_question_and_bounds_meeting_list() -> None:
 
 def test_ics_date_is_calendar_date() -> None:
     assert date.fromisoformat("2026-11-29").strftime("%Y%m%d") == "20261129"
+
+
+def test_phase5_data_and_integration_routes_require_authentication() -> None:
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+
+    client = TestClient(app)
+    assert client.get("/api/v1/integrations/providers").status_code == 401
+    assert client.get("/api/v1/calendar/ics").status_code == 401
+    assert client.get("/api/v1/notifications").status_code == 401
+    assert client.get("/api/v1/notifications/preferences").status_code == 401
+    assert client.post("/api/v1/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"}).status_code == 401
+    assert client.post(
+        "/api/v1/agents/briefing/run",
+        json={"question": "Prepare my weekly briefing"},
+    ).status_code == 401
