@@ -105,9 +105,7 @@ def test_assistant_worker_does_not_expose_inference_exception_details(monkeypatc
             max_attempts=3,
         )
     )
-    worker = MeetingAssistantWorker(
-        queue, FakeMeetings(), FailingQAService(), worker_id="worker-2"
-    )
+    worker = MeetingAssistantWorker(queue, FakeMeetings(), FailingQAService(), worker_id="worker-2")
 
     assert worker.run_once() is True
     assert queue.failed[0][2] == "MEETING_ASSISTANT_INFERENCE_FAILED"
