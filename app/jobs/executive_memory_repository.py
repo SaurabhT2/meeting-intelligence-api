@@ -718,6 +718,7 @@ class ExecutiveMemoryRepository:
             "p_source_transcript_id": payload.get("source_transcript_id"),
             "p_evidence_start_seconds": payload.get("evidence_start_seconds"),
             "p_evidence_end_seconds": payload.get("evidence_end_seconds"),
+            "p_entity_id": payload.get("entity_id"),
             "p_change_note": payload.get("change_note"),
         }
         result = self._request("POST", "/rpc/create_memory_decision", json=rpc_payload)
