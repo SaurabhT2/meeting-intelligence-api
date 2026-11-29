@@ -178,6 +178,16 @@ def executive_briefing(
     }
 
 
+@router.delete("/decisions/{decision_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_decision(
+    decision_id: UUID,
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[ExecutiveMemoryRepository, Depends(require_repository)],
+) -> None:
+    if not repository.delete_decision(account.user_id, str(decision_id)):
+        raise HTTPException(status_code=404, detail={"code": "MEMORY_DECISION_NOT_FOUND"})
+
+
 @router.get("/decisions", response_model=list[MemoryDecision])
 def list_decisions(
     account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
@@ -431,6 +441,16 @@ def create_alias(
             ) from exc
         raise
     return MemoryAlias(**row)
+
+
+@router.delete("/observations/{observation_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_observation(
+    observation_id: UUID,
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[ExecutiveMemoryRepository, Depends(require_repository)],
+) -> None:
+    if not repository.delete_observation(account.user_id, str(observation_id)):
+        raise HTTPException(status_code=404, detail={"code": "MEMORY_OBSERVATION_NOT_FOUND"})
 
 
 @router.get("/observations", response_model=list[MemoryObservation])
