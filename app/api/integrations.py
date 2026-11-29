@@ -14,18 +14,78 @@ from app.schemas.phase5 import WebhookSubscriptionCreate
 router = APIRouter(tags=["integrations"])
 
 PROVIDERS = [
-    {"provider": "google_calendar", "category": "calendar", "mode": "OAuth", "status": "connector framework ready; OAuth credentials required"},
-    {"provider": "microsoft_calendar", "category": "calendar", "mode": "OAuth", "status": "connector framework ready; OAuth credentials required"},
-    {"provider": "gmail", "category": "email", "mode": "OAuth", "status": "connector framework ready; OAuth credentials required"},
-    {"provider": "microsoft_outlook", "category": "email", "mode": "OAuth", "status": "connector framework ready; OAuth credentials required"},
-    {"provider": "notion", "category": "task_project", "mode": "OAuth", "status": "connector framework ready; OAuth credentials required"},
-    {"provider": "asana", "category": "task_project", "mode": "OAuth", "status": "connector framework ready; OAuth credentials required"},
-    {"provider": "trello", "category": "task_project", "mode": "OAuth", "status": "connector framework ready; OAuth credentials required"},
-    {"provider": "jira", "category": "task_project", "mode": "OAuth", "status": "connector framework ready; OAuth credentials required"},
-    {"provider": "hubspot", "category": "crm", "mode": "OAuth", "status": "connector framework ready; OAuth credentials required"},
-    {"provider": "salesforce", "category": "crm", "mode": "OAuth", "status": "connector framework ready; OAuth credentials required"},
-    {"provider": "webhook", "category": "automation", "mode": "HMAC-signed HTTPS", "status": "available"},
-    {"provider": "mcp", "category": "ai_access", "mode": "Bearer-token JSON-RPC", "status": "available"},
+    {
+        "provider": "google_calendar",
+        "category": "calendar",
+        "mode": "OAuth",
+        "status": "connector framework ready; OAuth credentials required",
+    },
+    {
+        "provider": "microsoft_calendar",
+        "category": "calendar",
+        "mode": "OAuth",
+        "status": "connector framework ready; OAuth credentials required",
+    },
+    {
+        "provider": "gmail",
+        "category": "email",
+        "mode": "OAuth",
+        "status": "connector framework ready; OAuth credentials required",
+    },
+    {
+        "provider": "microsoft_outlook",
+        "category": "email",
+        "mode": "OAuth",
+        "status": "connector framework ready; OAuth credentials required",
+    },
+    {
+        "provider": "notion",
+        "category": "task_project",
+        "mode": "OAuth",
+        "status": "connector framework ready; OAuth credentials required",
+    },
+    {
+        "provider": "asana",
+        "category": "task_project",
+        "mode": "OAuth",
+        "status": "connector framework ready; OAuth credentials required",
+    },
+    {
+        "provider": "trello",
+        "category": "task_project",
+        "mode": "OAuth",
+        "status": "connector framework ready; OAuth credentials required",
+    },
+    {
+        "provider": "jira",
+        "category": "task_project",
+        "mode": "OAuth",
+        "status": "connector framework ready; OAuth credentials required",
+    },
+    {
+        "provider": "hubspot",
+        "category": "crm",
+        "mode": "OAuth",
+        "status": "connector framework ready; OAuth credentials required",
+    },
+    {
+        "provider": "salesforce",
+        "category": "crm",
+        "mode": "OAuth",
+        "status": "connector framework ready; OAuth credentials required",
+    },
+    {
+        "provider": "webhook",
+        "category": "automation",
+        "mode": "HMAC-signed HTTPS",
+        "status": "available",
+    },
+    {
+        "provider": "mcp",
+        "category": "ai_access",
+        "mode": "Bearer-token JSON-RPC",
+        "status": "available",
+    },
 ]
 
 
