@@ -36,11 +36,14 @@ class LibraryRepository:
         return response.json()
 
     def list_folders(self, owner_id: str) -> list[dict[str, Any]]:
-        return self._request(
-            "GET",
-            "/meeting_folders",
-            params={"select": "*", "owner_id": f"eq.{owner_id}", "order": "name.asc"},
-        ) or []
+        return (
+            self._request(
+                "GET",
+                "/meeting_folders",
+                params={"select": "*", "owner_id": f"eq.{owner_id}", "order": "name.asc"},
+            )
+            or []
+        )
 
     def create_folder(self, owner_id: str, name: str) -> dict[str, Any]:
         rows = self._request(
@@ -62,9 +65,7 @@ class LibraryRepository:
         )
         return bool(rows)
 
-    def set_meeting_folder(
-        self, owner_id: str, meeting_id: str, folder_id: str | None
-    ) -> bool:
+    def set_meeting_folder(self, owner_id: str, meeting_id: str, folder_id: str | None) -> bool:
         if folder_id is None:
             rows = self._request(
                 "DELETE",
@@ -87,11 +88,14 @@ class LibraryRepository:
         return bool(rows)
 
     def list_tags(self, owner_id: str) -> list[dict[str, Any]]:
-        return self._request(
-            "GET",
-            "/meeting_tags",
-            params={"select": "*", "owner_id": f"eq.{owner_id}", "order": "name.asc"},
-        ) or []
+        return (
+            self._request(
+                "GET",
+                "/meeting_tags",
+                params={"select": "*", "owner_id": f"eq.{owner_id}", "order": "name.asc"},
+            )
+            or []
+        )
 
     def create_tag(self, owner_id: str, name: str, color: str | None) -> dict[str, Any]:
         rows = self._request(
@@ -114,15 +118,18 @@ class LibraryRepository:
         return bool(rows)
 
     def list_meeting_tags(self, owner_id: str, meeting_id: str) -> list[dict[str, Any]]:
-        return self._request(
-            "GET",
-            "/meeting_tag_assignments",
-            params={
-                "select": "tag:meeting_tags(id,owner_id,name,color,created_at)",
-                "owner_id": f"eq.{owner_id}",
-                "meeting_id": f"eq.{meeting_id}",
-            },
-        ) or []
+        return (
+            self._request(
+                "GET",
+                "/meeting_tag_assignments",
+                params={
+                    "select": "tag:meeting_tags(id,owner_id,name,color,created_at)",
+                    "owner_id": f"eq.{owner_id}",
+                    "meeting_id": f"eq.{meeting_id}",
+                },
+            )
+            or []
+        )
 
     def assign_tag(self, owner_id: str, meeting_id: str, tag_id: str) -> bool:
         rows = self._request(
