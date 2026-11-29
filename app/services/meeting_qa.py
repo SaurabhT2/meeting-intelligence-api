@@ -1,8 +1,8 @@
-import httpx
 import json
 import re
 from typing import Any
 
+import httpx
 
 SYSTEM_PROMPT = """You are Meeting Intelligence, a source-grounded meeting assistant.
 Answer only from the supplied meeting evidence. Do not use outside knowledge or infer
