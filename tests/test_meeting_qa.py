@@ -175,3 +175,49 @@ def test_rank_evidence_preserves_source_order_when_no_terms_match():
     ]
 
     assert rank_evidence("What is the launch date?", evidence) == evidence
+
+
+def test_qa_prompt_caps_evidence_to_sixty_chunks():
+    import json
+
+    import httpx
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        payload = json.loads(request.content)
+        user_prompt = payload["messages"][1]["content"]
+        assert "[E59]" in user_prompt
+        assert "[E60]" not in user_prompt
+        response_content = json.dumps(
+            {
+                "answer": "Fact 0 is recorded.",
+                "citations": [{"evidence_id": "E0", "quote": "Fact 0"}],
+                "confidence": "high",
+            }
+        )
+        return httpx.Response(
+            200,
+            json={"choices": [{"message": {"content": response_content}}]},
+        )
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    service = MeetingQAService(
+        "http://ollama.local:11434/v1",
+        "qwen2.5:7b",
+        client=client,
+    )
+    evidence = [
+        {
+            "evidence_id": f"E{index}",
+            "meeting_id": "meeting-1",
+            "title": "Planning",
+            "start_seconds": float(index),
+            "end_seconds": float(index + 1),
+            "text": f"Fact {index}",
+        }
+        for index in range(70)
+    ]
+
+    result = service.answer("What is recorded?", evidence)
+
+    assert result["answer"] == "Fact 0 is recorded."
+    assert len(result["citations"]) == 1
