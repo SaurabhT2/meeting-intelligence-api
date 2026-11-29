@@ -104,6 +104,21 @@ class MeetingNotesJobRepository:
         )
         return rows[0] if rows else None
 
+    def get_human_notes(self, owner_id: str, meeting_id: str) -> list[dict[str, Any]]:
+        return (
+            self._request(
+                "GET",
+                "/meeting_human_notes",
+                params={
+                    "select": "body,start_seconds,created_at",
+                    "owner_id": f"eq.{owner_id}",
+                    "meeting_id": f"eq.{meeting_id}",
+                    "order": "created_at.asc",
+                },
+            )
+            or []
+        )
+
     def get_template(self, owner_id: str, template_id: str) -> dict[str, Any] | None:
         rows = self._request(
             "GET",
