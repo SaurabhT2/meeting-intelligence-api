@@ -10,7 +10,9 @@ class NotificationPreferencesUpdate(APIModel):
     timezone: str = Field(default="UTC", min_length=1, max_length=64)
     reminders_enabled: bool = True
     push_enabled: bool = False
-    reminder_lead_days: list[int] = Field(default_factory=lambda: [1, 0], min_length=1, max_length=5)
+    reminder_lead_days: list[int] = Field(
+        default_factory=lambda: [1, 0], min_length=1, max_length=5
+    )
 
     @field_validator("timezone")
     @classmethod
