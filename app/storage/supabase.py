@@ -86,6 +86,29 @@ class SupabaseStorage:
 
         return {"signed_url": signed_url, "token": token, "path": object_path}
 
+    def create_signed_download_url(
+        self, object_path: str, expires_in_seconds: int = 900
+    ) -> dict[str, Any]:
+        response = self._client.post(
+            f"/object/sign/{quote(self.bucket, safe='')}/{quote(object_path, safe='/')}",
+            json={"expiresIn": expires_in_seconds},
+        )
+        response.raise_for_status()
+        payload: Any = response.json()
+        if not isinstance(payload, dict):
+            raise RuntimeError("Supabase Storage returned an invalid signed-download response.")
+        raw_url = payload.get("signedURL") or payload.get("signedUrl") or payload.get("url")
+        if not isinstance(raw_url, str) or not raw_url:
+            raise RuntimeError("Supabase Storage did not return a signed download URL.")
+        base_url = str(self._client.base_url).rstrip("/")
+        if raw_url.startswith(("http://", "https://")):
+            signed_url = raw_url
+        elif raw_url.startswith("/"):
+            signed_url = f"{base_url}{raw_url}"
+        else:
+            signed_url = f"{base_url}/{raw_url.lstrip('/')}"
+        return {"signed_url": signed_url, "expires_in_seconds": expires_in_seconds}
+
     def object_exists(self, object_path: str) -> bool:
         response = self._client.head(
             f"/object/info/{quote(self.bucket, safe='')}/{quote(object_path, safe='/')}"
