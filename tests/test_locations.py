@@ -212,3 +212,33 @@ def test_disabling_global_exact_revokes_meeting_exact_consent() -> None:
     assert result["allow_exact"] is False
     assert patched_meeting_consent
     client.close()
+
+def test_location_meeting_picker_is_owner_scoped() -> None:
+    owner_id = str(uuid4())
+    meeting_id = str(uuid4())
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.method == "GET"
+        assert request.url.path.endswith("/meetings")
+        assert request.url.params.get("owner_id") == f"eq.{owner_id}"
+        assert request.url.params.get("limit") == "100"
+        return httpx.Response(
+            200,
+            json=[{
+                "id": meeting_id,
+                "title": "Customer review",
+                "started_at": datetime.now(UTC).isoformat(),
+                "ended_at": None,
+                "source": "android",
+            }],
+        )
+
+    client = httpx.Client(
+        base_url="https://supabase.test/rest/v1",
+        transport=httpx.MockTransport(handler),
+    )
+    repository = LocationRepository("https://supabase.test", "service-role-test", client=client)
+    rows = repository.list_meetings(owner_id)
+    assert len(rows) == 1
+    assert rows[0]["id"] == meeting_id
+    client.close()
