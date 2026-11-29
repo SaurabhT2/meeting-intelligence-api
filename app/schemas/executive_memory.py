@@ -120,6 +120,7 @@ class MemoryDecisionCreate(APIModel):
     evidence_start_seconds: float | None = Field(default=None, ge=0)
     evidence_end_seconds: float | None = Field(default=None, ge=0)
     change_note: str | None = Field(default=None, max_length=2000)
+    entity_id: UUID | None = None
 
     @model_validator(mode="after")
     def validate_evidence_range(self) -> "MemoryDecisionCreate":
@@ -154,6 +155,7 @@ class MemoryDecisionRevisionCreate(APIModel):
                 self.decision_text,
                 self.status,
                 self.change_note,
+                self.entity_id,
                 self.source_meeting_id,
                 self.source_transcript_id,
                 self.evidence_start_seconds,
@@ -206,6 +208,7 @@ class MemoryDecisionRevision(APIModel):
     title: str
     decision_text: str
     status: Literal["proposed", "accepted", "rejected", "superseded", "reversed", "implemented"]
+    entity_id: UUID | None = None
     change_note: str | None = None
     source_meeting_id: UUID | None = None
     source_transcript_id: UUID | None = None
