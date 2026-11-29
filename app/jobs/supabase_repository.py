@@ -460,4 +460,3 @@ class SupabaseJobRepository(JobRepository):
             }
             for row in rows or []
         ]
-
