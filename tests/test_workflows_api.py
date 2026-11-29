@@ -7,12 +7,15 @@ client = TestClient(app)
 
 
 def test_workflow_routes_require_authentication() -> None:
-    for method, path in (
+    routes = (
         ("get", "/api/v1/workflows/actions"),
         ("get", "/api/v1/workflows/approvals"),
         ("get", "/api/v1/workflows/audit"),
-    ):
-        response = getattr(client, method)(path)
+        ("post", "/api/v1/workflows/actions"),
+        ("post", "/api/v1/workflows/approvals/00000000-0000-0000-0000-000000000001/decision"),
+    )
+    for method, path in routes:
+        response = getattr(client, method)(path, json={} if method == "post" else None)
         assert response.status_code == 401
 
 
