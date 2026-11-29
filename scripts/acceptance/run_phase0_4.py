@@ -50,8 +50,10 @@ def run_check(
     show_command: bool = True,
 ) -> dict[str, Any]:
     started = time.monotonic()
-    print(f"\n=== {name} ===", flush=True)
-    if show_command:\n        print("$ " + " ".join(command), flush=True)
+    print(f"
+=== {name} ===", flush=True)
+    if show_command:
+        print("$ " + " ".join(command), flush=True)
     try:
         completed = subprocess.run(
             command,
@@ -87,7 +89,9 @@ def run_database_check(required: bool) -> dict[str, Any]:
 
 
 def run_android_checks(required: bool) -> list[dict[str, Any]]:
-    repo_value = os.environ.get(\n        "ANDROID_REPO", str(ROOT.parent / "voice-transcriber-android")\n    ).strip()
+    repo_value = os.environ.get(
+        "ANDROID_REPO", str(ROOT.parent / "voice-transcriber-android")
+    ).strip()
     if not repo_value:
         status = "failed" if required else "blocked"
         return [
@@ -142,7 +146,9 @@ def run_android_checks(required: bool) -> list[dict[str, Any]]:
 
 
 def run_web_checks(required: bool) -> dict[str, Any]:
-    repo_value = os.environ.get(\n        "WEB_REPO", str(ROOT.parent / "whisper-platform-web")\n    ).strip()
+    repo_value = os.environ.get(
+        "WEB_REPO", str(ROOT.parent / "whisper-platform-web")
+    ).strip()
     if not repo_value:
         status = "failed" if required else "blocked"
         return result("Web browser E2E", status, "WEB_REPO is not configured.")
@@ -202,8 +208,10 @@ def main() -> int:
     }
     report_path = (ROOT / args.report).resolve()
     report_path.parent.mkdir(parents=True, exist_ok=True)
-    report_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
-    print("\n=== Acceptance summary ===")
+    report_path.write_text(json.dumps(report, indent=2) + "
+", encoding="utf-8")
+    print("
+=== Acceptance summary ===")
     print(json.dumps(summary, indent=2))
     print(f"Report: {report_path}")
     return 1 if summary["failed"] else 0
