@@ -1,4 +1,5 @@
 from datetime import UTC, datetime
+import re
 from typing import Any
 
 import httpx
@@ -340,6 +341,54 @@ class ExecutiveMemoryRepository:
                 return []
             params["id"] = "in.(" + ",".join(timeline_ids) + ")"
         return self._request("GET", "/interaction_timeline", params=params) or []
+
+    def search_memory(
+        self, owner_id: str, query: str, limit: int = 25
+    ) -> dict[str, list[dict[str, Any]]]:
+        cleaned = re.sub(r"[%*(),\\\\]", " ", query)
+        cleaned = " ".join(cleaned.split())
+        if len(cleaned) < 2:
+            return {"observations": [], "decisions": [], "timeline": []}
+        pattern = f"*{cleaned}*"
+        safe_limit = min(max(limit, 1), 50)
+        observations = self._request(
+            "GET",
+            "/memory_observations",
+            params={
+                "select": "*",
+                "owner_id": f"eq.{owner_id}",
+                "content": f"ilike.{pattern}",
+                "order": "created_at.desc",
+                "limit": str(safe_limit),
+            },
+        ) or []
+        decisions = self._request(
+            "GET",
+            "/memory_decisions",
+            params={
+                "select": "*",
+                "owner_id": f"eq.{owner_id}",
+                "or": f"(title.ilike.{pattern},decision_text.ilike.{pattern})",
+                "order": "updated_at.desc",
+                "limit": str(safe_limit),
+            },
+        ) or []
+        timeline = self._request(
+            "GET",
+            "/interaction_timeline",
+            params={
+                "select": "*",
+                "owner_id": f"eq.{owner_id}",
+                "summary": f"ilike.{pattern}",
+                "order": "occurred_at.desc.nullslast,created_at.desc",
+                "limit": str(safe_limit),
+            },
+        ) or []
+        return {
+            "observations": observations,
+            "decisions": decisions,
+            "timeline": timeline,
+        }
 
     def list_decisions(
         self, owner_id: str, status: str | None = None, limit: int = 100
