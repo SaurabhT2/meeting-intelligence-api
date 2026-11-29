@@ -538,6 +538,55 @@ class ExecutiveMemoryRepository:
             params["id"] = "in.(" + ",".join(timeline_ids) + ")"
         return self._request("GET", "/interaction_timeline", params=params) or []
 
+    def get_entity_context(
+        self, owner_id: str, entity_id: str, limit: int = 50
+    ) -> dict[str, Any] | None:
+        entity = self.get_entity(owner_id, entity_id)
+        if not entity:
+            return None
+        safe_limit = min(max(limit, 1), 100)
+        observations = (
+            self._request(
+                "GET",
+                "/memory_observations",
+                params={
+                    "select": "*",
+                    "owner_id": f"eq.{owner_id}",
+                    "entity_id": f"eq.{entity_id}",
+                    "review_state": "in.(confirmed,corrected)",
+                    "order": "created_at.desc",
+                    "limit": str(safe_limit),
+                },
+            )
+            or []
+        )
+        decisions = (
+            self._request(
+                "GET",
+                "/memory_decisions",
+                params={
+                    "select": "*",
+                    "owner_id": f"eq.{owner_id}",
+                    "entity_id": f"eq.{entity_id}",
+                    "status": "in.(proposed,accepted,implemented)",
+                    "order": "updated_at.desc",
+                    "limit": str(safe_limit),
+                },
+            )
+            or []
+        )
+        relationships = self.list_relationships(owner_id, entity_id, safe_limit)
+        timeline = self.list_timeline(owner_id, entity_id, safe_limit)
+        aliases = self.list_aliases(owner_id, entity_id)
+        return {
+            "entity": entity,
+            "aliases": aliases,
+            "observations": observations,
+            "decisions": decisions,
+            "relationships": relationships,
+            "recent_interactions": timeline,
+        }
+
     def search_memory(
         self, owner_id: str, query: str, limit: int = 25
     ) -> dict[str, list[dict[str, Any]]]:
