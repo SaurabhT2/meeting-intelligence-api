@@ -8,6 +8,7 @@ from app.core.config import get_settings
 from app.jobs.executive_memory_repository import ExecutiveMemoryRepository
 from app.schemas.account import AuthenticatedAccount
 from app.schemas.executive_memory import (
+    InteractionTimelineEntry,
     MemoryAlias,
     MemoryAliasCreate,
     MemoryEntity,
@@ -17,7 +18,6 @@ from app.schemas.executive_memory import (
     MemoryObservationReview,
     MemoryRelationship,
     MemoryRelationshipCreate,
-    InteractionTimelineEntry,
 )
 
 router = APIRouter(tags=["executive-memory"])
@@ -46,7 +46,6 @@ def require_repository(
             status_code=503, detail={"code": "EXECUTIVE_MEMORY_STORE_REQUIRED"}
         )
     return repository
-
 
 @router.get("/entities", response_model=list[MemoryEntity])
 def list_entities(
