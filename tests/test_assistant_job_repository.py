@@ -67,9 +67,7 @@ def test_vector_chunk_search_is_owner_and_meeting_scoped():
         transport=httpx.MockTransport(handler),
     )
     repository = MeetingAssistantJobRepository("https://supabase.local", "service-role", client)
-    results = repository.search_chunks(
-        "owner-3", [0.1] * 768, "nomic-embed-text", ["meeting-3"]
-    )
+    results = repository.search_chunks("owner-3", [0.1] * 768, "nomic-embed-text", ["meeting-3"])
 
     assert results[0]["text"] == "A grounded decision."
     assert results[0]["similarity"] == 0.91
