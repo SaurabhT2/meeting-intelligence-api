@@ -89,3 +89,9 @@ def test_memory_record_deletion_requires_authentication() -> None:
 
 def test_full_memory_deletion_requires_authentication() -> None:
     assert client.delete("/api/v1/memory").status_code == 401
+
+
+def test_executive_memory_retention_policy_requires_authentication() -> None:
+    response = client.get("/api/v1/memory/retention")
+    assert response.status_code == 401
+    assert response.json()["detail"]["code"] == "AUTHENTICATION_REQUIRED"
