@@ -488,6 +488,7 @@ def review_observation(
         payload.review_state,
         payload.content,
         str(payload.entity_id) if payload.entity_id else None,
+        payload.clear_entity,
     )
     if row is None:
         raise HTTPException(status_code=404, detail={"code": "MEMORY_OBSERVATION_NOT_FOUND"})
