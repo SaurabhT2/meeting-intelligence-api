@@ -131,4 +131,3 @@ def test_confirmed_observation_links_its_timeline_to_selected_entity() -> None:
         "timeline_id": "timeline-a",
         "entity_id": "entity-a",
     }
-
