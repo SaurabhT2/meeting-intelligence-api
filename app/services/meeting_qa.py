@@ -81,6 +81,7 @@ def rank_evidence(
     scored.sort(key=lambda item: (-item[0], item[1]))
     return [item for _, _, item in scored[:limit]]
 
+
 SYSTEM_PROMPT = """You are Meeting Intelligence, a source-grounded meeting assistant.
 Answer only from the supplied meeting evidence. Do not use outside knowledge or infer
 unstated facts. Every factual claim must be supported by one or more supplied evidence IDs.
