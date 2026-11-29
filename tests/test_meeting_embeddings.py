@@ -76,3 +76,21 @@ def test_fuse_evidence_combines_lexical_and_semantic_rankings():
     assert len(fused) == 3
     assert fused[0]["evidence_id"] == "m1:1"
     assert {item["evidence_id"] for item in fused} == {"m1:0", "m1:1", "m2:0"}
+
+
+def test_fuse_evidence_keeps_semantic_results_when_lexical_retrieval_is_empty():
+    semantic = [
+        {
+            "evidence_id": "meeting-7:2",
+            "meeting_id": "meeting-7",
+            "title": "Delivery review",
+            "start_seconds": 42.0,
+            "end_seconds": 48.0,
+            "text": "We agreed to ship Friday.",
+            "similarity": 0.94,
+        }
+    ]
+
+    fused = fuse_evidence([], semantic)
+
+    assert fused == semantic
