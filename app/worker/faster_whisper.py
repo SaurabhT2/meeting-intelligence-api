@@ -97,12 +97,15 @@ class FasterWhisperProcessor(TranscriptionProcessor):
                     language=claimed.job.language or self.default_language,
                     beam_size=5,
                     use_vad=True,
+                    initial_prompt=claimed.job.initial_prompt,
+                    word_timestamps=True,
                 )
                 serialized_segments = [
                     {
                         "start": float(segment.start),
                         "end": float(segment.end),
                         "text": segment.text.strip(),
+                        "words": segment.words or [],
                     }
                     for segment in segments_iter
                 ]
