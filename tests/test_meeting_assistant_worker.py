@@ -75,3 +75,40 @@ def test_assistant_worker_uses_owner_scoped_meeting_evidence(monkeypatch):
     assert queue.completed[0][0:2] == ("job-1", "worker-1")
     assert queue.completed[0][2]["answer"] == "Friday."
     assert queue.failed == []
+
+
+def test_assistant_worker_does_not_expose_inference_exception_details(monkeypatch):
+    from app.worker import meeting_assistant
+
+    monkeypatch.setattr(
+        meeting_assistant,
+        "get_settings",
+        lambda: SimpleNamespace(
+            worker_lease_seconds=300,
+            worker_heartbeat_seconds=60,
+            worker_retry_delay_seconds=30,
+        ),
+    )
+
+    class FailingQAService:
+        def answer(self, question, evidence, model_override=None):
+            raise RuntimeError("internal endpoint contained secret-bearing detail")
+
+    queue = FakeQueue(
+        ClaimedMeetingAssistantJob(
+            job_id="job-2",
+            owner_id="owner-1",
+            meeting_ids=["meeting-1"],
+            question="When will we ship?",
+            requested_model=None,
+            attempt_count=1,
+            max_attempts=3,
+        )
+    )
+    worker = MeetingAssistantWorker(
+        queue, FakeMeetings(), FailingQAService(), worker_id="worker-2"
+    )
+
+    assert worker.run_once() is True
+    assert queue.failed[0][2] == "MEETING_ASSISTANT_INFERENCE_FAILED"
+    assert "secret-bearing" not in queue.failed[0][2]
