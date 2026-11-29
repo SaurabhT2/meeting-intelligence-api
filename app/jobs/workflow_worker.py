@@ -6,7 +6,6 @@ import os
 import socket
 import time
 from ipaddress import ip_address
-from typing import Any
 from urllib.parse import urlsplit
 
 import httpx
