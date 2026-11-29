@@ -118,9 +118,7 @@ class MeetingAssistantWorker:
                         claimed.meeting_ids,
                         limit=60,
                     )
-                    chunk_lookup = {
-                        str(chunk["evidence_id"]): chunk for chunk in evidence
-                    }
+                    chunk_lookup = {str(chunk["evidence_id"]): chunk for chunk in evidence}
                     semantic = [
                         {**row, "text": chunk_lookup[str(row["evidence_id"])]["text"]}
                         for row in semantic_rows
