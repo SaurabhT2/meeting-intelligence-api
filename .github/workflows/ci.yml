@@ -36,7 +36,7 @@ jobs:
         run: pytest
 
       - name: Package Git-free Windows GPU worker
-        if: github.event_name == 'push' && (github.ref == 'refs/heads/feature/m2-unified-local-agent' || github.ref == 'refs/heads/feature/phase3-conversational-intelligence')
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/feature/m2-unified-local-agent' || github.ref == 'refs/heads/feature/phase3-conversational-intelligence' || github.ref == 'refs/heads/feature/phase4-5-executive-memory-agents')
         shell: bash
         run: |
           set -euo pipefail
@@ -50,7 +50,7 @@ jobs:
           zip -qr ../../meeting-workspace-local-agent.zip .
 
       - name: Upload Git-free Windows GPU worker
-        if: github.event_name == 'push' && (github.ref == 'refs/heads/feature/m2-unified-local-agent' || github.ref == 'refs/heads/feature/phase3-conversational-intelligence')
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/feature/m2-unified-local-agent' || github.ref == 'refs/heads/feature/phase3-conversational-intelligence' || github.ref == 'refs/heads/feature/phase4-5-executive-memory-agents')
         uses: actions/upload-artifact@v4
         with:
           name: meeting-workspace-local-agent
