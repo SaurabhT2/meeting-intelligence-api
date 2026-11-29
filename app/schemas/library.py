@@ -113,3 +113,14 @@ class TranscriptUpdate(APIModel):
 class TranscriptUpdateResponse(APIModel):
     transcript_id: UUID
     updated_at: datetime
+
+class MeetingIntelligencePreferences(APIModel):
+    owner_id: UUID
+    auto_generate_notes: bool = False
+    default_template_id: UUID | None = None
+    updated_at: datetime
+
+
+class MeetingIntelligencePreferencesUpdate(APIModel):
+    auto_generate_notes: bool
+    default_template_id: UUID | None = None
