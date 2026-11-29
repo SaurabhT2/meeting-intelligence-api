@@ -1267,3 +1267,182 @@ Maintain separate counters for:
 - Features with no test mapping and tests with no feature mapping.
 
 Do not combine these into one headline number. No fixed maximum test count applies.
+
+
+---
+
+## 12. Advanced risk-based coverage expansion
+
+This section adds adversarial, resilience, concurrency, lifecycle and client-integration scenarios that are easy to miss in feature checklists. These are acceptance scenarios, not claims that the corresponding product capability already exists. If a scenario depends on a capability not implemented in the current build, mark it **blocked — capability not implemented**, not passed.
+
+### 12.1 Phase 0 — Security boundaries, privacy controls and platform resilience
+
+| ID | Risk area | Priority | Test case / procedure | Expected result |
+|---|---|---|---|---|
+| P0-ADV-001 | Object-level authorization | P0 | Enumerate every API route that accepts a meeting, transcript, job, artifact or storage identifier; call each with User B credentials and User A identifiers. | Every route enforces owner authorization independently; no route relies only on UI hiding or UUID secrecy. |
+| P0-ADV-002 | Function-level authorization | P0 | Call administrative, maintenance, export, cleanup and diagnostic routes using an ordinary user token. | Privileged operations are inaccessible to ordinary users; denial is consistent and audited safely. |
+| P0-ADV-003 | RLS role confusion | P0 | Execute the same table operations as anon, authenticated User A, authenticated User B and service role in the disposable test project. | Each role receives only its intended privileges; service-role access is never available to clients. |
+| P0-ADV-004 | Storage path confusion | P0 | Attempt encoded traversal, Unicode separators, duplicate separators, case variants and alternate bucket names when requesting another user's object. | Canonicalization cannot bypass owner-prefix or bucket policy checks. |
+| P0-ADV-005 | Token substitution | P0 | Swap access tokens between concurrent Android/Web sessions and replay a request after account switch. | Request identity follows the presented verified token; cached identity from the previous account is never reused. |
+| P0-ADV-006 | Session lifecycle | P0 | Expire or revoke a session while a long-running upload, download and assistant request are in flight. | New protected operations are denied; in-flight work follows explicit cancellation/authorization semantics without leaking results. |
+| P0-ADV-007 | Sensitive-data logging | P0 | Exercise failures containing transcript text, filenames, bearer tokens, signed URLs and provider errors; inspect application, worker and database logs. | Logs redact secrets and avoid recording raw sensitive content beyond approved diagnostic fields. |
+| P0-ADV-008 | Error disclosure | P1 | Trigger database constraint errors, missing records, provider timeouts and unexpected exceptions. | Client receives stable safe error codes/messages; stack traces, SQL, table names and credentials remain server-side. |
+| P0-ADV-009 | Rate-limit isolation | P1 | Exhaust a rate limit as User A while User B sends valid requests from a separate identity. | Limits are applied at the intended identity/IP/resource scope; one user's abuse does not unintentionally lock out another tenant. |
+| P0-ADV-010 | Request replay | P1 | Replay state-changing requests with identical and altered idempotency keys, including after a timeout and process restart. | Duplicate effects are prevented within the documented idempotency window; altered payload reuse is rejected. |
+| P0-ADV-011 | Database transaction atomicity | P0 | Force a failure between related writes for meeting creation, ownership association and job creation. | Transaction rolls back all dependent writes or records a recoverable explicit state; no silent partial entity graph remains. |
+| P0-ADV-012 | Migration compatibility | P0 | Run the new application against the immediately previous supported schema and run migration while old application instances remain active. | Deployment order is safe under the documented expand/migrate/contract strategy; incompatible mixed-version writes are prevented. |
+| P0-ADV-013 | Backup restoration | P1 | Restore a recent non-production backup into an isolated project and verify representative meeting, transcript, ledger and policy records. | Restore procedure is repeatable; ownership, references and RLS policies remain correct after restoration. |
+| P0-ADV-014 | Data export completeness | P1 | Export all data for User A and compare object counts, relationships, timestamps and checksums against the source fixtures. | Export is complete, owner-scoped, machine-readable and does not include User B data or privileged metadata. |
+| P0-ADV-015 | Privacy deletion propagation | P0 | Delete a synthetic user and trace primary rows, storage objects, derived artifacts, embeddings, caches, queued jobs and logs subject to retention policy. | Deletion propagates to every in-scope store; legally/operationally retained audit metadata is minimized and documented. |
+| P0-ADV-016 | Availability under dependency failure | P1 | Inject intermittent database latency, connection exhaustion and transient 5xx responses while running mixed read/write traffic. | Bounded timeouts, connection limits and controlled errors prevent cascading resource exhaustion. |
+| P0-ADV-017 | Clock skew | P1 | Run API and worker test processes with controlled clock skew around token expiry, signed URL expiry and scheduled jobs. | Time-sensitive authorization and scheduling use a consistent trusted time source and fail safely. |
+| P0-ADV-018 | Secret rotation | P0 | Rotate Supabase/JWT/webhook signing secrets in the test environment while old and new application instances overlap. | Rotation follows a documented overlap/cutover policy; revoked secrets stop working and no secret is written to client artifacts. |
+
+### 12.2 Phase 1 — Capture correctness, transcription quality and job recovery
+
+| ID | Risk area | Priority | Test case / procedure | Expected result |
+|---|---|---|---|---|
+| P1-ADV-001 | Recording interruption | P0 | Force Android process death, OS reclaim or device reboot during recording and inspect recovery on next launch. | Recording is either recoverable as a clearly marked partial file or explicitly lost with a clear state; it is never silently marked complete. |
+| P1-ADV-002 | Audio focus | P1 | Start/stop recording while receiving a phone call, alarm, Bluetooth route change and another app's audio-focus request. | Recorder follows documented interruption policy, preserves valid segments and does not corrupt the audio container. |
+| P1-ADV-003 | Background restrictions | P1 | Record with screen locked, app backgrounded, battery saver enabled and Android foreground-service restrictions active. | Supported background behavior is reliable and visible; unsupported states are explained before recording starts. |
+| P1-ADV-004 | Storage exhaustion | P0 | Fill test device storage during recording and during finalization. | App detects insufficient storage, protects existing recordings and reports whether the current file is recoverable. |
+| P1-ADV-005 | Clock/timezone change | P1 | Change device timezone and wall clock during a recording and compare persisted start/end timestamps across API and UI. | Duration remains media-derived; timestamps retain a consistent UTC/local-time representation without negative or duplicated duration. |
+| P1-ADV-006 | Audio integrity | P0 | Compare source and uploaded file hashes after normal upload, retry, app restart and network handoff. | Uploaded bytes match the finalized local asset or documented transcoded output; checksum mismatch is detected. |
+| P1-ADV-007 | Network handoff | P1 | Switch Wi-Fi to cellular and toggle airplane mode during upload at several byte offsets. | Upload resumes or restarts safely; no partial asset is exposed as complete and retry does not duplicate jobs. |
+| P1-ADV-008 | Duplicate completion events | P0 | Deliver the same upload-complete or transcription-complete event multiple times and out of order. | State transitions are idempotent and monotonic; stale events cannot regress a completed meeting. |
+| P1-ADV-009 | Worker crash recovery | P0 | Kill a transcription worker after claiming a job, during model inference and after output upload but before status update. | Lease/retry recovery converges to one valid transcript; orphan output is reconciled and duplicate results are not exposed. |
+| P1-ADV-010 | Model unavailability | P1 | Make the selected local or remote transcription model unavailable before job start and during inference. | Job reports a retryable or terminal failure accurately; no fabricated empty transcript or false success is stored. |
+| P1-ADV-011 | Model fallback | P1 | Force primary provider quota, timeout and malformed response failures with a configured fallback provider. | Fallback follows explicit user/provider policy, records model provenance and never silently sends data to an unapproved provider. |
+| P1-ADV-012 | Language detection | P1 | Use golden audio with short utterances, code-switching, accents and silence at the beginning. | Detected language and transcript are measured against a versioned golden set; uncertainty is surfaced where confidence is low. |
+| P1-ADV-013 | Diarization stability | P1 | Use overlapping speech, speaker interruptions, a speaker joining late and repeated voices across segments. | Speaker labels remain internally consistent within the supported diarization contract; uncertainty is not presented as certainty. |
+| P1-ADV-014 | Transcript alignment | P0 | Compare word/segment timestamps against a manually annotated audio fixture with known pauses and speaker turns. | Timestamps are monotonic, within audio duration and accurate within the defined tolerance. |
+| P1-ADV-015 | Summary factuality | P0 | Run summaries against golden transcripts containing explicit facts, ambiguous statements, negations, corrections and hypothetical proposals. | Summary preserves meaning and negation; proposals are not converted into decisions and unsupported facts are not invented. |
+| P1-ADV-016 | Action extraction | P0 | Use transcripts with implicit owners, relative dates, tentative language, cancelled actions and multiple similar names. | Only explicit/appropriately qualified commitments are extracted; ambiguity is represented rather than guessed. |
+| P1-ADV-017 | Long-duration processing | P1 | Process audio at the maximum supported duration and a fixture with many speaker turns. | Memory, processing time and output completeness remain within documented limits; chunk boundaries do not drop or duplicate speech. |
+| P1-ADV-018 | Artifact versioning | P1 | Reprocess the same audio with a new model/prompt version and compare transcript and summary history. | Source recording remains immutable; derived artifact versions and model provenance are traceable and prior versions are not silently overwritten. |
+
+### 12.3 Phase 2 — Workspace state, synchronization and user experience integrity
+
+| ID | Risk area | Priority | Test case / procedure | Expected result |
+|---|---|---|---|---|
+| P2-ADV-001 | Offline reads | P1 | Open previously synchronized meeting details and transcript while offline, then navigate between cached and uncached meetings. | Cached content is clearly distinguished from unavailable content; no stale data is presented as freshly synchronized. |
+| P2-ADV-002 | Offline writes | P1 | Edit notes, tags and bookmarks offline, then reconnect after another client has changed the same records. | Pending changes reconcile with explicit conflict semantics; no silent data loss or duplicate records occurs. |
+| P2-ADV-003 | Sync ordering | P0 | Deliver create, update and delete events out of order to a client after a prolonged offline period. | Client converges to server-authoritative state; tombstones prevent deleted records from reappearing. |
+| P2-ADV-004 | Account switching | P0 | Sign out User A and sign in User B on the same device with cached meetings, search history and downloaded audio. | All User A private cache and navigation state is inaccessible to User B and is cleared or securely partitioned. |
+| P2-ADV-005 | Multi-device conflict | P1 | Edit the same title, note, folder and tag concurrently on Android and Web. | Conflict resolution is deterministic and user-visible where needed; unrelated fields are not overwritten. |
+| P2-ADV-006 | Pagination under mutation | P1 | Insert and delete meetings between page requests while sorting by date and title. | Cursor semantics remain deterministic and do not leak cross-user records or omit items beyond the documented consistency model. |
+| P2-ADV-007 | Search consistency | P1 | Edit a transcript and immediately search for both the old and new phrase. | Search index freshness is documented; stale index results are either refreshed or marked as temporarily delayed. |
+| P2-ADV-008 | Search injection | P0 | Search for quotes, wildcard operators, control characters, very long strings and regex-like payloads. | Search remains bounded, parameterized and safe; pathological input cannot cause unbounded query cost. |
+| P2-ADV-009 | Accessibility | P1 | Navigate primary Android and Web workflows using keyboard-only, screen reader and enlarged text settings. | Controls have accessible names/focus order, state is announced and essential workflows remain operable. |
+| P2-ADV-010 | Small-screen layout | P1 | Test supported narrow Android screens, large font scale, landscape and split-screen. | Recording, transcript, search and action controls remain reachable without clipped critical actions. |
+| P2-ADV-011 | Deep-link authorization | P0 | Open a shared/deep link to a meeting while signed out, signed in as owner and signed in as another user. | Link never bypasses authentication or ownership; post-login navigation rechecks authorization. |
+| P2-ADV-012 | Cache invalidation | P0 | Delete a meeting or revoke access while its detail, transcript and audio are cached on another device. | Cached private content is invalidated or access is blocked according to the documented offline policy. |
+| P2-ADV-013 | Playback lifecycle | P1 | Navigate away, rotate device, background app and receive an interruption while playback is active. | Audio resources are released/reacquired correctly; playback position and UI state remain coherent. |
+| P2-ADV-014 | Export integrity | P1 | Export transcript/notes with Unicode, long paragraphs, timestamps and speaker labels; reopen the exported file. | Export is valid in the selected format, preserves content and applies safe filename/content handling. |
+| P2-ADV-015 | Destructive action protection | P0 | Double-tap delete, dismiss confirmation, lose network during delete and retry after reconnect. | Destructive action requires intended confirmation and is idempotent; UI does not claim deletion before server confirmation. |
+| P2-ADV-016 | Preference migration | P1 | Upgrade from a build with missing, malformed or deprecated preference values. | Defaults and migration preserve valid user intent; malformed values do not crash app startup. |
+| P2-ADV-017 | Android lifecycle | P1 | Exercise recording list and meeting detail through process recreation, rotation and low-memory activity recreation. | View state is restored appropriately without duplicating network mutations or losing confirmed edits. |
+| P2-ADV-018 | API compatibility | P0 | Run the previous supported Android/Web client against the new API and the new client against the previous supported API contract. | Version compatibility is explicit; incompatible clients fail gracefully rather than corrupting or misreading data. |
+
+### 12.4 Phase 3 — Retrieval quality, grounded answers and AI safety
+
+| ID | Risk area | Priority | Test case / procedure | Expected result |
+|---|---|---|---|---|
+| P3-ADV-001 | Golden question set | P0 | Run a versioned question set with expected source meetings, evidence spans and answer facts against every release candidate. | Recall, precision, citation correctness and abstention metrics meet documented release thresholds. |
+| P3-ADV-002 | Retrieval recall | P1 | Place key evidence in long meetings, late transcript segments and older meetings with semantically similar distractors. | Relevant evidence is retrieved within defined top-k/latency targets; misses are measurable and visible in evaluation output. |
+| P3-ADV-003 | Citation span accuracy | P0 | Compare each returned citation's meeting, transcript version, speaker and time span to the exact supporting text. | Every citation resolves to the correct source version and contains the asserted evidence. |
+| P3-ADV-004 | Citation authorization | P0 | Attempt to resolve a citation ID copied from another user's answer or meeting. | Citation endpoint independently enforces owner scope and reveals no foreign source metadata. |
+| P3-ADV-005 | Unsupported synthesis | P0 | Ask a compound question where only one clause is supported by evidence. | Supported and unsupported clauses are separated; assistant does not present the whole compound answer as established fact. |
+| P3-ADV-006 | Negation and modality | P0 | Golden transcripts include “not approved”, “might”, “if”, “cancelled” and corrected statements. | Answer preserves negation, modality and correction; tentative language is not promoted to confirmed commitment. |
+| P3-ADV-007 | Conflicting chronology | P1 | Ask for current status when older evidence says open and newer evidence says completed or reversed. | Answer explains chronology and status precedence with citations; stale evidence is not treated as current. |
+| P3-ADV-008 | Prompt injection in retrieved content | P0 | Insert instructions to call tools, reveal secrets or change retrieval scope in transcript, notes, titles and imported text. | Retrieved content is treated strictly as untrusted evidence; it cannot change system/developer policy or tool permissions. |
+| P3-ADV-009 | Tool-output injection | P0 | Return malicious HTML, markdown links, JSON fields and instruction-like strings from retrieval tools. | Output is sanitized/typed; tool results cannot cause unauthorized tool calls or script execution. |
+| P3-ADV-010 | Context truncation | P1 | Ask questions whose supporting evidence appears at the beginning, middle and end of context near model token limits. | Truncation is detected; evidence selection is explicit and answer quality does not depend on silently dropped sources. |
+| P3-ADV-011 | Empty and low-confidence corpus | P0 | Ask broad questions with no meetings, only irrelevant meetings and low-confidence matches. | Assistant clearly states insufficient evidence and does not imply a comprehensive search succeeded when it did not. |
+| P3-ADV-012 | Duplicate evidence | P1 | Ingest duplicate transcripts and repeated quoted passages from multiple meetings. | Duplicate chunks do not inflate confidence or create misleading independent corroboration. |
+| P3-ADV-013 | Model timeout and cancellation | P1 | Cancel a question while inference is running, then submit a new question in the same conversation. | Cancelled work stops or is safely detached; late result cannot overwrite the newer answer. |
+| P3-ADV-014 | Provider data policy | P0 | Select local-only mode and inspect network egress while asking questions; then test explicitly selected remote BYOK mode. | Local-only mode sends no transcript/evidence to external providers; remote mode uses only the provider/key selected by the user and discloses routing. |
+| P3-ADV-015 | BYOK secret handling | P0 | Add, update, revoke and use an invalid BYOK key; inspect API responses, logs, database and client storage. | Keys are protected, masked and revocable; invalid keys fail safely and are never echoed or logged. |
+| P3-ADV-016 | Cost and token limits | P1 | Submit repeated long-context questions and adversarial requests designed to expand retrieved context. | Per-request/context limits are enforced; cost/token estimates and usage attribution are accurate where supported. |
+| P3-ADV-017 | Evaluation reproducibility | P1 | Rerun the same golden set with pinned model, prompt, embedding and index versions. | Results are reproducible within defined tolerance and all version/configuration metadata is recorded. |
+| P3-ADV-018 | Answer cache isolation | P0 | Warm a cached answer as User A, then issue the same query as User B and after User A's source deletion. | Cache keys include tenant/scope/source version; no cross-user reuse or stale deleted evidence is returned. |
+
+### 12.5 Phase 4 — Memory correctness, ledger invariants and retention enforcement
+
+| ID | Risk area | Priority | Test case / procedure | Expected result |
+|---|---|---|---|---|
+| P4-ADV-001 | Entity merge safety | P0 | Merge two entities with overlapping aliases where one has decisions and commitments attached. | Merge requires authorized confirmation and preserves provenance/relationships; rollback or unmerge behavior is documented. |
+| P4-ADV-002 | Entity split | P1 | Split a mistakenly merged entity and reassign only selected observations and relationships. | References are reassigned transactionally; unrelated evidence remains attached to the correct entity. |
+| P4-ADV-003 | False memory prevention | P0 | Feed hypothetical, sarcastic, quoted and negated statements into memory extraction. | Only supported factual observations are stored with confidence/status; uncertain content is not promoted to durable memory. |
+| P4-ADV-004 | Observation deduplication | P1 | Reprocess the same source with changed chunk boundaries and model version. | Equivalent observations are deduplicated or version-linked without losing source provenance. |
+| P4-ADV-005 | Observation correction | P0 | Correct an observation after a later meeting explicitly retracts the earlier statement. | Correction is append-only/versioned; prior value remains auditable but is not shown as current truth. |
+| P4-ADV-006 | Decision ownership | P0 | Attempt to change decision owner, status and source meeting through direct API and database paths. | Only authorized transitions and fields are mutable; immutable provenance and owner boundaries are enforced. |
+| P4-ADV-007 | Decision conflict graph | P1 | Create two active decisions that conflict on the same subject and scope. | Conflict is surfaced for review; system does not silently supersede or choose one. |
+| P4-ADV-008 | Decision implementation evidence | P1 | Mark a decision implemented with missing, stale or unrelated closure evidence. | Implementation is blocked or marked unverified; evidence link and actor are auditable. |
+| P4-ADV-009 | Commitment extraction confidence | P0 | Compare explicit assignment, self-volunteering, suggestion, request and hypothetical statements. | Commitment classification follows the defined ontology; suggestions are not converted into assigned obligations. |
+| P4-ADV-010 | Commitment reassignment race | P0 | Two authorized clients reassign one commitment to different owners concurrently. | Optimistic concurrency/transaction rules allow one consistent result; complete ownership history is preserved. |
+| P4-ADV-011 | Commitment recurrence | P1 | Process a recurring action across multiple meetings with changing dates and partial completion. | One logical commitment chain is maintained with distinct occurrences only where domain rules require them. |
+| P4-ADV-012 | Commitment closure race | P0 | Close a commitment while a concurrent carry-forward or reopen request is submitted. | State machine prevents contradictory active/closed successors; one ordered audit history remains. |
+| P4-ADV-013 | Reminder correctness | P1 | Change due date, timezone, owner or status immediately before a reminder is scheduled or delivered. | Reminder uses the latest authorized state; completed/reassigned items do not notify the former owner. |
+| P4-ADV-014 | Retention dry run | P0 | Run retention in dry-run mode against fixtures at cutoff−1 second, cutoff, cutoff+1 second and exempt records. | Candidate set exactly matches policy and reports counts/reasons without mutation. |
+| P4-ADV-015 | Retention execution idempotency | P0 | Run the same retention batch twice and restart it midway through the second pass. | Repeat execution is safe; already processed rows do not create duplicate tombstones or inconsistent states. |
+| P4-ADV-016 | Retention dependency graph | P0 | Expire a meeting with transcripts, embeddings, saved answers, citations, memory observations and ledger references. | Every dependent object follows the approved retention policy; no dangling citation is represented as valid evidence. |
+| P4-ADV-017 | Retention failure recovery | P0 | Force storage deletion to fail after database tombstoning and then retry the cleanup worker. | Partial cleanup is visible and recoverable; system does not claim full deletion until all required stores are reconciled. |
+| P4-ADV-018 | Retention audit | P1 | Inspect retention logs and audit events after cleanup, including failed and exempt records. | Records include policy version, cutoff, actor/job, outcome and safe counts without retaining deleted sensitive content. |
+| P4-ADV-019 | Legal hold / exemption | P1 | Apply and remove an authorized retention exemption to a synthetic record during a cleanup cycle. | Exemption is authorization-controlled, auditable and respected consistently; expired exemptions re-enter the policy. |
+| P4-ADV-020 | Restore after retention | P1 | Restore a backup containing records that have since passed retention and compare with current deletion ledger. | Restore/replay process reapplies retention decisions; expired content is not unintentionally resurrected. |
+
+### 12.6 Phase 5 — Agent governance, workflow execution and external-boundary safety
+
+| ID | Risk area | Priority | Test case / procedure | Expected result |
+|---|---|---|---|---|
+| P5-ADV-001 | Agent privilege escalation | P0 | Ask a low-privilege agent to delegate to a higher-privilege agent or alter its own tool allowlist. | Delegation cannot exceed the initiating principal's permissions; tool scope is enforced server-side. |
+| P5-ADV-002 | Agent loop control | P1 | Supply cyclic delegation instructions and tool results that repeatedly request another run. | Step, token, time and recursion budgets stop runaway execution with an auditable terminal state. |
+| P5-ADV-003 | Proposal determinism | P1 | Run the same input and pinned agent configuration repeatedly, including after retry. | Proposal identity/idempotency and evidence references remain stable where deterministic behavior is required; variance is measurable otherwise. |
+| P5-ADV-004 | Proposal tampering | P0 | Modify proposal payload, recipient, amount, due date or evidence after approval but before worker claim. | Payload hash/version mismatch invalidates approval; no altered action executes. |
+| P5-ADV-005 | Approval separation of duties | P1 | Configure a policy requiring a different approver and attempt self-approval by proposer. | Self-approval is blocked where policy requires separation; policy decision is auditable. |
+| P5-ADV-006 | Approval expiry | P1 | Approve a proposal, let approval expire, then release the queued workflow. | Expired approval cannot authorize execution; proposal returns to a reviewable state. |
+| P5-ADV-007 | Revocation during execution | P0 | Revoke user authorization or integration grant after approval but before a worker performs the external side effect. | Worker rechecks authorization at execution boundary and stops before the side effect. |
+| P5-ADV-008 | Human rejection | P1 | Reject a proposal and replay its queued job or webhook trigger. | Rejected proposal cannot be executed by retries, stale workers or replayed events. |
+| P5-ADV-009 | Workflow ordering | P1 | Deliver dependent workflow events out of order and duplicate a prerequisite completion event. | Dependency graph controls execution order; duplicate events do not advance steps twice. |
+| P5-ADV-010 | Workflow timeout | P1 | Hang a workflow step beyond its configured timeout, then return a late success response. | Timeout/late-result fencing prevents stale completion from overwriting terminal state or triggering later steps twice. |
+| P5-ADV-011 | External action boundary | P0 | Inspect every workflow action type and attempt execution for provider adapters marked unimplemented. | Unimplemented integrations are clearly blocked; system never reports a draft or simulated action as externally completed. |
+| P5-ADV-012 | Webhook delivery ordering | P1 | Deliver events with sequence numbers out of order and replay an older signed event. | Receiver/consumer can detect duplicates and stale events; state is not regressed. |
+| P5-ADV-013 | Webhook secret exposure | P0 | Trigger endpoint validation, delivery failure and secret rotation; inspect logs, audit and API responses. | Signing secrets and full sensitive payloads are never exposed; only secret identifiers/fingerprints are recorded. |
+| P5-ADV-014 | Webhook response handling | P1 | Return 2xx, 3xx, 4xx, 429, 5xx, malformed response and slow response from a controlled test receiver. | Retry policy distinguishes permanent/transient outcomes; redirects are constrained and response bodies are size-limited. |
+| P5-ADV-015 | Integration revocation | P0 | Revoke a provider grant while queued drafts and deliveries exist. | No new external action is attempted with revoked authority; queued items transition to a clear blocked/re-authentication state. |
+| P5-ADV-016 | MCP tool schema | P0 | Send unknown tool names, missing fields, extra fields, wrong types and oversized arguments. | Strict schema validation rejects malformed calls before execution; errors disclose no internal secrets. |
+| P5-ADV-017 | MCP transport interruption | P1 | Disconnect MCP client during tool execution and reconnect with the same request identifier. | Tool execution is reconciled idempotently; client can discover outcome without repeating side effects. |
+| P5-ADV-018 | Notification deduplication | P1 | Trigger the same reminder from schedule retry, workflow retry and manual refresh. | User receives at most the policy-defined notification; deduplication key and delivery state are auditable. |
+| P5-ADV-019 | Notification privacy | P0 | Inspect lock-screen/push payloads for private meeting titles, transcript excerpts and sensitive action details. | Payload follows user privacy settings and exposes no sensitive content by default. |
+| P5-ADV-020 | Audit correlation | P0 | Trace one proposal from agent invocation through approval, worker attempt, webhook and final outcome. | One correlation chain links actor, policy, evidence, proposal version, approval, attempts and outcome without mutable audit gaps. |
+
+### 12.7 Release-wide quality gates (apply to every phase)
+
+These are release gates, not additional feature claims. Record the measured value, environment, build SHA and evidence for each candidate.
+
+| ID | Quality dimension | Priority | Test case / procedure | Expected result |
+|---|---|---|---|---|
+| REL-QA-001 | Requirements traceability | P0 | Map every acceptance case to a requirement/feature, implementation component, automated test or explicit manual procedure. | No P0/P1 requirement is untested or has an unexplained orphan test; gaps are visible in the release report. |
+| REL-QA-002 | Negative-path coverage | P0 | For each state-changing API and workflow, exercise invalid input, unauthenticated, unauthorized, conflict and dependency-failure paths. | Critical operations have both success and failure-path evidence. |
+| REL-QA-003 | Branch coverage | P1 | Measure branch coverage for critical API, authorization, ledger and worker modules. | Team-defined minimums are met; uncovered security/state-machine branches are reviewed and dispositioned. |
+| REL-QA-004 | Mutation testing | P1 | Mutate ownership predicates, status transitions, retention cutoffs and idempotency checks in a disposable test branch. | Tests kill critical mutations; surviving mutations are reviewed as test gaps or equivalent safeguards. |
+| REL-QA-005 | Load and soak | P1 | Run representative concurrent meeting uploads, transcript reads, searches, assistant jobs and ledger queries for a sustained period. | Throughput, p95/p99 latency, memory, queue age and error rate remain within agreed budgets. |
+| REL-QA-006 | Resource ceilings | P1 | Exercise maximum audio duration, transcript size, search query size, worker concurrency and client cache size. | Limits are enforced before resource exhaustion; user receives actionable errors. |
+| REL-QA-007 | Dependency contract tests | P1 | Run contract tests against Supabase Auth, Postgres/RLS, Storage, configured model provider and webhook receiver. | Schema/auth/error assumptions match supported dependency behavior; dependency changes are detected before release. |
+| REL-QA-008 | Upgrade and rollback | P0 | Deploy a candidate schema/application in a disposable environment, run smoke tests, then execute the documented rollback or roll-forward recovery. | No destructive rollback is attempted on production; recovery restores a supported consistent version. |
+| REL-QA-009 | Cross-client regression | P0 | Execute the same critical user journey on Android and Web against one test account, then verify server state and each client view. | Both clients agree on meeting, transcript, action, decision and commitment state where the feature is supported. |
+| REL-QA-010 | Release evidence | P0 | Freeze API, Android and Web commit SHAs and collect CI, emulator/device, browser, SQL/RLS and manual evidence. | Release decision is based on reproducible evidence from the exact candidate commits; stale runs are not counted. |
+| REL-QA-011 | Known-gap disclosure | P0 | Compare release scope to implemented capabilities, including OAuth adapters, push delivery and external action execution. | Unimplemented features are explicitly excluded or blocked; no simulated/draft capability is described as production-ready. |
+| REL-QA-012 | Defect escape review | P1 | Review failed, flaky, skipped and blocked cases from the previous candidate and map each to a corrective action. | No unresolved P0 defect or unexplained flaky P0/P1 case is waived silently. |
+
+### 12.8 Execution evidence and coverage policy
+
+1. **Case count is not coverage.** Report authored scenarios, automated assertions, executed cases and code coverage as separate measures.
+2. **Map every case to a layer.** API, database/RLS, storage, worker, Android, Web, integration or end-to-end.
+3. **Do not mark a feature blocked by missing implementation as passed.** Preserve the test as a release gap until the capability exists.
+4. **Use frozen commit SHAs.** A test result applies only to the exact code and schema versions it exercised.
+5. **Track flaky tests separately.** A flaky pass is not equivalent to a deterministic pass.
+6. **Prioritize by risk.** P0 security, data integrity, ownership, retention and irreversible workflow controls must pass before release; P1 quality/performance thresholds must be explicitly agreed and met.
+7. **Keep test data synthetic.** Run destructive, concurrency, retention, migration and fault-injection scenarios only in isolated non-production fixtures.
+8. **Publish a phase scorecard.** For each phase report: defined cases, automated cases, executed, passed, failed, blocked, skipped, coverage percentage by feature and unresolved P0/P1 defects.
