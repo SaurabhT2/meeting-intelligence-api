@@ -59,11 +59,7 @@ def test_memory_ingestion_does_not_guess_entities_or_relationships() -> None:
 
 def test_decision_candidates_are_idempotent_and_keep_source_evidence() -> None:
     service = MeetingMemoryIngestionService()
-    notes = {
-        "decisions": [
-            {"text": "Approve the controlled pilot", "start_seconds": 32.5}
-        ]
-    }
+    notes = {"decisions": [{"text": "Approve the controlled pilot", "start_seconds": 32.5}]}
     first = service.build_decisions("meeting-1", "transcript-1", notes)
     retry = service.build_decisions("meeting-1", "transcript-1", notes)
 
