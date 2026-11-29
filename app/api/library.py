@@ -1,4 +1,5 @@
 from datetime import date
+from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -30,8 +31,6 @@ from app.schemas.library import (
 from app.storage.supabase import SupabaseStorage
 
 router = APIRouter(tags=["library"])
-account_dependency = Depends(get_current_account)
-
 
 def get_library_repository() -> LibraryRepository | None:
     settings = get_settings()
@@ -44,8 +43,6 @@ def get_library_repository() -> LibraryRepository | None:
     return None
 
 
-library_dependency = Depends(get_library_repository)
-
 
 def require_library(repository: LibraryRepository | None) -> LibraryRepository:
     if repository is None:
@@ -55,8 +52,8 @@ def require_library(repository: LibraryRepository | None) -> LibraryRepository:
 
 @router.get("/preferences", response_model=MeetingIntelligencePreferences)
 def get_meeting_intelligence_preferences(
-    account: AuthenticatedAccount = account_dependency,
-    repository: LibraryRepository | None = library_dependency,
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[LibraryRepository | None, Depends(get_library_repository)],
 ) -> MeetingIntelligencePreferences:
     row = require_library(repository).get_preferences(account.user_id)
     return MeetingIntelligencePreferences(**row)
@@ -85,7 +82,9 @@ def list_folders(
     return [MeetingFolder(**row) for row in rows]
 
 
-@router.post("/folders", response_model=MeetingFolder, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/folders", response_model=MeetingFolder, status_code=status.HTTP_201_CREATED
+)
 def create_folder(
     payload: FolderCreate,
     account: AuthenticatedAccount = account_dependency,
@@ -141,7 +140,9 @@ def list_tags(
     return [MeetingTag(**row) for row in rows]
 
 
-@router.post("/tags", response_model=MeetingTag, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/tags", response_model=MeetingTag, status_code=status.HTTP_201_CREATED
+)
 def create_tag(
     payload: TagCreate,
     account: AuthenticatedAccount = account_dependency,
@@ -214,6 +215,8 @@ def update_meeting_transcript(
 
 @router.get("/search", response_model=list[MeetingSearchResult])
 def search_meetings(
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[LibraryRepository | None, Depends(get_library_repository)],
     query: str = Query(min_length=2, max_length=200),
     limit: int = Query(default=50, ge=1, le=100),
     from_date: date | None = None,
@@ -356,6 +359,8 @@ def delete_human_note(
 
 @router.get("/actions", response_model=list[ActionItem])
 def list_actions(
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[LibraryRepository | None, Depends(get_library_repository)],
     status_filter: str | None = Query(
         default=None, alias="status", pattern="^(open|done|dropped)$"
     ),
@@ -401,5 +406,7 @@ def delete_action(
     account: AuthenticatedAccount = account_dependency,
     repository: LibraryRepository | None = library_dependency,
 ) -> None:
-    if not require_library(repository).delete_action(account.user_id, str(action_id)):
+    if not require_library(repository).delete_action(
+        account.user_id, str(action_id)
+    ):
         raise HTTPException(status_code=404, detail={"code": "ACTION_ITEM_NOT_FOUND"})
