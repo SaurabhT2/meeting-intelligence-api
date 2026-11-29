@@ -151,3 +151,38 @@ def get_my_actions(
             "pending_approvals": len(approvals),
         },
     }
+
+
+@router.get("/actions/{action_id}/attempts")
+def list_workflow_action_attempts(
+    action_id: UUID,
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[WorkflowRepository, Depends(require_repository)],
+) -> list[dict]:
+    if repository.get_action(account.user_id, str(action_id)) is None:
+        raise HTTPException(status_code=404, detail={"code": "WORKFLOW_ACTION_NOT_FOUND"})
+    return repository.list_action_attempts(account.user_id, str(action_id))
+
+
+@router.post("/actions/{action_id}/rollback", status_code=201)
+def propose_workflow_rollback(
+    action_id: UUID,
+    payload: WorkflowCompensationCreate,
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[WorkflowRepository, Depends(require_repository)],
+) -> dict:
+    try:
+        return repository.propose_compensation(
+            account.user_id, str(action_id), payload.model_dump()
+        )
+    except LookupError as exc:
+        raise HTTPException(
+            status_code=404, detail={"code": "WORKFLOW_ACTION_NOT_FOUND"}
+        ) from exc
+    except Exception as exc:
+        response_status = getattr(getattr(exc, "response", None), "status_code", None)
+        if response_status == 409:
+            raise HTTPException(
+                status_code=409, detail={"code": "WORKFLOW_COMPENSATION_CONFLICT"}
+            ) from exc
+        raise
