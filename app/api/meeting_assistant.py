@@ -214,9 +214,9 @@ def assistant_capabilities() -> dict:
         "reports_from_selected_meetings": True,
         "semantic_vector_retrieval": False,
         "multilingual_vector_retrieval": False,
-        "saved_answers": False,
-        "unanswered_question_detection": False,
-        "contradiction_detection": False,
+        "saved_answers": True,
+        "unanswered_question_detection": True,
+        "contradiction_detection": True,
         "cloud_model_fallback": False,
         "model_configured": bool(settings.meeting_notes_base_url),
     }
