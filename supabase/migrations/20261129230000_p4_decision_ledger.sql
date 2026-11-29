@@ -61,6 +61,9 @@ create index if not exists memory_decision_revisions_owner_decision_idx
 create or replace function public.reject_memory_decision_revision_mutation()
 returns trigger language plpgsql as $$
 begin
+    if tg_op = 'DELETE' and pg_trigger_depth() > 1 then
+        return old; -- Permit parent/owner cascade for privacy deletion.
+    end if;
     raise exception 'Decision revisions are append-only';
 end;
 $$;
@@ -160,5 +163,7 @@ create policy "Owners read their decision revisions" on public.memory_decision_r
 revoke all on public.memory_decisions, public.memory_decision_revisions from public, anon;
 grant select, insert, update, delete on public.memory_decisions to authenticated, service_role;
 grant select on public.memory_decision_revisions to authenticated, service_role;
+revoke all on function public.create_memory_decision(uuid,text,text,text,uuid,uuid,uuid,numeric,numeric,text) from public, anon, authenticated;
+revoke all on function public.append_memory_decision_revision(uuid,uuid,integer,text,text,text,text,uuid,uuid,numeric,numeric) from public, anon, authenticated;
 grant execute on function public.create_memory_decision(uuid,text,text,text,uuid,uuid,uuid,numeric,numeric,text) to service_role;
 grant execute on function public.append_memory_decision_revision(uuid,uuid,integer,text,text,text,text,uuid,uuid,numeric,numeric) to service_role;
