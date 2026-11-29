@@ -11,10 +11,9 @@ create table if not exists public.meeting_assistant_chunks (
     start_seconds double precision,
     end_seconds double precision,
     embedding_model text not null,
-    embedding extensions.vector not null,
+    embedding extensions.vector(768) not null,
     updated_at timestamptz not null default now(),
     unique (owner_id, meeting_id, chunk_index, embedding_model),
-    check (extensions.vector_dims(embedding) = 768)
 );
 
 create index if not exists meeting_assistant_chunks_owner_meeting_idx
@@ -98,7 +97,7 @@ $$;
 
 create or replace function public.search_meeting_assistant_chunks(
     p_owner_id uuid,
-    p_embedding extensions.vector,
+    p_embedding extensions.vector(768),
     p_embedding_model text,
     p_meeting_ids uuid[] default null,
     p_limit integer default 80
@@ -134,7 +133,7 @@ $$;
 
 revoke all on function public.upsert_meeting_assistant_chunks(uuid, uuid, text, jsonb, integer)
     from public, anon, authenticated;
-revoke all on function public.search_meeting_assistant_chunks(uuid, extensions.vector, text, uuid[], integer)
+revoke all on function public.search_meeting_assistant_chunks(uuid, extensions.vector(768), text, uuid[], integer)
     from public, anon, authenticated;
 grant execute on function public.upsert_meeting_assistant_chunks(uuid, uuid, text, jsonb, integer)
     to service_role;
