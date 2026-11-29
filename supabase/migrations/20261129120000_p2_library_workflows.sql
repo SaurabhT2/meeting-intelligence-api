@@ -3,6 +3,8 @@
 
 create index if not exists transcripts_content_fts_idx
     on public.transcripts using gin (to_tsvector('simple', coalesce(content, '')));
+create index if not exists meetings_title_fts_idx
+    on public.meetings using gin (to_tsvector('simple', coalesce(title, '')));
 
 create table if not exists public.meeting_marks (
     id uuid primary key default gen_random_uuid(),
@@ -116,15 +118,27 @@ begin
     return query
     select m.id,
            m.title,
-           ts_headline('simple', t.content, v_query,
-               'StartSel=<mark>,StopSel=</mark>,MaxWords=18,MinWords=8') as snippet,
-           ts_rank_cd(to_tsvector('simple', coalesce(t.content, '')), v_query) as rank,
+           case
+               when to_tsvector('simple', coalesce(m.title, '')) @@ v_query
+                   then ts_headline('simple', m.title, v_query,
+                       'StartSel=<mark>,StopSel=</mark>,MaxWords=18,MinWords=8')
+               else ts_headline('simple', t.content, v_query,
+                       'StartSel=<mark>,StopSel=</mark>,MaxWords=18,MinWords=8')
+           end as snippet,
+           ts_rank_cd(
+               setweight(to_tsvector('simple', coalesce(m.title, '')), 'A') ||
+               setweight(to_tsvector('simple', coalesce(t.content, '')), 'B'),
+               v_query
+           ) as rank,
            m.created_at
       from public.meetings m
       join public.transcripts t
         on t.meeting_id = m.id and t.owner_id = m.owner_id
      where m.owner_id = p_owner_id
-       and to_tsvector('simple', coalesce(t.content, '')) @@ v_query
+       and (
+           to_tsvector('simple', coalesce(t.content, '')) @@ v_query
+           or to_tsvector('simple', coalesce(m.title, '')) @@ v_query
+       )
      order by rank desc, m.created_at desc
      limit greatest(1, least(coalesce(p_limit, 50), 100));
 end;
