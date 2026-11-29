@@ -19,10 +19,10 @@ _STOPWORDS = {
 def rank_evidence(
     question: str, evidence: list[dict[str, Any]], limit: int = 120
 ) -> list[dict[str, Any]]:
-    """Prioritize transcript segments matching the question while preserving source order on ties."""
+    """Rank relevant transcript segments and preserve source order for ties."""
     query_terms = {
         token
-        for token in re.findall(r"[\\w'-]+", question.casefold())
+        for token in re.findall(r"[\w'-]+", question.casefold())
         if len(token) > 1 and token not in _STOPWORDS
     }
     if not query_terms:
@@ -31,7 +31,7 @@ def rank_evidence(
     scored: list[tuple[int, int, dict[str, Any]]] = []
     for index, item in enumerate(evidence):
         text = str(item.get("text") or "").casefold()
-        tokens = Counter(re.findall(r"[\\w'-]+", text))
+        tokens = Counter(re.findall(r"[\w'-]+", text))
         score = sum(min(tokens[term], 3) for term in query_terms)
         if score:
             scored.append((score, index, item))
