@@ -110,7 +110,7 @@ def test_entity_candidate_matching_leaves_ambiguous_matches_unlinked() -> None:
                 200,
                 json=[
                     {"id": "entity-a", "canonical_name": "Launch Plan"},
-                    {"id": "entity-b", "canonical_name": "Launch Plan"},
+                    {"id": "entity-b", "canonical_name": "Launch Plan 2"},
                 ],
             )
         if request.url.path.endswith("/memory_entity_aliases"):
@@ -124,7 +124,7 @@ def test_entity_candidate_matching_leaves_ambiguous_matches_unlinked() -> None:
     repository = ExecutiveMemoryRepository(
         "https://supabase.example", "service-role-test-key", client=client
     )
-    observations = [{"content": "The Launch Plan was approved."}]
+    observations = [{"content": "The Launch Plan 2 was approved."}]
     try:
         repository._suggest_observation_entities("owner-a", observations)
     finally:
