@@ -57,6 +57,21 @@ def test_memory_ingestion_does_not_guess_entities_or_relationships() -> None:
     assert "relationship" not in rows[0]
 
 
+def test_decision_candidates_are_idempotent_and_keep_source_evidence() -> None:
+    service = MeetingMemoryIngestionService()
+    notes = {"decisions": [{"text": "Approve the controlled pilot", "start_seconds": 32.5}]}
+    first = service.build_decisions("meeting-1", "transcript-1", notes)
+    retry = service.build_decisions("meeting-1", "transcript-1", notes)
+
+    assert first == retry
+    assert len(first) == 1
+    assert first[0]["title"] == "Approve the controlled pilot"
+    assert first[0]["source_meeting_id"] == "meeting-1"
+    assert first[0]["source_transcript_id"] == "transcript-1"
+    assert first[0]["evidence_start_seconds"] == 32.5
+    assert len(first[0]["source_key"]) == 64
+
+
 def test_timeline_summary_uses_executive_summary() -> None:
     service = MeetingMemoryIngestionService()
     assert (
