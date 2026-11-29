@@ -6,12 +6,15 @@ from typing import Any
 from uuid import uuid4
 
 from app.core.config import get_settings
+from app.jobs.assistant_job_repository import MeetingAssistantJobRepository
 from app.jobs.meeting_notes_repository import MeetingNotesJobRepository
 from app.jobs.supabase_repository import SupabaseJobRepository
 from app.services.meeting_notes import MeetingNotesService
+from app.services.meeting_qa import MeetingQAService
 from app.storage.supabase import SupabaseStorage
 from app.worker.diarization import PyannoteDiarizer
 from app.worker.faster_whisper import FasterWhisperProcessor
+from app.worker.meeting_assistant import MeetingAssistantWorker
 from app.worker.meeting_notes import MeetingNotesWorker
 from app.worker.processor import ProcessingError, TranscriptionProcessor
 from src.logging_utils import setup_logging
@@ -161,6 +164,7 @@ def run_forever(processor: TranscriptionProcessor | None = None) -> None:
 
     notes_queue = None
     notes_worker = None
+    assistant_worker = None
     if settings.meeting_notes_base_url:
         notes_queue = MeetingNotesJobRepository(
             settings.supabase_url,
@@ -173,32 +177,48 @@ def run_forever(processor: TranscriptionProcessor | None = None) -> None:
             timeout_seconds=settings.meeting_notes_timeout_seconds,
         )
         notes_worker = MeetingNotesWorker(notes_queue, repository, notes_service)
+
+        assistant_queue = MeetingAssistantJobRepository(
+            settings.supabase_url,
+            settings.supabase_service_role_key,
+        )
+        assistant_service = MeetingQAService(
+            base_url=settings.meeting_notes_base_url,
+            model=settings.meeting_notes_model,
+            api_key=settings.meeting_notes_api_key,
+            timeout_seconds=settings.meeting_notes_timeout_seconds,
+        )
+        assistant_worker = MeetingAssistantWorker(
+            assistant_queue, repository, assistant_service
+        )
         logger.info(
-            "Meeting-notes worker %s is enabled (model=%s)",
-            notes_worker.worker_id,
+            "Local inference workers enabled (model=%s, notes=%s, assistant=%s)",
             settings.meeting_notes_model,
+            notes_worker.worker_id,
+            assistant_worker.worker_id,
         )
     else:
         logger.warning(
-            "Meeting-notes worker is disabled because MEETING_NOTES_BASE_URL is not configured."
+            "Meeting-notes and assistant workers are disabled because "
+            "MEETING_NOTES_BASE_URL is not configured."
         )
 
     worker = JobWorker(repository, active_processor, notes_queue=notes_queue)
     logger.info("Starting transcription worker %s", worker.worker_id)
 
-    prefer_notes = True
+    # Round-robin prevents long Q&A jobs from starving transcription or meeting notes.
+    workers = [worker, notes_worker, assistant_worker]
+    next_worker = 0
     while True:
         processed = False
-        if notes_worker and prefer_notes:
-            processed = notes_worker.run_once()
+        for offset in range(len(workers)):
+            index = (next_worker + offset) % len(workers)
+            candidate = workers[index]
+            if candidate is not None and candidate.run_once():
+                next_worker = (index + 1) % len(workers)
+                processed = True
+                break
         if not processed:
-            processed = worker.run_once()
-        if not processed and notes_worker and not prefer_notes:
-            processed = notes_worker.run_once()
-
-        if processed:
-            prefer_notes = not prefer_notes
-        else:
             time.sleep(settings.worker_poll_interval_seconds)
 
 
