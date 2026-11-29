@@ -88,7 +88,11 @@ grant select, insert, update, delete on table public.action_items to authenticat
 create or replace function public.search_meetings(
     p_owner_id uuid,
     p_query text,
-    p_limit integer default 50
+    p_limit integer default 50,
+    p_from_date date default null,
+    p_to_date date default null,
+    p_meeting_id uuid default null,
+    p_speaker_id text default null
 )
 returns table (
     meeting_id uuid,
@@ -108,6 +112,9 @@ begin
     if p_owner_id is null or p_query is null or char_length(btrim(p_query)) < 2 then
         return;
     end if;
+    if p_from_date is not null and p_to_date is not null and p_from_date > p_to_date then
+        raise exception 'Invalid date range' using errcode = '22023';
+    end if;
     if auth.uid() is not null and auth.uid() <> p_owner_id then
         raise exception 'Owner mismatch' using errcode = '42501';
     end if;
@@ -120,10 +127,14 @@ begin
            m.title,
            case
                when to_tsvector('simple', coalesce(m.title, '')) @@ v_query
-                   then ts_headline('simple', m.title, v_query,
-                       'StartSel=<mark>,StopSel=</mark>,MaxWords=18,MinWords=8')
-               else ts_headline('simple', t.content, v_query,
-                       'StartSel=<mark>,StopSel=</mark>,MaxWords=18,MinWords=8')
+                   then ts_headline(
+                       'simple', m.title, v_query,
+                       'StartSel=<mark>,StopSel=</mark>,MaxWords=18,MinWords=8'
+                   )
+               else ts_headline(
+                   'simple', t.content, v_query,
+                   'StartSel=<mark>,StopSel=</mark>,MaxWords=18,MinWords=8'
+               )
            end as snippet,
            ts_rank_cd(
                setweight(to_tsvector('simple', coalesce(m.title, '')), 'A') ||
@@ -136,6 +147,23 @@ begin
         on t.meeting_id = m.id and t.owner_id = m.owner_id
      where m.owner_id = p_owner_id
        and (
+           p_from_date is null
+           or m.created_at >= p_from_date::timestamptz
+       )
+       and (
+           p_to_date is null
+           or m.created_at < (p_to_date + 1)::timestamptz
+       )
+       and (p_meeting_id is null or m.id = p_meeting_id)
+       and (
+           p_speaker_id is null
+           or exists (
+               select 1
+                 from jsonb_array_elements(coalesce(t.segments, '[]'::jsonb)) segment
+                where segment ->> 'speaker_id' = p_speaker_id
+           )
+       )
+       and (
            to_tsvector('simple', coalesce(t.content, '')) @@ v_query
            or to_tsvector('simple', coalesce(m.title, '')) @@ v_query
        )
@@ -144,5 +172,5 @@ begin
 end;
 $$;
 
-revoke all on function public.search_meetings(uuid, text, integer) from public, anon;
+revoke all on function public.search_meetings(uuid, text, integer, date, date, uuid, text) from public, anon;
 grant execute on function public.search_meetings(uuid, text, integer) to authenticated, service_role;
