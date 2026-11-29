@@ -294,31 +294,37 @@ class ExecutiveMemoryRepository:
         return self._request("GET", "/memory_ingestion_runs", params=params) or []
 
     def retry_memory_ingestion(self, owner_id: str, run_id: str) -> dict[str, int]:
-        runs = self._request(
-            "GET",
-            "/memory_ingestion_runs",
-            params={
-                "select": "*",
-                "id": f"eq.{run_id}",
-                "owner_id": f"eq.{owner_id}",
-                "limit": "1",
-            },
-        ) or []
+        runs = (
+            self._request(
+                "GET",
+                "/memory_ingestion_runs",
+                params={
+                    "select": "*",
+                    "id": f"eq.{run_id}",
+                    "owner_id": f"eq.{owner_id}",
+                    "limit": "1",
+                },
+            )
+            or []
+        )
         if not runs:
             raise ValueError("Memory ingestion run was not found.")
         run = runs[0]
         if run.get("status") != "failed":
             raise ValueError("Only failed memory ingestion runs can be retried.")
-        artifacts = self._request(
-            "GET",
-            "/meeting_artifacts",
-            params={
-                "select": "id,meeting_id,owner_id,content,generated_by",
-                "id": f"eq.{run['artifact_id']}",
-                "owner_id": f"eq.{owner_id}",
-                "limit": "1",
-            },
-        ) or []
+        artifacts = (
+            self._request(
+                "GET",
+                "/meeting_artifacts",
+                params={
+                    "select": "id,meeting_id,owner_id,content,generated_by",
+                    "id": f"eq.{run['artifact_id']}",
+                    "owner_id": f"eq.{owner_id}",
+                    "limit": "1",
+                },
+            )
+            or []
+        )
         if not artifacts:
             raise ValueError("The source meeting artifact is no longer available.")
         artifact = artifacts[0]
