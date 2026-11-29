@@ -47,10 +47,11 @@ def run_check(
     command: list[str],
     cwd: Path,
     timeout: int = 1800,
+    show_command: bool = True,
 ) -> dict[str, Any]:
     started = time.monotonic()
     print(f"\n=== {name} ===", flush=True)
-    print("$ " + " ".join(command), flush=True)
+    if show_command:\n        print("$ " + " ".join(command), flush=True)
     try:
         completed = subprocess.run(
             command,
@@ -86,7 +87,7 @@ def run_database_check(required: bool) -> dict[str, Any]:
 
 
 def run_android_checks(required: bool) -> list[dict[str, Any]]:
-    repo_value = os.environ.get("ANDROID_REPO", "").strip()
+    repo_value = os.environ.get(\n        "ANDROID_REPO", str(ROOT.parent / "voice-transcriber-android")\n    ).strip()
     if not repo_value:
         status = "failed" if required else "blocked"
         return [
@@ -141,7 +142,7 @@ def run_android_checks(required: bool) -> list[dict[str, Any]]:
 
 
 def run_web_checks(required: bool) -> dict[str, Any]:
-    repo_value = os.environ.get("WEB_REPO", "").strip()
+    repo_value = os.environ.get(\n        "WEB_REPO", str(ROOT.parent / "whisper-platform-web")\n    ).strip()
     if not repo_value:
         status = "failed" if required else "blocked"
         return result("Web browser E2E", status, "WEB_REPO is not configured.")
