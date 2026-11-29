@@ -62,10 +62,13 @@ class MeetingAssistantJobRepository:
 
     def get(self, owner_id: str, job_id: str) -> dict[str, Any] | None:
         rows = self._request(
-            "GET", "/meeting_assistant_jobs",
+            "GET",
+            "/meeting_assistant_jobs",
             params={
                 "select": "id,status,result,error_code,created_at,updated_at,completed_at",
-                "id": f"eq.{job_id}", "owner_id": f"eq.{owner_id}", "limit": "1",
+                "id": f"eq.{job_id}",
+                "owner_id": f"eq.{owner_id}",
+                "limit": "1",
             },
         )
         return rows[0] if rows else None
