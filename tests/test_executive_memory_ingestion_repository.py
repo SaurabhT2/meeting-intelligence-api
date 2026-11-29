@@ -66,3 +66,10 @@ def test_ingest_meeting_notes_uses_owner_scoped_idempotent_writes() -> None:
     assert timeline_payload["meeting_id"] == "meeting-a"
     assert timeline_payload["summary"] == "The launch plan was approved."
     assert timeline_payload["metadata"]["artifact_id"] == "artifact-a"
+
+    assert decision_request.url.path.endswith("/rpc/ingest_memory_decision")
+    decision_payload = json.loads(decision_request.content)
+    assert decision_payload["p_owner_id"] == "owner-a"
+    assert decision_payload["p_source_meeting_id"] == "meeting-a"
+    assert decision_payload["p_source_transcript_id"] == "transcript-a"
+    assert decision_payload["p_title"] == "Approve the launch plan"
