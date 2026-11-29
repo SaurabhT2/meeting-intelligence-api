@@ -84,7 +84,9 @@ class MeetingNotesJobRepository:
         )
         return rows[0] if rows else None
 
-    def get_latest(self, owner_id: str, meeting_id: str) -> dict[str, Any] | None:
+    def get_latest(
+        self, owner_id: str, meeting_id: str, template_id: str | None = None
+    ) -> dict[str, Any] | None:
         rows = self._request(
             "GET",
             "/meeting_notes_jobs",
@@ -95,6 +97,7 @@ class MeetingNotesJobRepository:
                 ),
                 "owner_id": f"eq.{owner_id}",
                 "meeting_id": f"eq.{meeting_id}",
+                "template_id": f"eq.{template_id}" if template_id else "is.null",
                 "order": "created_at.desc",
                 "limit": "1",
             },
