@@ -113,7 +113,7 @@ Web changes are committed to the feature branch, but the GitHub Web workflow job
 
 ### Mobile implementation
 
-- Android now has an Executive Memory navigation destination with a daily/weekly briefing, pending decisions, open commitments and observation review. The screen supports accepting/rejecting proposed decisions and confirming/rejecting memory observations. GitHub Actions passed unit tests, lint, debug APK assembly and 16 KB native-library alignment; the debug APK artifact was uploaded.
+- Android now has an Executive Memory navigation destination with a daily/weekly briefing, pending decisions, open commitments, observation review and suggested entity display. The screen supports accepting/rejecting proposed decisions and confirming/rejecting memory observations. An earlier revision passed unit tests, lint, debug APK assembly and 16 KB native-library alignment; the latest entity-suggestion UI revision has passed unit tests and is running lint/APK validation.
 - iOS now has an Executive Memory navigation destination with daily/weekly briefing selection, decision/commitment/observation summaries, pull-to-refresh, decision accept/reject and observation confirm/reject. Source and Xcode project registration are committed, but the iOS workflow has not produced runner steps or build logs, so compilation is unverified.
 
 ## Remaining Phase 4 work
