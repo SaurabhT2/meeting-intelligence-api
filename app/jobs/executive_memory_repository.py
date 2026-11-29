@@ -156,3 +156,57 @@ class ExecutiveMemoryRepository:
             headers={"Prefer": "return=representation"},
         )
         return rows[0] if rows else None
+
+    def ingest_meeting_notes(
+        self,
+        owner_id: str,
+        meeting_id: str,
+        transcript_id: str | None,
+        occurred_at: str | None,
+        notes: dict[str, Any],
+        generated_by: str,
+        artifact_id: str | None = None,
+    ) -> dict[str, int]:
+        from app.services.meeting_memory_ingestion import MeetingMemoryIngestionService
+
+        ingestion = MeetingMemoryIngestionService()
+        observations = ingestion.build_observations(
+            meeting_id, transcript_id, notes, generated_by
+        )
+        inserted = self._request(
+            "POST",
+            "/memory_observations",
+            params={"on_conflict": "owner_id,source_key"},
+            json=[
+                {"owner_id": owner_id, **observation}
+                for observation in observations
+            ],
+            headers={"Prefer": "resolution=ignore-duplicates,return=representation"},
+        ) if observations else []
+        summary = ingestion.build_timeline_summary(notes)
+        timeline_rows = self._request(
+            "POST",
+            "/interaction_timeline",
+            params={"on_conflict": "meeting_id,owner_id"},
+            json={
+                "owner_id": owner_id,
+                "meeting_id": meeting_id,
+                "occurred_at": occurred_at,
+                "summary": summary,
+                "metadata": {
+                    "source": "meeting_notes",
+                    "generated_by": generated_by,
+                    "artifact_id": artifact_id,
+                    "schema_version": "1.0",
+                },
+                "updated_at": datetime.now(UTC).isoformat(),
+            },
+            headers={"Prefer": "resolution=merge-duplicates,return=representation"},
+        )
+        if not timeline_rows:
+            raise RuntimeError("Meeting interaction timeline was not persisted.")
+        return {
+            "observations_considered": len(observations),
+            "observations_inserted": len(inserted or []),
+            "timeline_rows": len(timeline_rows),
+        }
