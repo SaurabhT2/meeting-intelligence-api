@@ -46,9 +46,9 @@ def _auth(monkeypatch):
         "verify_access_token",
         lambda token: {"sub": OWNER, "role": "authenticated"},
     )
-    app.dependency_overrides[notes_templates.get_notes_template_repository] = (
-        lambda: FakeTemplateRepository()
-    )
+    app.dependency_overrides[
+        notes_templates.get_notes_template_repository
+    ] = lambda: FakeTemplateRepository()
 
 
 def test_list_notes_templates_requires_authentication():
