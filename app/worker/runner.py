@@ -188,9 +188,7 @@ def run_forever(processor: TranscriptionProcessor | None = None) -> None:
             api_key=settings.meeting_notes_api_key,
             timeout_seconds=settings.meeting_notes_timeout_seconds,
         )
-        assistant_worker = MeetingAssistantWorker(
-            assistant_queue, repository, assistant_service
-        )
+        assistant_worker = MeetingAssistantWorker(assistant_queue, repository, assistant_service)
         logger.info(
             "Local inference workers enabled (model=%s, notes=%s, assistant=%s)",
             settings.meeting_notes_model,
