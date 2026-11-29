@@ -70,3 +70,40 @@ class MemoryObservationReview(APIModel):
         if self.review_state == "corrected" and not self.content:
             raise ValueError("Corrected observations require replacement content.")
         return self
+
+
+
+class MemoryRelationshipCreate(APIModel):
+    source_entity_id: UUID
+    target_entity_id: UUID
+    relationship_type: str = Field(min_length=1, max_length=100)
+    provenance: Literal["user", "meeting_evidence", "import"] = "user"
+    source_meeting_id: UUID | None = None
+    valid_from: datetime | None = None
+    valid_until: datetime | None = None
+    attributes: dict[str, Any] = Field(default_factory=dict)
+
+
+class MemoryRelationship(APIModel):
+    id: UUID
+    owner_id: UUID
+    source_entity_id: UUID
+    target_entity_id: UUID
+    relationship_type: str
+    provenance: Literal["user", "meeting_evidence", "import"]
+    source_meeting_id: UUID | None = None
+    valid_from: datetime | None = None
+    valid_until: datetime | None = None
+    attributes: dict[str, Any]
+    created_at: datetime
+
+
+class InteractionTimelineEntry(APIModel):
+    id: UUID
+    owner_id: UUID
+    meeting_id: UUID
+    occurred_at: datetime | None = None
+    summary: str
+    metadata: dict[str, Any]
+    created_at: datetime
+    updated_at: datetime
