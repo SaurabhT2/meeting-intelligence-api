@@ -80,16 +80,6 @@ def generate_meeting_notes(
     if not transcript.strip():
         raise HTTPException(status_code=422, detail={"code": "MEETING_TRANSCRIPT_EMPTY"})
 
-    if not payload.regenerate:
-        saved = durable_repository.get_meeting_notes(account.user_id, meeting_id_value)
-        if saved is not None:
-            return MeetingNotesJobResponse(
-                meeting_id=meeting_id_value,
-                status="succeeded",
-                artifact_id=saved["artifact_id"],
-                generated_by=saved["generated_by"],
-            )
-
     template_id = payload.template_id or DEFAULT_NOTES_TEMPLATE_ID
     template = notes_queue.get_template(account.user_id, template_id)
     if template is None:
@@ -220,6 +210,7 @@ def get_latest_meeting_notes_status(
         artifact_id=result.get("artifact_id"),
         generated_by=result.get("generated_by"),
         error_code=result.get("error_code"),
+        template_id=result.get("template_id"),
     )
 
 
