@@ -33,6 +33,8 @@ The master roadmap defines P5-01–P5-10 as eleven specialist agents: Meeting, E
 - `GET|POST /api/v1/integrations/webhooks`
 - `DELETE /api/v1/integrations/webhooks/{webhook_id}`
 - `POST /api/v1/mcp` — JSON-RPC initialize, tools/list and tools/call
+- `GET /api/v1/workflows/actions/{id}/attempts` — execution attempt history
+- `POST /api/v1/workflows/actions/{id}/rollback` — propose an approval-gated compensating action
 - Existing workflow proposal, approval and audit endpoints under `/api/v1/workflows`
 
 ## Worker
@@ -63,6 +65,7 @@ Set `WORKFLOW_WORKER_ID` to a stable worker identifier if multiple workers are r
 - Run backend Ruff and Pytest CI against this exact branch head and resolve any failures.
 - Exercise API endpoints with authenticated test users, including cross-owner isolation.
 - Run the workflow worker against the test project and verify actual webhook delivery to a controlled HTTPS receiver.
+- Test compensation execution for each external connector once those connector adapters are configured.
 - Integrate the new My Actions and notifications APIs into Web, Android and iOS and run platform builds.
 - Configure and test one real Calendar OAuth provider, one Email provider, one task/project provider and one CRM provider. The framework is present; provider credentials and user consent are not.
 - Configure FCM/Web Push delivery and verify delivery on a real device/browser.
