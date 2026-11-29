@@ -41,9 +41,7 @@ class OllamaEmbeddingService:
         output: list[list[float]] = []
         for vector in embeddings:
             if not isinstance(vector, list) or len(vector) != self.dimensions:
-                raise RuntimeError(
-                    f"Embedding dimension mismatch; expected {self.dimensions}."
-                )
+                raise RuntimeError(f"Embedding dimension mismatch; expected {self.dimensions}.")
             values = [float(value) for value in vector]
             if not all(math.isfinite(value) for value in values):
                 raise RuntimeError("Ollama returned a non-finite embedding value.")
@@ -51,9 +49,7 @@ class OllamaEmbeddingService:
         return output
 
 
-def build_meeting_chunks(
-    meeting: dict[str, Any], max_chars: int = 1200
-) -> list[dict[str, Any]]:
+def build_meeting_chunks(meeting: dict[str, Any], max_chars: int = 1200) -> list[dict[str, Any]]:
     """Group timestamped transcript segments into stable, cacheable retrieval chunks."""
     meeting_id = str(meeting["meeting_id"])
     title = str(meeting.get("title") or "Untitled meeting")
