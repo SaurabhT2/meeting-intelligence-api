@@ -44,5 +44,7 @@ class SaveMeetingAnswerRequest(APIModel):
     question: str = Field(min_length=3, max_length=4000)
     answer: str = Field(min_length=1, max_length=20000)
     citations: list[dict[str, Any]] = Field(default_factory=list, max_length=100)
-    meeting_ids: list[UUID] = Field(default_factory=list, max_length=20)
+    meeting_ids: list[UUID] = Field(min_length=1, max_length=20)
     title: str | None = Field(default=None, max_length=300)
+    confidence: Literal["high", "medium", "low"] = "low"
+    prompt_version: str | None = Field(default=None, max_length=100)
