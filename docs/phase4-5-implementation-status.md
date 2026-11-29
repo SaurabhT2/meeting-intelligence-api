@@ -25,6 +25,7 @@ Branch: `feature/phase4-5-executive-memory-agents`
 - Deterministic source keys and a service-role-only ingestion RPC prevent duplicate decision creation on retries.
 - Revision writes use optimistic concurrency and reject stale expected revision numbers.
 - Explicit supersession links connect an accepted newer decision to an accepted/implemented previous decision. Superseding the previous decision and appending its revision are transactional.
+- Decisions can be linked to a person/account/project through a revisioned entity association; entity ID is preserved in decision revision snapshots.
 - Supersession link reads are owner-scoped.
 
 **Commitment Ledger**
@@ -45,6 +46,7 @@ Branch: `feature/phase4-5-executive-memory-agents`
 - `GET/POST /api/v1/memory/entities/{entity_id}/aliases`
 - `GET /api/v1/memory/observations`
 - `PATCH /api/v1/memory/observations/{observation_id}/review`
+- `DELETE /api/v1/memory/observations/{observation_id}`
 - `GET/POST /api/v1/memory/relationships`
 - `DELETE /api/v1/memory/relationships/{relationship_id}`
 - `GET /api/v1/memory/timeline`
@@ -53,6 +55,7 @@ Branch: `feature/phase4-5-executive-memory-agents`
 - `GET /api/v1/memory/decisions/{decision_id}/revisions`
 - `POST /api/v1/memory/decisions/{decision_id}/revisions`
 - `POST /api/v1/memory/decisions/{decision_id}/supersede`
+- `DELETE /api/v1/memory/decisions/{decision_id}` (also removes its revision history and decision links)
 - `GET /api/v1/memory/decision-links`
 - `GET /api/v1/memory/aliases`
 - `GET /api/v1/memory/search?q=...`
@@ -79,6 +82,7 @@ Project: `nxkooahxizfbqgrsnvjd` (ap-south-1)
 - `p4_memory_ingestion_recovery`
 - `p4_memory_ingestion_owner_fk`
 - `p4_memory_fk_indexes_and_search_path`
+- `p4_decision_entity_revision`
 
 RLS is enabled on the new owner-private tables. Authenticated users receive owner-scoped read policies where intended; privileged writes and RPCs are service-role-only. Ingestion run source references are protected by composite owner-matched foreign keys.
 
@@ -100,11 +104,16 @@ RLS is enabled on the new owner-private tables. Authenticated users receive owne
 
 - Added `/memory` Executive Memory workspace with overview, Decision Ledger, Memory Review, People & Projects and Timeline sections.
 - Added entity creation, alias management, relationship management, observation confirmation/correction/rejection and entity association.
-- Added decision review, revision updates, implementation/reversal actions and supersession controls/history.
-- Added cross-meeting search, daily/weekly briefing panels, entity-centered meeting preparation, memory export and failed-ingestion retry controls.
+- Added decision review, revision updates, decision-to-entity linking, implementation/reversal actions, supersession controls/history and owner-confirmed deletion.
+- Added cross-meeting search, daily/weekly briefing panels, entity-centered meeting preparation, memory export, failed-ingestion retry controls and observation/decision deletion.
 - Added `/commitments` navigation and Commitment Ledger page.
 
 Web changes are committed to the feature branch, but the GitHub Web workflow jobs returned failure with no runner steps/logs. The Web TypeScript check, lint and production build therefore remain unverified. No Vercel deployment was attempted.
+
+### Mobile implementation
+
+- Android now has an Executive Memory navigation destination with a compact daily/weekly briefing, pending decisions, open commitments and observations awaiting review. Unit tests have passed; lint and APK assembly are still running in GitHub Actions.
+- iOS now has an Executive Memory navigation destination with daily/weekly briefing selection, decision/commitment/observation summaries and pull-to-refresh. Source and Xcode project registration are committed, but the iOS workflow has not produced runner steps or build logs, so compilation is unverified.
 
 ## Remaining Phase 4 work
 
@@ -114,7 +123,7 @@ Web changes are committed to the feature branch, but the GitHub Web workflow job
 4. Improve entity resolution: candidate matching, alias suggestions, and reviewable linking across meetings. The current system deliberately does not auto-merge identities.
 5. Add decision-to-entity linking and reviewable contradiction suggestions. Explicit supersession is implemented; automatic contradiction detection is not.
 6. Add semantic retrieval that unifies Phase 3 transcript/vector search with Phase 4 entities, observations, decisions and commitments. The new Memory Search endpoint is currently keyword-based.
-7. Add equivalent compact memory/decision/commitment experiences to Android and iOS.
+7. Finish Android lint/APK validation and obtain a functioning macOS runner to validate the iOS target; then add mobile review actions where needed.
 8. Complete product-level privacy export/deletion and retention UX validation.
 
 ## Deployment guardrails
