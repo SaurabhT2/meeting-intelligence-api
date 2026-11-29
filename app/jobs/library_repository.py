@@ -36,23 +36,29 @@ class LibraryRepository:
         return response.json()
 
     def search(self, owner_id: str, query: str, limit: int = 50) -> list[dict[str, Any]]:
-        return self._request(
-            "POST",
-            "/rpc/search_meetings",
-            json={"p_owner_id": owner_id, "p_query": query, "p_limit": limit},
-        ) or []
+        return (
+            self._request(
+                "POST",
+                "/rpc/search_meetings",
+                json={"p_owner_id": owner_id, "p_query": query, "p_limit": limit},
+            )
+            or []
+        )
 
     def list_marks(self, owner_id: str, meeting_id: str) -> list[dict[str, Any]]:
-        return self._request(
-            "GET",
-            "/meeting_marks",
-            params={
-                "select": "*",
-                "owner_id": f"eq.{owner_id}",
-                "meeting_id": f"eq.{meeting_id}",
-                "order": "start_seconds.asc",
-            },
-        ) or []
+        return (
+            self._request(
+                "GET",
+                "/meeting_marks",
+                params={
+                    "select": "*",
+                    "owner_id": f"eq.{owner_id}",
+                    "meeting_id": f"eq.{meeting_id}",
+                    "order": "start_seconds.asc",
+                },
+            )
+            or []
+        )
 
     def create_mark(
         self, owner_id: str, meeting_id: str, payload: dict[str, Any]
@@ -81,16 +87,19 @@ class LibraryRepository:
         return bool(rows)
 
     def list_human_notes(self, owner_id: str, meeting_id: str) -> list[dict[str, Any]]:
-        return self._request(
-            "GET",
-            "/meeting_human_notes",
-            params={
-                "select": "*",
-                "owner_id": f"eq.{owner_id}",
-                "meeting_id": f"eq.{meeting_id}",
-                "order": "created_at.asc",
-            },
-        ) or []
+        return (
+            self._request(
+                "GET",
+                "/meeting_human_notes",
+                params={
+                    "select": "*",
+                    "owner_id": f"eq.{owner_id}",
+                    "meeting_id": f"eq.{meeting_id}",
+                    "order": "created_at.asc",
+                },
+            )
+            or []
+        )
 
     def create_human_note(
         self, owner_id: str, meeting_id: str, payload: dict[str, Any]
