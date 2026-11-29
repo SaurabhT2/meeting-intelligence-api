@@ -105,3 +105,28 @@ def test_carry_forward_preserves_due_date_unless_explicitly_changed():
     assert captured["payload"]["p_action_item_id"] == "action-1"
     assert captured["payload"]["p_to_meeting_id"] == "meeting-2"
     assert captured["payload"]["p_set_due_date"] is False
+
+
+def test_list_commitments_for_meeting_context_is_owner_scoped() -> None:
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(200, json=[])
+
+    repository, client = make_repository(handler)
+    try:
+        result = repository.list_for_meetings(
+            "owner-a",
+            ["00000000-0000-0000-0000-000000000001"],
+            12,
+        )
+    finally:
+        client.close()
+
+    assert result == []
+    assert requests[0].url.params["owner_id"] == "eq.owner-a"
+    assert requests[0].url.params["meeting_id"] == (
+        "in.(00000000-0000-0000-0000-000000000001)"
+    )
+    assert requests[0].url.params["review_state"] == "eq.confirmed"
