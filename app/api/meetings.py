@@ -19,6 +19,7 @@ from app.schemas.meeting_notes import (
 
 router = APIRouter(tags=["meetings"])
 DEFAULT_NOTES_TEMPLATE_ID = "00000000-0000-0000-0000-000000000001"
+DEFAULT_NOTES_TEMPLATE_UUID = UUID(DEFAULT_NOTES_TEMPLATE_ID)
 account_dependency = Depends(get_current_account)
 repository_dependency = Depends(get_job_repository)
 
@@ -144,7 +145,7 @@ def get_meeting_notes_job(
 @router.get("/{meeting_id}/notes", response_model=MeetingNotesResponse)
 def get_meeting_notes(
     meeting_id: UUID,
-    template_id: UUID = UUID(DEFAULT_NOTES_TEMPLATE_ID),
+    template_id: UUID = DEFAULT_NOTES_TEMPLATE_UUID,
     account: AuthenticatedAccount = account_dependency,
     repository: JobRepository | None = repository_dependency,
 ) -> MeetingNotesResponse:
