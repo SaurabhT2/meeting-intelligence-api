@@ -1,0 +1,256 @@
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+
+from app.api.dependencies import get_current_account
+from app.core.config import get_settings
+from app.jobs.location_repository import LocationRepository
+from app.schemas.account import AuthenticatedAccount
+from app.schemas.locations import (
+    LocationAssociation,
+    LocationAssociationCreate,
+    LocationDeleteResponse,
+    LocationPreferences,
+    LocationPreferencesUpdate,
+    LocationSnapshot,
+    LocationSnapshotCreate,
+    MeetingLocationConsent,
+    MeetingLocationConsentUpdate,
+)
+
+router = APIRouter(tags=["locations"])
+
+
+def get_location_repository() -> LocationRepository | None:
+    settings = get_settings()
+    if settings.job_store_backend == "supabase" and settings.supabase_url and settings.supabase_service_role_key:
+        return LocationRepository(settings.supabase_url, settings.supabase_service_role_key)
+    return None
+
+
+def require_repository(repository: LocationRepository | None) -> LocationRepository:
+    if repository is None:
+        raise HTTPException(status_code=503, detail={"code": "LOCATION_STORE_REQUIRED"})
+    return repository
+
+
+def translate_location_error(exc: Exception) -> HTTPException:
+    if isinstance(exc, LookupError):
+        return HTTPException(status_code=404, detail={"code": "LOCATION_RESOURCE_NOT_FOUND"})
+    if isinstance(exc, PermissionError):
+        return HTTPException(status_code=409, detail={"code": "LOCATION_CONSENT_REQUIRED", "message": str(exc)})
+    if isinstance(exc, ValueError):
+        return HTTPException(status_code=422, detail={"code": "INVALID_LOCATION_REQUEST", "message": str(exc)})
+    return HTTPException(status_code=400, detail={"code": "LOCATION_OPERATION_FAILED", "message": str(exc)})
+
+
+@router.get("/preferences", response_model=LocationPreferences)
+def get_location_preferences(
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[LocationRepository | None, Depends(get_location_repository)],
+) -> LocationPreferences:
+    return LocationPreferences(**require_repository(repository).get_preferences(account.user_id))
+
+
+@router.patch("/preferences", response_model=LocationPreferences)
+def update_location_preferences(
+    payload: LocationPreferencesUpdate,
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[LocationRepository | None, Depends(get_location_repository)],
+) -> LocationPreferences:
+    try:
+        row = require_repository(repository).update_preferences(
+            account.user_id, payload.enabled, payload.allow_exact
+        )
+    except Exception as exc:
+        raise translate_location_error(exc) from exc
+    return LocationPreferences(**row)
+
+
+@router.put("/meetings/{meeting_id}/consent", response_model=MeetingLocationConsent)
+def update_meeting_location_consent(
+    meeting_id: UUID,
+    payload: MeetingLocationConsentUpdate,
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[LocationRepository | None, Depends(get_location_repository)],
+) -> MeetingLocationConsent:
+    try:
+        row = require_repository(repository).set_meeting_consent(
+            account.user_id, str(meeting_id), payload.enabled, payload.allow_exact
+        )
+    except Exception as exc:
+        raise translate_location_error(exc) from exc
+    return MeetingLocationConsent(**row)
+
+
+@router.get("/meetings/{meeting_id}/snapshots", response_model=list[LocationSnapshot])
+def list_meeting_location_snapshots(
+    meeting_id: UUID,
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[LocationRepository | None, Depends(get_location_repository)],
+) -> list[LocationSnapshot]:
+    try:
+        rows = require_repository(repository).list_meeting_snapshots(account.user_id, str(meeting_id))
+    except Exception as exc:
+        raise translate_location_error(exc) from exc
+    return [LocationSnapshot(**row) for row in rows]
+
+
+@router.post(
+    "/meetings/{meeting_id}/snapshots",
+    response_model=LocationSnapshot,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_meeting_location_snapshot(
+    meeting_id: UUID,
+    payload: LocationSnapshotCreate,
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[LocationRepository | None, Depends(get_location_repository)],
+) -> LocationSnapshot:
+    try:
+        row = require_repository(repository).create_snapshot(
+            account.user_id,
+            str(meeting_id),
+            payload.model_dump(mode="json"),
+        )
+    except Exception as exc:
+        raise translate_location_error(exc) from exc
+    return LocationSnapshot(**row)
+
+
+@router.delete("/meetings/{meeting_id}", response_model=LocationDeleteResponse)
+def delete_meeting_location_data(
+    meeting_id: UUID,
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[LocationRepository | None, Depends(get_location_repository)],
+) -> LocationDeleteResponse:
+    try:
+        counts = require_repository(repository).delete_meeting_location_data(
+            account.user_id, str(meeting_id)
+        )
+    except Exception as exc:
+        raise translate_location_error(exc) from exc
+    return LocationDeleteResponse(
+        deleted=any(counts.values()),
+        snapshots_deleted=counts["snapshots"],
+        consents_deleted=counts["consents"],
+        audit_events_deleted=counts["events"],
+    )
+
+
+@router.get("/search")
+def search_meeting_locations(
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[LocationRepository | None, Depends(get_location_repository)],
+    q: str | None = Query(default=None, min_length=1, max_length=200),
+    from_at: str | None = Query(default=None, alias="from"),
+    to_at: str | None = Query(default=None, alias="to"),
+    latitude: float | None = Query(default=None, ge=-90, le=90),
+    longitude: float | None = Query(default=None, ge=-180, le=180),
+    radius_meters: float | None = Query(default=None, gt=0, le=100000),
+    entity_id: UUID | None = None,
+    limit: int = Query(default=100, ge=1, le=500),
+) -> list[dict]:
+    try:
+        return require_repository(repository).search(
+            account.user_id,
+            query=q,
+            from_at=from_at,
+            to_at=to_at,
+            latitude=latitude,
+            longitude=longitude,
+            radius_meters=radius_meters,
+            entity_id=str(entity_id) if entity_id else None,
+            limit=limit,
+        )
+    except Exception as exc:
+        raise translate_location_error(exc) from exc
+
+
+@router.post("/snapshots/{snapshot_id}/associations", response_model=LocationAssociation)
+def associate_location_with_entity(
+    snapshot_id: UUID,
+    payload: LocationAssociationCreate,
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[LocationRepository | None, Depends(get_location_repository)],
+) -> LocationAssociation:
+    try:
+        row = require_repository(repository).create_association(
+            account.user_id, str(snapshot_id), str(payload.entity_id), payload.association_type
+        )
+    except Exception as exc:
+        raise translate_location_error(exc) from exc
+    return LocationAssociation(**row)
+
+
+@router.delete("/snapshots/{snapshot_id}/associations/{entity_id}", status_code=status.HTTP_204_NO_CONTENT)
+def remove_location_entity_association(
+    snapshot_id: UUID,
+    entity_id: UUID,
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[LocationRepository | None, Depends(get_location_repository)],
+) -> None:
+    deleted = require_repository(repository).delete_association(
+        account.user_id, str(snapshot_id), str(entity_id)
+    )
+    if not deleted:
+        raise HTTPException(status_code=404, detail={"code": "LOCATION_ASSOCIATION_NOT_FOUND"})
+
+
+@router.get("/briefings/{entity_id}")
+def get_location_aware_briefing(
+    entity_id: UUID,
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[LocationRepository | None, Depends(get_location_repository)],
+) -> dict:
+    try:
+        return require_repository(repository).location_briefing(account.user_id, str(entity_id))
+    except Exception as exc:
+        raise translate_location_error(exc) from exc
+
+
+@router.get("/travel-timeline")
+def get_travel_timeline(
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[LocationRepository | None, Depends(get_location_repository)],
+    from_at: str | None = Query(default=None, alias="from"),
+    to_at: str | None = Query(default=None, alias="to"),
+) -> list[dict]:
+    try:
+        return require_repository(repository).travel_timeline(account.user_id, from_at, to_at)
+    except Exception as exc:
+        raise translate_location_error(exc) from exc
+
+
+@router.get("/export")
+def export_location_data(
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[LocationRepository | None, Depends(get_location_repository)],
+) -> dict:
+    return require_repository(repository).export(account.user_id)
+
+
+@router.delete("/snapshots/{snapshot_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_location_snapshot(
+    snapshot_id: UUID,
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[LocationRepository | None, Depends(get_location_repository)],
+) -> None:
+    if not require_repository(repository).delete_snapshot(account.user_id, str(snapshot_id)):
+        raise HTTPException(status_code=404, detail={"code": "LOCATION_SNAPSHOT_NOT_FOUND"})
+
+
+@router.delete("", response_model=LocationDeleteResponse)
+def delete_all_location_data(
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[LocationRepository | None, Depends(get_location_repository)],
+) -> LocationDeleteResponse:
+    counts = require_repository(repository).delete_all_location_data(account.user_id)
+    return LocationDeleteResponse(
+        deleted=any(counts.values()),
+        snapshots_deleted=counts["snapshots"],
+        consents_deleted=counts["consents"],
+        associations_deleted=counts["associations"],
+        audit_events_deleted=counts["events"],
+    )
