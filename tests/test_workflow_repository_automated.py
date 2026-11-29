@@ -406,9 +406,7 @@ def test_webhook_delivery_completion_and_failure_are_worker_scoped():
 
     repository = make_repository(handler)
     repository.complete_webhook_delivery("delivery-1", "worker-a", 202)
-    repository.fail_webhook_delivery(
-        "delivery-1", "worker-a", 503, "temporary failure", retry=True
-    )
+    repository.fail_webhook_delivery("delivery-1", "worker-a", 503, "temporary failure", retry=True)
     assert calls[0][0].endswith("/rpc/complete_webhook_delivery")
     assert calls[0][1] == {
         "p_delivery_id": "delivery-1",
@@ -429,9 +427,7 @@ def test_webhook_delivery_failure_truncates_untrusted_error_text():
         return httpx.Response(200, json={})
 
     repository = make_repository(handler)
-    repository.fail_webhook_delivery(
-        "delivery-1", "worker-a", None, "x" * 3000, retry=False
-    )
+    repository.fail_webhook_delivery("delivery-1", "worker-a", None, "x" * 3000, retry=False)
     assert len(captured["body"]["p_error"]) == 2000
     assert captured["body"]["p_retry"] is False
 
