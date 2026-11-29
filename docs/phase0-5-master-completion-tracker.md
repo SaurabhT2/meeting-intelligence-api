@@ -7,14 +7,14 @@
 
 ## Purpose
 
-This document establishes the master tracking rules and phase-level status for Phases 0–5. The detailed 163-row feature register and 163-case Phase 0/1 test register are maintained in the companion workbook shared with the project owner:
+This document establishes the master tracking rules and phase-level status for Phases 0–5. The roadmap-level 163-feature register is referenced by the companion workbook. The current source-controlled feature-wise testing inventory is maintained in `docs/feature-wise-test-coverage-matrix.md`. The acceptance suite is maintained in `tests/acceptance/PHASE0_1_TEST_SUITE.md`.
 
 - `Meeting_Intelligence_Phase_0_to_5_Master_Tracker.xlsx`
 
 The workbook contains:
 - Master Tracker: every roadmap feature ID, implementation status, observed evidence, pending work, repository/layer, test reference and execution status.
 - Phase Summary: feature counts by phase and implementation status.
-- P0-P1 Test Register: all 163 defined test IDs, each initially marked not executed on the frozen cross-repository baseline.
+- P0-P1 Test Register: historical workbook baseline; the current acceptance suite has 95 P0 and 140 P1 cases (235 total), each requiring a fresh execution result.
 - Read Me: status definitions, source branch and completion rules.
 
 ## Phase summary
