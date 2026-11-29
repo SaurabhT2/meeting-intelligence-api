@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -114,6 +114,7 @@ def search_executive_memory(
 def executive_briefing(
     account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
     repository: Annotated[ExecutiveMemoryRepository, Depends(require_repository)],
+    period: Literal["day", "week"] = Query(default="week"),
 ) -> dict:
     settings = get_settings()
     commitments: list[dict] = []
@@ -128,25 +129,52 @@ def executive_briefing(
             include_history=False,
             limit=100,
         )
+    generated_at = datetime.now(UTC)
+    window_start = generated_at - timedelta(days=1 if period == "day" else 7)
     pending_decisions = repository.list_decisions(account.user_id, "proposed", 50)
     observations = repository.list_observations(account.user_id, "suggested", 50)
-    recent_interactions = repository.list_timeline(account.user_id, limit=20)
-    today = datetime.now(UTC).date().isoformat()
+    all_interactions = repository.list_timeline(account.user_id, limit=200)
+    recent_interactions = []
+    for item in all_interactions:
+        timestamp = item.get("occurred_at") or item.get("created_at")
+        if not timestamp:
+            continue
+        try:
+            occurred = datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
+        except (TypeError, ValueError):
+            continue
+        if occurred.tzinfo is None:
+            occurred = occurred.replace(tzinfo=UTC)
+        if occurred >= window_start:
+            recent_interactions.append(item)
+    today = generated_at.date()
     overdue_commitments = [
-        item for item in commitments if item.get("due_date") and item["due_date"] < today
+        item
+        for item in commitments
+        if item.get("due_date") and date.fromisoformat(item["due_date"]) < today
+    ]
+    due_soon_commitments = [
+        item
+        for item in commitments
+        if item.get("due_date")
+        and today <= date.fromisoformat(item["due_date"]) <= today + timedelta(days=7)
     ]
     return {
-        "generated_at": datetime.now(UTC).isoformat(),
+        "generated_at": generated_at.isoformat(),
+        "period": period,
+        "window_start": window_start.isoformat(),
         "summary": {
             "pending_decisions": len(pending_decisions),
             "open_commitments": len(commitments),
             "overdue_commitments": len(overdue_commitments),
+            "due_soon_commitments": len(due_soon_commitments),
             "observations_to_review": len(observations),
             "recent_interactions": len(recent_interactions),
         },
         "pending_decisions": pending_decisions,
         "open_commitments": commitments,
         "overdue_commitments": overdue_commitments,
+        "due_soon_commitments": due_soon_commitments,
         "observations_to_review": observations,
         "recent_interactions": recent_interactions,
     }
