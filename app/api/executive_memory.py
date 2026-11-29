@@ -135,6 +135,15 @@ def create_decision(
     return MemoryDecision(**row)
 
 
+@router.get("/decision-links")
+def list_decision_links(
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[ExecutiveMemoryRepository, Depends(require_repository)],
+    limit: int = Query(default=200, ge=1, le=200),
+) -> list[dict]:
+    return repository.list_decision_links(account.user_id, limit)
+
+
 @router.get("/decisions/{decision_id}", response_model=MemoryDecision)
 def get_decision(
     decision_id: UUID,
