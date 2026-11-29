@@ -295,6 +295,42 @@ class ExecutiveMemoryRepository:
             },
         )
 
+    def export_memory(self, owner_id: str) -> dict[str, list[dict[str, Any]]]:
+        collections = {
+            "entities": ("/memory_entities", "updated_at.desc"),
+            "aliases": ("/memory_entity_aliases", "created_at.asc"),
+            "relationships": ("/memory_entity_relationships", "created_at.desc"),
+            "observations": ("/memory_observations", "created_at.desc"),
+            "timeline": ("/interaction_timeline", "occurred_at.desc.nullslast,created_at.desc"),
+            "timeline_entity_links": ("/interaction_timeline_entities", "timeline_id.asc"),
+            "decisions": ("/memory_decisions", "updated_at.desc"),
+            "decision_revisions": ("/memory_decision_revisions", "created_at.asc"),
+            "decision_links": ("/memory_decision_links", "created_at.asc"),
+            "ingestion_runs": ("/memory_ingestion_runs", "created_at.desc"),
+        }
+        exported: dict[str, list[dict[str, Any]]] = {}
+        for name, (path, order) in collections.items():
+            rows: list[dict[str, Any]] = []
+            offset = 0
+            while offset < 100000:
+                page = self._request(
+                    "GET",
+                    path,
+                    params={
+                        "select": "*",
+                        "owner_id": f"eq.{owner_id}",
+                        "order": order,
+                        "limit": "1000",
+                        "offset": str(offset),
+                    },
+                ) or []
+                rows.extend(page)
+                if len(page) < 1000:
+                    break
+                offset += 1000
+            exported[name] = rows
+        return exported
+
     def list_ingestion_runs(
         self, owner_id: str, status: str | None = None, limit: int = 50
     ) -> list[dict[str, Any]]:
