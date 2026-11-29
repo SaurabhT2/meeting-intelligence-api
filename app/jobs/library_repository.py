@@ -65,6 +65,19 @@ class LibraryRepository:
         )
         return bool(rows)
 
+    def get_meeting_folder(self, owner_id: str, meeting_id: str) -> str | None:
+        rows = self._request(
+            "GET",
+            "/meeting_folder_assignments",
+            params={
+                "select": "folder_id",
+                "owner_id": f"eq.{owner_id}",
+                "meeting_id": f"eq.{meeting_id}",
+                "limit": "1",
+            },
+        )
+        return rows[0]["folder_id"] if rows else None
+
     def set_meeting_folder(self, owner_id: str, meeting_id: str, folder_id: str | None) -> bool:
         if folder_id is None:
             rows = self._request(
