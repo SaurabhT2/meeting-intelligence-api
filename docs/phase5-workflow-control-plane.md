@@ -22,7 +22,7 @@ All tables are owner-scoped with RLS. The API uses the server-side Supabase serv
 - Approval decisions are atomic and only a pending approval can be decided.
 - Idempotency keys are owner-scoped. Replays return the original action; reuse with a different request hash is rejected.
 
-Approval is **not execution**. A later worker must separately claim approved actions, enforce destination-specific permissions, write execution results, and support recoverable failure/rollback before any external integration is enabled.
+Approval is **not execution**. The scheduled worker now claims approved internal draft actions and signed webhook deliveries. External email, calendar, task and CRM execution still requires provider-specific adapters and credentials. Compensation is proposed as a new approval-gated action rather than assuming that an external side effect can always be reversed.
 
 ## API
 
@@ -59,7 +59,6 @@ Every proposal must include an idempotency key. Evidence is stored with the acti
 
 ## Next implementation slice
 
-1. Cross-meeting My Actions API using the existing Commitment Ledger.
-2. User-reviewed carry-forward workflow and due-date reminders.
-3. A workflow worker with leases, retries, idempotent execution and failure recovery.
-4. Meeting/Commitment/Decision/Follow-up agents that create evidence-backed proposals through this control plane.
+1. Finish provider-specific OAuth adapters and approved external execution for Calendar, Email, task/project and CRM systems.
+2. Add FCM/Web Push delivery; in-app reminder generation is already scheduled.
+3. Run cross-platform My Actions and agent workflows through Web, Android and iOS.
