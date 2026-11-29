@@ -76,3 +76,39 @@ class ActionItem(APIModel):
     created_at: datetime
     updated_at: datetime
     completed_at: datetime | None = None
+
+class FolderCreate(APIModel):
+    name: str = Field(min_length=1, max_length=120)
+
+
+class MeetingFolder(APIModel):
+    id: UUID
+    owner_id: UUID
+    name: str
+    created_at: datetime
+
+
+class FolderAssignmentUpdate(APIModel):
+    folder_id: UUID | None = None
+
+
+class TagCreate(APIModel):
+    name: str = Field(min_length=1, max_length=60)
+    color: str | None = Field(default=None, pattern="^#[0-9A-Fa-f]{6}$")
+
+
+class MeetingTag(APIModel):
+    id: UUID
+    owner_id: UUID
+    name: str
+    color: str | None = None
+    created_at: datetime
+
+
+class TranscriptUpdate(APIModel):
+    content: str = Field(min_length=1, max_length=640000)
+
+
+class TranscriptUpdateResponse(APIModel):
+    transcript_id: UUID
+    updated_at: datetime
