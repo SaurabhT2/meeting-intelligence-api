@@ -8,6 +8,8 @@ from app.api.library import get_library_repository, require_library
 from app.api.transcriptions import get_job_repository, require_repository
 from app.core.config import get_settings
 from app.jobs.assistant_repository import AssistantRepository
+from app.jobs.commitment_repository import CommitmentRepository
+from app.jobs.executive_memory_repository import ExecutiveMemoryRepository
 from app.jobs.library_repository import LibraryRepository
 from app.jobs.repository import JobRepository
 from app.jobs.supabase_repository import SupabaseJobRepository
@@ -20,6 +22,65 @@ from app.schemas.meeting_qa import (
 from app.services.meeting_qa import MeetingQAService, build_evidence, rank_evidence
 
 router = APIRouter(tags=["meeting-assistant"])
+
+
+def _executive_memory_evidence(
+    results: dict[str, list[dict]],
+    commitments: list[dict],
+) -> list[dict]:
+    evidence: list[dict] = []
+    for item in results.get("entities", []):
+        entity_type = item.get("entity_type") or "entity"
+        name = item.get("canonical_name") or "Unnamed entity"
+        evidence.append({
+            "evidence_id": f"P4-entity-{item['id']}",
+            "meeting_id": "",
+            "title": f"Executive memory entity · {entity_type}",
+            "start_seconds": None,
+            "text": f"{entity_type}: {name}",
+        })
+    for item in results.get("aliases", []):
+        entity = item.get("entity") or {}
+        evidence.append({
+            "evidence_id": f"P4-alias-{item['id']}",
+            "meeting_id": "",
+            "title": f"Known alias · {entity.get('canonical_name') or 'Entity'}",
+            "start_seconds": None,
+            "text": f"Alias {item.get('alias')} refers to {entity.get('canonical_name') or 'a known entity'}.",
+        })
+    for item in results.get("observations", []):
+        evidence.append({
+            "evidence_id": f"P4-observation-{item['id']}",
+            "meeting_id": str(item.get("source_meeting_id") or ""),
+            "title": f"Confirmed memory · {item.get('observation_type') or 'observation'}",
+            "start_seconds": item.get("evidence_start_seconds"),
+            "text": str(item.get("content") or ""),
+        })
+    for item in results.get("decisions", []):
+        evidence.append({
+            "evidence_id": f"P4-decision-{item['id']}",
+            "meeting_id": str(item.get("source_meeting_id") or ""),
+            "title": f"Decision · {item.get('title') or 'Untitled'} · {item.get('status') or 'unknown status'}",
+            "start_seconds": item.get("evidence_start_seconds"),
+            "text": str(item.get("decision_text") or ""),
+        })
+    for item in results.get("timeline", []):
+        evidence.append({
+            "evidence_id": f"P4-timeline-{item['id']}",
+            "meeting_id": str(item.get("meeting_id") or ""),
+            "title": "Interaction timeline",
+            "start_seconds": None,
+            "text": str(item.get("summary") or ""),
+        })
+    for item in commitments:
+        evidence.append({
+            "evidence_id": f"P4-commitment-{item['id']}",
+            "meeting_id": str(item.get("meeting_id") or ""),
+            "title": f"Confirmed open commitment · due {item.get('due_date') or 'date not set'}",
+            "start_seconds": item.get("evidence_start_seconds"),
+            "text": str(item.get("text") or ""),
+        })
+    return [item for item in evidence if item["text"].strip()]
 
 
 def get_qa_service() -> MeetingQAService:
@@ -87,6 +148,23 @@ def ask_across_meetings(
         meeting = durable.get_meeting(account.user_id, str(match["meeting_id"]))
         if meeting:
             evidence.extend(build_evidence(meeting, prefix=f"M{index + 1}-"))
+
+    settings = get_settings()
+    if settings.supabase_url and settings.supabase_service_role_key:
+        memory_repository = ExecutiveMemoryRepository(
+            settings.supabase_url, settings.supabase_service_role_key
+        )
+        memory_matches = memory_repository.search_memory(
+            account.user_id, payload.question, limit=12
+        )
+        commitment_repository = CommitmentRepository(
+            settings.supabase_url, settings.supabase_service_role_key
+        )
+        commitments = commitment_repository.search_commitments(
+            account.user_id, payload.question, limit=12
+        )
+        evidence.extend(_executive_memory_evidence(memory_matches, commitments))
+
     if not evidence:
         return service.answer(payload.question, [])
     selected = rank_evidence(payload.question, evidence)
