@@ -52,6 +52,33 @@ def require_repository(
     return repository
 
 
+@router.get("/retention")
+def executive_memory_retention_policy(
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[ExecutiveMemoryRepository, Depends(require_repository)],
+) -> dict:
+    # The policy is fixed by product policy; source meetings, transcripts and commitments are excluded.
+    return {
+        "policy_id": "executive-memory-365d-v1",
+        "retention_days": 365,
+        "expiry_basis": "record_age",
+        "cleanup_schedule_utc": "Daily at 02:17 UTC",
+        "policy_scope": [
+            "memory entities and aliases",
+            "memory relationships and observations",
+            "decisions and decision history",
+            "interaction timeline summaries",
+            "memory ingestion history",
+        ],
+        "excluded_data": [
+            "source meetings",
+            "transcripts and recordings",
+            "Commitment Ledger records",
+        ],
+        "user_controls": ["export", "delete_all"],
+    }
+
+
 @router.get("/meeting-prep")
 def meeting_preparation_briefing(
     entity_id: UUID,
