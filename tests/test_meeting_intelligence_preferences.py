@@ -22,9 +22,7 @@ class FakePreferencesRepository:
         return {
             "owner_id": OWNER,
             "auto_generate_notes": auto_generate_notes,
-            "default_template_id": (
-                default_template_id or "00000000-0000-0000-0000-000000000001"
-            ),
+            "default_template_id": default_template_id or "00000000-0000-0000-0000-000000000001",
             "updated_at": "2026-11-29T00:00:00Z",
         }
 
