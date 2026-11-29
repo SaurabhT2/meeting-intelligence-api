@@ -14,6 +14,10 @@ def test_ingest_meeting_notes_uses_owner_scoped_idempotent_writes() -> None:
             return httpx.Response(201, json=[{"id": "observation-1"}])
         if request.url.path.endswith("/interaction_timeline"):
             return httpx.Response(201, json=[{"id": "timeline-1"}])
+        if request.url.path.endswith("/rpc/start_memory_ingestion"):
+            return httpx.Response(200, json="run-a")
+        if request.url.path.endswith("/rpc/finish_memory_ingestion"):
+            return httpx.Response(200, json={"id": "run-a", "status": "succeeded"})
         if request.url.path.endswith("/rpc/ingest_memory_decision"):
             return httpx.Response(200, json={"decision": {"id": "decision-1"}, "inserted": True})
         return httpx.Response(404)
@@ -49,7 +53,7 @@ def test_ingest_meeting_notes_uses_owner_scoped_idempotent_writes() -> None:
         "decisions_considered": 1,
         "decisions_inserted": 1,
     }
-    observation_request, timeline_request, decision_request = requests
+    start_request, observation_request, timeline_request, decision_request, finish_request = requests
     assert observation_request.url.params["on_conflict"] == "owner_id,source_key"
     assert observation_request.headers["Prefer"] == (
         "resolution=ignore-duplicates,return=representation"
@@ -73,3 +77,12 @@ def test_ingest_meeting_notes_uses_owner_scoped_idempotent_writes() -> None:
     assert decision_payload["p_source_meeting_id"] == "meeting-a"
     assert decision_payload["p_source_transcript_id"] == "transcript-a"
     assert decision_payload["p_title"] == "Approve the launch plan"
+    assert start_request.url.path.endswith("/rpc/start_memory_ingestion")
+    start_payload = json.loads(start_request.content)
+    assert start_payload["p_owner_id"] == "owner-a"
+    assert start_payload["p_artifact_id"] == "artifact-a"
+    assert finish_request.url.path.endswith("/rpc/finish_memory_ingestion")
+    finish_payload = json.loads(finish_request.content)
+    assert finish_payload["p_run_id"] == "run-a"
+    assert finish_payload["p_status"] == "succeeded"
+    assert finish_payload["p_decisions_inserted"] == 1
