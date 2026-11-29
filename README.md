@@ -11,7 +11,7 @@ Shared backend for Transcribe AI web and Android clients, private audio storage,
 - W0.8: optional pyannote speaker diarization and timestamp-to-speaker alignment.
 - W0.9: bounded chunked meeting-notes generation for long recordings, preserving segment timestamps and speaker attribution.
 - W1.2: explicit CORS allow-list for the browser client.
-- P3: evidence-grounded per-meeting and cross-meeting Q&A, saved answers, and a durable local-inference assistant queue with owner-scoped polling.
+- P3: evidence-grounded per-meeting and cross-meeting Q&A, saved answers, and a durable local-inference assistant queue with owner-scoped polling.\n- P5 foundation: owner-scoped workflow proposals, explicit approvals, idempotency and append-only audit history; external actions are not executed yet.
 
 ## Local development
 
@@ -64,7 +64,7 @@ ruff check .
 ruff format --check .
 ```
 
-See [docs/api-contracts.md](docs/api-contracts.md) for API contracts, local model configuration, diarization, and notes generation.
+See [docs/api-contracts.md](docs/api-contracts.md) for API contracts, local model configuration, diarization, and notes generation.\nSee [docs/phase5-workflow-control-plane.md](docs/phase5-workflow-control-plane.md) for the initial workflow control-plane contract and safety invariants.
 
 ## Infrastructure status
 
