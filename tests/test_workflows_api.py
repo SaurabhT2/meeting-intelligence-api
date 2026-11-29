@@ -7,16 +7,22 @@ client = TestClient(app)
 
 
 def test_workflow_routes_require_authentication() -> None:
-    routes = (
-        ("get", "/api/v1/workflows/actions"),
-        ("get", "/api/v1/workflows/approvals"),
-        ("get", "/api/v1/workflows/audit"),
-        ("post", "/api/v1/workflows/actions"),
-        ("post", "/api/v1/workflows/approvals/00000000-0000-0000-0000-000000000001/decision"),
-    )
-    for method, path in routes:
-        response = getattr(client, method)(path, json={} if method == "post" else None)
-        assert response.status_code == 401
+    assert client.get("/api/v1/workflows/actions").status_code == 401
+    assert client.get("/api/v1/workflows/approvals").status_code == 401
+    assert client.get("/api/v1/workflows/audit").status_code == 401
+    assert client.post(
+        "/api/v1/workflows/actions",
+        json={
+            "workflow_type": "follow_up",
+            "action_type": "draft_email",
+            "destination": "email",
+            "idempotency_key": "test-auth-key-0001",
+        },
+    ).status_code == 401
+    assert client.post(
+        "/api/v1/workflows/approvals/00000000-0000-0000-0000-000000000001/decision",
+        json={"decision": "approved"},
+    ).status_code == 401
 
 
 def test_workflow_action_requires_idempotency_key() -> None:
