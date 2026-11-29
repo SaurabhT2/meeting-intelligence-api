@@ -19,6 +19,8 @@ from app.schemas.library import (
     MeetingMarkCreate,
     MeetingSearchResult,
     MeetingTag,
+    MeetingIntelligencePreferences,
+    MeetingIntelligencePreferencesUpdate,
     TagCreate,
     TranscriptUpdate,
     TranscriptUpdateResponse,
@@ -46,6 +48,29 @@ def require_library(repository: LibraryRepository | None) -> LibraryRepository:
     if repository is None:
         raise HTTPException(status_code=503, detail={"code": "LIBRARY_STORE_REQUIRED"})
     return repository
+
+
+@router.get("/preferences", response_model=MeetingIntelligencePreferences)
+def get_meeting_intelligence_preferences(
+    account: AuthenticatedAccount = account_dependency,
+    repository: LibraryRepository | None = library_dependency,
+) -> MeetingIntelligencePreferences:
+    row = require_library(repository).get_preferences(account.user_id)
+    return MeetingIntelligencePreferences(**row)
+
+
+@router.patch("/preferences", response_model=MeetingIntelligencePreferences)
+def update_meeting_intelligence_preferences(
+    payload: MeetingIntelligencePreferencesUpdate,
+    account: AuthenticatedAccount = account_dependency,
+    repository: LibraryRepository | None = library_dependency,
+) -> MeetingIntelligencePreferences:
+    row = require_library(repository).update_preferences(
+        account.user_id,
+        payload.auto_generate_notes,
+        str(payload.default_template_id) if payload.default_template_id else None,
+    )
+    return MeetingIntelligencePreferences(**row)
 
 
 @router.get("/folders", response_model=list[MeetingFolder])
