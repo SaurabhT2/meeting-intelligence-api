@@ -11,10 +11,13 @@ client = TestClient(app)
 
 def test_decision_ledger_requires_authentication() -> None:
     assert client.get("/api/v1/memory/decisions").status_code == 401
-    assert client.post(
-        "/api/v1/memory/decisions",
-        json={"title": "Decision", "decision_text": "Approved."},
-    ).status_code == 401
+    assert (
+        client.post(
+            "/api/v1/memory/decisions",
+            json={"title": "Decision", "decision_text": "Approved."},
+        ).status_code
+        == 401
+    )
 
 
 def test_decision_create_contract_rejects_invalid_evidence_range() -> None:
