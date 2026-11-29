@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from app.api.dependencies import get_current_account
 from app.core.config import get_settings
 from app.jobs.library_repository import LibraryRepository
+from app.storage.supabase import SupabaseStorage
 from app.schemas.account import AuthenticatedAccount
 from app.schemas.library import (
     ActionItem,
@@ -15,6 +16,7 @@ from app.schemas.library import (
     FolderCreate,
     HumanNote,
     HumanNoteCreate,
+    MeetingAudioDownload,
     MeetingFolder,
     MeetingIntelligencePreferences,
     MeetingIntelligencePreferencesUpdate,
@@ -233,6 +235,32 @@ def search_meetings(
         speaker_id,
     )
     return [MeetingSearchResult(**row) for row in rows]
+
+
+@router.get(
+    "/meetings/{meeting_id}/audio",
+    response_model=MeetingAudioDownload,
+)
+def get_meeting_audio_download(
+    meeting_id: UUID,
+    account: AuthenticatedAccount = account_dependency,
+    repository: LibraryRepository | None = library_dependency,
+) -> MeetingAudioDownload:
+    library = require_library(repository)
+    object_path = library.get_audio_object_path(account.user_id, str(meeting_id))
+    if not object_path:
+        raise HTTPException(status_code=404, detail={"code": "MEETING_AUDIO_NOT_FOUND"})
+    settings = get_settings()
+    storage = SupabaseStorage(
+        settings.supabase_url,
+        settings.supabase_service_role_key,
+        settings.audio_storage_bucket,
+    )
+    result = storage.create_signed_download_url(object_path, expires_in_seconds=900)
+    return MeetingAudioDownload(
+        url=result["signed_url"],
+        expires_in_seconds=result["expires_in_seconds"],
+    )
 
 
 @router.get("/meetings/{meeting_id}/marks", response_model=list[MeetingMark])
