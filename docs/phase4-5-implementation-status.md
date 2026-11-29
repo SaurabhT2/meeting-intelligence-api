@@ -91,8 +91,8 @@ All repository operations include the authenticated owner ID. The service-role c
 ## Validation status
 
 - GitHub source review completed for the new files and router integration.
-- Automated Python tests have **not yet been executed** in this work session; test files now cover the ingestion mappers, mocked persistence/query behavior, and Commitment Ledger API contracts.
-- Database migration has **not been applied** to any Supabase project.
+- GitHub Actions CI passed Ruff lint, Ruff format, and Pytest for the latest API and SQL changes.
+- Commitment Ledger migrations have been applied only to the Whisper test project. Executive Memory foundation, memory-ingestion, and Decision Ledger migrations have not been applied.
 - Cross-account/RLS integration tests and source-deletion tests remain open.
 - Vercel status is failing because the project has hit its build-rate quota; this is expected and is not treated as an application test result.
 - No preview or production deployment was initiated.
