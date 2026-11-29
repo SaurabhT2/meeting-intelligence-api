@@ -80,7 +80,7 @@ def generate_meeting_notes(
     if not transcript.strip():
         raise HTTPException(status_code=422, detail={"code": "MEETING_TRANSCRIPT_EMPTY"})
 
-    template_id = payload.template_id or DEFAULT_NOTES_TEMPLATE_ID
+    template_id = str(payload.template_id or DEFAULT_NOTES_TEMPLATE_ID)
     template = notes_queue.get_template(account.user_id, template_id)
     if template is None:
         raise HTTPException(status_code=404, detail={"code": "MEETING_NOTES_TEMPLATE_NOT_FOUND"})
@@ -144,7 +144,7 @@ def get_meeting_notes_job(
 @router.get("/{meeting_id}/notes", response_model=MeetingNotesResponse)
 def get_meeting_notes(
     meeting_id: UUID,
-    template_id: str = DEFAULT_NOTES_TEMPLATE_ID,
+    template_id: UUID = UUID(DEFAULT_NOTES_TEMPLATE_ID),
     account: AuthenticatedAccount = account_dependency,
     repository: JobRepository | None = repository_dependency,
 ) -> MeetingNotesResponse:
