@@ -1,10 +1,45 @@
 import json
 import re
+from collections import Counter
 from typing import Any
 
 import httpx
 
 PROMPT_VERSION = "phase3-grounded-qa-v1"
+
+_STOPWORDS = {
+    "a", "an", "and", "are", "as", "at", "be", "by", "did", "do", "does",
+    "for", "from", "had", "has", "have", "how", "i", "in", "is", "it",
+    "of", "on", "or", "our", "the", "their", "them", "there", "this",
+    "to", "was", "we", "were", "what", "when", "where", "which", "who",
+    "why", "will", "with", "would", "you", "your",
+}
+
+
+def rank_evidence(
+    question: str, evidence: list[dict[str, Any]], limit: int = 120
+) -> list[dict[str, Any]]:
+    """Prioritize transcript segments matching the question while preserving source order on ties."""
+    query_terms = {
+        token
+        for token in re.findall(r"[\\w'-]+", question.casefold())
+        if len(token) > 1 and token not in _STOPWORDS
+    }
+    if not query_terms:
+        return evidence[:limit]
+
+    scored: list[tuple[int, int, dict[str, Any]]] = []
+    for index, item in enumerate(evidence):
+        text = str(item.get("text") or "").casefold()
+        tokens = Counter(re.findall(r"[\\w'-]+", text))
+        score = sum(min(tokens[term], 3) for term in query_terms)
+        if score:
+            scored.append((score, index, item))
+
+    if not scored:
+        return evidence[:limit]
+    scored.sort(key=lambda item: (-item[0], item[1]))
+    return [item for _, _, item in scored[:limit]]
 
 SYSTEM_PROMPT = """You are Meeting Intelligence, a source-grounded meeting assistant.
 Answer only from the supplied meeting evidence. Do not use outside knowledge or infer
@@ -168,7 +203,7 @@ def build_evidence(meeting: dict[str, Any], prefix: str = "E") -> list[dict[str,
                 }
             )
     if evidence:
-        return evidence[:120]
+        return evidence[:300]
 
     transcript = str(meeting.get("transcript") or "").strip()
     if not transcript:
@@ -188,5 +223,5 @@ def build_evidence(meeting: dict[str, Any], prefix: str = "E") -> list[dict[str,
             "end_seconds": None,
             "text": chunk,
         }
-        for index, chunk in enumerate(bounded[:120])
+        for index, chunk in enumerate(bounded[:300])
     ]
