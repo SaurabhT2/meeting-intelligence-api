@@ -101,16 +101,19 @@ class ExecutiveMemoryRepository:
         return bool(rows)
 
     def list_aliases(self, owner_id: str, entity_id: str) -> list[dict[str, Any]]:
-        return self._request(
-            "GET",
-            "/memory_entity_aliases",
-            params={
-                "select": "*",
-                "owner_id": f"eq.{owner_id}",
-                "entity_id": f"eq.{entity_id}",
-                "order": "created_at.asc",
-            },
-        ) or []
+        return (
+            self._request(
+                "GET",
+                "/memory_entity_aliases",
+                params={
+                    "select": "*",
+                    "owner_id": f"eq.{owner_id}",
+                    "entity_id": f"eq.{entity_id}",
+                    "order": "created_at.asc",
+                },
+            )
+            or []
+        )
 
     def create_alias(self, owner_id: str, entity_id: str, alias: str) -> dict[str, Any]:
         rows = self._request(
@@ -170,19 +173,18 @@ class ExecutiveMemoryRepository:
         from app.services.meeting_memory_ingestion import MeetingMemoryIngestionService
 
         ingestion = MeetingMemoryIngestionService()
-        observations = ingestion.build_observations(
-            meeting_id, transcript_id, notes, generated_by
+        observations = ingestion.build_observations(meeting_id, transcript_id, notes, generated_by)
+        inserted = (
+            self._request(
+                "POST",
+                "/memory_observations",
+                params={"on_conflict": "owner_id,source_key"},
+                json=[{"owner_id": owner_id, **observation} for observation in observations],
+                headers={"Prefer": "resolution=ignore-duplicates,return=representation"},
+            )
+            if observations
+            else []
         )
-        inserted = self._request(
-            "POST",
-            "/memory_observations",
-            params={"on_conflict": "owner_id,source_key"},
-            json=[
-                {"owner_id": owner_id, **observation}
-                for observation in observations
-            ],
-            headers={"Prefer": "resolution=ignore-duplicates,return=representation"},
-        ) if observations else []
         summary = ingestion.build_timeline_summary(notes)
         timeline_rows = self._request(
             "POST",
@@ -211,7 +213,6 @@ class ExecutiveMemoryRepository:
             "timeline_rows": len(timeline_rows),
         }
 
-
     def list_relationships(
         self, owner_id: str, entity_id: str | None = None, limit: int = 100
     ) -> list[dict[str, Any]]:
@@ -222,16 +223,10 @@ class ExecutiveMemoryRepository:
             "limit": str(min(max(limit, 1), 200)),
         }
         if entity_id:
-            params["or"] = (
-                f"(source_entity_id.eq.{entity_id},target_entity_id.eq.{entity_id})"
-            )
-        return self._request(
-            "GET", "/memory_entity_relationships", params=params
-        ) or []
+            params["or"] = f"(source_entity_id.eq.{entity_id},target_entity_id.eq.{entity_id})"
+        return self._request("GET", "/memory_entity_relationships", params=params) or []
 
-    def create_relationship(
-        self, owner_id: str, payload: dict[str, Any]
-    ) -> dict[str, Any]:
+    def create_relationship(self, owner_id: str, payload: dict[str, Any]) -> dict[str, Any]:
         if payload["source_entity_id"] == payload["target_entity_id"]:
             raise ValueError("A memory relationship must connect two different entities.")
         rows = self._request(
@@ -267,23 +262,24 @@ class ExecutiveMemoryRepository:
             "limit": str(safe_limit),
         }
         if entity_id:
-            links = self._request(
-                "GET",
-                "/interaction_timeline_entities",
-                params={
-                    "select": "timeline_id",
-                    "owner_id": f"eq.{owner_id}",
-                    "entity_id": f"eq.{entity_id}",
-                    "limit": "500",
-                },
-            ) or []
+            links = (
+                self._request(
+                    "GET",
+                    "/interaction_timeline_entities",
+                    params={
+                        "select": "timeline_id",
+                        "owner_id": f"eq.{owner_id}",
+                        "entity_id": f"eq.{entity_id}",
+                        "limit": "500",
+                    },
+                )
+                or []
+            )
             timeline_ids = [str(row["timeline_id"]) for row in links]
             if not timeline_ids:
                 return []
             params["id"] = "in.(" + ",".join(timeline_ids) + ")"
-        return self._request(
-            "GET", "/interaction_timeline", params=params
-        ) or []
+        return self._request("GET", "/interaction_timeline", params=params) or []
 
     def list_decisions(
         self, owner_id: str, status: str | None = None, limit: int = 100
@@ -298,29 +294,37 @@ class ExecutiveMemoryRepository:
             params["status"] = f"eq.{status}"
         return self._request("GET", "/memory_decisions", params=params) or []
 
-    def get_decision(
-        self, owner_id: str, decision_id: str
-    ) -> dict[str, Any] | None:
-        rows = self._request(
-            "GET", "/memory_decisions",
-            params={
-                "select": "*", "id": f"eq.{decision_id}",
-                "owner_id": f"eq.{owner_id}", "limit": "1",
-            },
-        ) or []
+    def get_decision(self, owner_id: str, decision_id: str) -> dict[str, Any] | None:
+        rows = (
+            self._request(
+                "GET",
+                "/memory_decisions",
+                params={
+                    "select": "*",
+                    "id": f"eq.{decision_id}",
+                    "owner_id": f"eq.{owner_id}",
+                    "limit": "1",
+                },
+            )
+            or []
+        )
         return rows[0] if rows else None
 
-    def list_decision_revisions(
-        self, owner_id: str, decision_id: str
-    ) -> list[dict[str, Any]]:
-        return self._request(
-            "GET", "/memory_decision_revisions",
-            params={
-                "select": "*", "decision_id": f"eq.{decision_id}",
-                "owner_id": f"eq.{owner_id}", "order": "revision_number.asc",
-                "limit": "200",
-            },
-        ) or []
+    def list_decision_revisions(self, owner_id: str, decision_id: str) -> list[dict[str, Any]]:
+        return (
+            self._request(
+                "GET",
+                "/memory_decision_revisions",
+                params={
+                    "select": "*",
+                    "decision_id": f"eq.{decision_id}",
+                    "owner_id": f"eq.{owner_id}",
+                    "order": "revision_number.asc",
+                    "limit": "200",
+                },
+            )
+            or []
+        )
 
     def create_decision(self, owner_id: str, payload: dict[str, Any]) -> dict[str, Any]:
         rpc_payload = {
@@ -356,7 +360,5 @@ class ExecutiveMemoryRepository:
             "p_evidence_start_seconds": payload.get("evidence_start_seconds"),
             "p_evidence_end_seconds": payload.get("evidence_end_seconds"),
         }
-        result = self._request(
-            "POST", "/rpc/append_memory_decision_revision", json=rpc_payload
-        )
+        result = self._request("POST", "/rpc/append_memory_decision_revision", json=rpc_payload)
         return result if isinstance(result, dict) and result.get("id") else None
