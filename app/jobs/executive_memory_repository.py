@@ -180,6 +180,7 @@ class ExecutiveMemoryRepository:
         review_state: str,
         content: str | None,
         entity_id: str | None = None,
+        clear_entity: bool = False,
     ) -> dict[str, Any] | None:
         if review_state == "corrected" and not content:
             raise ValueError("Corrected observations require replacement content.")
@@ -190,7 +191,9 @@ class ExecutiveMemoryRepository:
         }
         if content is not None:
             update["content"] = content.strip()
-        if entity_id is not None:
+        if clear_entity:
+            update["entity_id"] = None
+        elif entity_id is not None:
             update["entity_id"] = entity_id
         rows = self._request(
             "PATCH",
