@@ -383,3 +383,43 @@ def test_append_decision_revision_passes_entity_association_to_rpc() -> None:
     payload = json.loads(requests[0].content)
     assert payload["p_owner_id"] == "owner-a"
     assert payload["p_entity_id"] == "entity-a"
+
+
+def test_observation_entity_suggestion_requires_a_unique_exact_name_or_alias_match() -> None:
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        if request.url.path.endswith("/memory_entities"):
+            return httpx.Response(
+                200,
+                json=[
+                    {"id": "entity-acme", "canonical_name": "Acme Corporation"},
+                    {"id": "entity-beta", "canonical_name": "Beta Project"},
+                ],
+            )
+        if request.url.path.endswith("/memory_entity_aliases"):
+            return httpx.Response(
+                200,
+                json=[{"entity_id": "entity-acme", "alias": "ACME"}],
+            )
+        return httpx.Response(404)
+
+    repository, client = make_repository(handler)
+    observations = [
+        {"content": "ACME approved the pilot."},
+        {"content": "Beta Project will start next week."},
+        {"content": "Acme Corporation and Beta Project need a joint review."},
+        {"content": "Acme should not be assumed from an incomplete AcmeCo mention."},
+    ]
+    try:
+        repository._suggest_observation_entities("owner-a", observations)
+    finally:
+        client.close()
+
+    assert observations[0]["entity_id"] == "entity-acme"
+    assert observations[1]["entity_id"] == "entity-beta"
+    assert "entity_id" not in observations[2]
+    assert "entity_id" not in observations[3]
+    assert len(requests) == 2
+    assert all(request.url.params["owner_id"] == "eq.owner-a" for request in requests)
