@@ -130,9 +130,7 @@ class MeetingNotesWorker:
             )
             if self.memory_repository is not None or self.commitment_repository is not None:
                 try:
-                    meeting = self.meetings.get_meeting(
-                        claimed.owner_id, claimed.meeting_id
-                    )
+                    meeting = self.meetings.get_meeting(claimed.owner_id, claimed.meeting_id)
                     if meeting is None:
                         raise RuntimeError("MEETING_NOT_FOUND_AFTER_NOTES_COMPLETION")
                 except Exception:
