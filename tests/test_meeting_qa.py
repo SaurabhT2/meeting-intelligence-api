@@ -228,9 +228,7 @@ def test_executive_memory_evidence_keeps_source_and_evidence_identifiers() -> No
     from app.api.meeting_assistant import _executive_memory_evidence
 
     results = {
-        "entities": [
-            {"id": "entity-1", "entity_type": "account", "canonical_name": "Acme"}
-        ],
+        "entities": [{"id": "entity-1", "entity_type": "account", "canonical_name": "Acme"}],
         "aliases": [
             {
                 "id": "alias-1",
