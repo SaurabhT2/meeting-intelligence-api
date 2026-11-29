@@ -12,6 +12,7 @@ create table if not exists public.action_items (
     evidence_start_seconds numeric
         check (evidence_start_seconds is null or evidence_start_seconds >= 0),
     carried_from uuid,
+    carried_to uuid,
     created_at timestamptz not null default now(),
     updated_at timestamptz not null default now(),
     completed_at timestamptz,
@@ -19,7 +20,9 @@ create table if not exists public.action_items (
     foreign key (meeting_id, owner_id)
         references public.meetings(id, owner_id) on delete cascade,
     foreign key (carried_from, owner_id)
-        references public.action_items(id, owner_id) on delete set null (carried_from)
+        references public.action_items(id, owner_id) on delete set null (carried_from),
+    foreign key (carried_to, owner_id)
+        references public.action_items(id, owner_id) on delete set null (carried_to)
 );
 
 create index if not exists action_items_meeting_owner_idx
@@ -49,6 +52,24 @@ $;
 
 -- Phase 4 Commitment Ledger integration.
 -- Extend the existing public.action_items table; do not create a parallel task store.
+
+alter table public.action_items add column if not exists carried_to uuid;
+
+do $
+begin
+    if not exists (
+        select 1 from pg_constraint
+         where conrelid = 'public.action_items'::regclass
+           and conname = 'action_items_carried_to_owner_id_fkey'
+    ) then
+        alter table public.action_items
+            add constraint action_items_carried_to_owner_id_fkey
+            foreign key (carried_to, owner_id)
+            references public.action_items(id, owner_id)
+            on delete set null (carried_to);
+    end if;
+end;
+$;
 
 alter table public.action_items
     add column if not exists source_key text,
@@ -252,6 +273,11 @@ begin
         'open', v_source.id, 'confirmed'
     )
     returning * into v_carried;
+
+    update public.action_items
+       set carried_to = v_carried.id,
+           updated_at = now()
+     where id = v_source.id and owner_id = p_owner_id;
 
     insert into public.action_item_events (
         owner_id, action_item_id, event_type, from_action_item_id, to_action_item_id,
