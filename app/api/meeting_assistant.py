@@ -134,7 +134,6 @@ def analyze_meetings(
     return {**result, "analysis": True, "meeting_count": len(payload.meeting_ids)}
 
 
-
 def get_assistant_repository() -> AssistantRepository | None:
     settings = get_settings()
     if (
@@ -176,9 +175,7 @@ def save_assistant_answer(
 @router.get("/answers")
 def list_assistant_answers(
     account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
-    assistant_repository: Annotated[
-        AssistantRepository | None, Depends(get_assistant_repository)
-    ],
+    assistant_repository: Annotated[AssistantRepository | None, Depends(get_assistant_repository)],
 ) -> list[dict]:
     if assistant_repository is None:
         raise HTTPException(status_code=503, detail={"code": "ASSISTANT_ANSWER_STORE_REQUIRED"})
