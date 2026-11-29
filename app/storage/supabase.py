@@ -30,6 +30,9 @@ class SupabaseStorage:
         if client is not None:
             self._client.headers.update(headers)
 
+    def close(self) -> None:
+        self._client.close()
+
     def ensure_bucket(
         self,
         file_size_limit: int,
