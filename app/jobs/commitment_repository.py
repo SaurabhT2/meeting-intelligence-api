@@ -1,5 +1,6 @@
 import hashlib
 import json
+import re
 from typing import Any
 from uuid import UUID
 
@@ -148,8 +149,6 @@ class CommitmentRepository:
     def search_commitments(
         self, owner_id: str, query: str, limit: int = 25
     ) -> list[dict[str, Any]]:
-        import re
-
         cleaned = re.sub(r"[%*(),\\\\]", " ", query)
         cleaned = " ".join(cleaned.split())
         if len(cleaned) < 2:
