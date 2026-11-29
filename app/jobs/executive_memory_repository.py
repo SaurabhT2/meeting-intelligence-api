@@ -1,0 +1,158 @@
+from datetime import UTC, datetime
+from typing import Any
+
+import httpx
+
+
+class ExecutiveMemoryRepository:
+    """Server-side owner-scoped persistence for Phase 4 executive memory."""
+
+    def __init__(
+        self,
+        supabase_url: str,
+        service_role_key: str,
+        client: httpx.Client | None = None,
+    ) -> None:
+        if not supabase_url or not service_role_key:
+            raise ValueError("Supabase URL and service-role key are required.")
+        headers = {
+            "apikey": service_role_key,
+            "Authorization": f"Bearer {service_role_key}",
+            "Content-Type": "application/json",
+        }
+        self._client = client or httpx.Client(
+            base_url=f"{supabase_url.rstrip('/')}/rest/v1",
+            headers=headers,
+            timeout=30.0,
+        )
+        if client is not None:
+            self._client.headers.update(headers)
+
+    def _request(self, method: str, path: str, **kwargs: Any) -> Any:
+        response = self._client.request(method, path.lstrip("/"), **kwargs)
+        response.raise_for_status()
+        if not response.content:
+            return None
+        return response.json()
+
+    def list_entities(
+        self, owner_id: str, entity_type: str | None = None, limit: int = 100
+    ) -> list[dict[str, Any]]:
+        params: dict[str, str] = {
+            "select": "*",
+            "owner_id": f"eq.{owner_id}",
+            "order": "updated_at.desc",
+            "limit": str(min(max(limit, 1), 200)),
+        }
+        if entity_type:
+            params["entity_type"] = f"eq.{entity_type}"
+        return self._request("GET", "/memory_entities", params=params) or []
+
+    def create_entity(
+        self, owner_id: str, entity_type: str, canonical_name: str, attributes: dict[str, Any]
+    ) -> dict[str, Any]:
+        rows = self._request(
+            "POST",
+            "/memory_entities",
+            json={
+                "owner_id": owner_id,
+                "entity_type": entity_type,
+                "canonical_name": canonical_name.strip(),
+                "attributes": attributes,
+            },
+            headers={"Prefer": "return=representation"},
+        )
+        if not rows:
+            raise RuntimeError("The memory entity was not saved.")
+        return rows[0]
+
+    def update_entity(
+        self, owner_id: str, entity_id: str, updates: dict[str, Any]
+    ) -> dict[str, Any] | None:
+        if not updates:
+            rows = self._request(
+                "GET",
+                "/memory_entities",
+                params={
+                    "select": "*",
+                    "id": f"eq.{entity_id}",
+                    "owner_id": f"eq.{owner_id}",
+                    "limit": "1",
+                },
+            )
+            return rows[0] if rows else None
+        updates["updated_at"] = datetime.now(UTC).isoformat()
+        rows = self._request(
+            "PATCH",
+            "/memory_entities",
+            params={"id": f"eq.{entity_id}", "owner_id": f"eq.{owner_id}"},
+            json=updates,
+            headers={"Prefer": "return=representation"},
+        )
+        return rows[0] if rows else None
+
+    def delete_entity(self, owner_id: str, entity_id: str) -> bool:
+        rows = self._request(
+            "DELETE",
+            "/memory_entities",
+            params={"id": f"eq.{entity_id}", "owner_id": f"eq.{owner_id}"},
+            headers={"Prefer": "return=representation"},
+        )
+        return bool(rows)
+
+    def list_aliases(self, owner_id: str, entity_id: str) -> list[dict[str, Any]]:
+        return self._request(
+            "GET",
+            "/memory_entity_aliases",
+            params={
+                "select": "*",
+                "owner_id": f"eq.{owner_id}",
+                "entity_id": f"eq.{entity_id}",
+                "order": "created_at.asc",
+            },
+        ) or []
+
+    def create_alias(self, owner_id: str, entity_id: str, alias: str) -> dict[str, Any]:
+        rows = self._request(
+            "POST",
+            "/memory_entity_aliases",
+            json={"owner_id": owner_id, "entity_id": entity_id, "alias": alias.strip()},
+            headers={"Prefer": "return=representation"},
+        )
+        if not rows:
+            raise RuntimeError("The memory alias was not saved.")
+        return rows[0]
+
+    def list_observations(
+        self, owner_id: str, review_state: str | None = None, limit: int = 100
+    ) -> list[dict[str, Any]]:
+        params: dict[str, str] = {
+            "select": "*",
+            "owner_id": f"eq.{owner_id}",
+            "order": "created_at.desc",
+            "limit": str(min(max(limit, 1), 200)),
+        }
+        if review_state:
+            params["review_state"] = f"eq.{review_state}"
+        return self._request("GET", "/memory_observations", params=params) or []
+
+    def review_observation(
+        self, owner_id: str, observation_id: str, review_state: str, content: str | None
+    ) -> dict[str, Any] | None:
+        if review_state == "corrected" and not content:
+            raise ValueError("Corrected observations require replacement content.")
+        update: dict[str, Any] = {
+            "review_state": review_state,
+            "reviewed_at": datetime.now(UTC).isoformat(),
+            "updated_at": datetime.now(UTC).isoformat(),
+        }
+        if content is not None:
+            update["content"] = content.strip()
+        rows = self._request(
+            "PATCH",
+            "/memory_observations",
+            params={"id": f"eq.{observation_id}", "owner_id": f"eq.{owner_id}"},
+            json=update,
+            headers={"Prefer": "return=representation"},
+        )
+        return rows[0] if rows else None
