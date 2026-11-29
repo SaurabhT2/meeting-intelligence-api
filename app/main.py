@@ -4,8 +4,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api import (
     account,
     health,
-    meeting_assistant,
     library,
+    meeting_assistant,
     meetings,
     notes_templates,
     transcriptions,
@@ -37,7 +37,10 @@ def create_app() -> FastAPI:
             max_age=600,
         )
     application.include_router(health.router)
-    application.include_router(meeting_assistant.router, prefix=f"{settings.api_v1_prefix}/assistant")
+    application.include_router(
+        meeting_assistant.router,
+        prefix=f"{settings.api_v1_prefix}/assistant",
+    )
     application.include_router(library.router, prefix=f"{settings.api_v1_prefix}/library")
     application.include_router(
         notes_templates.router,
