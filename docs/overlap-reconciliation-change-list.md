@@ -103,3 +103,16 @@ The following 39 paths were changed in more than one successive phase increment.
 These are separate commits on the respective Phase 4–5 branches. No PR merge or Vercel deployment was performed. The Vercel project domain was confirmed from project metadata, but the project currently reports `live: false`; do not treat the endpoint as production-verified until deployment and health checks pass.
 
 This document records the overlap inventory and code-review findings. It does not claim that all 39 files have passed runtime regression tests, that all migrations have been applied, or that the product is release-ready.
+
+
+## CI validation snapshot — 2026-11-29
+
+| Repository | Observed result after corrections | Interpretation / next action |
+|---|---|---|
+| Backend API | Ruff lint passed on commit `c1033602af8fb9487a53165ab06dbbefa0cfa558`; Ruff format check failed with 10 files needing formatting; Pytest was skipped because the format gate failed. | Format the 10 reported files, rerun Ruff checks, then run the full Pytest suite. |
+| Backend → Web browser acceptance | Job completed successfully with checkout and browser steps skipped because `PHASE5_CROSS_REPO_TOKEN` is not configured/available to the workflow. | Add a read-only token with access to `whisper-platform-web` as the backend repository Actions secret `PHASE5_CROSS_REPO_TOKEN` to execute browser acceptance. |
+| Android | Unit tests passed on the corrected Android commit; emulator acceptance was still running at the time of this snapshot. | Wait for emulator tests, lint, APK assembly and 16 KB alignment checks to finish. |
+| iOS | GitHub Actions reported the corrected iOS build job as failed. The job log endpoint returned no retained log content, so the exact failing step could not be established from the available run evidence. | Inspect the iOS workflow run in GitHub Actions and resolve the first failing Xcode/syntax/project validation step; rerun simulator build. |
+| Vercel API project | Project metadata lists the canonical domain but reports `live: false`. | Do not treat API health or production availability as verified until the planned deployment and an authenticated health check. |
+
+**Important:** a green browser-acceptance *job* here means the job skipped by design; it does not mean browser tests passed. Likewise, Android unit-test success does not imply emulator, lint, APK or alignment gates have passed.
