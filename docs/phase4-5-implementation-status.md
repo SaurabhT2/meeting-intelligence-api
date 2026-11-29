@@ -106,15 +106,15 @@ RLS is enabled on the new owner-private tables. Authenticated users receive owne
 - Added `/memory` Executive Memory workspace with overview, Decision Ledger, Memory Review, People & Projects and Timeline sections.
 - Added entity creation, alias management, relationship management, observation confirmation/correction/rejection and entity association.
 - Added decision review, revision updates, decision-to-entity linking, implementation/reversal actions, supersession controls/history and owner-confirmed deletion.
-- Added cross-meeting search, daily/weekly briefing panels, entity-centered meeting preparation, memory export, failed-ingestion retry controls and observation/decision deletion.
+- Added unified search results for entities, observations, decisions, interactions and confirmed commitments; daily/weekly briefing panels; entity-centered meeting preparation; memory export; failed-ingestion retry controls; and observation/decision deletion.
 - Added `/commitments` navigation and Commitment Ledger page.
 
 Web changes are committed to the feature branch, but the GitHub Web workflow jobs returned failure with no runner steps/logs. The Web TypeScript check, lint and production build therefore remain unverified. No Vercel deployment was attempted.
 
 ### Mobile implementation
 
-- Android now has an Executive Memory navigation destination with a compact daily/weekly briefing, pending decisions, open commitments and observations awaiting review. GitHub Actions passed unit tests, lint, debug APK assembly and 16 KB native-library alignment; the debug APK artifact was uploaded.
-- iOS now has an Executive Memory navigation destination with daily/weekly briefing selection, decision/commitment/observation summaries and pull-to-refresh. Source and Xcode project registration are committed, but the iOS workflow has not produced runner steps or build logs, so compilation is unverified.
+- Android now has an Executive Memory navigation destination with a daily/weekly briefing, pending decisions, open commitments and observation review. The screen supports accepting/rejecting proposed decisions and confirming/rejecting memory observations. GitHub Actions passed unit tests, lint, debug APK assembly and 16 KB native-library alignment; the debug APK artifact was uploaded.
+- iOS now has an Executive Memory navigation destination with daily/weekly briefing selection, decision/commitment/observation summaries, pull-to-refresh, decision accept/reject and observation confirm/reject. Source and Xcode project registration are committed, but the iOS workflow has not produced runner steps or build logs, so compilation is unverified.
 
 ## Remaining Phase 4 work
 
