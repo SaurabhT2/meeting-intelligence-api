@@ -128,8 +128,7 @@ def analyze_meetings(
     question = (
         "Across the supplied meeting evidence, identify unanswered questions, "
         "contradictions between meetings, and the evidence-supported status of each. "
-        "Do not treat proposals as confirmed decisions. "
-        + payload.question
+        "Do not treat proposals as confirmed decisions. " + payload.question
     )
     result = service.answer(question, evidence[:120], payload.model)
     return {**result, "analysis": True, "meeting_count": len(payload.meeting_ids)}
@@ -152,9 +151,7 @@ def save_assistant_answer(
     payload: SaveMeetingAnswerRequest,
     account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
     repository: Annotated[JobRepository | None, Depends(get_job_repository)],
-    assistant_repository: Annotated[
-        AssistantRepository | None, Depends(get_assistant_repository)
-    ],
+    assistant_repository: Annotated[AssistantRepository | None, Depends(get_assistant_repository)],
 ) -> dict:
     if assistant_repository is None:
         raise HTTPException(status_code=503, detail={"code": "ASSISTANT_ANSWER_STORE_REQUIRED"})
