@@ -70,17 +70,27 @@ def test_push_subscription_accepts_supported_platforms(platform):
     assert value.platform == platform
 
 
-@pytest.mark.parametrize("endpoint", ["http://push.example.test/e", "ftp://push.example.test/e"])
+@pytest.mark.parametrize(
+    "endpoint", ["http://push.example.test/e", "ftp://push.example.test/e"]
+)
 def test_push_subscription_rejects_non_https_endpoints(endpoint):
     with pytest.raises(ValidationError):
         PushSubscriptionCreate(platform="web", endpoint=endpoint)
 
 
-@pytest.mark.parametrize("event", [
-    "action.proposed", "approval.granted", "approval.rejected",
-    "action.execution_started", "action.execution_succeeded",
-    "action.execution_failed", "action.retry_scheduled", "*",
-])
+@pytest.mark.parametrize(
+    "event",
+    [
+        "action.proposed",
+        "approval.granted",
+        "approval.rejected",
+        "action.execution_started",
+        "action.execution_succeeded",
+        "action.execution_failed",
+        "action.retry_scheduled",
+        "*",
+    ],
+)
 def test_webhook_accepts_each_supported_event(event):
     value = WebhookSubscriptionCreate(
         name="  Test Hook  ",
@@ -91,12 +101,15 @@ def test_webhook_accepts_each_supported_event(event):
     assert value.event_types == [event]
 
 
-@pytest.mark.parametrize("target", [
-    "http://hooks.example.test/receive",
-    "https://localhost/receive",
-    "https://localhost.localdomain/receive",
-    "https://service.local/receive",
-])
+@pytest.mark.parametrize(
+    "target",
+    [
+        "http://hooks.example.test/receive",
+        "https://localhost/receive",
+        "https://localhost.localdomain/receive",
+        "https://service.local/receive",
+    ],
+)
 def test_webhook_rejects_unsafe_target_urls(target):
     with pytest.raises(ValidationError):
         WebhookSubscriptionCreate(name="Hook", target_url=target)
@@ -120,14 +133,17 @@ def test_agent_rejects_too_short_question(question):
 def test_agent_rejects_more_than_twenty_meetings():
     with pytest.raises(ValidationError):
         AgentRunRequest(
-            question="Summarize project status", meeting_ids=[str(i) for i in range(21)]
+            question="Summarize project status",
+            meeting_ids=[str(i) for i in range(21)],
         )
 
 
 def test_agent_proposal_idempotency_key_has_minimum_length():
     with pytest.raises(ValidationError):
         AgentRunRequest(
-            question="Prepare a follow up", create_proposal=True, idempotency_key="short"
+            question="Prepare a follow up",
+            create_proposal=True,
+            idempotency_key="short",
         )
 
 
