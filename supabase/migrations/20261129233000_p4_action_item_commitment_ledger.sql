@@ -25,6 +25,24 @@ create table if not exists public.action_items (
         references public.action_items(id, owner_id) on delete set null (carried_to)
 );
 
+alter table public.action_items add column if not exists carried_to uuid;
+
+do $do$
+begin
+    if not exists (
+        select 1 from pg_constraint
+         where conrelid = 'public.action_items'::regclass
+           and conname = 'action_items_carried_to_owner_id_fkey'
+    ) then
+        alter table public.action_items
+            add constraint action_items_carried_to_owner_id_fkey
+            foreign key (carried_to, owner_id)
+            references public.action_items(id, owner_id)
+            on delete set null (carried_to);
+    end if;
+end;
+$do$;
+
 create index if not exists action_items_meeting_owner_idx
     on public.action_items(meeting_id, owner_id);
 create index if not exists action_items_owner_status_due_idx
@@ -56,24 +74,6 @@ $do$;
 
 -- Phase 4 Commitment Ledger integration.
 -- Extend the existing public.action_items table; do not create a parallel task store.
-
-alter table public.action_items add column if not exists carried_to uuid;
-
-do $do$
-begin
-    if not exists (
-        select 1 from pg_constraint
-         where conrelid = 'public.action_items'::regclass
-           and conname = 'action_items_carried_to_owner_id_fkey'
-    ) then
-        alter table public.action_items
-            add constraint action_items_carried_to_owner_id_fkey
-            foreign key (carried_to, owner_id)
-            references public.action_items(id, owner_id)
-            on delete set null (carried_to);
-    end if;
-end;
-$do$;
 
 alter table public.action_items
     add column if not exists source_key text
