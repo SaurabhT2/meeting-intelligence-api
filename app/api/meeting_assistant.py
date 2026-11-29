@@ -46,7 +46,10 @@ def _executive_memory_evidence(
             "meeting_id": "",
             "title": f"Known alias · {entity.get('canonical_name') or 'Entity'}",
             "start_seconds": None,
-            "text": f"Alias {item.get('alias')} refers to {entity.get('canonical_name') or 'a known entity'}.",
+            "text": (
+                f"Alias {item.get('alias')} refers to "
+                f"{entity.get('canonical_name') or 'a known entity'}."
+            ),
         })
     for item in results.get("observations", []):
         evidence.append({
@@ -60,7 +63,10 @@ def _executive_memory_evidence(
         evidence.append({
             "evidence_id": f"P4-decision-{item['id']}",
             "meeting_id": str(item.get("source_meeting_id") or ""),
-            "title": f"Decision · {item.get('title') or 'Untitled'} · {item.get('status') or 'unknown status'}",
+            "title": (
+                f"Decision · {item.get('title') or 'Untitled'} · "
+                f"{item.get('status') or 'unknown status'}"
+            ),
             "start_seconds": item.get("evidence_start_seconds"),
             "text": str(item.get("decision_text") or ""),
         })
