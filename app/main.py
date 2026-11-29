@@ -6,6 +6,7 @@ from app.api import (
     agents,
     calendar,
     integrations,
+    mcp,
     notifications,
     assistant_jobs,
     commitments,
@@ -87,6 +88,10 @@ def create_app() -> FastAPI:
     application.include_router(
         calendar.router,
         prefix=f"{settings.api_v1_prefix}/calendar",
+    )
+    application.include_router(
+        mcp.router,
+        prefix=f"{settings.api_v1_prefix}/mcp",
     )
     application.include_router(
         transcriptions.router,
