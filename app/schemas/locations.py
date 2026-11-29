@@ -68,7 +68,11 @@ class LocationSnapshotCreate(APIModel):
             raise ValueError("Latitude and longitude must be supplied together.")
         if self.source == "device_location" and self.latitude is None:
             raise ValueError("Device location snapshots require coordinates.")
-        if self.source == "manual" and self.latitude is None and not (self.venue_label or "").strip():
+        if (
+            self.source == "manual"
+            and self.latitude is None
+            and not (self.venue_label or "").strip()
+        ):
             raise ValueError("A manual snapshot requires a venue label.")
         return self
 
