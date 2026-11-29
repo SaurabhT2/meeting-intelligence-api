@@ -190,3 +190,24 @@ grant execute on function public.claim_meeting_assistant_job(text, integer) to s
 grant execute on function public.renew_meeting_assistant_job_lease(uuid, text, integer) to service_role;
 grant execute on function public.complete_meeting_assistant_job(uuid, text, jsonb) to service_role;
 grant execute on function public.fail_meeting_assistant_job(uuid, text, text, boolean, integer) to service_role;
+
+
+-- Keep queued/derived assistant material from outliving its source meetings.
+create or replace function public.delete_assistant_jobs_for_meeting()
+returns trigger
+language plpgsql
+security invoker
+set search_path = pg_catalog, public, pg_temp
+as $$
+begin
+    delete from public.meeting_assistant_jobs
+     where owner_id = old.owner_id
+       and old.id = any(meeting_ids);
+    return old;
+end;
+$$;
+
+drop trigger if exists meetings_delete_assistant_jobs on public.meetings;
+create trigger meetings_delete_assistant_jobs
+before delete on public.meetings
+for each row execute function public.delete_assistant_jobs_for_meeting();
