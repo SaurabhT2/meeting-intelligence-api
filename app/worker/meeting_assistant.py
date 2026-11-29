@@ -124,9 +124,7 @@ class MeetingAssistantWorker:
                         claimed.job_id,
                         exc_info=True,
                     )
-            result = self.service.answer(
-                claimed.question, selected, claimed.requested_model
-            )
+            result = self.service.answer(claimed.question, selected, claimed.requested_model)
             result["retrieval_mode"] = retrieval_mode
         except Exception as exc:
             processing_error = exc
