@@ -49,4 +49,6 @@ Real-time Q&A and asking while recording (P3-11/P3-12) remain Future and are not
 | P3-18 interactive scheduler priority | Pending; depends on P0-18 |
 | P3-19 opt-in cloud model | Disabled; Phase 0 decision required |
 
-The initial Q&A service uses the configured OpenAI-compatible local model endpoint and does not silently route to a cloud provider. The current cross-meeting retrieval is lexical, not semantic/vector. Do not call Phase 3 complete until all mandatory exit criteria pass.
+The initial Q&A service uses the configured OpenAI-compatible model endpoint and does not silently route to a cloud provider. **Deployment constraint:** a Vercel-hosted API cannot reach an Ollama process bound to the user's PC by default. Before production use, wire Q&A through a durable job queue consumed by the authenticated local GPU agent (or an explicitly approved private endpoint); do not expose the PC's Ollama port publicly.
+
+The current cross-meeting retrieval is lexical, not semantic/vector. Phase 0 decisions on benchmark languages/embedding model and optional cloud-model routing remain open; cloud routing stays disabled. Do not call Phase 3 complete until all mandatory exit criteria pass.
