@@ -67,9 +67,7 @@ def meeting_preparation_briefing(
         commitment_repository = CommitmentRepository(
             settings.supabase_url, settings.supabase_service_role_key
         )
-        meeting_ids = [
-            str(item["meeting_id"]) for item in context["recent_interactions"]
-        ]
+        meeting_ids = [str(item["meeting_id"]) for item in context["recent_interactions"]]
         open_commitments = commitment_repository.list_for_meetings(
             account.user_id, meeting_ids, 100
         )
