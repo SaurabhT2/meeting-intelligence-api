@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import account, health, meetings, transcriptions, v1
+from app.api import account, health, library, meetings, transcriptions, v1
 from app.core.config import get_settings
 
 
@@ -28,6 +28,7 @@ def create_app() -> FastAPI:
             max_age=600,
         )
     application.include_router(health.router)
+    application.include_router(library.router, prefix=f"{settings.api_v1_prefix}/library")
     application.include_router(v1.router, prefix=settings.api_v1_prefix)
     application.include_router(account.router, prefix=settings.api_v1_prefix)
     application.include_router(
