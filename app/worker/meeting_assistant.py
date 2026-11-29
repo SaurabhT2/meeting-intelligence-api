@@ -102,7 +102,7 @@ class MeetingAssistantWorker:
                             exc_info=True,
                         )
 
-            selected = rank_evidence(claimed.question, evidence)
+            selected = rank_evidence(claimed.question, evidence, limit=60)
             retrieval_mode = "lexical"
             if semantic_available:
                 try:
@@ -112,6 +112,7 @@ class MeetingAssistantWorker:
                         query_embedding,
                         self.embedding_model,
                         claimed.meeting_ids,
+                        limit=60,
                     )
                     selected = fuse_evidence(selected, semantic)
                     if semantic:
