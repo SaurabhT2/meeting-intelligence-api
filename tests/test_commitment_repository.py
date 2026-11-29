@@ -6,7 +6,10 @@ from app.jobs.commitment_repository import CommitmentRepository
 
 
 def _repository(responder):
-    client = httpx.Client(transport=httpx.MockTransport(responder))
+    client = httpx.Client(
+        base_url="https://example.supabase.co/rest/v1",
+        transport=httpx.MockTransport(responder),
+    )
     return CommitmentRepository("https://example.supabase.co", "service-role-test", client)
 
 
