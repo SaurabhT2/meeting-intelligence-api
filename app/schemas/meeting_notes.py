@@ -1,5 +1,7 @@
 from datetime import date
 
+from uuid import UUID
+
 from pydantic import Field
 
 from app.schemas.common import APIModel
@@ -48,7 +50,7 @@ class MeetingNotes(APIModel):
 
 class MeetingNotesRequest(APIModel):
     model: str | None = Field(default=None, min_length=1, max_length=120)
-    template_id: str | None = Field(default=None, min_length=1, max_length=80)
+    template_id: UUID | None = None
     regenerate: bool = False
 
 
