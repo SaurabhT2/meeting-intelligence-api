@@ -77,6 +77,18 @@ def delete_folder(
         raise HTTPException(status_code=404, detail={"code": "MEETING_FOLDER_NOT_FOUND"})
 
 
+@router.get("/meetings/{meeting_id}/folder")
+def get_meeting_folder(
+    meeting_id: UUID,
+    account: AuthenticatedAccount = account_dependency,
+    repository: LibraryRepository | None = library_dependency,
+) -> dict[str, str | None]:
+    folder_id = require_library(repository).get_meeting_folder(
+        account.user_id, str(meeting_id)
+    )
+    return {"folder_id": folder_id}
+
+
 @router.put("/meetings/{meeting_id}/folder")
 def set_meeting_folder(
     meeting_id: UUID,
