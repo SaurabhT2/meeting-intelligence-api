@@ -614,9 +614,43 @@ class ExecutiveMemoryRepository:
         cleaned = re.sub(r"[%*(),\\\\]", " ", query)
         cleaned = " ".join(cleaned.split())
         if len(cleaned) < 2:
-            return {"observations": [], "decisions": [], "timeline": []}
+            return {
+                "entities": [],
+                "aliases": [],
+                "observations": [],
+                "decisions": [],
+                "timeline": [],
+            }
         pattern = f"*{cleaned}*"
         safe_limit = min(max(limit, 1), 50)
+        entities = (
+            self._request(
+                "GET",
+                "/memory_entities",
+                params={
+                    "select": "*",
+                    "owner_id": f"eq.{owner_id}",
+                    "canonical_name": f"ilike.{pattern}",
+                    "order": "updated_at.desc",
+                    "limit": str(safe_limit),
+                },
+            )
+            or []
+        )
+        aliases = (
+            self._request(
+                "GET",
+                "/memory_entity_aliases",
+                params={
+                    "select": "*,entity:memory_entities(id,entity_type,canonical_name)",
+                    "owner_id": f"eq.{owner_id}",
+                    "alias": f"ilike.{pattern}",
+                    "order": "created_at.desc",
+                    "limit": str(safe_limit),
+                },
+            )
+            or []
+        )
         observations = (
             self._request(
                 "GET",
@@ -625,6 +659,7 @@ class ExecutiveMemoryRepository:
                     "select": "*",
                     "owner_id": f"eq.{owner_id}",
                     "content": f"ilike.{pattern}",
+                    "review_state": "in.(confirmed,corrected)",
                     "order": "created_at.desc",
                     "limit": str(safe_limit),
                 },
@@ -660,6 +695,8 @@ class ExecutiveMemoryRepository:
             or []
         )
         return {
+            "entities": entities,
+            "aliases": aliases,
             "observations": observations,
             "decisions": decisions,
             "timeline": timeline,
