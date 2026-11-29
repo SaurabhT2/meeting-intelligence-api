@@ -208,6 +208,7 @@ class MeetingNotesService:
         speakers: list[dict[str, object]] | None = None,
         model_override: str | None = None,
         template: dict[str, object] | None = None,
+        human_notes: list[dict[str, object]] | None = None,
     ) -> tuple[MeetingNotes, str]:
         if not transcript.strip():
             raise ValueError("A non-empty transcript is required.")
@@ -253,6 +254,7 @@ class MeetingNotesService:
                         + " Do not add markdown fences.\\n\\n"
                         f"Speakers: {json.dumps(speakers or [], ensure_ascii=False)}\\n"
                         f"Timestamped segments: {json.dumps(segments or [], ensure_ascii=False)}\\n"
+                        f"User notes (context only; not transcript evidence): {json.dumps(human_notes or [], ensure_ascii=False)}\\n"
                         f"Transcript:\\n{transcript}"
                     ),
                 },
@@ -275,6 +277,7 @@ class MeetingNotesService:
         speakers: list[dict[str, object]] | None = None,
         model_override: str | None = None,
         template: dict[str, object] | None = None,
+        human_notes: list[dict[str, object]] | None = None,
         chunk_chars: int = 16000,
         max_chunks: int = 40,
     ) -> tuple[MeetingNotes, str]:
@@ -297,6 +300,7 @@ class MeetingNotesService:
                 speakers=speakers,
                 model_override=selected_model,
                 template=template,
+                human_notes=human_notes,
             )
             partials.append(partial)
 
