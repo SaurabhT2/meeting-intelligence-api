@@ -324,3 +324,53 @@ def test_memory_export_pages_each_collection_with_owner_filter() -> None:
     assert len(requests) == 10
     assert all(request.url.params["owner_id"] == "eq.owner-a" for request in requests)
     assert all(request.url.params["limit"] == "1000" for request in requests)
+
+
+def test_memory_record_deletions_are_owner_scoped() -> None:
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(200, json=[{"id": request.url.params["id"][4:]}])
+
+    repository, client = make_repository(handler)
+    try:
+        assert repository.delete_observation("owner-a", "observation-a") is True
+        assert repository.delete_decision("owner-a", "decision-a") is True
+    finally:
+        client.close()
+
+    assert [request.method for request in requests] == ["DELETE", "DELETE"]
+    assert requests[0].url.path.endswith("/memory_observations")
+    assert requests[0].url.params["owner_id"] == "eq.owner-a"
+    assert requests[1].url.path.endswith("/memory_decisions")
+    assert requests[1].url.params["owner_id"] == "eq.owner-a"
+    assert all(request.headers["Prefer"] == "return=representation" for request in requests)
+
+
+def test_append_decision_revision_passes_entity_association_to_rpc() -> None:
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(200, json={"id": "decision-a", "current_revision": 2})
+
+    repository, client = make_repository(handler)
+    try:
+        result = repository.append_decision_revision(
+            "owner-a",
+            "decision-a",
+            {
+                "expected_revision": 1,
+                "entity_id": "entity-a",
+                "change_note": "Associate with the account.",
+            },
+        )
+    finally:
+        client.close()
+
+    assert result["current_revision"] == 2
+    assert requests[0].url.path.endswith("/rpc/append_memory_decision_revision")
+    payload = json.loads(requests[0].content)
+    assert payload["p_owner_id"] == "owner-a"
+    assert payload["p_entity_id"] == "entity-a"
