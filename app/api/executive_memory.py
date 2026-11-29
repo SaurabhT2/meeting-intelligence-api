@@ -105,9 +105,7 @@ def meeting_preparation_briefing(
         location_repository = LocationRepository(
             settings.supabase_url, settings.supabase_service_role_key
         )
-        location_context = location_repository.location_briefing(
-            account.user_id, str(entity_id)
-        )
+        location_context = location_repository.location_briefing(account.user_id, str(entity_id))
     return {
         "generated_at": datetime.now(UTC).isoformat(),
         **context,
