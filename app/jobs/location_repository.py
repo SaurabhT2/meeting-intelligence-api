@@ -229,7 +229,7 @@ class LocationRepository:
     @staticmethod
     def _snapshot_response(row: dict[str, Any]) -> dict[str, Any]:
         result = dict(row)
-        result["precision"] = result.pop("precision_level", "approximate")
+        result["precision"] = result.pop("precision_level", result.get("precision", "approximate"))
         result.pop("idempotency_key", None)
         return result
 
@@ -348,7 +348,8 @@ class LocationRepository:
         # timeline/search row per physical capture while retaining the first link.
         unique: dict[str, dict[str, Any]] = {}
         for row in rows:
-            unique.setdefault(row["id"], row)
+            normalized = self._snapshot_response(row)
+            unique.setdefault(normalized["id"], normalized)
         return list(unique.values())
 
     def create_association(
