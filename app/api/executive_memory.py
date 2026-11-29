@@ -52,9 +52,9 @@ def require_repository(
 
 @router.get("/search")
 def search_executive_memory(
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[ExecutiveMemoryRepository, Depends(require_repository)],
     q: str = Query(min_length=2, max_length=200),
-    account: Annotated[AuthenticatedAccount, Depends(get_current_account)] = None,
-    repository: Annotated[ExecutiveMemoryRepository, Depends(require_repository)] = None,
     limit: int = Query(default=25, ge=1, le=50),
 ) -> dict:
     return repository.search_memory(account.user_id, q, limit)
