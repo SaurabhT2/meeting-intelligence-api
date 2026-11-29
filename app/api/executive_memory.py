@@ -11,6 +11,10 @@ from app.schemas.executive_memory import (
     InteractionTimelineEntry,
     MemoryAlias,
     MemoryAliasCreate,
+    MemoryDecision,
+    MemoryDecisionCreate,
+    MemoryDecisionRevision,
+    MemoryDecisionRevisionCreate,
     MemoryEntity,
     MemoryEntityCreate,
     MemoryEntityUpdate,
@@ -46,6 +50,92 @@ def require_repository(
             status_code=503, detail={"code": "EXECUTIVE_MEMORY_STORE_REQUIRED"}
         )
     return repository
+
+
+@router.get("/decisions", response_model=list[MemoryDecision])
+def list_decisions(
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[ExecutiveMemoryRepository, Depends(require_repository)],
+    decision_status: Literal[
+        "proposed", "accepted", "rejected", "superseded", "reversed", "implemented"
+    ] | None = Query(default=None, alias="status"),
+    limit: int = Query(default=100, ge=1, le=200),
+) -> list[MemoryDecision]:
+    rows = repository.list_decisions(account.user_id, decision_status, limit)
+    return [MemoryDecision(**row) for row in rows]
+
+
+@router.post(
+    "/decisions", response_model=MemoryDecision, status_code=status.HTTP_201_CREATED
+)
+def create_decision(
+    payload: MemoryDecisionCreate,
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[ExecutiveMemoryRepository, Depends(require_repository)],
+) -> MemoryDecision:
+    try:
+        row = repository.create_decision(account.user_id, payload.model_dump(mode="json"))
+    except Exception as exc:
+        response_status = getattr(getattr(exc, "response", None), "status_code", None)
+        if response_status in (400, 404):
+            raise HTTPException(
+                status_code=404, detail={"code": "MEMORY_DECISION_REFERENCE_NOT_FOUND"}
+            ) from exc
+        raise
+    return MemoryDecision(**row)
+
+
+@router.get("/decisions/{decision_id}", response_model=MemoryDecision)
+def get_decision(
+    decision_id: UUID,
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[ExecutiveMemoryRepository, Depends(require_repository)],
+) -> MemoryDecision:
+    row = repository.get_decision(account.user_id, str(decision_id))
+    if row is None:
+        raise HTTPException(status_code=404, detail={"code": "MEMORY_DECISION_NOT_FOUND"})
+    return MemoryDecision(**row)
+
+
+@router.get(
+    "/decisions/{decision_id}/revisions",
+    response_model=list[MemoryDecisionRevision],
+)
+def list_decision_revisions(
+    decision_id: UUID,
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[ExecutiveMemoryRepository, Depends(require_repository)],
+) -> list[MemoryDecisionRevision]:
+    if repository.get_decision(account.user_id, str(decision_id)) is None:
+        raise HTTPException(status_code=404, detail={"code": "MEMORY_DECISION_NOT_FOUND"})
+    rows = repository.list_decision_revisions(account.user_id, str(decision_id))
+    return [MemoryDecisionRevision(**row) for row in rows]
+
+
+@router.post(
+    "/decisions/{decision_id}/revisions", response_model=MemoryDecision
+)
+def append_decision_revision(
+    decision_id: UUID,
+    payload: MemoryDecisionRevisionCreate,
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[ExecutiveMemoryRepository, Depends(require_repository)],
+) -> MemoryDecision:
+    try:
+        row = repository.append_decision_revision(
+            account.user_id, str(decision_id), payload.model_dump(mode="json")
+        )
+    except Exception as exc:
+        response_status = getattr(getattr(exc, "response", None), "status_code", None)
+        if response_status == 409:
+            raise HTTPException(
+                status_code=409, detail={"code": "MEMORY_DECISION_REVISION_CONFLICT"}
+            ) from exc
+        raise
+    if row is None:
+        raise HTTPException(status_code=404, detail={"code": "MEMORY_DECISION_NOT_FOUND"})
+    return MemoryDecision(**row)
+
 
 @router.get("/entities", response_model=list[MemoryEntity])
 def list_entities(
