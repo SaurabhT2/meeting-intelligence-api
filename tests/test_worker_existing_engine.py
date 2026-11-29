@@ -44,7 +44,12 @@ class FakeEngine:
                     end=2.5,
                     text="Existing engine",
                     words=[
-                        SimpleNamespace(start=0.0, end=0.5, word="Existing", probability=0.99)
+                        SimpleNamespace(
+                            start=0.0,
+                            end=0.5,
+                            word="Existing",
+                            probability=0.99,
+                        )
                     ],
                 ),
                 SimpleNamespace(start=2.5, end=4.0, text="is being reused.", words=[]),
