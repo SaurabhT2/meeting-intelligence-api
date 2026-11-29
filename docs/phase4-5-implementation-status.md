@@ -118,14 +118,12 @@ Web changes are committed to the feature branch, but the GitHub Web workflow job
 
 ## Remaining Phase 4 work
 
-1. Run the real worker → stored notes artifact → memory/decision/commitment ingestion → Web review flow using a fresh test meeting.
-2. Validate Web lint, TypeScript and production build, then test the authenticated browser workflow. This requires a functioning Web CI runner or a local project build.
-3. Add explicit cross-account RLS tests for all memory tables and APIs, plus source deletion/cascade tests.
-4. Improve entity resolution: candidate matching, alias suggestions, and reviewable linking across meetings. The current system deliberately does not auto-merge identities.
-5. Add decision-to-entity linking and reviewable contradiction suggestions. Explicit supersession is implemented; automatic contradiction detection is not.
-6. Add semantic retrieval that unifies Phase 3 transcript/vector search with Phase 4 entities, observations, decisions and commitments. The new Memory Search endpoint is currently keyword-based.
-7. Finish Android lint/APK validation and obtain a functioning macOS runner to validate the iOS target; then add mobile review actions where needed.
-8. Complete product-level privacy export/deletion and retention UX validation.
+1. Run the real worker → stored notes artifact → memory/decision/commitment ingestion → authenticated Web review flow using a fresh test meeting. Database and repository tests pass, but the complete worker-to-browser workflow has not yet been exercised.
+2. Validate Web lint, TypeScript and production build, then test the authenticated browser workflow. The Web GitHub workflow has not produced runner steps/logs; Vercel deployment remains blocked by the build quota.
+3. Finish automatic entity-resolution candidate matching and reviewable identity suggestions. User-managed aliases and explicit entity linking are implemented; identities are not auto-merged.
+4. Add reviewable contradiction candidates during Decision Ledger ingestion. Explicit supersession is implemented, and the existing cross-meeting analysis endpoint detects contradictions on demand, but ingestion-time conflict detection is not yet implemented.
+5. Finish mobile validation and interactions: Android Executive Memory overview passed unit tests, lint and debug APK assembly; iOS overview is committed but its macOS workflow has no runner steps/logs. Add mobile observation review and decision/commitment actions after build validation.
+6. Define and validate product-level retention policy and user-facing deletion/export lifecycle. Owner-scoped export, individual observation/decision deletion and source-meeting cascade behavior are implemented and tested; retention policy and full browser UX still need sign-off.
 
 ## Deployment guardrails
 
