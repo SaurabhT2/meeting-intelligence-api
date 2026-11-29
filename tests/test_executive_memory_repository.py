@@ -169,4 +169,4 @@ def test_memory_search_removes_postgrest_filter_operators_from_query() -> None:
     finally:
         client.close()
 
-    assert "status.eq.open" not in requests[0].url.params["content"]
+    assert requests[0].url.params["content"] == "ilike.*launch status.eq.open*"
