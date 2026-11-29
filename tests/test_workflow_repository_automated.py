@@ -295,3 +295,150 @@ def test_propose_compensation_fails_closed_for_unknown_action():
                 "reason": "No original action",
             },
         )
+
+
+def test_list_my_actions_filters_to_confirmed_open_un-carried_items():
+    captured = {}
+
+    def handler(request):
+        captured["request"] = request
+        return httpx.Response(200, json=[])
+
+    repository = make_repository(handler)
+    assert repository.list_my_actions("owner-a", limit=500) == []
+    params = captured["request"].url.params
+    assert params["owner_id"] == "eq.owner-a"
+    assert params["status"] == "eq.open"
+    assert params["review_state"] == "eq.confirmed"
+    assert params["carried_to"] == "is.null"
+    assert params["limit"] == "200"
+
+
+def test_list_notifications_is_owner_scoped_and_can_disable_status_filter():
+    captured = {}
+
+    def handler(request):
+        captured["request"] = request
+        return httpx.Response(200, json=[])
+
+    repository = make_repository(handler)
+    assert repository.list_notifications("owner-a", status=None, limit=500) == []
+    params = captured["request"].url.params
+    assert params["owner_id"] == "eq.owner-a"
+    assert params["limit"] == "100"
+    assert "status" not in params
+
+
+def test_save_notification_preferences_upserts_by_owner_and_returns_row():
+    captured = {}
+
+    def handler(request):
+        captured["request"] = request
+        captured["body"] = json.loads(request.content)
+        return httpx.Response(200, json=[{"owner_id": "owner-a", "timezone": "Asia/Kolkata"}])
+
+    repository = make_repository(handler)
+    result = repository.save_notification_preferences(
+        "owner-a",
+        {
+            "timezone": "Asia/Kolkata",
+            "reminders_enabled": True,
+            "push_enabled": False,
+            "reminder_lead_days": [1, 0],
+        },
+    )
+    assert result["timezone"] == "Asia/Kolkata"
+    assert captured["body"]["owner_id"] == "owner-a"
+    assert captured["body"]["timezone"] == "Asia/Kolkata"
+    assert captured["body"]["updated_at"]
+    assert captured["request"].url.params["on_conflict"] == "owner_id"
+
+
+def test_save_notification_preferences_fails_when_postgrest_returns_no_row():
+    repository = make_repository(lambda request: httpx.Response(200, json=[]))
+    with pytest.raises(RuntimeError, match="not saved"):
+        repository.save_notification_preferences(
+            "owner-a",
+            {
+                "timezone": "UTC",
+                "reminders_enabled": True,
+                "push_enabled": False,
+                "reminder_lead_days": [1, 0],
+            },
+        )
+
+
+def test_list_integrations_and_webhooks_are_owner_scoped():
+    requests = []
+
+    def handler(request):
+        requests.append(request)
+        return httpx.Response(200, json=[])
+
+    repository = make_repository(handler)
+    assert repository.list_integrations("owner-a") == []
+    assert repository.list_webhooks("owner-a") == []
+    assert len(requests) == 2
+    assert all(request.url.params["owner_id"] == "eq.owner-a" for request in requests)
+    assert requests[0].url.path.endswith("/integration_connections")
+    assert requests[1].url.path.endswith("/webhook_subscriptions")
+
+
+def test_delete_webhook_is_owner_scoped_and_reports_absence():
+    captured = {}
+
+    def handler(request):
+        captured["request"] = request
+        return httpx.Response(200, json=[])
+
+    repository = make_repository(handler)
+    assert repository.delete_webhook("owner-a", "hook-1") is False
+    assert captured["request"].url.params["owner_id"] == "eq.owner-a"
+    assert captured["request"].url.params["id"] == "eq.hook-1"
+
+
+def test_webhook_delivery_completion_and_failure_are_worker_scoped():
+    calls = []
+
+    def handler(request):
+        calls.append((request.url.path, json.loads(request.content)))
+        return httpx.Response(200, json={})
+
+    repository = make_repository(handler)
+    repository.complete_webhook_delivery("delivery-1", "worker-a", 202)
+    repository.fail_webhook_delivery(
+        "delivery-1", "worker-a", 503, "temporary failure", retry=True
+    )
+    assert calls[0][0].endswith("/rpc/complete_webhook_delivery")
+    assert calls[0][1] == {
+        "p_delivery_id": "delivery-1",
+        "p_worker_id": "worker-a",
+        "p_status_code": 202,
+    }
+    assert calls[1][0].endswith("/rpc/fail_webhook_delivery")
+    assert calls[1][1]["p_worker_id"] == "worker-a"
+    assert calls[1][1]["p_status_code"] == 503
+    assert calls[1][1]["p_retry"] is True
+
+
+def test_webhook_delivery_failure_truncates_untrusted_error_text():
+    captured = {}
+
+    def handler(request):
+        captured["body"] = json.loads(request.content)
+        return httpx.Response(200, json={})
+
+    repository = make_repository(handler)
+    repository.fail_webhook_delivery(
+        "delivery-1", "worker-a", None, "x" * 3000, retry=False
+    )
+    assert len(captured["body"]["p_error"]) == 2000
+    assert captured["body"]["p_retry"] is False
+
+
+def test_repository_propagates_supabase_http_errors():
+    repository = make_repository(
+        lambda request: httpx.Response(403, json={"message": "permission denied"})
+    )
+    with pytest.raises(httpx.HTTPStatusError):
+        repository.list_actions("owner-a")
