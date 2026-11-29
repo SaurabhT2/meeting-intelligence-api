@@ -1,0 +1,52 @@
+# Phase 3 — Conversational and Cross-Meeting Intelligence (V2)
+
+Source of truth: `Meeting_Intelligence_Combined_Plan_v3.md`.
+
+Target: 5–7 weeks; 75% cumulative planned Otter.ai feature-scope parity.
+
+## Scope and sequencing
+
+1. Per-meeting Q&A first.
+2. Cross-meeting Q&A after retrieval permissions and evaluation are in place.
+3. Evidence-linked answers with transcript citations and timestamp navigation.
+4. Abstention when evidence is insufficient.
+5. Saved answers/notes, reports from selected meetings, semantic search, hybrid lexical + vector retrieval, and multilingual retrieval.
+6. Unanswered-question and cross-meeting contradiction detection.
+7. Mandatory owner/tenant-scoped retrieval, evaluation harness, prompt versioning/output validation.
+8. Interactive scheduler priority and optional opt-in cloud model only under the Phase 0 privacy/model-routing decision.
+
+Real-time Q&A and asking while recording (P3-11/P3-12) remain Future and are not Phase 3 exit requirements.
+
+## Release exit criteria
+
+- Natural-language questions work over one meeting and permitted history.
+- Answers cite the exact meeting and transcript/audio evidence.
+- Retrieval respects owner, tenant and sharing boundaries; automated cross-user tests pass.
+- Unsupported questions produce a clear abstention, not an invented answer.
+- Evaluation measures correctness, citation precision, retrieval recall and latency.
+- Saved answers/reports are private and deletable with their owning data.
+- No production database migration, Edge Function, policy change or deployment is implied by branch commits.
+
+## API implementation status
+
+| Feature | Status |
+|---|---|
+| P3-01 per-meeting Q&A | Initial implementation |
+| P3-02 cross-meeting Q&A | Initial lexical-search implementation; vector retrieval pending |
+| P3-03 evidence citations | Implemented with exact-quote validation |
+| P3-04 audio timestamp navigation | API returns citation timestamps; client integration in progress |
+| P3-05 abstention | Implemented when citations are absent or invalid |
+| P3-06 saved answers | Pending |
+| P3-07 selected-meeting reports | API endpoint scaffolded; persistence/UI pending |
+| P3-08 semantic search | Pending |
+| P3-09 hybrid lexical/vector retrieval | Pending |
+| P3-10 multilingual semantic retrieval | Pending |
+| P3-13 unanswered questions | Response contract only; analysis workflow pending |
+| P3-14 contradiction detection | Response contract only; cross-meeting analysis pending |
+| P3-15 owner/tenant retrieval isolation | Owner-scoped API path; automated adversarial tests pending |
+| P3-16 evaluation harness | Unit tests for evidence/citation/abstention; golden-set harness pending |
+| P3-17 prompt versioning/output validation | Partial; prompt contract and schema checks exist |
+| P3-18 interactive scheduler priority | Pending; depends on P0-18 |
+| P3-19 opt-in cloud model | Disabled; Phase 0 decision required |
+
+The initial Q&A service uses the configured OpenAI-compatible local model endpoint and does not silently route to a cloud provider. The current cross-meeting retrieval is lexical, not semantic/vector. Do not call Phase 3 complete until all mandatory exit criteria pass.
