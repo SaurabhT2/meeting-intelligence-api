@@ -113,7 +113,7 @@ class JobWorker:
                     if preferences.get("auto_generate_notes"):
                         self.notes_queue.enqueue(
                             owner_id=claimed.owner_id,
-                            meeting_id=claimed.job.meeting_id,
+                            meeting_id=str(claimed.job.meeting_id),
                             template_id=preferences.get("default_template_id"),
                         )
                 except Exception:
