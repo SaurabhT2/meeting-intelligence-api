@@ -105,7 +105,9 @@ def _executive_memory_evidence(
                 "meeting_id": item.get("meeting_id"),
                 "source_type": "commitment",
                 "source_record_id": item["id"],
-                "title": f"Confirmed open commitment · due {item.get('due_date') or 'date not set'}",
+                "title": (
+                    f"Confirmed open commitment · due {item.get('due_date') or 'date not set'}"
+                ),
                 "start_seconds": item.get("evidence_start_seconds"),
                 "text": str(item.get("text") or ""),
             }
