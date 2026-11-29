@@ -178,14 +178,14 @@ def delete_meeting_location_data(
 def search_meeting_locations(
     account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
     repository: Annotated[LocationRepository | None, Depends(get_location_repository)],
-    q: str | None = Query(default=None, min_length=1, max_length=200),
-    from_at: datetime | None = Query(default=None, alias="from"),
-    to_at: datetime | None = Query(default=None, alias="to"),
-    latitude: float | None = Query(default=None, ge=-90, le=90),
-    longitude: float | None = Query(default=None, ge=-180, le=180),
-    radius_meters: float | None = Query(default=None, gt=0, le=100000),
+    q: Annotated[str | None, Query(min_length=1, max_length=200)] = None,
+    from_at: Annotated[datetime | None, Query(alias="from")] = None,
+    to_at: Annotated[datetime | None, Query(alias="to")] = None,
+    latitude: Annotated[float | None, Query(ge=-90, le=90)] = None,
+    longitude: Annotated[float | None, Query(ge=-180, le=180)] = None,
+    radius_meters: Annotated[float | None, Query(gt=0, le=100000)] = None,
     entity_id: UUID | None = None,
-    limit: int = Query(default=100, ge=1, le=500),
+    limit: Annotated[int, Query(ge=1, le=500)] = 100,
 ) -> list[dict]:
     try:
         return require_repository(repository).search(
@@ -252,8 +252,8 @@ def get_location_aware_briefing(
 def get_travel_timeline(
     account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
     repository: Annotated[LocationRepository | None, Depends(get_location_repository)],
-    from_at: datetime | None = Query(default=None, alias="from"),
-    to_at: datetime | None = Query(default=None, alias="to"),
+    from_at: Annotated[datetime | None, Query(alias="from")] = None,
+    to_at: Annotated[datetime | None, Query(alias="to")] = None,
 ) -> list[dict]:
     try:
         return require_repository(repository).travel_timeline(
