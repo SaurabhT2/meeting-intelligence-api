@@ -88,7 +88,9 @@ def update_entity(
     repository: Annotated[ExecutiveMemoryRepository, Depends(require_repository)],
 ) -> MemoryEntity:
     row = repository.update_entity(
-        account.user_id, str(entity_id), payload.model_dump(exclude_unset=True)
+        account.user_id,
+        str(entity_id),
+        payload.model_dump(exclude_unset=True, exclude_none=True),
     )
     if row is None:
         raise HTTPException(status_code=404, detail={"code": "MEMORY_ENTITY_NOT_FOUND"})
@@ -132,7 +134,13 @@ def create_alias(
         if getattr(getattr(exc, "response", None), "status_code", None) in (404, 409):
             raise HTTPException(
                 status_code=404 if exc.response.status_code == 404 else 409,
-                detail={"code": "MEMORY_ENTITY_NOT_FOUND" if exc.response.status_code == 404 else "MEMORY_ALIAS_ALREADY_EXISTS"},
+                detail={
+                    "code": (
+                        "MEMORY_ENTITY_NOT_FOUND"
+                        if exc.response.status_code == 404
+                        else "MEMORY_ALIAS_ALREADY_EXISTS"
+                    )
+                },
             ) from exc
         raise
     return MemoryAlias(**row)
