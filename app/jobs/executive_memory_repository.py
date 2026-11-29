@@ -92,6 +92,24 @@ class ExecutiveMemoryRepository:
         )
         return rows[0] if rows else None
 
+    def delete_observation(self, owner_id: str, observation_id: str) -> bool:
+        rows = self._request(
+            "DELETE",
+            "/memory_observations",
+            params={"id": f"eq.{observation_id}", "owner_id": f"eq.{owner_id}"},
+            headers={"Prefer": "return=representation"},
+        )
+        return bool(rows)
+
+    def delete_decision(self, owner_id: str, decision_id: str) -> bool:
+        rows = self._request(
+            "DELETE",
+            "/memory_decisions",
+            params={"id": f"eq.{decision_id}", "owner_id": f"eq.{owner_id}"},
+            headers={"Prefer": "return=representation"},
+        )
+        return bool(rows)
+
     def delete_entity(self, owner_id: str, entity_id: str) -> bool:
         rows = self._request(
             "DELETE",
