@@ -76,6 +76,13 @@ create policy "Owners manage their action items"
     using ((select auth.uid()) = owner_id)
     with check ((select auth.uid()) = owner_id);
 
+revoke all on table public.meeting_marks from public, anon;
+revoke all on table public.meeting_human_notes from public, anon;
+revoke all on table public.action_items from public, anon;
+grant select, insert, update, delete on table public.meeting_marks to authenticated, service_role;
+grant select, insert, update, delete on table public.meeting_human_notes to authenticated, service_role;
+grant select, insert, update, delete on table public.action_items to authenticated, service_role;
+
 create or replace function public.search_meetings(
     p_owner_id uuid,
     p_query text,
