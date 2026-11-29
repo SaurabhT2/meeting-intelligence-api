@@ -81,6 +81,8 @@ All routes require a verified Supabase bearer token. The API derives `owner_id` 
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `/api/v1/locations/preferences` | Read global location and exact-precision consent |
+| GET | `/api/v1/locations/meetings` | List owner-scoped meetings for the location workspace picker |
+| GET | `/api/v1/locations/meetings/{meeting_id}/consent` | Read the current per-meeting consent state |
 | PATCH | `/api/v1/locations/preferences` | Enable/disable global location; exact precision is a separate opt-in |
 | PUT | `/api/v1/locations/meetings/{meeting_id}/consent` | Grant or revoke per-meeting consent |
 | POST | `/api/v1/locations/meetings/{meeting_id}/snapshots` | Idempotently upsert one start/end snapshot |
