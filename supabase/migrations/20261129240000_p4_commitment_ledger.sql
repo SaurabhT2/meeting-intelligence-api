@@ -264,3 +264,61 @@ grant execute on function public.carry_forward_memory_commitment(uuid, uuid, uui
     to service_role;
 grant execute on function public.close_memory_commitment(uuid, uuid, text, uuid)
     to service_role;
+
+
+create or replace function public.ingest_memory_commitment(
+    p_owner_id uuid,
+    p_source_action_key text,
+    p_description text,
+    p_assignee_label text,
+    p_due_date date,
+    p_meeting_id uuid,
+    p_transcript_id uuid,
+    p_artifact_id uuid,
+    p_evidence_start_seconds double precision
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = pg_catalog, public
+as $$
+declare
+    v_row public.memory_commitments%rowtype;
+    v_created boolean := false;
+begin
+    insert into public.memory_commitments (
+        owner_id, source_action_key, description, assignee_label, due_date,
+        created_from_meeting_id, last_seen_meeting_id, source_transcript_id,
+        source_artifact_id, evidence_start_seconds
+    ) values (
+        p_owner_id, p_source_action_key, btrim(p_description), p_assignee_label,
+        p_due_date, p_meeting_id, p_meeting_id, p_transcript_id,
+        p_artifact_id, p_evidence_start_seconds
+    )
+    on conflict (owner_id, source_action_key) do nothing
+    returning * into v_row;
+
+    if found then
+        v_created := true;
+        insert into public.memory_commitment_events (
+            owner_id, commitment_id, event_type, from_meeting_id, to_meeting_id, metadata
+        ) values (
+            p_owner_id, v_row.id, 'suggested', p_meeting_id, p_meeting_id,
+            jsonb_build_object('source', 'meeting_notes', 'source_key', p_source_action_key)
+        );
+    else
+        select * into v_row
+          from public.memory_commitments
+         where owner_id = p_owner_id and source_action_key = p_source_action_key;
+    end if;
+
+    return jsonb_build_object('commitment', to_jsonb(v_row), 'created', v_created);
+end;
+$$;
+
+revoke all on function public.ingest_memory_commitment(
+    uuid, text, text, text, date, uuid, uuid, uuid, double precision
+) from public, anon, authenticated;
+grant execute on function public.ingest_memory_commitment(
+    uuid, text, text, text, date, uuid, uuid, uuid, double precision
+) to service_role;
