@@ -43,3 +43,15 @@ def test_executive_memory_search_and_briefing_require_authentication() -> None:
 
 def test_decision_links_require_authentication() -> None:
     assert client.get("/api/v1/memory/decision-links").status_code == 401
+
+
+def test_decision_supersession_requires_authentication() -> None:
+    response = client.post(
+        "/api/v1/memory/decisions/00000000-0000-0000-0000-000000000001/supersede",
+        json={
+            "previous_decision_id": "00000000-0000-0000-0000-000000000002",
+            "expected_revision": 1,
+            "change_note": "The revised decision replaces the earlier one.",
+        },
+    )
+    assert response.status_code == 401
