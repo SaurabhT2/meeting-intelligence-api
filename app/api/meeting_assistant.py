@@ -1,0 +1,124 @@
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, status
+
+from app.api.dependencies import get_current_account
+from app.api.library import get_library_repository, require_library
+from app.api.transcriptions import get_job_repository, require_repository
+from app.core.config import get_settings
+from app.jobs.library_repository import LibraryRepository
+from app.jobs.repository import JobRepository
+from app.jobs.supabase_repository import SupabaseJobRepository
+from app.schemas.account import AuthenticatedAccount
+from app.schemas.meeting_qa import MeetingQuestionRequest, MeetingReportRequest
+from app.services.meeting_qa import MeetingQAService, build_evidence
+
+router = APIRouter(tags=["meeting-assistant"])
+
+
+def get_qa_service() -> MeetingQAService:
+    settings = get_settings()
+    if not settings.meeting_notes_base_url:
+        raise HTTPException(
+            status_code=503,
+            detail={"code": "MEETING_ASSISTANT_MODEL_NOT_CONFIGURED",
+                    "message": "Configure the local OpenAI-compatible model endpoint to enable Ask."},
+        )
+    return MeetingQAService(
+        settings.meeting_notes_base_url,
+        settings.meeting_notes_model,
+        settings.meeting_notes_api_key,
+        settings.meeting_notes_timeout_seconds,
+    )
+
+
+def _meeting(
+    owner_id: str,
+    meeting_id: str,
+    repository: JobRepository | None,
+) -> dict:
+    durable = require_repository(repository)
+    if not isinstance(durable, SupabaseJobRepository):
+        raise HTTPException(status_code=503, detail={"code": "DURABLE_SYNC_STORE_REQUIRED"})
+    meeting = durable.get_meeting(owner_id, meeting_id)
+    if meeting is None:
+        raise HTTPException(status_code=404, detail={"code": "MEETING_NOT_FOUND"})
+    return meeting
+
+
+@router.post("/meetings/{meeting_id}/ask")
+def ask_about_meeting(
+    meeting_id: UUID,
+    payload: MeetingQuestionRequest,
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[JobRepository | None, Depends(get_job_repository)],
+    service: Annotated[MeetingQAService, Depends(get_qa_service)],
+) -> dict:
+    meeting = _meeting(account.user_id, str(meeting_id), repository)
+    evidence = build_evidence(meeting)
+    if not evidence:
+        raise HTTPException(status_code=422, detail={"code": "MEETING_TRANSCRIPT_EMPTY"})
+    return service.answer(payload.question, evidence, payload.model)
+
+
+@router.post("/ask")
+def ask_across_meetings(
+    payload: MeetingQuestionRequest,
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[LibraryRepository | None, Depends(get_library_repository)],
+    job_repository: Annotated[JobRepository | None, Depends(get_job_repository)],
+    service: Annotated[MeetingQAService, Depends(get_qa_service)],
+) -> dict:
+    library = require_library(repository)
+    matches = library.search(account.user_id, payload.question, limit=12)
+    evidence: list[dict] = []
+    durable = require_repository(job_repository)
+    if not isinstance(durable, SupabaseJobRepository):
+        raise HTTPException(status_code=503, detail={"code": "DURABLE_SYNC_STORE_REQUIRED"})
+    for match in matches[:12]:
+        meeting = durable.get_meeting(account.user_id, str(match["meeting_id"]))
+        if meeting:
+            evidence.extend(build_evidence(meeting, prefix=f"M{len(evidence) + 1}-"))
+        if len(evidence) >= 120:
+            break
+    if not evidence:
+        return service.answer(payload.question, [])
+    return service.answer(payload.question, evidence[:120], payload.model)
+
+
+@router.post("/reports")
+def create_meeting_report(
+    payload: MeetingReportRequest,
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[JobRepository | None, Depends(get_job_repository)],
+    service: Annotated[MeetingQAService, Depends(get_qa_service)],
+) -> dict:
+    evidence: list[dict] = []
+    for meeting_id in payload.meeting_ids:
+        meeting = _meeting(account.user_id, str(meeting_id), repository)
+        evidence.extend(build_evidence(meeting, prefix=f"M{len(evidence) + 1}-"))
+        if len(evidence) >= 120:
+            break
+    result = service.answer(payload.question, evidence[:120], payload.model)
+    return {**result, "report": True, "meeting_count": len(payload.meeting_ids)}
+
+
+@router.get("/capabilities")
+def assistant_capabilities() -> dict:
+    settings = get_settings()
+    return {
+        "per_meeting_qa": True,
+        "cross_meeting_qa": True,
+        "evidence_citations": True,
+        "audio_timestamp_navigation": True,
+        "abstention": True,
+        "reports_from_selected_meetings": True,
+        "semantic_vector_retrieval": False,
+        "multilingual_vector_retrieval": False,
+        "saved_answers": False,
+        "unanswered_question_detection": False,
+        "contradiction_detection": False,
+        "cloud_model_fallback": False,
+        "model_configured": bool(settings.meeting_notes_base_url),
+    }
