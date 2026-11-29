@@ -1,6 +1,6 @@
-# Phase 0-4 functional acceptance
+# Phase 0-5 functional acceptance and feature coverage index
 
-This is the executable acceptance entry point for the Meeting Intelligence P0-P4 release candidate. It is intentionally separate from deployment: it does not deploy to Vercel, alter schemas, or publish an APK.
+This file documents the executable acceptance entry point for the Meeting Intelligence P0-P5 release candidate. The feature-to-test inventory is maintained in `docs/feature-wise-test-coverage-matrix.md`; the full scenario catalogue is `tests/acceptance/PHASE0_1_TEST_SUITE.md`. It is intentionally separate from deployment: it does not deploy to Vercel, alter schemas, or publish an APK.
 
 ## Run
 
@@ -32,8 +32,8 @@ Use `--require-android` and/or `--require-web` in release acceptance so missing 
 | P1 – Meeting intelligence | Meeting, transcript and structured summary persistence; API regression suite |
 | P2 – Workspace completeness | Folders, tags, bookmarks and human-note persistence; Android unit tests when configured |
 | P3 – Conversational intelligence | Assistant job enqueue/claim/lease/completion, cited answer persistence; API regression suite |
-| P4 – Executive memory | Entity, decision revision/stale-write/supersession, commitment ingestion/idempotency/review/carry-forward/closure evidence/audit and source-deletion behavior; API regression suite |
+| P4 – Executive memory | Entity, decision revision/stale-write/supersession, commitment ingestion/idempotency/review/carry-forward/closure evidence/audit and source-deletion behavior; API regression suite |\n| P5 – Agents and workflows | Workflow proposals, approvals, worker leases, retries, audit and integration control-plane tests; external side-effect/provider E2E remains a separate gate |
 
-## Known release gate gaps
+## Authored acceptance catalogue (not execution evidence)\n\nThe current catalogue contains 835 unique authored cases: P0 115, P1 160, P2 126, P3 105, P4 142 and P5 187. The feature-mapped expansion added 120 cases (20 per phase). These counts describe written scenarios only; they do not indicate automated or passing tests.\n\n## Known release gate gaps
 
 The SQL acceptance test is a database-level functional test. It does not substitute for authenticated HTTP requests under two real user sessions. Android emulator instrumentation and Web browser E2E are separate gates and must be configured before declaring the entire cross-client P0-P4 journey accepted. In particular, recording/upload/transcription/notes, cross-client synchronization, live GPU worker execution, and UI-driven memory/commitment workflows must not be marked passed based only on SQL or unit tests.
