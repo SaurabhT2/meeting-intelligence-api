@@ -18,6 +18,7 @@ from app.schemas.meeting_notes import (
 )
 
 router = APIRouter(tags=["meetings"])
+DEFAULT_NOTES_TEMPLATE_ID = "00000000-0000-0000-0000-000000000001"
 account_dependency = Depends(get_current_account)
 repository_dependency = Depends(get_job_repository)
 
@@ -89,10 +90,29 @@ def generate_meeting_notes(
                 generated_by=saved["generated_by"],
             )
 
+    template_id = payload.template_id or DEFAULT_NOTES_TEMPLATE_ID
+    template = notes_queue.get_template(account.user_id, template_id)
+    if template is None:
+        raise HTTPException(status_code=404, detail={"code": "MEETING_NOTES_TEMPLATE_NOT_FOUND"})
+
+    if not payload.regenerate:
+        saved = durable_repository.get_meeting_notes(
+            account.user_id, meeting_id_value, template_id
+        )
+        if saved is not None:
+            return MeetingNotesJobResponse(
+                meeting_id=meeting_id_value,
+                status="succeeded",
+                artifact_id=saved["artifact_id"],
+                generated_by=saved["generated_by"],
+                template_id=template_id,
+            )
+
     job = notes_queue.enqueue(
         owner_id=account.user_id,
         meeting_id=meeting_id_value,
         requested_model=payload.model,
+        template_id=template_id,
     )
     return MeetingNotesJobResponse(
         meeting_id=meeting_id_value,
@@ -101,6 +121,7 @@ def generate_meeting_notes(
         artifact_id=job.get("artifact_id"),
         generated_by=job.get("generated_by"),
         error_code=job.get("error_code"),
+        template_id=template_id,
     )
 
 
@@ -126,19 +147,23 @@ def get_meeting_notes_job(
         artifact_id=result.get("artifact_id"),
         generated_by=result.get("generated_by"),
         error_code=result.get("error_code"),
+        template_id=result.get("template_id"),
     )
 
 
 @router.get("/{meeting_id}/notes", response_model=MeetingNotesResponse)
 def get_meeting_notes(
     meeting_id: UUID,
+    template_id: str = DEFAULT_NOTES_TEMPLATE_ID,
     account: AuthenticatedAccount = account_dependency,
     repository: JobRepository | None = repository_dependency,
 ) -> MeetingNotesResponse:
     durable_repository = require_repository(repository)
     if not isinstance(durable_repository, SupabaseJobRepository):
         raise HTTPException(status_code=503, detail={"code": "DURABLE_NOTES_STORE_REQUIRED"})
-    result = durable_repository.get_meeting_notes(account.user_id, str(meeting_id))
+    result = durable_repository.get_meeting_notes(
+        account.user_id, str(meeting_id), template_id
+    )
     if result is None:
         raise HTTPException(status_code=404, detail={"code": "MEETING_NOTES_NOT_FOUND"})
     return MeetingNotesResponse(
@@ -146,7 +171,32 @@ def get_meeting_notes(
         artifact_id=result["artifact_id"],
         generated_by=result["generated_by"],
         notes=MeetingNotes.model_validate(result["notes"]),
+        template_id=result.get("template_id"),
+        template_name=result.get("template_name"),
     )
+
+
+@router.get("/{meeting_id}/notes/all", response_model=list[MeetingNotesResponse])
+def get_all_meeting_notes(
+    meeting_id: UUID,
+    account: AuthenticatedAccount = account_dependency,
+    repository: JobRepository | None = repository_dependency,
+) -> list[MeetingNotesResponse]:
+    durable_repository = require_repository(repository)
+    if not isinstance(durable_repository, SupabaseJobRepository):
+        raise HTTPException(status_code=503, detail={"code": "DURABLE_NOTES_STORE_REQUIRED"})
+    results = durable_repository.get_meeting_notes_list(account.user_id, str(meeting_id))
+    return [
+        MeetingNotesResponse(
+            meeting_id=str(meeting_id),
+            artifact_id=result["artifact_id"],
+            generated_by=result["generated_by"],
+            notes=MeetingNotes.model_validate(result["notes"]),
+            template_id=result.get("template_id"),
+            template_name=result.get("template_name"),
+        )
+        for result in results
+    ]
 
 
 @router.get(
