@@ -234,8 +234,8 @@ def get_location_aware_briefing(
 def get_travel_timeline(
     account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
     repository: Annotated[LocationRepository | None, Depends(get_location_repository)],
-    from_at: str | None = Query(default=None, alias="from"),
-    to_at: str | None = Query(default=None, alias="to"),
+    from_at: datetime | None = Query(default=None, alias="from"),
+    to_at: datetime | None = Query(default=None, alias="to"),
 ) -> list[dict]:
     try:
         return require_repository(repository).travel_timeline(
