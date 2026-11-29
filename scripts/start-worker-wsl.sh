@@ -55,19 +55,21 @@ if [[ ! -f "$ENV_FILE" ]]; then
   echo "Use a server-side secret/service-role key. Do NOT use the publishable/anon key."
   read -r -s -p "Paste the Supabase server-side key (input hidden): " SERVICE_KEY
   echo
+  read -r -p "Supabase Auth user ID allowed for local assistant Q&A (blank disables Q&A): " ASSISTANT_OWNER_ID
   if [[ "${#SERVICE_KEY}" -lt 30 ]]; then
     unset SERVICE_KEY
     echo "ERROR: The supplied key is too short. No credential file was created."
     exit 2
   fi
   umask 077
-  SUPABASE_SERVICE_ROLE_KEY="$SERVICE_KEY" "$VENV_DIR/bin/python" - "$ENV_FILE" <<'PY'
+  SUPABASE_SERVICE_ROLE_KEY="$SERVICE_KEY" MEETING_ASSISTANT_OWNER_ID="$ASSISTANT_OWNER_ID" "$VENV_DIR/bin/python" - "$ENV_FILE" <<'PY'
 import os
 import sys
 from pathlib import Path
 
 path = Path(sys.argv[1])
 key = os.environ["SUPABASE_SERVICE_ROLE_KEY"]
+assistant_owner_id = os.environ.get("MEETING_ASSISTANT_OWNER_ID", "")
 contents = (
     "SUPABASE_URL=https://nxkooahxizfbqgrsnvjd.supabase.co\n"
     f"SUPABASE_SERVICE_ROLE_KEY={key}\n"
@@ -81,11 +83,12 @@ contents = (
     "WORKER_RETRY_DELAY_SECONDS=30\n"
     "DIARIZATION_ENABLED=false\n"
     "MEETING_NOTES_MODEL=qwen2.5:7b\n"
+    f"MEETING_ASSISTANT_OWNER_ID={assistant_owner_id}\n"
 )
 path.write_text(contents, encoding="utf-8")
 path.chmod(0o600)
 PY
-  unset SERVICE_KEY
+  unset SERVICE_KEY ASSISTANT_OWNER_ID
 fi
 
 # Keep the Ollama endpoint local to the Windows/WSL virtual network. The Windows
