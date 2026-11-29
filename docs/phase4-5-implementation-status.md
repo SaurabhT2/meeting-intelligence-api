@@ -18,7 +18,8 @@ Branch: `feature/phase4-5-executive-memory-agents`
 - Enabled RLS and owner policies on all new tables.
 - Added explicit table grants and indexes for owner-scoped retrieval.
 - Added FastAPI contracts, a service-role-only PostgREST repository adapter, and authenticated API routes for entity and alias management plus observation review.
-- Added initial API contract tests for authentication, entity type validation, and correction requirements.
+- Added API contract tests for authentication, entity type validation, and correction requirements.
+- Added mocked PostgREST repository tests for owner filters, authenticated owner assignment, and review updates that preserve source content.
 
 ### API surface
 
