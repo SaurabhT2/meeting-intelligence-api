@@ -169,25 +169,15 @@ def run_agent(
             "source_meeting_id": str(payload.meeting_ids[0]) if payload.meeting_ids else None,
             "idempotency_key": payload.idempotency_key,
         }
-        proposed_action = workflow_repo.create_action(account.user_id, proposal_payload)
-        proposed_action["action"]["payload"] = {
-            "draft": result["answer"], "agent": agent_name, "question": payload.question
-        }
-        proposed_action["action"]["evidence"] = result["citations"]
-        proposed_action["action"]["status"] = "pending_approval"
-        proposed_action["action"]["requires_approval"] = True
-        proposed_action["approval"]["status"] = "pending"
-        proposed_action["run"]["status"] = "awaiting_approval"
-        proposed_action["replayed"] = proposed_action.get("replayed", False)
-        proposed_action.pop("approval", None)
-        proposed_action.pop("run", None)
-        proposed_action.pop("action", None)
-        proposed_action["proposal"] = {
+        created = workflow_repo.create_action(account.user_id, proposal_payload)
+        proposed_action = {
+            "workflow_action_id": created["action"]["id"],
+            "approval_id": created["approval"]["id"],
             "status": "pending_approval",
             "requires_approval": True,
-            "workflow_action": proposed_action,
+            "replayed": created.get("replayed", False),
+            "draft": result["answer"],
         }
-        proposed_action = proposed_action["proposal"]
     return {
         "agent": agent_name,
         "status": "completed" if not result.get("abstained") else "insufficient_evidence",
