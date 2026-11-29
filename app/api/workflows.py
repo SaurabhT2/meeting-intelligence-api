@@ -7,6 +7,7 @@ from app.api.dependencies import get_current_account
 from app.core.config import get_settings
 from app.jobs.workflow_repository import WorkflowRepository
 from app.schemas.account import AuthenticatedAccount
+from app.schemas.phase5 import WorkflowCompensationCreate
 from app.schemas.workflows import WorkflowActionCreate, WorkflowApprovalDecision
 
 router = APIRouter(tags=["workflows"])
