@@ -1,17 +1,22 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.api.dependencies import get_current_account
 from app.api.library import get_library_repository, require_library
 from app.api.transcriptions import get_job_repository, require_repository
 from app.core.config import get_settings
+from app.jobs.assistant_repository import AssistantRepository
 from app.jobs.library_repository import LibraryRepository
 from app.jobs.repository import JobRepository
 from app.jobs.supabase_repository import SupabaseJobRepository
 from app.schemas.account import AuthenticatedAccount
-from app.schemas.meeting_qa import MeetingQuestionRequest, MeetingReportRequest
+from app.schemas.meeting_qa import (
+    MeetingQuestionRequest,
+    MeetingReportRequest,
+    SaveMeetingAnswerRequest,
+)
 from app.services.meeting_qa import MeetingQAService, build_evidence
 
 router = APIRouter(tags=["meeting-assistant"])
@@ -128,6 +133,73 @@ def analyze_meetings(
     )
     result = service.answer(question, evidence[:120], payload.model)
     return {**result, "analysis": True, "meeting_count": len(payload.meeting_ids)}
+
+
+
+def get_assistant_repository() -> AssistantRepository | None:
+    settings = get_settings()
+    if (
+        settings.job_store_backend == "supabase"
+        and settings.supabase_url
+        and settings.supabase_service_role_key
+    ):
+        return AssistantRepository(settings.supabase_url, settings.supabase_service_role_key)
+    return None
+
+
+@router.post("/answers", status_code=status.HTTP_201_CREATED)
+def save_assistant_answer(
+    payload: SaveMeetingAnswerRequest,
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[JobRepository | None, Depends(get_job_repository)],
+    assistant_repository: Annotated[
+        AssistantRepository | None, Depends(get_assistant_repository)
+    ],
+) -> dict:
+    if assistant_repository is None:
+        raise HTTPException(status_code=503, detail={"code": "ASSISTANT_ANSWER_STORE_REQUIRED"})
+    # Verify every cited source meeting belongs to the authenticated owner.
+    for meeting_id in payload.meeting_ids:
+        _meeting(account.user_id, str(meeting_id), repository)
+    row = assistant_repository.save(
+        account.user_id,
+        {
+            "title": payload.title or "Saved meeting answer",
+            "question": payload.question,
+            "answer": payload.answer,
+            "source_meeting_ids": [str(item) for item in payload.meeting_ids],
+            "citations": payload.citations,
+            "confidence": payload.confidence,
+            "prompt_version": payload.prompt_version,
+        },
+    )
+    return row
+
+
+@router.get("/answers")
+def list_assistant_answers(
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    assistant_repository: Annotated[
+        AssistantRepository | None, Depends(get_assistant_repository)
+    ],
+) -> list[dict]:
+    if assistant_repository is None:
+        raise HTTPException(status_code=503, detail={"code": "ASSISTANT_ANSWER_STORE_REQUIRED"})
+    return assistant_repository.list_saved(account.user_id)
+
+
+@router.delete("/answers/{answer_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_assistant_answer(
+    answer_id: UUID,
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    assistant_repository: Annotated[
+        AssistantRepository | None, Depends(get_assistant_repository)
+    ],
+) -> None:
+    if assistant_repository is None:
+        raise HTTPException(status_code=503, detail={"code": "ASSISTANT_ANSWER_STORE_REQUIRED"})
+    if not assistant_repository.delete(account.user_id, str(answer_id)):
+        raise HTTPException(status_code=404, detail={"code": "ASSISTANT_ANSWER_NOT_FOUND"})
 
 
 @router.get("/capabilities")
