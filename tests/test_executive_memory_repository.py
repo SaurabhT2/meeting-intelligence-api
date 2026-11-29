@@ -170,3 +170,21 @@ def test_memory_search_removes_postgrest_filter_operators_from_query() -> None:
         client.close()
 
     assert requests[0].url.params["content"] == "ilike.*launch status.eq.open*"
+
+
+def test_decision_link_queries_are_owner_scoped() -> None:
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(200, json=[])
+
+    repository, client = make_repository(handler)
+    try:
+        assert repository.list_decision_links("owner-a", 12) == []
+    finally:
+        client.close()
+
+    assert requests[0].url.path.endswith("/memory_decision_links")
+    assert requests[0].url.params["owner_id"] == "eq.owner-a"
+    assert requests[0].url.params["limit"] == "12"
