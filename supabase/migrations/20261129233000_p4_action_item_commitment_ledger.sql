@@ -38,7 +38,7 @@ alter table public.action_items enable row level security;
 grant select, insert, update, delete on public.action_items to authenticated;
 grant select, insert, update, delete on public.action_items to service_role;
 
-do $
+do $do$
 begin
     if not exists (
         select 1 from pg_policies
@@ -52,14 +52,14 @@ begin
             with check ((select auth.uid()) = owner_id);
     end if;
 end;
-$;
+$do$;
 
 -- Phase 4 Commitment Ledger integration.
 -- Extend the existing public.action_items table; do not create a parallel task store.
 
 alter table public.action_items add column if not exists carried_to uuid;
 
-do $
+do $do$
 begin
     if not exists (
         select 1 from pg_constraint
@@ -73,7 +73,7 @@ begin
             on delete set null (carried_to);
     end if;
 end;
-$;
+$do$;
 
 alter table public.action_items
     add column if not exists source_key text
