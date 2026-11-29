@@ -44,7 +44,7 @@ def get_library_repository() -> LibraryRepository | None:
     return None
 
 
-library_dependency = Depends(get_library_repository)
+library_dependency = get_library_repository
 
 
 def require_library(repository: LibraryRepository | None) -> LibraryRepository:
@@ -56,7 +56,7 @@ def require_library(repository: LibraryRepository | None) -> LibraryRepository:
 @router.get("/preferences", response_model=MeetingIntelligencePreferences)
 def get_meeting_intelligence_preferences(
     account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
-    repository: Annotated[LibraryRepository | None, library_dependency],
+    repository: Annotated[LibraryRepository | None, Depends(library_dependency)],
 ) -> MeetingIntelligencePreferences:
     row = require_library(repository).get_preferences(account.user_id)
     return MeetingIntelligencePreferences(**row)
