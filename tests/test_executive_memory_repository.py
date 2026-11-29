@@ -131,3 +131,42 @@ def test_confirmed_observation_links_its_timeline_to_selected_entity() -> None:
         "timeline_id": "timeline-a",
         "entity_id": "entity-a",
     }
+
+
+def test_memory_search_uses_owner_filters_for_all_evidence_sources() -> None:
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(200, json=[])
+
+    repository, client = make_repository(handler)
+    try:
+        result = repository.search_memory("owner-a", "launch plan", 10)
+    finally:
+        client.close()
+
+    assert result == {"observations": [], "decisions": [], "timeline": []}
+    assert len(requests) == 3
+    assert all(request.url.params["owner_id"] == "eq.owner-a" for request in requests)
+    assert requests[0].url.params["content"] == "ilike.*launch plan*"
+    assert requests[1].url.params["or"] == (
+        "(title.ilike.*launch plan*,decision_text.ilike.*launch plan*)"
+    )
+    assert requests[2].url.params["summary"] == "ilike.*launch plan*"
+
+
+def test_memory_search_removes_postgrest_filter_operators_from_query() -> None:
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(200, json=[])
+
+    repository, client = make_repository(handler)
+    try:
+        repository.search_memory("owner-a", "launch*,status.eq.open", 5)
+    finally:
+        client.close()
+
+    assert "status.eq.open" not in requests[0].url.params["content"]
