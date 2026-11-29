@@ -213,10 +213,24 @@ def update_meeting_transcript(
 def search_meetings(
     query: str = Query(min_length=2, max_length=200),
     limit: int = Query(default=50, ge=1, le=100),
+    from_date: date | None = None,
+    to_date: date | None = None,
+    meeting_id: UUID | None = None,
+    speaker_id: str | None = Query(default=None, min_length=1, max_length=120),
     account: AuthenticatedAccount = account_dependency,
     repository: LibraryRepository | None = library_dependency,
 ) -> list[MeetingSearchResult]:
-    rows = require_library(repository).search(account.user_id, query, limit)
+    if from_date and to_date and from_date > to_date:
+        raise HTTPException(status_code=422, detail={"code": "INVALID_DATE_RANGE"})
+    rows = require_library(repository).search(
+        account.user_id,
+        query,
+        limit,
+        from_date.isoformat() if from_date else None,
+        to_date.isoformat() if to_date else None,
+        str(meeting_id) if meeting_id else None,
+        speaker_id,
+    )
     return [MeetingSearchResult(**row) for row in rows]
 
 
