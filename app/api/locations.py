@@ -68,6 +68,15 @@ def update_location_preferences(
     return LocationPreferences(**row)
 
 
+@router.get("/meetings")
+def list_location_meetings(
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[LocationRepository | None, Depends(get_location_repository)],
+    limit: int = Query(default=100, ge=1, le=200),
+) -> list[dict]:
+    return require_repository(repository).list_meetings(account.user_id, limit)
+
+
 @router.get("/meetings/{meeting_id}/consent", response_model=MeetingLocationConsent | None)
 def get_meeting_location_consent(
     meeting_id: UUID,
