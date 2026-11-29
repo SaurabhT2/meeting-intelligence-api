@@ -111,9 +111,7 @@ def search_executive_memory(
         commitment_repository = CommitmentRepository(
             settings.supabase_url, settings.supabase_service_role_key
         )
-        results["commitments"] = commitment_repository.search_commitments(
-            account.user_id, q, limit
-        )
+        results["commitments"] = commitment_repository.search_commitments(account.user_id, q, limit)
     else:
         results["commitments"] = []
     return results
