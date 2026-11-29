@@ -66,7 +66,7 @@ def rank_evidence(
         if len(token) > 1 and token not in _STOPWORDS
     }
     if not query_terms:
-        return evidence[:limit]
+        return []
 
     scored: list[tuple[int, int, dict[str, Any]]] = []
     for index, item in enumerate(evidence):
@@ -77,7 +77,7 @@ def rank_evidence(
             scored.append((score, index, item))
 
     if not scored:
-        return evidence[:limit]
+        return []
     scored.sort(key=lambda item: (-item[0], item[1]))
     return [item for _, _, item in scored[:limit]]
 
