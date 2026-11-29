@@ -46,13 +46,17 @@ The exact branch head SHA must be recorded for each repository before the accept
 
 Source suite: `tests/acceptance/PHASE0_1_TEST_SUITE.md`
 
-- Phase 0: 65 test cases.
-- Phase 1: 98 test cases.
-- Total: 163 defined test cases.
+- Phase 0: 115 test cases.
+- Phase 1: 160 test cases.
+- Total: 275 defined test cases across P0/P1.
 
 The companion workbook is a historical artifact and must be reconciled separately; the source-controlled Markdown suite is the current scenario catalogue. The suite defines preconditions, synthetic fixtures and expected results. A test is not passed merely because its case is written or the relevant code exists.
 
 ### Phase 2–5
+
+The current catalogue contains 126 P2, 105 P3, 142 P4 and 187 P5 cases (560 total). Across P0–P5, the catalogue contains 835 unique authored scenarios. These are not all automated or executed tests.
+
+The feature-mapped expansion added 120 scenarios (20 per phase), each linked to a feature group in `docs/feature-wise-test-coverage-matrix.md`.
 
 The current acceptance runner is `scripts/acceptance/run_phase0_4.py`. It can invoke API tests, optional Supabase database acceptance, Android tests and optional Web E2E. The runner itself is not evidence of a successful execution.
 
