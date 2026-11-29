@@ -145,6 +145,33 @@ class CommitmentRepository:
             params["review_state"] = f"eq.{review_state}"
         return self._request("GET", "/action_items", params=params) or []
 
+    def search_commitments(
+        self, owner_id: str, query: str, limit: int = 25
+    ) -> list[dict[str, Any]]:
+        import re
+
+        cleaned = re.sub(r"[%*(),\\\\]", " ", query)
+        cleaned = " ".join(cleaned.split())
+        if len(cleaned) < 2:
+            return []
+        return (
+            self._request(
+                "GET",
+                "/action_items",
+                params={
+                    "select": "*",
+                    "owner_id": f"eq.{owner_id}",
+                    "text": f"ilike.*{cleaned}*",
+                    "review_state": "eq.confirmed",
+                    "status": "eq.open",
+                    "carried_to": "is.null",
+                    "order": "due_date.asc.nullslast,updated_at.desc",
+                    "limit": str(min(max(limit, 1), 50)),
+                },
+            )
+            or []
+        )
+
     def list_for_meetings(
         self, owner_id: str, meeting_ids: list[str], limit: int = 100
     ) -> list[dict[str, Any]]:
