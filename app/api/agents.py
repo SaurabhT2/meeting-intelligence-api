@@ -48,20 +48,24 @@ AGENTS = {
 
 _AGENT_INSTRUCTIONS = {
     "meeting": (
-        "Act as the Meeting Agent. Extract outcomes, decisions, open questions, risks and next steps."
+        "Act as the Meeting Agent. Extract outcomes, decisions, open questions, "
+        "risks and next steps."
     ),
     "executive": (
-        "Act as the Executive Agent. Prioritise material decisions, commitments, risks and trade-offs."
+        "Act as the Executive Agent. Prioritise material decisions, commitments, "
+        "risks and trade-offs."
     ),
     "account": (
         "Act as the Account Agent. Focus on account relationships, customer promises, "
         "risks and next actions."
     ),
     "project": (
-        "Act as the Project Agent. Focus on milestones, blockers, owners, dependencies and decisions."
+        "Act as the Project Agent. Focus on milestones, blockers, owners, "
+        "dependencies and decisions."
     ),
     "decision": (
-        "Act as the Decision Agent. Separate proposed, confirmed, implemented and reversed decisions."
+        "Act as the Decision Agent. Separate proposed, confirmed, implemented "
+        "and reversed decisions."
     ),
     "commitment": (
         "Act as the Commitment Agent. Identify owner, recipient, due date and whether "
@@ -74,7 +78,8 @@ _AGENT_INSTRUCTIONS = {
         "Act as the Briefing Agent. Produce a concise, prioritised briefing with source citations."
     ),
     "research": (
-        "Act as the Research Agent. Use only supplied user-owned records; explicitly state evidence gaps."
+        "Act as the Research Agent. Use only supplied user-owned records; "
+        "explicitly state evidence gaps."
     ),
     "workflow": (
         "Act as the Workflow Agent. Recommend deterministic steps and approval gates; "
