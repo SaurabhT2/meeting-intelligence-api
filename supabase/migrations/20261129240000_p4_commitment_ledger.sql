@@ -90,3 +90,173 @@ create policy "Owners read their commitments"
 create policy "Owners read their commitment events"
     on public.memory_commitment_events for select to authenticated
     using ((select auth.uid()) = owner_id);
+
+
+-- Mutations are transactional: projection updates and ledger events commit together.
+create or replace function public.review_memory_commitment(
+    p_owner_id uuid,
+    p_commitment_id uuid,
+    p_review_state text,
+    p_actor_id uuid
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = pg_catalog, public
+as $$
+declare
+    v_row public.memory_commitments%rowtype;
+begin
+    if p_review_state not in ('confirmed', 'rejected') then
+        raise exception 'Unsupported review state' using errcode = '22023';
+    end if;
+
+    update public.memory_commitments
+       set review_state = p_review_state,
+           updated_at = now()
+     where id = p_commitment_id
+       and owner_id = p_owner_id
+    returning * into v_row;
+
+    if not found then
+        raise exception 'Commitment not found' using errcode = 'P0002';
+    end if;
+
+    insert into public.memory_commitment_events (
+        owner_id, commitment_id, event_type, actor_id
+    ) values (
+        p_owner_id, p_commitment_id, p_review_state, p_actor_id
+    );
+    return to_jsonb(v_row);
+end;
+$$;
+
+create or replace function public.carry_forward_memory_commitment(
+    p_owner_id uuid,
+    p_commitment_id uuid,
+    p_to_meeting_id uuid,
+    p_due_date date,
+    p_set_due_date boolean,
+    p_actor_id uuid
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = pg_catalog, public
+as $$
+declare
+    v_row public.memory_commitments%rowtype;
+    v_old_due_date date;
+    v_old_meeting_id uuid;
+begin
+    if not exists (
+        select 1 from public.meetings
+         where id = p_to_meeting_id and owner_id = p_owner_id
+    ) then
+        raise exception 'Target meeting not found' using errcode = 'P0002';
+    end if;
+
+    select * into v_row
+      from public.memory_commitments
+     where id = p_commitment_id and owner_id = p_owner_id
+     for update;
+    if not found then
+        raise exception 'Commitment not found' using errcode = 'P0002';
+    end if;
+    if v_row.review_state <> 'confirmed'
+       or v_row.status in ('completed', 'cancelled') then
+        raise exception 'Only confirmed unresolved commitments can be carried forward'
+            using errcode = '55000';
+    end if;
+
+    v_old_due_date := v_row.due_date;
+    v_old_meeting_id := v_row.last_seen_meeting_id;
+
+    update public.memory_commitments
+       set last_seen_meeting_id = p_to_meeting_id,
+           last_seen_at = now(),
+           due_date = case when p_set_due_date then p_due_date else due_date end,
+           updated_at = now()
+     where id = p_commitment_id and owner_id = p_owner_id
+    returning * into v_row;
+
+    insert into public.memory_commitment_events (
+        owner_id, commitment_id, event_type, from_meeting_id, to_meeting_id,
+        actor_id, metadata
+    ) values (
+        p_owner_id, p_commitment_id, 'carried_forward', v_old_meeting_id,
+        p_to_meeting_id, p_actor_id,
+        jsonb_build_object('previous_due_date', v_old_due_date,
+                           'due_date', v_row.due_date)
+    );
+
+    if p_set_due_date and v_old_due_date is distinct from p_due_date then
+        insert into public.memory_commitment_events (
+            owner_id, commitment_id, event_type, from_meeting_id, to_meeting_id,
+            actor_id, metadata
+        ) values (
+            p_owner_id, p_commitment_id, 'due_date_changed', v_old_meeting_id,
+            p_to_meeting_id, p_actor_id,
+            jsonb_build_object('previous_due_date', v_old_due_date,
+                               'due_date', p_due_date)
+        );
+    end if;
+    return to_jsonb(v_row);
+end;
+$$;
+
+create or replace function public.close_memory_commitment(
+    p_owner_id uuid,
+    p_commitment_id uuid,
+    p_closure_evidence text,
+    p_actor_id uuid
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = pg_catalog, public
+as $$
+declare
+    v_row public.memory_commitments%rowtype;
+begin
+    if p_closure_evidence is null or char_length(btrim(p_closure_evidence)) = 0 then
+        raise exception 'Closure evidence is required' using errcode = '22023';
+    end if;
+
+    update public.memory_commitments
+       set status = 'completed',
+           closure_evidence = btrim(p_closure_evidence),
+           closed_at = now(),
+           closed_by = p_actor_id,
+           updated_at = now()
+     where id = p_commitment_id
+       and owner_id = p_owner_id
+       and review_state = 'confirmed'
+       and status not in ('completed', 'cancelled')
+    returning * into v_row;
+
+    if not found then
+        raise exception 'Confirmed open commitment not found' using errcode = 'P0002';
+    end if;
+
+    insert into public.memory_commitment_events (
+        owner_id, commitment_id, event_type, actor_id, evidence
+    ) values (
+        p_owner_id, p_commitment_id, 'closed', p_actor_id, btrim(p_closure_evidence)
+    );
+    return to_jsonb(v_row);
+end;
+$$;
+
+revoke all on function public.review_memory_commitment(uuid, uuid, text, uuid)
+    from public, anon, authenticated;
+revoke all on function public.carry_forward_memory_commitment(uuid, uuid, uuid, date, boolean, uuid)
+    from public, anon, authenticated;
+revoke all on function public.close_memory_commitment(uuid, uuid, text, uuid)
+    from public, anon, authenticated;
+grant execute on function public.review_memory_commitment(uuid, uuid, text, uuid)
+    to service_role;
+grant execute on function public.carry_forward_memory_commitment(uuid, uuid, uuid, date, boolean, uuid)
+    to service_role;
+grant execute on function public.close_memory_commitment(uuid, uuid, text, uuid)
+    to service_role;
