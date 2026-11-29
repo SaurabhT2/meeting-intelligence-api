@@ -5,6 +5,7 @@ from uuid import uuid4
 
 from app.core.config import get_settings
 from app.jobs.executive_memory_repository import ExecutiveMemoryRepository
+from app.jobs.commitment_repository import CommitmentRepository
 from app.jobs.meeting_notes_repository import MeetingNotesJobRepository
 from app.jobs.supabase_repository import SupabaseJobRepository
 from app.services.meeting_notes import MeetingNotesService
@@ -22,12 +23,14 @@ class MeetingNotesWorker:
         service: MeetingNotesService,
         worker_id: str | None = None,
         memory_repository: ExecutiveMemoryRepository | None = None,
+        commitment_repository: CommitmentRepository | None = None,
     ) -> None:
         self.queue = queue
         self.meetings = meetings
         self.service = service
         self.worker_id = worker_id or str(uuid4())
         self.memory_repository = memory_repository
+        self.commitment_repository = commitment_repository
 
     def run_once(self) -> bool:
         settings = get_settings()
@@ -146,6 +149,19 @@ class MeetingNotesWorker:
                         claimed.meeting_id,
                         ingestion_result,
                     )
+                    if self.commitment_repository is not None:
+                        commitment_result = self.commitment_repository.ingest_action_items(
+                            owner_id=claimed.owner_id,
+                            meeting_id=claimed.meeting_id,
+                            transcript_id=meeting.get("transcript_id"),
+                            artifact_id=completed.get("artifact_id") if completed else None,
+                            notes=notes.model_dump(mode="json"),
+                        )
+                        logger.info(
+                            "Commitments extracted for meeting %s: %s",
+                            claimed.meeting_id,
+                            commitment_result,
+                        )
                 except Exception:
                     # Notes completion remains successful; record the ingestion failure
                     # for operator remediation without rewriting the completed notes job.
