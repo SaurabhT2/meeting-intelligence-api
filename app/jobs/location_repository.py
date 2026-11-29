@@ -64,6 +64,18 @@ class LocationRepository:
         ) or []
         return len(rows)
 
+    def list_meetings(self, owner_id: str, limit: int = 100) -> list[dict[str, Any]]:
+        return self._request(
+            "GET",
+            "/meetings",
+            params={
+                "select": "id,title,started_at,ended_at,source",
+                "owner_id": f"eq.{owner_id}",
+                "order": "started_at.desc",
+                "limit": str(min(max(limit, 1), 200)),
+            },
+        ) or []
+
     def get_preferences(self, owner_id: str) -> dict[str, Any]:
         rows = self._request(
             "GET",
