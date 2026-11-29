@@ -302,7 +302,11 @@ def test_template_sections_merge_across_long_meeting_chunks() -> None:
                     "key": "risks",
                     "heading": "Risks",
                     "items": [
-                        {"text": "Shared risk"} if calls == 1 else {"text": f"Risk {calls}"}
+                        (
+                            {"text": "Shared risk"}
+                            if calls == 1
+                            else {"text": f"Risk {calls}"}
+                        )
                     ],
                 }
             ],
