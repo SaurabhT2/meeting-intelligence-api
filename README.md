@@ -13,6 +13,10 @@ Shared backend for Transcribe AI web and Android clients, private audio storage,
 - W1.2: explicit CORS allow-list for the browser client.
 - P3: evidence-grounded per-meeting and cross-meeting Q&A, saved answers, and a durable local-inference assistant queue with owner-scoped polling.\n- P5: evidence-grounded specialist agents, cross-meeting My Actions, timezone-aware reminders, ICS export, signed webhooks, permission-scoped MCP, approval-gated workflow proposals, a leased internal-action worker and an automatically scheduled Supabase Edge worker. Provider-specific OAuth adapters and push delivery remain outstanding.
 
+## Phase 6 — contextual and location intelligence (V2.3)
+
+The API now exposes owner-scoped location preferences, per-meeting consent, start/end snapshots, venue labels, location search, explicit account/project association, location-aware briefings, a travel timeline, and independent export/deletion. Location is off by default; exact precision requires separate global and per-meeting consent. Approximate coordinates are rounded to three decimal places. Disabling global location revokes meeting consents. Location metadata remains separate from meeting audio, transcripts, notes and ledgers. See [docs/api-contracts.md](docs/api-contracts.md) for endpoints and the privacy contract.
+
 ## Local development
 
 ```bash
