@@ -157,6 +157,29 @@ def _normalise_notes_payload(content: str) -> MeetingNotes:
         person.strip() for person in participants if isinstance(person, str) and person.strip()
     ]
 
+    sections: list[dict[str, object]] = []
+    for index, section_value in enumerate(_collection_items(payload.get("sections"), "sections")):
+        if not isinstance(section_value, dict):
+            continue
+        key = _optional_text(section_value.get("key")) or f"section_{index + 1}"
+        heading = _optional_text(section_value.get("heading")) or key.replace("_", " ").title()
+        section_items: list[dict[str, object]] = []
+        for item_value in _collection_items(section_value.get("items"), "items"):
+            point = _normalise_point(item_value, "section")
+            if point is None:
+                continue
+            if isinstance(item_value, dict):
+                for field in ("owner", "rationale", "status"):
+                    optional_value = _optional_text(item_value.get(field))
+                    if optional_value is not None:
+                        point[field] = optional_value
+                due_date = _normalise_due_date(item_value.get("due_date"))
+                if due_date is not None:
+                    point["due_date"] = due_date
+            section_items.append(point)
+        sections.append({"key": key, "heading": heading, "items": section_items})
+    normalised["sections"] = sections
+
     return MeetingNotes.model_validate(normalised)
 
 
@@ -184,30 +207,53 @@ class MeetingNotesService:
         segments: list[dict[str, object]] | None = None,
         speakers: list[dict[str, object]] | None = None,
         model_override: str | None = None,
+        template: dict[str, object] | None = None,
     ) -> tuple[MeetingNotes, str]:
         if not transcript.strip():
             raise ValueError("A non-empty transcript is required.")
         selected_model = model_override or self.model
+        if template:
+            template_name = str(template.get("name") or "Custom template")
+            template_prompt = str(template.get("prompt") or "")
+            template_sections = template.get("sections") or []
+            system_prompt = (
+                SYSTEM_PROMPT
+                + f"\\n\\nUse the following meeting-notes template: {template_name}. "
+                + template_prompt
+            )
+            output_contract = (
+                "Return exactly one JSON object with fields title, executive_summary, "
+                "participants (array of strings), and sections (array of objects with key, "
+                "heading and items; each item has text and optional start_seconds, owner, "
+                "due_date, rationale and status). Use the exact section keys and headings "
+                "from this template. Use [] for empty collections and never invent facts. "
+                f"Template sections: {json.dumps(template_sections, ensure_ascii=False)}."
+            )
+        else:
+            system_prompt = SYSTEM_PROMPT
+            output_contract = (
+                "Return exactly one JSON object with fields: title, executive_summary, "
+                "key_points (array of text,start_seconds objects), decisions (array of "
+                "text,rationale,start_seconds objects), action_items (array of "
+                "text,owner,due_date,status,start_seconds objects), open_questions "
+                "(array of text,start_seconds objects), participants (array of strings). "
+                "Use [] for every empty collection, never null."
+            )
         payload = {
             "model": selected_model,
             "temperature": 0.1,
             "response_format": {"type": "json_object"},
             "messages": [
-                {"role": "system", "content": SYSTEM_PROMPT},
+                {"role": "system", "content": system_prompt},
                 {
                     "role": "user",
                     "content": (
-                        "Create structured meeting notes from this source data. "
-                        "Return exactly one JSON object with fields: title, executive_summary, "
-                        "key_points (array of text,start_seconds objects), decisions (array of "
-                        "text,rationale,start_seconds objects), action_items (array of "
-                        "text,owner,due_date,status,start_seconds objects), open_questions "
-                        "(array of text,start_seconds objects), participants (array of strings). "
-                        "Use [] for every empty collection, never null. "
-                        "Do not add markdown fences.\n\n"
-                        f"Speakers: {json.dumps(speakers or [], ensure_ascii=False)}\n"
-                        f"Timestamped segments: {json.dumps(segments or [], ensure_ascii=False)}\n"
-                        f"Transcript:\n{transcript}"
+                        "Create accurate meeting notes from this source data. "
+                        + output_contract
+                        + " Do not add markdown fences.\\n\\n"
+                        f"Speakers: {json.dumps(speakers or [], ensure_ascii=False)}\\n"
+                        f"Timestamped segments: {json.dumps(segments or [], ensure_ascii=False)}\\n"
+                        f"Transcript:\\n{transcript}"
                     ),
                 },
             ],
@@ -228,6 +274,7 @@ class MeetingNotesService:
         segments: list[dict[str, object]] | None = None,
         speakers: list[dict[str, object]] | None = None,
         model_override: str | None = None,
+        template: dict[str, object] | None = None,
         chunk_chars: int = 16000,
         max_chunks: int = 40,
     ) -> tuple[MeetingNotes, str]:
@@ -249,6 +296,7 @@ class MeetingNotesService:
                 segments=chunk_segments,
                 speakers=speakers,
                 model_override=selected_model,
+                template=template,
             )
             partials.append(partial)
 
