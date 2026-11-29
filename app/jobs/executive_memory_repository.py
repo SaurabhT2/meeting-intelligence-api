@@ -140,7 +140,12 @@ class ExecutiveMemoryRepository:
         return self._request("GET", "/memory_observations", params=params) or []
 
     def review_observation(
-        self, owner_id: str, observation_id: str, review_state: str, content: str | None
+        self,
+        owner_id: str,
+        observation_id: str,
+        review_state: str,
+        content: str | None,
+        entity_id: str | None = None,
     ) -> dict[str, Any] | None:
         if review_state == "corrected" and not content:
             raise ValueError("Corrected observations require replacement content.")
@@ -151,6 +156,8 @@ class ExecutiveMemoryRepository:
         }
         if content is not None:
             update["content"] = content.strip()
+        if entity_id is not None:
+            update["entity_id"] = entity_id
         rows = self._request(
             "PATCH",
             "/memory_observations",
@@ -158,7 +165,33 @@ class ExecutiveMemoryRepository:
             json=update,
             headers={"Prefer": "return=representation"},
         )
-        return rows[0] if rows else None
+        if not rows:
+            return None
+        reviewed = rows[0]
+        if entity_id is not None:
+            timeline_rows = self._request(
+                "GET",
+                "/interaction_timeline",
+                params={
+                    "select": "id",
+                    "owner_id": f"eq.{owner_id}",
+                    "meeting_id": f"eq.{reviewed['source_meeting_id']}",
+                    "limit": "1",
+                },
+            ) or []
+            if timeline_rows:
+                self._request(
+                    "POST",
+                    "/interaction_timeline_entities",
+                    params={"on_conflict": "timeline_id,entity_id"},
+                    json={
+                        "owner_id": owner_id,
+                        "timeline_id": timeline_rows[0]["id"],
+                        "entity_id": entity_id,
+                    },
+                    headers={"Prefer": "resolution=ignore-duplicates,return=minimal"},
+                )
+        return reviewed
 
     def ingest_meeting_notes(
         self,
