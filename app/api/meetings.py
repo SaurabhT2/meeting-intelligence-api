@@ -155,7 +155,9 @@ def get_meeting_notes(
     if not isinstance(durable_repository, SupabaseJobRepository):
         raise HTTPException(status_code=503, detail={"code": "DURABLE_NOTES_STORE_REQUIRED"})
     result = durable_repository.get_meeting_notes(
-        account.user_id, str(meeting_id), template_id
+        account.user_id,
+        str(meeting_id),
+        str(template_id),
     )
     if result is None:
         raise HTTPException(status_code=404, detail={"code": "MEETING_NOTES_NOT_FOUND"})
