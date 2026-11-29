@@ -10,6 +10,10 @@ def test_ingest_meeting_notes_uses_owner_scoped_idempotent_writes() -> None:
 
     def handler(request: httpx.Request) -> httpx.Response:
         requests.append(request)
+        if request.method == "GET" and request.url.path.endswith("/memory_entities"):
+            return httpx.Response(200, json=[{"id": "entity-1", "canonical_name": "Launch Plan"}])
+        if request.method == "GET" and request.url.path.endswith("/memory_entity_aliases"):
+            return httpx.Response(200, json=[])
         if request.url.path.endswith("/memory_observations"):
             return httpx.Response(201, json=[{"id": "observation-1"}])
         if request.url.path.endswith("/interaction_timeline"):
@@ -55,6 +59,8 @@ def test_ingest_meeting_notes_uses_owner_scoped_idempotent_writes() -> None:
     }
     (
         start_request,
+        entities_request,
+        aliases_request,
         observation_request,
         timeline_request,
         decision_request,
@@ -69,6 +75,9 @@ def test_ingest_meeting_notes_uses_owner_scoped_idempotent_writes() -> None:
     assert observation_payload["source_meeting_id"] == "meeting-a"
     assert observation_payload["source_transcript_id"] == "transcript-a"
     assert observation_payload["review_state"] == "suggested"
+    assert observation_payload["entity_id"] == "entity-1"
+    assert entities_request.url.params["owner_id"] == "eq.owner-a"
+    assert aliases_request.url.params["owner_id"] == "eq.owner-a"
 
     assert timeline_request.url.params["on_conflict"] == "meeting_id,owner_id"
     timeline_payload = json.loads(timeline_request.content)
