@@ -52,6 +52,34 @@ def require_repository(
     return repository
 
 
+@router.get("/meeting-prep")
+def meeting_preparation_briefing(
+    entity_id: UUID,
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[ExecutiveMemoryRepository, Depends(require_repository)],
+) -> dict:
+    context = repository.get_entity_context(account.user_id, str(entity_id))
+    if context is None:
+        raise HTTPException(status_code=404, detail={"code": "MEMORY_ENTITY_NOT_FOUND"})
+    settings = get_settings()
+    open_commitments: list[dict] = []
+    if settings.supabase_url and settings.supabase_service_role_key:
+        commitment_repository = CommitmentRepository(
+            settings.supabase_url, settings.supabase_service_role_key
+        )
+        meeting_ids = [
+            str(item["meeting_id"]) for item in context["recent_interactions"]
+        ]
+        open_commitments = commitment_repository.list_for_meetings(
+            account.user_id, meeting_ids, 100
+        )
+    return {
+        "generated_at": datetime.now(UTC).isoformat(),
+        **context,
+        "open_commitments": open_commitments,
+    }
+
+
 @router.get("/export")
 def export_executive_memory(
     account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
