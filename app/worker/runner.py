@@ -9,6 +9,7 @@ from app.core.config import get_settings
 from app.jobs.assistant_job_repository import MeetingAssistantJobRepository
 from app.jobs.meeting_notes_repository import MeetingNotesJobRepository
 from app.jobs.supabase_repository import SupabaseJobRepository
+from app.services.meeting_embeddings import OllamaEmbeddingService
 from app.services.meeting_notes import MeetingNotesService
 from app.services.meeting_qa import MeetingQAService
 from app.storage.supabase import SupabaseStorage
@@ -188,7 +189,19 @@ def run_forever(processor: TranscriptionProcessor | None = None) -> None:
             api_key=settings.meeting_notes_api_key,
             timeout_seconds=settings.meeting_notes_timeout_seconds,
         )
-        assistant_worker = MeetingAssistantWorker(assistant_queue, repository, assistant_service)
+        embedding_service = OllamaEmbeddingService(
+            base_url=settings.meeting_notes_base_url,
+            model=settings.meeting_embedding_model,
+            timeout_seconds=settings.meeting_notes_timeout_seconds,
+            dimensions=settings.meeting_embedding_dimensions,
+        )
+        assistant_worker = MeetingAssistantWorker(
+            assistant_queue,
+            repository,
+            assistant_service,
+            embedding_service=embedding_service,
+            embedding_model=settings.meeting_embedding_model,
+        )
         logger.info(
             "Local inference workers enabled (model=%s, notes=%s, assistant=%s)",
             settings.meeting_notes_model,
