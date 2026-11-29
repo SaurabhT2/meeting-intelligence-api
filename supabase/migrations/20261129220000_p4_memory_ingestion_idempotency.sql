@@ -5,5 +5,4 @@ alter table public.memory_observations
     add column if not exists source_key text;
 
 create unique index if not exists memory_observations_owner_source_key_idx
-    on public.memory_observations(owner_id, source_key)
-    where source_key is not null;
+    on public.memory_observations(owner_id, source_key);
