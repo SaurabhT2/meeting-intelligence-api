@@ -310,6 +310,16 @@ def delete_entity(
         raise HTTPException(status_code=404, detail={"code": "MEMORY_ENTITY_NOT_FOUND"})
 
 
+@router.get("/aliases", response_model=list[MemoryAlias])
+def list_all_entity_aliases(
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[ExecutiveMemoryRepository, Depends(require_repository)],
+    limit: int = Query(default=200, ge=1, le=500),
+) -> list[MemoryAlias]:
+    rows = repository.list_all_aliases(account.user_id, limit)
+    return [MemoryAlias(**row) for row in rows]
+
+
 @router.get("/entities/{entity_id}/aliases", response_model=list[MemoryAlias])
 def list_aliases(
     entity_id: UUID,
