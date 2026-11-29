@@ -1,3 +1,5 @@
+from uuid import UUID
+
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.api.dependencies import get_current_account
@@ -62,9 +64,9 @@ def create_notes_template(
 
 @router.delete("/{template_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_notes_template(
-    template_id: str,
+    template_id: UUID,
     account: AuthenticatedAccount = account_dependency,
     repository: MeetingNotesJobRepository | None = repository_dependency,
 ) -> None:
-    if not require_repository(repository).delete_template(account.user_id, template_id):
+    if not require_repository(repository).delete_template(account.user_id, str(template_id)):
         raise HTTPException(status_code=404, detail={"code": "NOTES_TEMPLATE_NOT_FOUND"})
