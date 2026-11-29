@@ -83,17 +83,20 @@ class WorkflowRepository:
     def list_approvals(
         self, owner_id: str, status: str = "pending", limit: int = 50
     ) -> list[dict[str, Any]]:
-        return self._request(
-            "GET",
-            "/workflow_approvals",
-            params={
-                "select": "*,action:workflow_actions(*)",
-                "owner_id": f"eq.{owner_id}",
-                "status": f"eq.{status}",
-                "order": "requested_at.desc",
-                "limit": str(min(max(limit, 1), 100)),
-            },
-        ) or []
+        return (
+            self._request(
+                "GET",
+                "/workflow_approvals",
+                params={
+                    "select": "*,action:workflow_actions(*)",
+                    "owner_id": f"eq.{owner_id}",
+                    "status": f"eq.{status}",
+                    "order": "requested_at.desc",
+                    "limit": str(min(max(limit, 1), 100)),
+                },
+            )
+            or []
+        )
 
     def decide_approval(
         self, owner_id: str, approval_id: str, decision: str, reason: str | None
