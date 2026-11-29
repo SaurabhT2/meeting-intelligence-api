@@ -465,7 +465,7 @@ class ExecutiveMemoryRepository:
                 entity_id
                 for entity_id, name in candidates
                 if re.search(
-                    rf"(?<![\\w]){re.escape(name)}(?![\\w])",
+                    rf"(?<![\w]){re.escape(name)}(?![\w])",
                     content,
                     flags=re.IGNORECASE,
                 )
