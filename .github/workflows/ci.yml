@@ -57,3 +57,31 @@ jobs:
           path: meeting-workspace-local-agent.zip
           if-no-files-found: error
           retention-days: 7
+
+
+  browser-acceptance:
+    name: Web browser functional acceptance
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out Web application
+        uses: actions/checkout@v4
+        with:
+          repository: SaurabhT2/whisper-platform-web
+          ref: feature/phase4-5-executive-memory-agents
+          path: web
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Web dependencies
+        run: npm install --prefix web
+      - name: Install Chromium
+        run: npx --prefix web playwright install --with-deps chromium
+      - name: Run browser functional acceptance
+        run: npm --prefix web run test:e2e
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: https://nxkooahxizfbqgrsnvjd.supabase.co
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: placeholder-anon-key
+          NEXT_PUBLIC_API_BASE_URL: https://api.example.test
+          NEXT_PUBLIC_AUDIO_BUCKET: meeting-audio
