@@ -39,16 +39,33 @@ def test_approximate_snapshot_is_rounded_before_persistence() -> None:
         requests.append(request)
         path = request.url.path
         if path.endswith("/meeting_location_preferences"):
-            return httpx.Response(200, json=[{
-                "owner_id": owner_id, "enabled": True, "allow_exact": False,
-                "consent_version": "phase6-v1", "updated_at": now,
-            }])
+            return httpx.Response(
+                200,
+                json=[
+                    {
+                        "owner_id": owner_id,
+                        "enabled": True,
+                        "allow_exact": False,
+                        "consent_version": "phase6-v1",
+                        "updated_at": now,
+                    }
+                ],
+            )
         if path.endswith("/meeting_location_consents"):
-            return httpx.Response(200, json=[{
-                "owner_id": owner_id, "meeting_id": meeting_id, "enabled": True,
-                "allow_exact": False, "consent_version": "phase6-v1",
-                "consented_at": now, "revoked_at": None,
-            }])
+            return httpx.Response(
+                200,
+                json=[
+                    {
+                        "owner_id": owner_id,
+                        "meeting_id": meeting_id,
+                        "enabled": True,
+                        "allow_exact": False,
+                        "consent_version": "phase6-v1",
+                        "consented_at": now,
+                        "revoked_at": None,
+                    }
+                ],
+            )
         if path.endswith("/meeting_location_snapshots") and request.method == "GET":
             return httpx.Response(200, json=[])
         if path.endswith("/meeting_location_snapshots") and request.method == "POST":
@@ -56,9 +73,16 @@ def test_approximate_snapshot_is_rounded_before_persistence() -> None:
             assert body["latitude"] == 18.123
             assert body["longitude"] == 73.124
             assert body["precision_level"] == "approximate"
-            return httpx.Response(201, json=[{
-                "id": str(uuid4()), **body, "created_at": now,
-            }])
+            return httpx.Response(
+                201,
+                json=[
+                    {
+                        "id": str(uuid4()),
+                        **body,
+                        "created_at": now,
+                    }
+                ],
+            )
         return httpx.Response(404, json={"message": "unexpected request"})
 
     client = httpx.Client(
@@ -66,16 +90,20 @@ def test_approximate_snapshot_is_rounded_before_persistence() -> None:
         transport=httpx.MockTransport(handler),
     )
     repository = LocationRepository("https://supabase.test", "service-role-test", client=client)
-    result = repository.create_snapshot(owner_id, meeting_id, {
-        "boundary": "start",
-        "precision": "approximate",
-        "latitude": 18.123456,
-        "longitude": 73.123789,
-        "venue_label": "Conference room",
-        "captured_at": now,
-        "source": "device_location",
-        "idempotency_key": idempotency_key,
-    })
+    result = repository.create_snapshot(
+        owner_id,
+        meeting_id,
+        {
+            "boundary": "start",
+            "precision": "approximate",
+            "latitude": 18.123456,
+            "longitude": 73.123789,
+            "venue_label": "Conference room",
+            "captured_at": now,
+            "source": "device_location",
+            "idempotency_key": idempotency_key,
+        },
+    )
     assert result["precision"] == "approximate"
     assert result["latitude"] == 18.123
     assert result["longitude"] == 73.124
@@ -90,16 +118,33 @@ def test_exact_snapshot_is_rejected_without_both_exact_consents() -> None:
 
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.path.endswith("/meeting_location_preferences"):
-            return httpx.Response(200, json=[{
-                "owner_id": owner_id, "enabled": True, "allow_exact": False,
-                "consent_version": "phase6-v1", "updated_at": now,
-            }])
+            return httpx.Response(
+                200,
+                json=[
+                    {
+                        "owner_id": owner_id,
+                        "enabled": True,
+                        "allow_exact": False,
+                        "consent_version": "phase6-v1",
+                        "updated_at": now,
+                    }
+                ],
+            )
         if request.url.path.endswith("/meeting_location_consents"):
-            return httpx.Response(200, json=[{
-                "owner_id": owner_id, "meeting_id": meeting_id, "enabled": True,
-                "allow_exact": True, "consent_version": "phase6-v1",
-                "consented_at": now, "revoked_at": None,
-            }])
+            return httpx.Response(
+                200,
+                json=[
+                    {
+                        "owner_id": owner_id,
+                        "meeting_id": meeting_id,
+                        "enabled": True,
+                        "allow_exact": True,
+                        "consent_version": "phase6-v1",
+                        "consented_at": now,
+                        "revoked_at": None,
+                    }
+                ],
+            )
         raise AssertionError("Exact consent should be rejected before snapshot persistence.")
 
     client = httpx.Client(
@@ -108,16 +153,20 @@ def test_exact_snapshot_is_rejected_without_both_exact_consents() -> None:
     )
     repository = LocationRepository("https://supabase.test", "service-role-test", client=client)
     with pytest.raises(PermissionError):
-        repository.create_snapshot(owner_id, meeting_id, {
-            "boundary": "start",
-            "precision": "exact",
-            "latitude": 18.5,
-            "longitude": 73.8,
-            "venue_label": None,
-            "captured_at": now,
-            "source": "device_location",
-            "idempotency_key": str(uuid4()),
-        })
+        repository.create_snapshot(
+            owner_id,
+            meeting_id,
+            {
+                "boundary": "start",
+                "precision": "exact",
+                "latitude": 18.5,
+                "longitude": 73.8,
+                "venue_label": None,
+                "captured_at": now,
+                "source": "device_location",
+                "idempotency_key": str(uuid4()),
+            },
+        )
     client.close()
 
 
@@ -125,13 +174,17 @@ def test_straight_line_distance_is_not_presented_as_route_distance() -> None:
     distance = LocationRepository._distance_meters(0, 0, 0, 1)
     assert 111_000 <= distance <= 112_000
 
+
 def test_disabling_global_exact_revokes_meeting_exact_consent() -> None:
     owner_id = str(uuid4())
     now = datetime.now(UTC).isoformat()
     patched_meeting_consent = False
     preference_row = {
-        "owner_id": owner_id, "enabled": True, "allow_exact": False,
-        "consent_version": "phase6-v1", "updated_at": now,
+        "owner_id": owner_id,
+        "enabled": True,
+        "allow_exact": False,
+        "consent_version": "phase6-v1",
+        "updated_at": now,
     }
 
     def handler(request: httpx.Request) -> httpx.Response:
