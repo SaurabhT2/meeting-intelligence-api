@@ -121,12 +121,22 @@ def get_my_actions(
     limit: int = Query(default=100, ge=1, le=200),
 ) -> dict:
     from datetime import datetime
-    from zoneinfo import ZoneInfo
+    from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
     preferences = repository.get_notification_preferences(account.user_id)
-    today = datetime.now(ZoneInfo(preferences.get("timezone") or "UTC")).date()
+    try:
+        user_timezone = ZoneInfo(preferences.get("timezone") or "UTC")
+    except ZoneInfoNotFoundError:
+        user_timezone = ZoneInfo("UTC")
+    today = datetime.now(user_timezone).date()
     items = repository.list_my_actions(account.user_id, limit)
-    counts = {"overdue": 0, "due_today": 0, "due_soon": 0, "unscheduled": 0}
+    counts = {
+        "overdue": 0,
+        "due_today": 0,
+        "due_soon": 0,
+        "due_later": 0,
+        "unscheduled": 0,
+    }
     for item in items:
         due_date = item.get("due_date")
         if not due_date:
@@ -137,8 +147,10 @@ def get_my_actions(
                 item["due_state"] = "overdue"
             elif due == today:
                 item["due_state"] = "due_today"
-            else:
+            elif (due - today).days <= 7:
                 item["due_state"] = "due_soon"
+            else:
+                item["due_state"] = "due_later"
         counts[item["due_state"]] += 1
     workflow_actions = repository.list_actions(account.user_id, limit=limit)
     approvals = repository.list_approvals(account.user_id, status="pending", limit=limit)
