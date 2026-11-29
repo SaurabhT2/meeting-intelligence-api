@@ -128,3 +128,26 @@ def test_list_commitments_for_meeting_context_is_owner_scoped() -> None:
     assert requests[0].url.params["owner_id"] == "eq.owner-a"
     assert requests[0].url.params["meeting_id"] == ("in.(00000000-0000-0000-0000-000000000001)")
     assert requests[0].url.params["review_state"] == "eq.confirmed"
+
+
+def test_search_commitments_is_owner_scoped_and_only_returns_confirmed_open_items() -> None:
+    requests: list[httpx.Request] = []
+
+    def responder(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(200, json=[])
+
+    repository = _repository(responder)
+    try:
+        assert repository.search_commitments("owner-a", "proposal launch", 9) == []
+    finally:
+        repository._client.close()
+
+    assert len(requests) == 1
+    assert requests[0].url.path.endswith("/action_items")
+    assert requests[0].url.params["owner_id"] == "eq.owner-a"
+    assert requests[0].url.params["text"] == "ilike.*proposal launch*"
+    assert requests[0].url.params["review_state"] == "eq.confirmed"
+    assert requests[0].url.params["status"] == "eq.open"
+    assert requests[0].url.params["carried_to"] == "is.null"
+    assert requests[0].url.params["limit"] == "9"
