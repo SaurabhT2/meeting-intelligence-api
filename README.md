@@ -11,7 +11,7 @@ Shared backend for Transcribe AI web and Android clients, private audio storage,
 - W0.8: optional pyannote speaker diarization and timestamp-to-speaker alignment.
 - W0.9: bounded chunked meeting-notes generation for long recordings, preserving segment timestamps and speaker attribution.
 - W1.2: explicit CORS allow-list for the browser client.
-- P3: evidence-grounded per-meeting and cross-meeting Q&A, saved answers, and a durable local-inference assistant queue with owner-scoped polling.\n- P5 foundation: owner-scoped workflow proposals, explicit approvals, idempotency and append-only audit history; external actions are not executed yet.
+- P3: evidence-grounded per-meeting and cross-meeting Q&A, saved answers, and a durable local-inference assistant queue with owner-scoped polling.\n- P5: evidence-grounded specialist agents, cross-meeting My Actions, timezone-aware reminders, ICS export, signed webhooks, permission-scoped MCP, approval-gated workflow proposals and a leased internal-action worker. External OAuth and push delivery remain configuration-gated.
 
 ## Local development
 
@@ -64,7 +64,7 @@ ruff check .
 ruff format --check .
 ```
 
-See [docs/api-contracts.md](docs/api-contracts.md) for API contracts, local model configuration, diarization, and notes generation.\nSee [docs/phase5-workflow-control-plane.md](docs/phase5-workflow-control-plane.md) for the initial workflow control-plane contract and safety invariants.
+See [docs/api-contracts.md](docs/api-contracts.md) for API contracts, local model configuration, diarization, and notes generation.\nSee [docs/phase5-workflow-control-plane.md](docs/phase5-workflow-control-plane.md) for the initial workflow control-plane contract and [docs/phase5-implementation.md](docs/phase5-implementation.md) for current Phase 5 scope and release gates.
 
 ## Infrastructure status
 
