@@ -22,6 +22,7 @@ def make_claimed() -> ClaimedJob:
             source=TranscriptionSource.WEB_UPLOAD,
             created_at=now,
             updated_at=now,
+            meeting_id="00000000-0000-0000-0000-000000000010",
         ),
         owner_id="00000000-0000-0000-0000-000000000001",
         audio_object_path="owner-1/job-1.wav",
@@ -175,3 +176,43 @@ def test_worker_renews_lease_during_processing(monkeypatch: Any) -> None:
     assert worker.run_once() is True
     assert repository.renewed
     assert repository.completed
+
+class AutoNotesRepository(FakeRepository):
+    def get_auto_notes_preferences(self, owner_id: str) -> dict[str, Any]:
+        return {
+            "auto_generate_notes": True,
+            "default_template_id": "00000000-0000-0000-0000-000000000001",
+        }
+
+
+class FakeNotesQueue:
+    def __init__(self) -> None:
+        self.enqueued: list[dict[str, Any]] = []
+
+    def enqueue(self, **kwargs: Any) -> dict[str, Any]:
+        self.enqueued.append(kwargs)
+        return {"id": "notes-job-1", "status": "queued"}
+
+
+def test_worker_enqueues_notes_after_transcription_when_opted_in(monkeypatch: Any) -> None:
+    configure_worker(monkeypatch)
+    repository = AutoNotesRepository(make_claimed())
+    notes_queue = FakeNotesQueue()
+    worker = runner.JobWorker(
+        repository,
+        SuccessfulProcessor(),
+        "worker-1",
+        notes_queue=notes_queue,
+    )
+
+    assert worker.run_once() is True
+    assert len(repository.completed) == 1
+    assert notes_queue.enqueued == [
+        {
+            "owner_id": "00000000-0000-0000-0000-000000000001",
+            "meeting_id": "00000000-0000-0000-0000-000000000010",
+            "template_id": "00000000-0000-0000-0000-000000000001",
+        }
+    ]
+
+
