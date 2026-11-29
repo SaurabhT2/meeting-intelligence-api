@@ -15,7 +15,9 @@ Branch: `feature/phase4-5-executive-memory-agents`
 - User review of suggested observations; a confirmed observation can be attached to a selected entity and its meeting timeline.
 - Interaction timeline with entity links.
 - Owner-scoped keyword search across observations, decisions and meeting summaries.
-- Executive Briefing API aggregates proposed decisions, open/overdue commitments, observations awaiting review and recent interactions.
+- Daily/weekly Executive Briefing API aggregates proposed decisions, open/overdue/due-soon commitments, observations awaiting review and recent interactions.
+- Entity-centered meeting preparation returns confirmed observations, active decisions, relationships, linked meeting history and open commitments.
+- Owner-scoped paginated JSON export covers Executive Memory, Decision Ledger, ingestion runs and Commitment Ledger records/events.
 
 **Decision Ledger**
 - `memory_decisions` is the current decision projection; `memory_decision_revisions` is append-only history.
@@ -52,8 +54,11 @@ Branch: `feature/phase4-5-executive-memory-agents`
 - `POST /api/v1/memory/decisions/{decision_id}/revisions`
 - `POST /api/v1/memory/decisions/{decision_id}/supersede`
 - `GET /api/v1/memory/decision-links`
+- `GET /api/v1/memory/aliases`
 - `GET /api/v1/memory/search?q=...`
-- `GET /api/v1/memory/briefing`
+- `GET /api/v1/memory/briefing?period=day|week`
+- `GET /api/v1/memory/meeting-prep?entity_id=...`
+- `GET /api/v1/memory/export`
 - `GET /api/v1/memory/ingestion-runs`
 - `POST /api/v1/memory/ingestion-runs/{run_id}/retry`
 - Existing Commitment API remains under `/api/v1/commitments`.
@@ -89,14 +94,14 @@ RLS is enabled on the new owner-private tables. Authenticated users receive owne
 - Transactional source-deletion test: deleting a source meeting cascades through its observations, timeline, decisions, revisions, supersession links and ingestion runs.
 - Earlier Commitment Ledger SQL test validated duplicate action-item ingestion, confirmation, carry-forward, due-date preservation, chain links, closure evidence and lifecycle events.
 - All SQL test data was rolled back. The test project currently has zero rows in the new Executive Memory, Decision Ledger, supersession-link and ingestion-run tables. Commitment test rows were also rolled back.
-- Backend GitHub Actions passed Ruff lint, Ruff format and Pytest on the Phase 4 API/repository/test changes (run for commit `783dd0ec2fb3d2fec52b6c9d68be27c58cad5d77`).
+- Backend GitHub Actions passed Ruff lint, Ruff format and Pytest on the expanded Phase 4 API/repository/test changes (run for commit `90a1280e421fe7504c808edbda088ca77e0cc5c3`).
 
 ### Web implementation
 
 - Added `/memory` Executive Memory workspace with overview, Decision Ledger, Memory Review, People & Projects and Timeline sections.
-- Added entity creation, relationship management, observation confirmation/rejection and entity association.
+- Added entity creation, alias management, relationship management, observation confirmation/correction/rejection and entity association.
 - Added decision review, revision updates, implementation/reversal actions and supersession controls/history.
-- Added cross-meeting search, briefing panels and failed-ingestion retry controls.
+- Added cross-meeting search, daily/weekly briefing panels, entity-centered meeting preparation, memory export and failed-ingestion retry controls.
 - Added `/commitments` navigation and Commitment Ledger page.
 
 Web changes are committed to the feature branch, but the GitHub Web workflow jobs returned failure with no runner steps/logs. The Web TypeScript check, lint and production build therefore remain unverified. No Vercel deployment was attempted.
