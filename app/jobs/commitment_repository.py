@@ -141,6 +141,30 @@ class CommitmentRepository:
             params["review_state"] = f"eq.{review_state}"
         return self._request("GET", "/action_items", params=params) or []
 
+    def list_for_meetings(
+        self, owner_id: str, meeting_ids: list[str], limit: int = 100
+    ) -> list[dict[str, Any]]:
+        safe_ids = [str(UUID(meeting_id)) for meeting_id in meeting_ids]
+        if not safe_ids:
+            return []
+        return (
+            self._request(
+                "GET",
+                "/action_items",
+                params={
+                    "select": "*",
+                    "owner_id": f"eq.{owner_id}",
+                    "meeting_id": f"in.({','.join(safe_ids)})",
+                    "status": "eq.open",
+                    "review_state": "eq.confirmed",
+                    "carried_to": "is.null",
+                    "order": "due_date.asc.nullslast,updated_at.desc",
+                    "limit": str(min(max(limit, 1), 200)),
+                },
+            )
+            or []
+        )
+
     def get_commitment(self, owner_id: str, commitment_id: str) -> dict[str, Any] | None:
         rows = (
             self._request(
