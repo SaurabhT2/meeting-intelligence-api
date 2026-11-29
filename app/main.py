@@ -3,6 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api import (
     account,
+    commitments,
     assistant_jobs,
     executive_memory,
     health,
@@ -54,6 +55,10 @@ def create_app() -> FastAPI:
     )
     application.include_router(v1.router, prefix=settings.api_v1_prefix)
     application.include_router(account.router, prefix=settings.api_v1_prefix)
+    application.include_router(
+        commitments.router,
+        prefix=f"{settings.api_v1_prefix}/commitments",
+    )
     application.include_router(
         executive_memory.router,
         prefix=f"{settings.api_v1_prefix}/memory",
