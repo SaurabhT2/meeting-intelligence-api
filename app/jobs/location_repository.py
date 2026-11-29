@@ -109,6 +109,15 @@ class LocationRepository:
                     "updated_at": now,
                 },
             )
+        elif not allow_exact:
+            # Turning off global exact precision must not silently restore old
+            # per-meeting exact consent if the owner later re-enables it.
+            self._request(
+                "PATCH",
+                "/meeting_location_consents",
+                params={"owner_id": f"eq.{owner_id}", "enabled": "eq.true", "allow_exact": "eq.true"},
+                json={"allow_exact": False, "updated_at": now},
+            )
         self._request(
             "POST",
             "/meeting_location_consent_events",
