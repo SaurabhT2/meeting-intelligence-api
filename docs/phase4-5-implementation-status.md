@@ -19,7 +19,12 @@ Branch: `feature/phase4-5-executive-memory-agents`
 - Added explicit table grants and indexes for owner-scoped retrieval.
 - Added FastAPI contracts, a service-role-only PostgREST repository adapter, and authenticated API routes for entity and alias management plus observation review.
 - Added API contract tests for authentication, entity type validation, and correction requirements.
-- Added mocked PostgREST repository tests for owner filters, authenticated owner assignment, and review updates that preserve source content.
+- Added mocked PostgREST repository tests for owner filters, authenticated owner assignment, review updates, idempotent ingestion, relationship queries and timeline filtering.
+- Added a structured-notes ingestion service that maps decisions, action-item candidates, key points and open questions into suggested memory observations.
+- Added deterministic source keys so retried ingestion does not duplicate observations.
+- Connected the local meeting-notes worker to persist observations and upsert one interaction timeline entry per meeting.
+- Exposed relationship CRUD and timeline read endpoints under the authenticated memory API.
+- The ingestion step deliberately does not guess people, accounts or relationships; entity resolution remains a separate step.
 
 ### API surface
 
@@ -37,7 +42,7 @@ All repository operations include the authenticated owner ID. The service-role c
 ## Validation status
 
 - GitHub source review completed for the new files and router integration.
-- Automated Python tests have **not yet been executed** in this work session.
+- Automated Python tests have **not yet been executed** in this work session; test files now cover the ingestion mapper and mocked persistence/query behavior.
 - Database migration has **not been applied** to any Supabase project.
 - Cross-account/RLS integration tests and source-deletion tests remain open.
 - Vercel status is failing because the project has hit its build-rate quota; this is expected and is not treated as an application test result.
@@ -47,7 +52,7 @@ All repository operations include the authenticated owner ID. The service-role c
 
 1. Add repository tests with mocked PostgREST responses and cross-owner query assertions.
 2. Add observation extraction persistence from completed meeting artifacts/transcripts, preserving source meeting, transcript, evidence offsets, model and prompt version.
-3. Add relationship and interaction-timeline read/write services.
+3. Add entity linking and relationship extraction only with explicit evidence and review; relationship CRUD and timeline reads are now exposed.
 4. Add SQL/RLS integration tests, including cross-account access and source deletion behavior.
 5. Implement the append-only decision ledger, then integrate commitments with the existing `action_items` table.
 
