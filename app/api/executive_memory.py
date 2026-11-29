@@ -83,9 +83,7 @@ def executive_briefing(
     recent_interactions = repository.list_timeline(account.user_id, limit=20)
     today = datetime.now(UTC).date().isoformat()
     overdue_commitments = [
-        item
-        for item in commitments
-        if item.get("due_date") and item["due_date"] < today
+        item for item in commitments if item.get("due_date") and item["due_date"] < today
     ]
     return {
         "generated_at": datetime.now(UTC).isoformat(),
