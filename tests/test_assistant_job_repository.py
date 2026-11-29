@@ -22,9 +22,7 @@ def test_enqueue_persists_owner_scope_and_meeting_ids():
         transport=httpx.MockTransport(handler),
     )
     repository = MeetingAssistantJobRepository("https://supabase.local", "service-role", client)
-    result = repository.enqueue(
-        "owner-1", ["meeting-1", "meeting-2"], "What did we decide?"
-    )
+    result = repository.enqueue("owner-1", ["meeting-1", "meeting-2"], "What did we decide?")
     assert result["id"] == "job-1"
     assert len(calls) == 1
 
