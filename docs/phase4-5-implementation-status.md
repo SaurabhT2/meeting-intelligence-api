@@ -36,6 +36,10 @@ Branch: `feature/phase4-5-executive-memory-agents`
 - `POST /api/v1/memory/entities/{entity_id}/aliases`
 - `GET /api/v1/memory/observations`
 - `PATCH /api/v1/memory/observations/{observation_id}/review`
+- `GET /api/v1/memory/relationships`
+- `POST /api/v1/memory/relationships`
+- `DELETE /api/v1/memory/relationships/{relationship_id}`
+- `GET /api/v1/memory/timeline`
 
 All repository operations include the authenticated owner ID. The service-role credential remains server-side.
 
@@ -50,11 +54,11 @@ All repository operations include the authenticated owner ID. The service-role c
 
 ## Next implementation slice
 
-1. Add repository tests with mocked PostgREST responses and cross-owner query assertions.
-2. Add observation extraction persistence from completed meeting artifacts/transcripts, preserving source meeting, transcript, evidence offsets, model and prompt version.
-3. Add entity linking and relationship extraction only with explicit evidence and review; relationship CRUD and timeline reads are now exposed.
-4. Add SQL/RLS integration tests, including cross-account access and source deletion behavior.
-5. Implement the append-only decision ledger, then integrate commitments with the existing `action_items` table.
+1. Add reviewed entity resolution and link timeline entries to confirmed people, accounts and projects.
+2. Add SQL/RLS integration tests, including cross-account access and source deletion behavior.
+3. Implement the append-only decision ledger with revision, supersession and contradiction history.
+4. Integrate commitments with the existing `action_items` table, preserving owner, due date, carry-forward and closure evidence.
+5. Add a recoverable ingestion job/status so memory ingestion failures can be retried without regenerating meeting notes.
 
 ## Guardrails
 
