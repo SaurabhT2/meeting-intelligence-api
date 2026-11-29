@@ -132,10 +132,22 @@ class MeetingQAService:
             raise ValueError("A non-empty question is required.")
         if not evidence:
             return self._abstain("I couldn't find meeting evidence relevant to that question.")
+        bounded_evidence: list[dict[str, Any]] = []
+        remaining_chars = 48_000
+        for item in evidence[:60]:
+            if remaining_chars <= 0:
+                break
+            bounded_text = str(item.get("text") or "")[:remaining_chars]
+            if not bounded_text:
+                continue
+            bounded_evidence.append({**item, "text": bounded_text})
+            remaining_chars -= len(bounded_text)
+        if not bounded_evidence:
+            return self._abstain("I couldn't find meeting evidence relevant to that question.")
         evidence_text = "\n\n".join(
             f"[{item['evidence_id']}] Meeting: {item['title']} | "
             f"Timestamp: {item.get('start_seconds')}s\n{item['text']}"
-            for item in evidence
+            for item in bounded_evidence
         )
         response = self._client.post(
             f"{self.base_url}/chat/completions",
@@ -161,7 +173,7 @@ class MeetingQAService:
         response.raise_for_status()
         content = response.json()["choices"][0]["message"]["content"]
         payload = _parse_json(content)
-        allowed = {item["evidence_id"]: item for item in evidence}
+        allowed = {item["evidence_id"]: item for item in bounded_evidence}
         citations: list[dict[str, Any]] = []
         for citation in payload.get("citations", []):
             if not isinstance(citation, dict):
