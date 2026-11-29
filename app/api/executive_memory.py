@@ -52,6 +52,26 @@ def require_repository(
     return repository
 
 
+@router.get("/export")
+def export_executive_memory(
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[ExecutiveMemoryRepository, Depends(require_repository)],
+) -> dict:
+    settings = get_settings()
+    commitments = {"commitments": [], "commitment_events": []}
+    if settings.supabase_url and settings.supabase_service_role_key:
+        commitment_repository = CommitmentRepository(
+            settings.supabase_url, settings.supabase_service_role_key
+        )
+        commitments = commitment_repository.export_commitments(account.user_id)
+    return {
+        "format_version": 1,
+        "exported_at": datetime.now(UTC).isoformat(),
+        "memory": repository.export_memory(account.user_id),
+        **commitments,
+    }
+
+
 @router.get("/search")
 def search_executive_memory(
     account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
