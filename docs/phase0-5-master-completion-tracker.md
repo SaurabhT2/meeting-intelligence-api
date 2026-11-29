@@ -14,7 +14,7 @@ This document establishes the master tracking rules and phase-level status for P
 The workbook contains:
 - Master Tracker: every roadmap feature ID, implementation status, observed evidence, pending work, repository/layer, test reference and execution status.
 - Phase Summary: feature counts by phase and implementation status.
-- P0-P1 Test Register: historical workbook baseline; the current acceptance suite has 95 P0 and 140 P1 cases (235 total), each requiring a fresh execution result.
+- P0-P1 Test Register: historical workbook baseline; the current acceptance suite has 115 P0 and 160 P1 cases (275 total), each requiring a fresh execution result.
 - Read Me: status definitions, source branch and completion rules.
 
 ## Phase summary
@@ -50,7 +50,7 @@ Source suite: `tests/acceptance/PHASE0_1_TEST_SUITE.md`
 - Phase 1: 98 test cases.
 - Total: 163 defined test cases.
 
-The companion workbook contains every test ID. The test suite defines preconditions, synthetic fixtures and expected results. A test is not passed merely because its case is written or the relevant code exists.
+The companion workbook is a historical artifact and must be reconciled separately; the source-controlled Markdown suite is the current scenario catalogue. The suite defines preconditions, synthetic fixtures and expected results. A test is not passed merely because its case is written or the relevant code exists.
 
 ### Phase 2–5
 
