@@ -92,6 +92,33 @@ class CommitmentRepository:
             "commitments_created": inserted_count,
         }
 
+    def export_commitments(self, owner_id: str) -> dict[str, list[dict[str, Any]]]:
+        exported: dict[str, list[dict[str, Any]]] = {}
+        for name, path, order in (
+            ("commitments", "/action_items", "created_at.asc"),
+            ("commitment_events", "/action_item_events", "created_at.asc"),
+        ):
+            rows: list[dict[str, Any]] = []
+            offset = 0
+            while offset < 100000:
+                page = self._request(
+                    "GET",
+                    path,
+                    params={
+                        "select": "*",
+                        "owner_id": f"eq.{owner_id}",
+                        "order": order,
+                        "limit": "1000",
+                        "offset": str(offset),
+                    },
+                ) or []
+                rows.extend(page)
+                if len(page) < 1000:
+                    break
+                offset += 1000
+            exported[name] = rows
+        return exported
+
     def list_commitments(
         self,
         owner_id: str,
