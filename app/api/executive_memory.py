@@ -139,7 +139,9 @@ def create_decision(
 def list_memory_ingestion_runs(
     account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
     repository: Annotated[ExecutiveMemoryRepository, Depends(require_repository)],
-    run_status: Literal["processing", "succeeded", "failed"] | None = Query(default=None, alias="status"),
+    run_status: Literal["processing", "succeeded", "failed"] | None = Query(
+        default=None, alias="status"
+    ),
     limit: int = Query(default=50, ge=1, le=100),
 ) -> list[dict]:
     return repository.list_ingestion_runs(account.user_id, run_status, limit)
@@ -155,7 +157,10 @@ def retry_memory_ingestion(
         return repository.retry_memory_ingestion(account.user_id, str(run_id))
     except ValueError as exc:
         status_code = 409 if "Only failed" in str(exc) else 404
-        raise HTTPException(status_code=status_code, detail={"code": "MEMORY_INGESTION_RETRY_UNAVAILABLE"}) from exc
+        raise HTTPException(
+            status_code=status_code,
+            detail={"code": "MEMORY_INGESTION_RETRY_UNAVAILABLE"},
+        ) from exc
 
 
 @router.get("/decision-links")
