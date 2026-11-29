@@ -55,21 +55,19 @@ if [[ ! -f "$ENV_FILE" ]]; then
   echo "Use a server-side secret/service-role key. Do NOT use the publishable/anon key."
   read -r -s -p "Paste the Supabase server-side key (input hidden): " SERVICE_KEY
   echo
-  read -r -p "Supabase Auth user ID allowed for local assistant Q&A (blank disables Q&A): " ASSISTANT_OWNER_ID
   if [[ "${#SERVICE_KEY}" -lt 30 ]]; then
     unset SERVICE_KEY
     echo "ERROR: The supplied key is too short. No credential file was created."
     exit 2
   fi
   umask 077
-  SUPABASE_SERVICE_ROLE_KEY="$SERVICE_KEY" MEETING_ASSISTANT_OWNER_ID="$ASSISTANT_OWNER_ID" "$VENV_DIR/bin/python" - "$ENV_FILE" <<'PY'
+  SUPABASE_SERVICE_ROLE_KEY="$SERVICE_KEY" "$VENV_DIR/bin/python" - "$ENV_FILE" <<'PY'
 import os
 import sys
 from pathlib import Path
 
 path = Path(sys.argv[1])
 key = os.environ["SUPABASE_SERVICE_ROLE_KEY"]
-assistant_owner_id = os.environ.get("MEETING_ASSISTANT_OWNER_ID", "")
 contents = (
     "SUPABASE_URL=https://nxkooahxizfbqgrsnvjd.supabase.co\n"
     f"SUPABASE_SERVICE_ROLE_KEY={key}\n"
@@ -83,18 +81,32 @@ contents = (
     "WORKER_RETRY_DELAY_SECONDS=30\n"
     "DIARIZATION_ENABLED=false\n"
     "MEETING_NOTES_MODEL=qwen2.5:7b\n"
-    f"MEETING_ASSISTANT_OWNER_ID={assistant_owner_id}\n"
+    "MEETING_ASSISTANT_OWNER_ID=\n"
 )
 path.write_text(contents, encoding="utf-8")
 path.chmod(0o600)
 PY
-  unset SERVICE_KEY ASSISTANT_OWNER_ID
+  unset SERVICE_KEY
 fi
 
-if ! grep -q '^MEETING_ASSISTANT_OWNER_ID=' "$ENV_FILE"; then
+CURRENT_ASSISTANT_OWNER_ID="$(sed -n 's/^MEETING_ASSISTANT_OWNER_ID=//p' "$ENV_FILE" | tail -n 1)"
+if [[ -z "$CURRENT_ASSISTANT_OWNER_ID" ]]; then
   read -r -p "Supabase Auth user ID allowed for local assistant Q&A (blank disables Q&A): " ASSISTANT_OWNER_ID
-  printf '\nMEETING_ASSISTANT_OWNER_ID=%s\n' "$ASSISTANT_OWNER_ID" >> "$ENV_FILE"
-  chmod 600 "$ENV_FILE"
+  if [[ -n "$ASSISTANT_OWNER_ID" ]]; then
+    MEETING_ASSISTANT_OWNER_ID="$ASSISTANT_OWNER_ID" "$VENV_DIR/bin/python" - "$ENV_FILE" <<'PY'
+import os
+import sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+owner_id = os.environ["MEETING_ASSISTANT_OWNER_ID"]
+lines = path.read_text(encoding="utf-8").splitlines()
+lines = [line for line in lines if not line.startswith("MEETING_ASSISTANT_OWNER_ID=")]
+lines.append(f"MEETING_ASSISTANT_OWNER_ID={owner_id}")
+path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+path.chmod(0o600)
+PY
+  fi
   unset ASSISTANT_OWNER_ID
 fi
 
