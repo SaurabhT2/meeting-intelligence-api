@@ -92,7 +92,7 @@ begin
    where meeting_id=v_meeting_1 and owner_id=v_owner and is_final=true;
   if v_count <> 1 then raise exception 'AT-P1-001: transcript persistence failed'; end if;
   select count(*) into v_count from public.meeting_artifacts
-   where meeting_id=v_meeting_1 and owner_id=v_owner and artifact_type='meeting_notes';
+   where meeting_id=v_meeting_1 and owner_id=v_owner and artifact_type='summary';
   if v_count <> 1 then raise exception 'AT-P1-002: structured notes persistence failed'; end if;
 
   -- P2: personal workspace metadata persistence.
