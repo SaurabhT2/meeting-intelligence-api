@@ -210,3 +210,77 @@ class ExecutiveMemoryRepository:
             "observations_inserted": len(inserted or []),
             "timeline_rows": len(timeline_rows),
         }
+
+
+    def list_relationships(
+        self, owner_id: str, entity_id: str | None = None, limit: int = 100
+    ) -> list[dict[str, Any]]:
+        params: dict[str, str] = {
+            "select": "*",
+            "owner_id": f"eq.{owner_id}",
+            "order": "created_at.desc",
+            "limit": str(min(max(limit, 1), 200)),
+        }
+        if entity_id:
+            params["or"] = (
+                f"(source_entity_id.eq.{entity_id},target_entity_id.eq.{entity_id})"
+            )
+        return self._request(
+            "GET", "/memory_entity_relationships", params=params
+        ) or []
+
+    def create_relationship(
+        self, owner_id: str, payload: dict[str, Any]
+    ) -> dict[str, Any]:
+        if payload["source_entity_id"] == payload["target_entity_id"]:
+            raise ValueError("A memory relationship must connect two different entities.")
+        rows = self._request(
+            "POST",
+            "/memory_entity_relationships",
+            json={"owner_id": owner_id, **payload},
+            headers={"Prefer": "return=representation"},
+        )
+        if not rows:
+            raise RuntimeError("The memory relationship was not saved.")
+        return rows[0]
+
+    def delete_relationship(self, owner_id: str, relationship_id: str) -> bool:
+        rows = self._request(
+            "DELETE",
+            "/memory_entity_relationships",
+            params={
+                "id": f"eq.{relationship_id}",
+                "owner_id": f"eq.{owner_id}",
+            },
+            headers={"Prefer": "return=representation"},
+        )
+        return bool(rows)
+
+    def list_timeline(
+        self, owner_id: str, entity_id: str | None = None, limit: int = 100
+    ) -> list[dict[str, Any]]:
+        safe_limit = min(max(limit, 1), 200)
+        params: dict[str, str] = {
+            "select": "*",
+            "owner_id": f"eq.{owner_id}",
+            "order": "occurred_at.desc.nullslast,created_at.desc",
+            "limit": str(safe_limit),
+        }
+        if entity_id:
+            links = self._request(
+                "GET",
+                "/interaction_timeline_entities",
+                params={
+                    "select": "timeline_id",
+                    "owner_id": f"eq.{owner_id}",
+                    "entity_id": f"eq.{entity_id}",
+                    "limit": "500",
+                },
+            ) or []
+            timeline_ids = [str(row["timeline_id"]) for row in links]
+            if not timeline_ids:
+                return []
+            params["id"] = "in.(" + ",".join(timeline_ids) + ")"
+        return self._request(
+            "GET", "/interaction_timeline", params=params
+        ) or []
