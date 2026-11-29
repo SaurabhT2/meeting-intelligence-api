@@ -102,17 +102,20 @@ class CommitmentRepository:
             rows: list[dict[str, Any]] = []
             offset = 0
             while offset < 100000:
-                page = self._request(
-                    "GET",
-                    path,
-                    params={
-                        "select": "*",
-                        "owner_id": f"eq.{owner_id}",
-                        "order": order,
-                        "limit": "1000",
-                        "offset": str(offset),
-                    },
-                ) or []
+                page = (
+                    self._request(
+                        "GET",
+                        path,
+                        params={
+                            "select": "*",
+                            "owner_id": f"eq.{owner_id}",
+                            "order": order,
+                            "limit": "1000",
+                            "offset": str(offset),
+                        },
+                    )
+                    or []
+                )
                 rows.extend(page)
                 if len(page) < 1000:
                     break
