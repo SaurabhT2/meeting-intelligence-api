@@ -1,3 +1,4 @@
+from datetime import UTC, datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -5,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from app.api.dependencies import get_current_account
 from app.core.config import get_settings
+from app.jobs.commitment_repository import CommitmentRepository
 from app.jobs.executive_memory_repository import ExecutiveMemoryRepository
 from app.schemas.account import AuthenticatedAccount
 from app.schemas.executive_memory import (
@@ -46,6 +48,60 @@ def require_repository(
     if repository is None:
         raise HTTPException(status_code=503, detail={"code": "EXECUTIVE_MEMORY_STORE_REQUIRED"})
     return repository
+
+
+@router.get("/search")
+def search_executive_memory(
+    q: str = Query(min_length=2, max_length=200),
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)] = None,
+    repository: Annotated[ExecutiveMemoryRepository, Depends(require_repository)] = None,
+    limit: int = Query(default=25, ge=1, le=50),
+) -> dict:
+    return repository.search_memory(account.user_id, q, limit)
+
+
+@router.get("/briefing")
+def executive_briefing(
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[ExecutiveMemoryRepository, Depends(require_repository)],
+) -> dict:
+    settings = get_settings()
+    commitments: list[dict] = []
+    if settings.supabase_url and settings.supabase_service_role_key:
+        commitment_repository = CommitmentRepository(
+            settings.supabase_url, settings.supabase_service_role_key
+        )
+        commitments = commitment_repository.list_commitments(
+            account.user_id,
+            status="open",
+            review_state="confirmed",
+            include_history=False,
+            limit=100,
+        )
+    pending_decisions = repository.list_decisions(account.user_id, "proposed", 50)
+    observations = repository.list_observations(account.user_id, "suggested", 50)
+    recent_interactions = repository.list_timeline(account.user_id, limit=20)
+    today = datetime.now(UTC).date().isoformat()
+    overdue_commitments = [
+        item
+        for item in commitments
+        if item.get("due_date") and item["due_date"] < today
+    ]
+    return {
+        "generated_at": datetime.now(UTC).isoformat(),
+        "summary": {
+            "pending_decisions": len(pending_decisions),
+            "open_commitments": len(commitments),
+            "overdue_commitments": len(overdue_commitments),
+            "observations_to_review": len(observations),
+            "recent_interactions": len(recent_interactions),
+        },
+        "pending_decisions": pending_decisions,
+        "open_commitments": commitments,
+        "overdue_commitments": overdue_commitments,
+        "observations_to_review": observations,
+        "recent_interactions": recent_interactions,
+    }
 
 
 @router.get("/decisions", response_model=list[MemoryDecision])
