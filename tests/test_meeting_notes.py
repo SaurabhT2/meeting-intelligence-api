@@ -222,6 +222,7 @@ def test_chunk_limit_fails_closed() -> None:
     with pytest.raises(ValueError, match="chunk limit"):
         service.generate_chunked("word " * 10000, chunk_chars=1000, max_chunks=1)
 
+
 def test_template_generation_preserves_requested_sections_and_prompt() -> None:
     captured = {}
 
