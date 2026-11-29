@@ -89,7 +89,13 @@ def run_android_checks(required: bool) -> list[dict[str, Any]]:
     repo_value = os.environ.get("ANDROID_REPO", "").strip()
     if not repo_value:
         status = "failed" if required else "blocked"
-        return [result("Android emulator instrumentation", status, "ANDROID_REPO is not configured.")]
+        return [
+            result(
+                "Android emulator instrumentation",
+                status,
+                "ANDROID_REPO is not configured.",
+            )
+        ]
 
     repo = Path(repo_value).resolve()
     wrapper = repo / ("gradlew.bat" if os.name == "nt" else "gradlew")
