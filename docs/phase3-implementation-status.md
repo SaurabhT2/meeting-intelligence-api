@@ -37,12 +37,12 @@ Real-time Q&A and asking while recording (P3-11/P3-12) remain Future and are not
 | P3-04 audio timestamp navigation | Web/Android/iOS citation navigation integrated; physical-device E2E pending |
 | P3-05 abstention | Implemented when citations are absent/invalid and when lexical retrieval finds no evidence (semantic-only matches remain eligible) |
 | P3-06 saved answers | Owner-scoped save/list/delete API; Web, Android and iOS browse/delete UI implemented; RLS migration applied to test project only |
-| P3-07 selected-meeting reports | Synchronous API endpoint scaffolded; persistence/UI pending |
+| P3-07 selected-meeting reports | Web report builder queues selected-meeting reports through the durable assistant job API and persists them as owner-scoped saved answers; Android/iOS report UI pending; synchronous `/reports` endpoint remains a local-development scaffold |
 | P3-08 semantic search | Local Ollama embeddings (`nomic-embed-text`) + pgvector index and owner-filtered RPC implemented; local worker E2E pending |
 | P3-09 hybrid lexical/vector retrieval | Implemented with reciprocal-rank fusion and lexical fallback; DB smoke test and unit coverage added |
 | P3-10 multilingual semantic retrieval | Pending |
-| P3-13 unanswered questions | Initial selected-meeting analysis endpoint implemented; quality evaluation pending |
-| P3-14 contradiction detection | Initial selected-meeting analysis endpoint implemented; quality evaluation pending |
+| P3-13 unanswered questions | Initial selected-meeting analysis endpoint plus Web report output display implemented; quality evaluation pending |
+| P3-14 contradiction detection | Initial selected-meeting analysis endpoint plus Web report output display implemented; quality evaluation pending |
 | P3-15 owner/tenant retrieval isolation | Explicit owner filters, service-role-only vector/queue tables, RLS enabled; automated adversarial cross-user tests pending |
 | P3-16 evaluation harness | Unit tests for chunking, embeddings, hybrid ranking, citations and abstention; golden-set harness pending |
 | P3-17 prompt versioning/output validation | Initial versioned prompt and exact-quote/citation validation implemented |
