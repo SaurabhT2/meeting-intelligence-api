@@ -411,25 +411,53 @@ class SupabaseJobRepository(JobRepository):
             raise RuntimeError("Meeting notes artifact was not persisted.")
         return rows[0]["id"]
 
-    def get_meeting_notes(self, owner_id: str, meeting_id: str) -> dict[str, Any] | None:
-        rows = self._request(
-            "GET",
-            "/meeting_artifacts",
-            params={
-                "select": "id,content,generated_by",
-                "owner_id": f"eq.{owner_id}",
-                "meeting_id": f"eq.{meeting_id}",
-                "artifact_type": "eq.custom",
-                "content->>kind": "eq.meeting_notes",
-                "order": "created_at.desc",
-                "limit": "1",
-            },
-        )
+    def get_meeting_notes(
+        self, owner_id: str, meeting_id: str, template_id: str | None = None
+    ) -> dict[str, Any] | None:
+        params = {
+            "select": "id,content,generated_by,template_id",
+            "owner_id": f"eq.{owner_id}",
+            "meeting_id": f"eq.{meeting_id}",
+            "artifact_type": "eq.custom",
+            "content->>kind": "eq.meeting_notes",
+            "order": "created_at.desc",
+            "limit": "1",
+            "template_id": f"eq.{template_id}" if template_id else "is.null",
+        }
+        rows = self._request("GET", "/meeting_artifacts", params=params)
         if not rows:
             return None
         row = rows[0]
         return {
             "artifact_id": row["id"],
             "generated_by": row.get("generated_by") or "unknown",
+            "template_id": row.get("template_id"),
+            "template_name": row["content"].get("template_name"),
             "notes": row["content"].get("notes", {}),
         }
+
+    def get_meeting_notes_list(self, owner_id: str, meeting_id: str) -> list[dict[str, Any]]:
+        rows = self._request(
+            "GET",
+            "/meeting_artifacts",
+            params={
+                "select": "id,content,generated_by,template_id,created_at",
+                "owner_id": f"eq.{owner_id}",
+                "meeting_id": f"eq.{meeting_id}",
+                "artifact_type": "eq.custom",
+                "content->>kind": "eq.meeting_notes",
+                "order": "created_at.desc",
+            },
+        )
+        return [
+            {
+                "artifact_id": row["id"],
+                "generated_by": row.get("generated_by") or "unknown",
+                "template_id": row.get("template_id"),
+                "template_name": row["content"].get("template_name"),
+                "created_at": row.get("created_at"),
+                "notes": row["content"].get("notes", {}),
+            }
+            for row in rows or []
+        ]
+
