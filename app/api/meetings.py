@@ -196,7 +196,7 @@ def get_all_meeting_notes(
 )
 def get_latest_meeting_notes_status(
     meeting_id: UUID,
-    template_id: UUID = UUID(DEFAULT_NOTES_TEMPLATE_ID),
+    template_id: UUID = DEFAULT_NOTES_TEMPLATE_UUID,
     account: AuthenticatedAccount = account_dependency,
     notes_queue: MeetingNotesJobRepository | None = notes_queue_dependency,
 ) -> MeetingNotesJobResponse:
