@@ -58,39 +58,33 @@ All repository operations include the authenticated owner ID. The service-role c
   - `POST /api/v1/memory/decisions/{decision_id}/revisions`
 - Added mocked repository tests and API/schema contract tests. They are authored but have not been executed.
 
-## Commitment Ledger slice — committed
+## Commitment Ledger slice — revised to use the existing action_items table
 
-### Existing action-item data model inspected
+### Live Whisper schema inspected
 
-- The API repository does **not** contain a normalized `action_items` table.
-- Existing generated action items are embedded in `meeting_artifacts.content`, under `notes.action_items`, and validated by the `MeetingNotes.action_items` schema.
-- The implementation therefore keeps the original meeting-notes artifact intact and creates an owner-scoped normalized ledger projection for cross-meeting tracking. It does not create a second meeting-notes artifact or rewrite historical notes.
+- Confirmed the Whisper project (`nxkooahxizfbqgrsnvjd`, ap-south-1) is `ACTIVE_HEALTHY`.
+- The live database already contains `public.action_items` with `owner_id`, `meeting_id`, `text`, `assignee`, `due_date`, `status` (`open/done/dropped`), `evidence_start_seconds`, `carried_from`, and `completed_at`.
+- Existing ownership RLS policy binds rows to `auth.uid() = owner_id`; composite meeting/owner and carry-forward/owner foreign keys are present. The table currently has zero rows.
+- The earlier parallel `memory_commitments` design has been removed. The existing `action_items` table remains the single operational source of truth.
 
-### Committed implementation
+### Committed integration
 
-- Added `20261130000000_p4_commitment_ledger.sql`:
-  - `memory_commitments` stores the durable commitment projection, original meeting, latest carried-forward meeting, source transcript/artifact, evidence offset, assignee label, due date, review state and lifecycle.
-  - `memory_commitment_events` stores the lifecycle trail for suggestions, confirmation/rejection, carry-forward, due-date changes and closure.
-  - Owner-scoped RLS read policies; service-role-only writes; composite owner/meeting foreign keys and source artifact/transcript provenance.
-  - Transactional RPCs make review, carry-forward and closure updates atomic with their event records.
-- Added `CommitmentRepository` with deterministic source keys and duplicate-safe ingestion from structured meeting notes. Extracted items start as `suggested`; they are not treated as confirmed commitments until reviewed.
-- Wired the local meeting-notes worker to ingest commitments independently of executive-memory observation ingestion. A failure in one ingestion path does not suppress the other or rewrite successful meeting-notes completion.
-- Added authenticated API routes:
-  - `GET /api/v1/commitments` (status/review filters)
-  - `GET /api/v1/commitments/{commitment_id}`
-  - `GET /api/v1/commitments/{commitment_id}/events`
-  - `POST /api/v1/commitments/{commitment_id}/review`
-  - `POST /api/v1/commitments/{commitment_id}/carry-forward`
-  - `POST /api/v1/commitments/{commitment_id}/close`
-- Carry-forward retains the existing due date unless the caller explicitly requests a due-date update. Closure requires non-empty evidence and records the authenticated owner and timestamp. Only confirmed, unresolved commitments can be carried forward or closed.
+- Added `20261129233000_p4_action_item_commitment_ledger.sql`:
+  - Reconstructs the base `action_items` table if absent in a fresh environment, without changing its shape when already present.
+  - Adds `source_key`, `review_state`, `closure_evidence`, `closed_by`, and `carried_to`.
+  - Adds owner-scoped `action_item_events` for an auditable lifecycle trail.
+  - Adds transactional, `SECURITY INVOKER` RPCs for idempotent ingestion, review, carry-forward and closure. Execute is restricted to `service_role`.
+- Meeting-notes worker writes extracted action items directly into `public.action_items`; generated items begin as `suggested`, and duplicate ingestion is prevented by a deterministic source key.
+- Carry-forward creates a new action item in the target meeting, links it through `carried_from` and `carried_to`, and preserves the due date unless explicitly changed. Historical rows remain available.
+- Closure updates the existing row to `done` and records required evidence, closing user and timestamp.
+- API routes remain under `/api/v1/commitments`, but read/write the existing `action_items` table and its event history. Listing hides superseded chain rows by default; `include_history=true` exposes them.
 
-### Commitment Ledger validation still required
+### Validation and deployment
 
-- Repository and API tests are authored but have not been executed.
-- SQL RPC behavior, PostgREST response shapes, RLS isolation, and deletion behavior have not been exercised against a PostgreSQL/Supabase instance.
-- The migration has not been applied to any Supabase project.
-- The source action-item identity key is deterministic within the originating meeting/artifact; cross-meeting carry-forward is explicit and user-reviewed, not guessed by fuzzy matching.
-- The existing action-item JSON remains the source evidence. The new table is the normalized cross-meeting commitment ledger, not a replacement for the source meeting notes.
+- Whisper live schema and RLS policy were inspected read-only before migration.
+- The new migration has not yet been applied; no database writes have been performed.
+- The API tests and GitHub CI must be rerun after this correction. No Vercel deployment is planned.
+- SQL/RLS integration validation will be performed on the Whisper test project before considering the implementation complete.
 
 ## Validation status
 
