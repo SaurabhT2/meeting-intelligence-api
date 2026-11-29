@@ -371,6 +371,18 @@ class MeetingNotesService:
         participants = list(
             dict.fromkeys(person for item in partials for person in item.participants)
         )
+        section_map: dict[str, dict[str, object]] = {}
+        for partial in partials:
+            for section in partial.sections:
+                target = section_map.setdefault(
+                    section.key,
+                    {"key": section.key, "heading": section.heading, "items": []},
+                )
+                existing = {str(item.get("text", "")).casefold() for item in target["items"]}
+                for item in section.items:
+                    if item.text.casefold() not in existing:
+                        target["items"].append(item.model_dump(mode="json"))
+                        existing.add(item.text.casefold())
         return MeetingNotes(
             title=partials[0].title,
             executive_summary=" ".join(summaries),
@@ -379,4 +391,5 @@ class MeetingNotesService:
             action_items=unique([point for item in partials for point in item.action_items]),
             open_questions=unique([point for item in partials for point in item.open_questions]),
             participants=participants,
+            sections=list(section_map.values()),
         )
