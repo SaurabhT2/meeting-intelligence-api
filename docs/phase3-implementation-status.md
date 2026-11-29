@@ -31,24 +31,24 @@ Real-time Q&A and asking while recording (P3-11/P3-12) remain Future and are not
 
 | Feature | Status |
 |---|---|
-| P3-01 per-meeting Q&A | Initial implementation |
-| P3-02 cross-meeting Q&A | Initial lexical-search implementation; vector retrieval pending |
+| P3-01 per-meeting Q&A | Implemented through durable local-worker queue; client E2E pending |
+| P3-02 cross-meeting Q&A | Hybrid lexical/vector retrieval across up to 20 lexical + recent candidate meetings; full-library candidate coverage pending |
 | P3-03 evidence citations | Implemented with exact-quote validation |
-| P3-04 audio timestamp navigation | API returns citation timestamps; client integration in progress |
+| P3-04 audio timestamp navigation | Web/Android/iOS citation navigation integrated; physical-device E2E pending |
 | P3-05 abstention | Implemented when citations are absent or invalid |
-| P3-06 saved answers | Implemented: owner-scoped save/list/delete endpoints and additive RLS migration; migration applied to the dedicated Whisper test project only |
+| P3-06 saved answers | Owner-scoped save/list/delete API; Web browse/delete UI; mobile browse UI pending; RLS migration applied to test project only |
 | P3-07 selected-meeting reports | Synchronous API endpoint scaffolded; persistence/UI pending |
-| P3-08 semantic search | Pending |
-| P3-09 hybrid lexical/vector retrieval | Pending |
+| P3-08 semantic search | Local Ollama embeddings (`nomic-embed-text`) + pgvector index and owner-filtered RPC implemented; local worker E2E pending |
+| P3-09 hybrid lexical/vector retrieval | Implemented with reciprocal-rank fusion and lexical fallback; DB smoke test and unit coverage added |
 | P3-10 multilingual semantic retrieval | Pending |
 | P3-13 unanswered questions | Initial selected-meeting analysis endpoint implemented; quality evaluation pending |
 | P3-14 contradiction detection | Initial selected-meeting analysis endpoint implemented; quality evaluation pending |
-| P3-15 owner/tenant retrieval isolation | Owner-scoped API path; automated adversarial tests pending |
-| P3-16 evaluation harness | Unit tests for evidence/citation/abstention; golden-set harness pending |
+| P3-15 owner/tenant retrieval isolation | Explicit owner filters, service-role-only vector/queue tables, RLS enabled; automated adversarial cross-user tests pending |
+| P3-16 evaluation harness | Unit tests for chunking, embeddings, hybrid ranking, citations and abstention; golden-set harness pending |
 | P3-17 prompt versioning/output validation | Initial versioned prompt and exact-quote/citation validation implemented |
 | P3-18 interactive scheduler priority | Pending; depends on P0-18 |
 | P3-19 opt-in cloud model | Disabled; Phase 0 decision required |
 
-The synchronous Q&A endpoints remain available for local development. The durable assistant job queue, owner-scoped status endpoint, SQL lease/retry functions, and local-worker processor are committed. Web, Android, and iOS clients now submit and poll `/assistant/jobs`; their final CI runs and client E2E checks remain release gates. The worker shares the existing local Ollama endpoint and round-robins assistant jobs with transcription and meeting-notes jobs. The `20261129070259_p3_assistant_jobs.sql` migration is applied to the dedicated Whisper test project only; its queue table has RLS enabled, no authenticated table grants, and service-role access. A transactional enqueue/claim/lease-renew/complete smoke test passed and was rolled back. The security advisor's RLS-without-policy notice is intentional for this service-role-only table. The vector extension is available but not installed; semantic/vector retrieval remains pending. A Vercel-hosted API cannot reach an Ollama process bound to the user's PC by default; do not expose the PC's Ollama port publicly.
+The synchronous Q&A endpoints remain available for local development. The durable assistant job queue, owner-scoped status endpoint, SQL lease/retry functions, and local-worker processor are committed. Web, Android, and iOS clients now submit and poll `/assistant/jobs`; CI gates are green or completing, while local-worker and physical-device E2E checks remain release gates. The worker shares the existing local Ollama endpoint and round-robins assistant jobs with transcription and meeting-notes jobs. The `20261129070259_p3_assistant_jobs.sql` and `20261129071011_p3_semantic_retrieval.sql` migrations are applied to the dedicated Whisper test project only. The queue and vector tables have RLS enabled, no authenticated table grants, and service-role access. Transactional queue and vector-search smoke tests passed and were rolled back; the chunk table is empty after validation. The vector extension is installed at version 0.8.2. The security advisor's RLS-without-policy notice is intentional for these service-role-only tables. A Vercel-hosted API cannot reach an Ollama process bound to the user's PC by default; do not expose the PC's Ollama port publicly.
 
-The current cross-meeting retrieval is lexical, not semantic/vector. Phase 0 decisions on benchmark languages/embedding model and optional cloud-model routing remain open; cloud routing stays disabled. Do not call Phase 3 complete until all mandatory exit criteria pass.
+Cross-meeting candidate selection uses lexical matches plus the 20 most recent permitted meetings, then performs local embedding retrieval and reciprocal-rank fusion within that bounded set. Full-library background indexing and multilingual retrieval remain open. The local embedding model is configurable; `nomic-embed-text` is the current default. Phase 0 decisions on benchmark languages and optional cloud-model routing remain open; cloud routing stays disabled. Do not call Phase 3 complete until all mandatory exit criteria pass.
