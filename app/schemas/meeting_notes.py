@@ -20,6 +20,21 @@ class MeetingActionItem(EvidencePoint):
     status: str = "open"
 
 
+class MeetingNotesSectionItem(APIModel):
+    text: str = Field(min_length=1)
+    start_seconds: float | None = Field(default=None, ge=0)
+    owner: str | None = None
+    due_date: date | None = None
+    rationale: str | None = None
+    status: str | None = None
+
+
+class MeetingNotesSection(APIModel):
+    key: str = Field(min_length=1, max_length=80)
+    heading: str = Field(min_length=1, max_length=160)
+    items: list[MeetingNotesSectionItem] = Field(default_factory=list)
+
+
 class MeetingNotes(APIModel):
     title: str
     executive_summary: str
@@ -28,10 +43,12 @@ class MeetingNotes(APIModel):
     action_items: list[MeetingActionItem] = Field(default_factory=list)
     open_questions: list[EvidencePoint] = Field(default_factory=list)
     participants: list[str] = Field(default_factory=list)
+    sections: list[MeetingNotesSection] = Field(default_factory=list)
 
 
 class MeetingNotesRequest(APIModel):
     model: str | None = Field(default=None, min_length=1, max_length=120)
+    template_id: str | None = Field(default=None, min_length=1, max_length=80)
     regenerate: bool = False
 
 
@@ -42,6 +59,7 @@ class MeetingNotesJobResponse(APIModel):
     artifact_id: str | None = None
     generated_by: str | None = None
     error_code: str | None = None
+    template_id: str | None = None
 
 
 class MeetingNotesResponse(APIModel):
@@ -49,6 +67,31 @@ class MeetingNotesResponse(APIModel):
     artifact_id: str
     generated_by: str
     notes: MeetingNotes
+    template_id: str | None = None
+    template_name: str | None = None
+
+
+class NotesTemplateSection(APIModel):
+    key: str = Field(min_length=1, max_length=80)
+    heading: str = Field(min_length=1, max_length=160)
+
+
+class MeetingNotesTemplate(APIModel):
+    id: str
+    owner_id: str | None = None
+    name: str
+    description: str
+    prompt: str
+    sections: list[NotesTemplateSection] = Field(default_factory=list)
+    is_builtin: bool
+    created_at: str
+
+
+class MeetingNotesTemplateCreate(APIModel):
+    name: str = Field(min_length=1, max_length=120)
+    description: str = Field(default="", max_length=500)
+    prompt: str = Field(min_length=1, max_length=12000)
+    sections: list[NotesTemplateSection] = Field(min_length=1, max_length=20)
 
 
 class Speaker(APIModel):
