@@ -112,4 +112,4 @@ All routes require a verified Supabase bearer token. The API derives `owner_id` 
 - Location export and deletion operate only on the location tables. Deleting location metadata does not delete the source meeting, transcript, notes, decisions, commitments or audio.
 - No exact GPS permission is requested by the API; mobile clients must request foreground location only after explicit user action.
 
-The database migration is `20261129171303_p6_location_intelligence.sql`. The location search RPC is SECURITY INVOKER and executable only by the server-side service role.
+The database migrations are `20261129171303_p6_location_intelligence.sql`, `20261129172306_p6_location_integrity_guards.sql`, `20261129172327_p6_location_fk_indexes.sql`, and `20261129172352_p6_location_consent_guard.sql`. The location search RPC is SECURITY INVOKER and executable only by the server-side service role.
