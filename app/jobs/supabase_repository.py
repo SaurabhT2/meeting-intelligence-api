@@ -437,7 +437,9 @@ class SupabaseJobRepository(JobRepository):
         }
 
     def get_meeting_notes_list(
-        self, owner_id: str, meeting_id: str
+        self,
+        owner_id: str,
+        meeting_id: str,
     ) -> list[dict[str, Any]]:
         rows = self._request(
             "GET",
