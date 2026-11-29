@@ -33,19 +33,21 @@ The master roadmap defines P5-01–P5-10 as eleven specialist agents: Meeting, E
 - `GET|POST /api/v1/integrations/webhooks`
 - `DELETE /api/v1/integrations/webhooks/{webhook_id}`
 - `POST /api/v1/mcp` — JSON-RPC initialize, tools/list and tools/call
+- Supabase Edge Function `phase5-workflow-worker` — scheduled internal action and signed webhook worker
 - `GET /api/v1/workflows/actions/{id}/attempts` — execution attempt history
 - `POST /api/v1/workflows/actions/{id}/rollback` — propose an approval-gated compensating action
 - Existing workflow proposal, approval and audit endpoints under `/api/v1/workflows`
 
-## Worker
+## Automated worker
 
-Run the workflow worker from the API repository in an environment with the test project's server-side Supabase URL and service-role key:
+The test project now has an active Supabase Edge Function, `phase5-workflow-worker`, invoked by `pg_cron` every minute through `pg_net`.
 
-```bash
-python -m app.jobs.workflow_worker
-```
-
-Set `WORKFLOW_WORKER_ID` to a stable worker identifier if multiple workers are run. The worker only claims approved actions with destination `internal`; external email, calendar, task and CRM actions remain gated until their OAuth provider adapters are configured and tested.
+- The invocation token is generated inside PostgreSQL, stored in Supabase Vault and never committed to source control.
+- The Edge Function endpoint has JWT verification disabled only because the cron invocation uses a separate Vault-backed token validated by a service-role-only RPC.
+- Each invocation processes up to five approved internal actions and five signed webhook deliveries.
+- Worker leases, bounded retries, expired-lease recovery and exhausted-attempt cleanup are enforced in PostgreSQL.
+- The worker only prepares internal follow-up drafts and sends configured signed webhooks. It does not send email or modify calendar/task/CRM systems.
+- The Python worker in `app/jobs/workflow_worker.py` remains available for local development and deterministic tests; it is not required for scheduled test-project processing.
 
 ## Safety boundaries
 
@@ -64,7 +66,7 @@ Set `WORKFLOW_WORKER_ID` to a stable worker identifier if multiple workers are r
 
 - Run backend Ruff and Pytest CI against this exact branch head and resolve any failures.
 - Exercise API endpoints with authenticated test users, including cross-owner isolation.
-- Run the workflow worker against the test project and verify actual webhook delivery to a controlled HTTPS receiver.
+- Verify actual webhook delivery to a controlled HTTPS receiver (the signed worker and Vault lookup are implemented; live external receiver delivery remains untested).
 - Test compensation execution for each external connector once those connector adapters are configured.
 - Integrate the new My Actions and notifications APIs into Web, Android and iOS and run platform builds.
 - Configure and test one real Calendar OAuth provider, one Email provider, one task/project provider and one CRM provider. The framework is present; provider credentials and user consent are not.
