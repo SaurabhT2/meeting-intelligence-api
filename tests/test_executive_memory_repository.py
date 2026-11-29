@@ -100,18 +100,31 @@ def test_confirmed_observation_links_its_timeline_to_selected_entity() -> None:
 
     def handler(request: httpx.Request) -> httpx.Response:
         requests.append(request)
-        if request.method == "PATCH" and request.url.path.endswith("/memory_observations"):
+        if (
+            request.method == "PATCH"
+            and request.url.path.endswith("/memory_observations")
+        ):
             return httpx.Response(200, json=[observation])
-        if request.method == "GET" and request.url.path.endswith("/interaction_timeline"):
+        if (
+            request.method == "GET"
+            and request.url.path.endswith("/interaction_timeline")
+        ):
             return httpx.Response(200, json=[{"id": "timeline-a"}])
-        if request.method == "POST" and request.url.path.endswith("/interaction_timeline_entities"):
+        if (
+            request.method == "POST"
+            and request.url.path.endswith("/interaction_timeline_entities")
+        ):
             return httpx.Response(201)
         return httpx.Response(404)
 
     repository, client = make_repository(handler)
     try:
         result = repository.review_observation(
-            "owner-a", "observation-1", "confirmed", None, "entity-a"
+            "owner-a",
+            "observation-1",
+            "confirmed",
+            None,
+            "entity-a",
         )
     finally:
         client.close()
