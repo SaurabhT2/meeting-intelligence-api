@@ -2,7 +2,7 @@
 
 ## Roadmap coverage
 
-The master roadmap defines P5-01–P5-10 as eleven specialist agents: Meeting, Executive, Account, Project, Decision, Commitment, Follow-up, Briefing, Research, Workflow and Escalation. It then defines P5-11–P5-22 for My Actions, reminders, calendar/email/task/CRM integrations, approved follow-up execution, carry-forward, ICS, webhooks, MCP and approval/audit/rollback.
+The master roadmap defines specialist agent capabilities for Meeting, Executive, Account, Project, Decision, Commitment, Follow-up, Briefing, Research, Workflow and Escalation. It then defines P5-11–P5-22 for My Actions, reminders, calendar/email/task/CRM integrations, approved follow-up execution, carry-forward, ICS, webhooks, MCP and approval/audit/rollback.
 
 ## Implemented in this branch
 
