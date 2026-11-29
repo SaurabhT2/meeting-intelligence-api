@@ -95,3 +95,12 @@ def test_executive_memory_retention_policy_requires_authentication() -> None:
     response = client.get("/api/v1/memory/retention")
     assert response.status_code == 401
     assert response.json()["detail"]["code"] == "AUTHENTICATION_REQUIRED"
+
+
+def test_executive_memory_retention_policy_is_365_days() -> None:
+    from app.api.executive_memory import executive_memory_retention_policy
+
+    policy = executive_memory_retention_policy()
+    assert policy["retention_days"] == 365
+    assert "source meetings" in policy["excluded_data"]
+    assert "Commitment Ledger records" in policy["excluded_data"]
