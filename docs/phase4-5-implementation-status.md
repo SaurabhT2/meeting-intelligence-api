@@ -98,7 +98,7 @@ RLS is enabled on the new owner-private tables. Authenticated users receive owne
 - Transactional source-deletion test: deleting a source meeting cascades through its observations, timeline, decisions, revisions, supersession links and ingestion runs.
 - Earlier Commitment Ledger SQL test validated duplicate action-item ingestion, confirmation, carry-forward, due-date preservation, chain links, closure evidence and lifecycle events.
 - All SQL test data was rolled back. The test project currently has zero rows in the new Executive Memory, Decision Ledger, supersession-link and ingestion-run tables. Commitment test rows were also rolled back.
-- Backend GitHub Actions passed Ruff lint, Ruff format and Pytest on the expanded Phase 4 API/repository/test changes (run for commit `90a1280e421fe7504c808edbda088ca77e0cc5c3`).
+- Backend GitHub Actions passed Ruff lint, Ruff format and Pytest on the expanded Phase 4 API/repository/test changes (run for commit `af0163e95cc4ee9de918b23ed3b014c718280418`).
 
 ### Web implementation
 
@@ -112,7 +112,7 @@ Web changes are committed to the feature branch, but the GitHub Web workflow job
 
 ### Mobile implementation
 
-- Android now has an Executive Memory navigation destination with a compact daily/weekly briefing, pending decisions, open commitments and observations awaiting review. Unit tests have passed; lint and APK assembly are still running in GitHub Actions.
+- Android now has an Executive Memory navigation destination with a compact daily/weekly briefing, pending decisions, open commitments and observations awaiting review. GitHub Actions passed unit tests, lint, debug APK assembly and 16 KB native-library alignment; the debug APK artifact was uploaded.
 - iOS now has an Executive Memory navigation destination with daily/weekly briefing selection, decision/commitment/observation summaries and pull-to-refresh. Source and Xcode project registration are committed, but the iOS workflow has not produced runner steps or build logs, so compilation is unverified.
 
 ## Remaining Phase 4 work
