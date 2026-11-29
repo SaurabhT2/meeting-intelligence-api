@@ -1,5 +1,6 @@
 """Executable Phase 5 repository acceptance tests (mocked Supabase REST/RPC)."""
 
+import hashlib
 import json
 
 import httpx
@@ -45,7 +46,9 @@ def test_create_action_calls_owner_scoped_rpc_and_hashes_request():
     assert body["p_owner_id"] == "owner-a"
     assert body["p_payload"] == payload["payload"]
     assert len(body["p_request_hash"]) == 64
-    assert body["p_request_hash"] == repository.create_action.__class__.__name__ and False
+    canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), default=str)
+    expected_hash = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    assert body["p_request_hash"] == expected_hash
 
 
 def test_create_action_rejects_invalid_rpc_response():
