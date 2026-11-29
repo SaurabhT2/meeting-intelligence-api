@@ -56,7 +56,10 @@ def test_vector_chunk_search_is_owner_and_meeting_scoped():
                 {
                     "evidence_id": "meeting-3:0",
                     "meeting_id": "meeting-3",
-                    "content": "A grounded decision.",
+                    "chunk_index": 0,
+                    "title": "Decision",
+                    "start_seconds": 1.0,
+                    "end_seconds": 2.0,
                     "similarity": 0.91,
                 }
             ],
@@ -69,7 +72,8 @@ def test_vector_chunk_search_is_owner_and_meeting_scoped():
     repository = MeetingAssistantJobRepository("https://supabase.local", "service-role", client)
     results = repository.search_chunks("owner-3", [0.1] * 768, "nomic-embed-text", ["meeting-3"])
 
-    assert results[0]["text"] == "A grounded decision."
+    assert results[0]["evidence_id"] == "meeting-3:0"
+    assert "text" not in results[0]
     assert results[0]["similarity"] == 0.91
 
 
@@ -81,6 +85,7 @@ def test_vector_chunk_upsert_sends_hashes_and_embedding():
         assert payload["p_meeting_id"] == "meeting-4"
         assert payload["p_chunk_count"] == 1
         assert payload["p_chunks"][0]["content_hash"] == "hash-1"
+        assert "content" not in payload["p_chunks"][0]
         assert len(payload["p_chunks"][0]["embedding"]) == 768
         return httpx.Response(200, json=1)
 
