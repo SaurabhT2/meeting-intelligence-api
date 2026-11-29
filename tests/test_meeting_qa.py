@@ -2,7 +2,7 @@ import json
 
 import httpx
 
-from app.services.meeting_qa import MeetingQAService, build_evidence
+from app.services.meeting_qa import MeetingQAService, build_evidence, rank_evidence
 
 
 def test_build_evidence_preserves_segment_timestamps_and_meeting_identity():
@@ -137,3 +137,42 @@ def test_answer_abstains_when_model_returns_no_valid_citations():
     assert result["abstained"] is True
     assert result["citations"] == []
     assert "couldn't verify" in result["answer"]
+
+
+
+def test_rank_evidence_prioritizes_relevant_late_transcript_segments():
+    evidence = [
+        {
+            "evidence_id": f"E{index}",
+            "meeting_id": "meeting-1",
+            "title": "Planning",
+            "start_seconds": float(index),
+            "end_seconds": float(index + 1),
+            "text": f"Unrelated discussion item {index}.",
+        }
+        for index in range(1, 200)
+    ]
+    evidence.append(
+        {
+            "evidence_id": "E200",
+            "meeting_id": "meeting-1",
+            "title": "Planning",
+            "start_seconds": 200.0,
+            "end_seconds": 204.0,
+            "text": "The launch date is Friday, 12 December.",
+        }
+    )
+
+    selected = rank_evidence("What is the launch date?", evidence, limit=5)
+
+    assert selected[0]["evidence_id"] == "E200"
+    assert len(selected) == 5
+
+
+def test_rank_evidence_preserves_source_order_when_no_terms_match():
+    evidence = [
+        {"evidence_id": "E1", "text": "First segment"},
+        {"evidence_id": "E2", "text": "Second segment"},
+    ]
+
+    assert rank_evidence("What is the launch date?", evidence) == evidence
