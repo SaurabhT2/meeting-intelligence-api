@@ -188,3 +188,29 @@ def test_decision_link_queries_are_owner_scoped() -> None:
     assert requests[0].url.path.endswith("/memory_decision_links")
     assert requests[0].url.params["owner_id"] == "eq.owner-a"
     assert requests[0].url.params["limit"] == "12"
+
+
+def test_supersede_decision_calls_atomic_owner_scoped_rpc() -> None:
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(200, json={"link_id": "link-a"})
+
+    repository, client = make_repository(handler)
+    try:
+        result = repository.supersede_decision(
+            "owner-a", "newer-a", "previous-a", 3, "Approved revised direction."
+        )
+    finally:
+        client.close()
+
+    assert result == {"link_id": "link-a"}
+    assert requests[0].url.path.endswith("/rpc/supersede_memory_decision")
+    assert json.loads(requests[0].content) == {
+        "p_owner_id": "owner-a",
+        "p_newer_decision_id": "newer-a",
+        "p_superseded_decision_id": "previous-a",
+        "p_expected_revision": 3,
+        "p_change_note": "Approved revised direction.",
+    }
