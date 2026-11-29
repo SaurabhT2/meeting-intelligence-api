@@ -2,7 +2,7 @@ from datetime import date, datetime
 from typing import Literal
 from uuid import UUID
 
-from pydantic import Field
+from pydantic import Field, field_validator
 
 from app.schemas.common import APIModel
 
@@ -42,6 +42,14 @@ class CommitmentCarryForwardRequest(APIModel):
 
 class CommitmentCloseRequest(APIModel):
     closure_evidence: str = Field(min_length=1, max_length=4000)
+
+    @field_validator("closure_evidence")
+    @classmethod
+    def require_nonblank_evidence(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Closure evidence must not be blank.")
+        return cleaned
 
 
 class CommitmentEventResponse(APIModel):
