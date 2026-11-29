@@ -5,7 +5,12 @@ from uuid import uuid4
 from app.core.config import get_settings
 from app.jobs.assistant_job_repository import MeetingAssistantJobRepository
 from app.jobs.supabase_repository import SupabaseJobRepository
-from app.services.meeting_qa import MeetingQAService, build_evidence, rank_evidence
+from app.services.meeting_embeddings import (
+    OllamaEmbeddingService,
+    build_meeting_chunks,
+    fuse_evidence,
+)
+from app.services.meeting_qa import MeetingQAService, rank_evidence
 
 logger = logging.getLogger(__name__)
 
@@ -19,11 +24,15 @@ class MeetingAssistantWorker:
         meetings: SupabaseJobRepository,
         service: MeetingQAService,
         worker_id: str | None = None,
+        embedding_service: OllamaEmbeddingService | None = None,
+        embedding_model: str = "nomic-embed-text",
     ) -> None:
         self.queue = queue
         self.meetings = meetings
         self.service = service
         self.worker_id = worker_id or str(uuid4())
+        self.embedding_service = embedding_service
+        self.embedding_model = embedding_model
 
     def run_once(self) -> bool:
         settings = get_settings()
@@ -52,13 +61,62 @@ class MeetingAssistantWorker:
         processing_error = None
         try:
             evidence = []
-            for index, meeting_id in enumerate(claimed.meeting_ids):
+            for meeting_id in claimed.meeting_ids:
                 meeting = self.meetings.get_meeting(claimed.owner_id, meeting_id)
                 if meeting is None:
                     raise ValueError("MEETING_NOT_FOUND")
-                evidence.extend(build_evidence(meeting, prefix=f"M{index + 1}-"))
+                chunks = build_meeting_chunks(meeting)
+                evidence.extend(chunks)
+                if self.embedding_service is not None:
+                    indexed = self.queue.get_chunk_hashes(
+                        claimed.owner_id, meeting_id, self.embedding_model
+                    )
+                    changed = [
+                        chunk
+                        for chunk in chunks
+                        if indexed.get(chunk["chunk_index"]) != chunk["content_hash"]
+                    ]
+                    batch_size = max(1, get_settings().meeting_embedding_batch_size)
+                    for offset in range(0, len(changed), batch_size):
+                        batch = changed[offset : offset + batch_size]
+                        vectors = self.embedding_service.embed(
+                            [chunk["text"] for chunk in batch]
+                        )
+                        for chunk, vector in zip(batch, vectors, strict=True):
+                            chunk["embedding"] = vector
+                    self.queue.upsert_chunks(
+                        claimed.owner_id,
+                        meeting_id,
+                        self.embedding_model,
+                        changed,
+                        len(chunks),
+                    )
+
             selected = rank_evidence(claimed.question, evidence)
-            result = self.service.answer(claimed.question, selected, claimed.requested_model)
+            retrieval_mode = "lexical"
+            if self.embedding_service is not None:
+                try:
+                    query_embedding = self.embedding_service.embed([claimed.question])[0]
+                    semantic = self.queue.search_chunks(
+                        claimed.owner_id,
+                        query_embedding,
+                        self.embedding_model,
+                        claimed.meeting_ids,
+                    )
+                    selected = fuse_evidence(selected, semantic)
+                    if semantic:
+                        retrieval_mode = "hybrid"
+                except Exception:
+                    logger.warning(
+                        "Semantic retrieval unavailable for assistant job %s; "
+                        "falling back to lexical evidence",
+                        claimed.job_id,
+                        exc_info=True,
+                    )
+            result = self.service.answer(
+                claimed.question, selected, claimed.requested_model
+            )
+            result["retrieval_mode"] = retrieval_mode
         except Exception as exc:
             processing_error = exc
         finally:
