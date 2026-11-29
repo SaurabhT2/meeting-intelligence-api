@@ -47,10 +47,13 @@ class MeetingAssistantJobRepository:
         requested_model: str | None = None,
     ) -> dict[str, Any]:
         rows = self._request(
-            "POST", "/rpc/enqueue_meeting_assistant_job",
+            "POST",
+            "/rpc/enqueue_meeting_assistant_job",
             json={
-                "p_owner_id": owner_id, "p_meeting_ids": meeting_ids,
-                "p_question": question, "p_requested_model": requested_model,
+                "p_owner_id": owner_id,
+                "p_meeting_ids": meeting_ids,
+                "p_question": question,
+                "p_requested_model": requested_model,
             },
         )
         if not rows:
@@ -69,7 +72,8 @@ class MeetingAssistantJobRepository:
 
     def claim_next(self, worker_id: str, lease_seconds: int) -> ClaimedMeetingAssistantJob | None:
         rows = self._request(
-            "POST", "/rpc/claim_meeting_assistant_job",
+            "POST",
+            "/rpc/claim_meeting_assistant_job",
             json={"p_worker_id": worker_id, "p_lease_seconds": lease_seconds},
         )
         if not rows:
@@ -78,13 +82,16 @@ class MeetingAssistantJobRepository:
         return ClaimedMeetingAssistantJob(
             job_id=row["id"], owner_id=row["owner_id"],
             meeting_ids=[str(value) for value in row["meeting_ids"]],
-            question=row["question"], requested_model=row.get("requested_model"),
-            attempt_count=row["attempt_count"], max_attempts=row["max_attempts"],
+            question=row["question"],
+            requested_model=row.get("requested_model"),
+            attempt_count=row["attempt_count"],
+            max_attempts=row["max_attempts"],
         )
 
     def renew_lease(self, job_id: str, worker_id: str, lease_seconds: int) -> None:
         rows = self._request(
-            "POST", "/rpc/renew_meeting_assistant_job_lease",
+            "POST",
+            "/rpc/renew_meeting_assistant_job_lease",
             json={"p_job_id": job_id, "p_worker_id": worker_id, "p_lease_seconds": lease_seconds},
         )
         if not rows:
@@ -92,21 +99,29 @@ class MeetingAssistantJobRepository:
 
     def complete(self, job_id: str, worker_id: str, result: dict[str, Any]) -> None:
         rows = self._request(
-            "POST", "/rpc/complete_meeting_assistant_job",
+            "POST",
+            "/rpc/complete_meeting_assistant_job",
             json={"p_job_id": job_id, "p_worker_id": worker_id, "p_result": result},
         )
         if not rows:
             raise RuntimeError(f"Worker {worker_id} no longer owns assistant job {job_id}.")
 
     def fail(
-        self, job_id: str, worker_id: str, error_code: str,
-        retryable: bool, retry_delay_seconds: int
+        self,
+        job_id: str,
+        worker_id: str,
+        error_code: str,
+        retryable: bool,
+        retry_delay_seconds: int,
     ) -> None:
         rows = self._request(
-            "POST", "/rpc/fail_meeting_assistant_job",
+            "POST",
+            "/rpc/fail_meeting_assistant_job",
             json={
-                "p_job_id": job_id, "p_worker_id": worker_id,
-                "p_error_code": error_code[:100], "p_retryable": retryable,
+                "p_job_id": job_id,
+                "p_worker_id": worker_id,
+                "p_error_code": error_code[:100],
+                "p_retryable": retryable,
                 "p_retry_delay_seconds": retry_delay_seconds,
             },
         )
