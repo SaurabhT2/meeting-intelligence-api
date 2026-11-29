@@ -1,7 +1,7 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException
 
 from app.api.dependencies import get_current_account
 from app.api.library import get_library_repository, require_library
@@ -22,8 +22,12 @@ def get_qa_service() -> MeetingQAService:
     if not settings.meeting_notes_base_url:
         raise HTTPException(
             status_code=503,
-            detail={"code": "MEETING_ASSISTANT_MODEL_NOT_CONFIGURED",
-                    "message": "Configure the local OpenAI-compatible model endpoint to enable Ask."},
+            detail={
+                "code": "MEETING_ASSISTANT_MODEL_NOT_CONFIGURED",
+                "message": (
+                    "Configure the local OpenAI-compatible model endpoint to enable Ask."
+                ),
+            },
         )
     return MeetingQAService(
         settings.meeting_notes_base_url,
