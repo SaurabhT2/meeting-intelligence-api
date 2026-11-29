@@ -462,6 +462,27 @@ class ExecutiveMemoryRepository:
             raise RuntimeError("The decision ledger did not return the created decision.")
         return result
 
+    def supersede_decision(
+        self,
+        owner_id: str,
+        newer_decision_id: str,
+        previous_decision_id: str,
+        expected_revision: int,
+        change_note: str,
+    ) -> dict[str, Any] | None:
+        result = self._request(
+            "POST",
+            "/rpc/supersede_memory_decision",
+            json={
+                "p_owner_id": owner_id,
+                "p_newer_decision_id": newer_decision_id,
+                "p_superseded_decision_id": previous_decision_id,
+                "p_expected_revision": expected_revision,
+                "p_change_note": change_note,
+            },
+        )
+        return result if isinstance(result, dict) and result.get("link_id") else None
+
     def append_decision_revision(
         self, owner_id: str, decision_id: str, payload: dict[str, Any]
     ) -> dict[str, Any] | None:
