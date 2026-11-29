@@ -12,6 +12,53 @@ ACTION = "00000000-0000-0000-0000-000000000003"
 
 
 class FakeLibraryRepository:
+    def list_folders(self, owner_id):
+        return []
+
+    def create_folder(self, owner_id, name):
+        return {
+            "id": ACTION,
+            "owner_id": owner_id,
+            "name": name,
+            "created_at": "2026-11-29T00:00:00Z",
+        }
+
+    def delete_folder(self, owner_id, folder_id):
+        return False
+
+    def set_meeting_folder(self, owner_id, meeting_id, folder_id):
+        return True
+
+    def list_tags(self, owner_id):
+        return []
+
+    def create_tag(self, owner_id, name, color):
+        return {
+            "id": ACTION,
+            "owner_id": owner_id,
+            "name": name,
+            "color": color,
+            "created_at": "2026-11-29T00:00:00Z",
+        }
+
+    def delete_tag(self, owner_id, tag_id):
+        return False
+
+    def list_meeting_tags(self, owner_id, meeting_id):
+        return []
+
+    def assign_tag(self, owner_id, meeting_id, tag_id):
+        return True
+
+    def unassign_tag(self, owner_id, meeting_id, tag_id):
+        return True
+
+    def update_transcript(self, owner_id, meeting_id, content):
+        return {
+            "id": ACTION,
+            "updated_at": "2026-11-29T00:00:00Z",
+        }
+
     def search(self, owner_id, query, limit=50):
         assert owner_id == OWNER
         return [
@@ -160,3 +207,36 @@ def test_invalid_action_status_filter_is_rejected(monkeypatch):
         assert response.status_code == 422
     finally:
         app.dependency_overrides.clear()
+
+def test_create_folder_uses_authenticated_owner(monkeypatch):
+    _auth(monkeypatch)
+    try:
+        response = client.post(
+            "/api/v1/library/folders",
+            json={"name": "Customer meetings"},
+            headers={"Authorization": "Bearer test-token"},
+        )
+        assert response.status_code == 201
+        assert response.json()["owner_id"] == OWNER
+        assert response.json()["name"] == "Customer meetings"
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_update_meeting_transcript_is_owner_scoped(monkeypatch):
+    _auth(monkeypatch)
+    try:
+        response = client.patch(
+            f"/api/v1/library/meetings/{MEETING}/transcript",
+            json={"content": "Corrected transcript text"},
+            headers={"Authorization": "Bearer test-token"},
+        )
+        assert response.status_code == 200
+        assert response.json()["transcript_id"] == ACTION
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_assign_meeting_tag_requires_authentication():
+    response = client.post(f"/api/v1/library/meetings/{MEETING}/tags/{ACTION}")
+    assert response.status_code == 401
