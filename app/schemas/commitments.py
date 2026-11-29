@@ -13,9 +13,7 @@ class CommitmentResponse(APIModel):
     description: str
     assignee_label: str | None = None
     due_date: date | None = None
-    status: Literal[
-        "open", "in_progress", "blocked", "completed", "cancelled", "deferred"
-    ]
+    status: Literal["open", "in_progress", "blocked", "completed", "cancelled", "deferred"]
     review_state: Literal["suggested", "confirmed", "rejected"]
     created_from_meeting_id: UUID
     last_seen_meeting_id: UUID
