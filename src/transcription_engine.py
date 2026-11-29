@@ -26,11 +26,12 @@ LANGUAGE_NAMES = {
 
 @dataclass
 class Segment:
-    """A single transcribed segment with timing information."""
+    """A transcribed segment with timing and optional word-level evidence."""
 
     start: float
     end: float
     text: str
+    words: list[dict[str, float | str]] | None = None
 
 
 @dataclass
@@ -100,6 +101,8 @@ class TranscriptionEngine:
         language: str | None,
         beam_size: int,
         use_vad: bool,
+        initial_prompt: str | None = None,
+        word_timestamps: bool = True,
     ) -> tuple[Iterator[Segment], _LazyInfo]:
         """Return a lazy segment stream and detected language metadata."""
         try:
@@ -110,6 +113,8 @@ class TranscriptionEngine:
                 vad_filter=use_vad,
                 vad_parameters={"min_silence_duration_ms": 500} if use_vad else None,
                 condition_on_previous_text=True,
+                initial_prompt=initial_prompt,
+                word_timestamps=word_timestamps,
             )
         except Exception as exc:
             raise RuntimeError(f"Transcription failed for {audio_path}: {exc}") from exc
@@ -118,7 +123,23 @@ class TranscriptionEngine:
 
         def _generator() -> Iterator[Segment]:
             for seg in segments_iter:
-                yield Segment(start=seg.start, end=seg.end, text=seg.text.strip())
+                words = None
+                if getattr(seg, "words", None):
+                    words = [
+                        {
+                            "start": float(word.start),
+                            "end": float(word.end),
+                            "word": str(word.word),
+                            "probability": float(word.probability),
+                        }
+                        for word in seg.words
+                    ]
+                yield Segment(
+                    start=seg.start,
+                    end=seg.end,
+                    text=seg.text.strip(),
+                    words=words,
+                )
 
         return _generator(), lazy_info
 
