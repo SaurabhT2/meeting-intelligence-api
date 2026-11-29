@@ -138,6 +138,7 @@ def test_answer_abstains_when_model_returns_no_valid_citations():
     assert result["citations"] == []
     assert "couldn't verify" in result["answer"]
 
+
 def test_rank_evidence_prioritizes_relevant_late_transcript_segments():
     evidence = [
         {
