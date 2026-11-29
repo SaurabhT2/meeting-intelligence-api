@@ -72,10 +72,12 @@ end;
 $;
 
 alter table public.action_items
-    add column if not exists source_key text,
+    add column if not exists source_key text
+        check (source_key is null or char_length(source_key) = 64),
     add column if not exists review_state text not null default 'confirmed'
         check (review_state in ('suggested', 'confirmed', 'rejected')),
-    add column if not exists closure_evidence text,
+    add column if not exists closure_evidence text
+        check (closure_evidence is null or char_length(closure_evidence) <= 4000),
     add column if not exists closed_by uuid references auth.users(id) on delete set null;
 
 create unique index if not exists action_items_owner_source_key_uidx
@@ -205,7 +207,11 @@ begin
 
     update public.action_items
        set review_state = p_review_state,
-           status = case when p_review_state = 'rejected' then 'dropped' else status end,
+           status = case
+               when p_review_state = 'rejected' then 'dropped'
+               when review_state = 'rejected' and p_review_state = 'confirmed' then 'open'
+               else status
+           end,
            updated_at = now()
      where id = p_action_item_id
        and owner_id = p_owner_id
@@ -256,7 +262,8 @@ begin
         raise exception 'Target meeting not found' using errcode = 'P0002';
     end if;
     if v_source.review_state <> 'confirmed'
-       or v_source.status <> 'open' then
+       or v_source.status <> 'open'
+       or v_source.carried_to is not null then
         raise exception 'Only confirmed open commitments can be carried forward'
             using errcode = '55000';
     end if;
