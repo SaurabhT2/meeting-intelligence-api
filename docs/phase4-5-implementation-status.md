@@ -73,6 +73,7 @@ Project: `nxkooahxizfbqgrsnvjd` (ap-south-1)
 - `p4_decision_supersession`
 - `p4_memory_ingestion_recovery`
 - `p4_memory_ingestion_owner_fk`
+- `p4_memory_fk_indexes_and_search_path`
 
 RLS is enabled on the new owner-private tables. Authenticated users receive owner-scoped read policies where intended; privileged writes and RPCs are service-role-only. Ingestion run source references are protected by composite owner-matched foreign keys.
 
@@ -84,6 +85,8 @@ RLS is enabled on the new owner-private tables. Authenticated users receive owne
 - Transactional SQL test: accepted decision supersession creates an explicit link, marks the previous decision superseded and appends its next revision.
 - Transactional SQL test: ingestion-run identity is stable across retries, attempt count increments, and terminal metrics are persisted.
 - Transactional SQL test: cross-owner artifact and transcript references are rejected by composite foreign keys.
+- Transactional RLS test: authenticated owner A can see only owner A rows across entities, aliases, relationships, observations, timelines, timeline links, decisions, revisions, supersession links and ingestion runs; owner B rows remain invisible.
+- Transactional source-deletion test: deleting a source meeting cascades through its observations, timeline, decisions, revisions, supersession links and ingestion runs.
 - Earlier Commitment Ledger SQL test validated duplicate action-item ingestion, confirmation, carry-forward, due-date preservation, chain links, closure evidence and lifecycle events.
 - All SQL test data was rolled back. The test project currently has zero rows in the new Executive Memory, Decision Ledger, supersession-link and ingestion-run tables. Commitment test rows were also rolled back.
 - Backend GitHub Actions passed Ruff lint, Ruff format and Pytest on the Phase 4 API/repository/test changes (run for commit `783dd0ec2fb3d2fec52b6c9d68be27c58cad5d77`).
