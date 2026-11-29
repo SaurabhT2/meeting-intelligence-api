@@ -119,10 +119,12 @@ def get_my_actions(
     repository: Annotated[WorkflowRepository, Depends(require_repository)],
     limit: int = Query(default=100, ge=1, le=200),
 ) -> dict:
-    from datetime import date
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
 
+    preferences = repository.get_notification_preferences(account.user_id)
+    today = datetime.now(ZoneInfo(preferences.get("timezone") or "UTC")).date()
     items = repository.list_my_actions(account.user_id, limit)
-    today = date.today()
     counts = {"overdue": 0, "due_today": 0, "due_soon": 0, "unscheduled": 0}
     for item in items:
         due_date = item.get("due_date")
