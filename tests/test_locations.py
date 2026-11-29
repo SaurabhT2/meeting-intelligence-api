@@ -213,6 +213,7 @@ def test_disabling_global_exact_revokes_meeting_exact_consent() -> None:
     assert patched_meeting_consent
     client.close()
 
+
 def test_location_meeting_picker_is_owner_scoped() -> None:
     owner_id = str(uuid4())
     meeting_id = str(uuid4())
@@ -224,13 +225,15 @@ def test_location_meeting_picker_is_owner_scoped() -> None:
         assert request.url.params.get("limit") == "100"
         return httpx.Response(
             200,
-            json=[{
-                "id": meeting_id,
-                "title": "Customer review",
-                "started_at": datetime.now(UTC).isoformat(),
-                "ended_at": None,
-                "source": "android",
-            }],
+            json=[
+                {
+                    "id": meeting_id,
+                    "title": "Customer review",
+                    "started_at": datetime.now(UTC).isoformat(),
+                    "ended_at": None,
+                    "source": "android",
+                }
+            ],
         )
 
     client = httpx.Client(
@@ -242,6 +245,7 @@ def test_location_meeting_picker_is_owner_scoped() -> None:
     assert len(rows) == 1
     assert rows[0]["id"] == meeting_id
     client.close()
+
 
 def test_search_and_timeline_preserve_precision_from_location_rpc() -> None:
     owner_id = str(uuid4())
@@ -287,4 +291,3 @@ def test_search_and_timeline_preserve_precision_from_location_rpc() -> None:
     assert timeline[0]["precision"] == "exact"
     assert "precision_level" not in timeline[0]
     client.close()
-
