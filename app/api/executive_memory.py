@@ -9,6 +9,7 @@ from app.api.dependencies import get_current_account
 from app.core.config import get_settings
 from app.jobs.commitment_repository import CommitmentRepository
 from app.jobs.executive_memory_repository import ExecutiveMemoryRepository
+from app.jobs.location_repository import LocationRepository
 from app.schemas.account import AuthenticatedAccount
 from app.schemas.executive_memory import (
     InteractionTimelineEntry,
@@ -90,6 +91,7 @@ def meeting_preparation_briefing(
         raise HTTPException(status_code=404, detail={"code": "MEMORY_ENTITY_NOT_FOUND"})
     settings = get_settings()
     open_commitments: list[dict] = []
+    location_context: dict | None = None
     if settings.supabase_url and settings.supabase_service_role_key:
         commitment_repository = CommitmentRepository(
             settings.supabase_url, settings.supabase_service_role_key
@@ -98,10 +100,19 @@ def meeting_preparation_briefing(
         open_commitments = commitment_repository.list_for_meetings(
             account.user_id, meeting_ids, 100
         )
+        # Location context is included only from snapshots the user explicitly
+        # associated with this account/project entity and while consent remains active.
+        location_repository = LocationRepository(
+            settings.supabase_url, settings.supabase_service_role_key
+        )
+        location_context = location_repository.location_briefing(
+            account.user_id, str(entity_id)
+        )
     return {
         "generated_at": datetime.now(UTC).isoformat(),
         **context,
         "open_commitments": open_commitments,
+        "location_context": location_context,
     }
 
 
