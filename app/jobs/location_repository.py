@@ -127,7 +127,11 @@ class LocationRepository:
             self._request(
                 "PATCH",
                 "/meeting_location_consents",
-                params={"owner_id": f"eq.{owner_id}", "enabled": "eq.true", "allow_exact": "eq.true"},
+                params={
+                    "owner_id": f"eq.{owner_id}",
+                    "enabled": "eq.true",
+                    "allow_exact": "eq.true",
+                },
                 json={"allow_exact": False, "updated_at": now},
             )
         self._request(
@@ -225,7 +229,12 @@ class LocationRepository:
     ) -> dict[str, Any]:
         preferences = self.get_preferences(owner_id)
         consent = self.get_meeting_consent(owner_id, meeting_id)
-        if not preferences["enabled"] or not consent or not consent["enabled"] or consent["revoked_at"]:
+        if (
+            not preferences["enabled"]
+            or not consent
+            or not consent["enabled"]
+            or consent["revoked_at"]
+        ):
             raise PermissionError("Location consent is not active for this meeting.")
         precision = payload.get("precision", "approximate")
         if precision == "exact" and (not preferences["allow_exact"] or not consent["allow_exact"]):
@@ -440,7 +449,10 @@ class LocationRepository:
             "latest_location": rows[0] if rows else None,
             "recent_venues": list(dict.fromkeys(venues))[:10],
             "recent_locations": rows[:10],
-            "inference_policy": "Only explicitly associated meeting locations are included; no sensitive inference is performed.",
+            "inference_policy": (
+                "Only explicitly associated meeting locations are included; "
+                "no sensitive inference is performed."
+            ),
         }
 
     def export(self, owner_id: str) -> dict[str, Any]:
