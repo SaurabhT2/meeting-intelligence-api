@@ -72,9 +72,20 @@ class MeetingAssistantWorker:
         if processing_error is not None:
             retryable = not isinstance(processing_error, ValueError)
             code = str(processing_error)[:100] or "MEETING_ASSISTANT_FAILED"
-            logger.exception("Meeting assistant job %s failed", claimed.job_id, exc_info=processing_error)
+            logger.error(
+                "Meeting assistant job %s failed",
+                claimed.job_id,
+                exc_info=(
+                    type(processing_error),
+                    processing_error,
+                    processing_error.__traceback__,
+                ),
+            )
             self.queue.fail(
-                claimed.job_id, self.worker_id, code, retryable,
+                claimed.job_id,
+                self.worker_id,
+                code,
+                retryable,
                 settings.worker_retry_delay_seconds,
             )
             return True
