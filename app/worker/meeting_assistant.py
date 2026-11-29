@@ -111,13 +111,21 @@ class MeetingAssistantWorker:
             if semantic_available:
                 try:
                     query_embedding = self.embedding_service.embed([claimed.question])[0]
-                    semantic = self.queue.search_chunks(
+                    semantic_rows = self.queue.search_chunks(
                         claimed.owner_id,
                         query_embedding,
                         self.embedding_model,
                         claimed.meeting_ids,
                         limit=60,
                     )
+                    chunk_lookup = {
+                        str(chunk["evidence_id"]): chunk for chunk in evidence
+                    }
+                    semantic = [
+                        {**row, "text": chunk_lookup[str(row["evidence_id"])]["text"]}
+                        for row in semantic_rows
+                        if str(row["evidence_id"]) in chunk_lookup
+                    ]
                     selected = fuse_evidence(selected, semantic)
                     if semantic:
                         retrieval_mode = "hybrid"
