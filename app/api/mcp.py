@@ -4,10 +4,8 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException
 
 from app.api.dependencies import get_current_account
-from app.api.workflows import (
-    get_workflow_repository,
-    require_repository as require_workflow_repository,
-)
+from app.api.workflows import get_workflow_repository
+from app.api.workflows import require_repository as require_workflow_repository
 from app.core.config import get_settings
 from app.jobs.commitment_repository import CommitmentRepository
 from app.jobs.executive_memory_repository import ExecutiveMemoryRepository
