@@ -90,7 +90,13 @@ def run_android_checks(required: bool) -> list[dict[str, Any]]:
     wrapper = repo / ("gradlew.bat" if os.name == "nt" else "gradlew")
     if not wrapper.is_file():
         status = "failed" if required else "blocked"
-        return [result("Android tests", status, "Android checkout or Gradle wrapper missing.")]
+        return [
+            result(
+                "Android tests",
+                status,
+                "Android checkout or Gradle wrapper missing.",
+            )
+        ]
 
     checks = [
         run_check("Android unit tests", [str(wrapper), "testDebugUnitTest"], repo, 2400)
