@@ -82,9 +82,11 @@ All repository operations include the authenticated owner ID. The service-role c
 ### Validation and deployment
 
 - Whisper live schema and RLS policy were inspected read-only before migration.
-- The new migration has not yet been applied; no database writes have been performed.
-- The API tests and GitHub CI must be rerun after this correction. No Vercel deployment is planned.
-- SQL/RLS integration validation will be performed on the Whisper test project before considering the implementation complete.
+- Applied to the Whisper test project as migration `p4_action_item_commitment_ledger`; a follow-up index migration `p4_action_item_commitment_fk_indexes` was also applied.
+- Verified live columns, RLS policies, function grants and execution mode. All four RPCs are `SECURITY INVOKER`; authenticated users cannot execute them, while `service_role` can.
+- Ran a transactional SQL integration test covering idempotent ingestion, review confirmation, carry-forward with due-date preservation, chain linkage, closure evidence, closing actor/timestamp, and lifecycle events. The test rolled back its test records; live counts remain `action_items = 0` and `action_item_events = 0`.
+- Supabase Security Advisors show no new findings for the Commitment Ledger. Existing unrelated findings remain on meeting-assistant tables and Auth password protection. Performance Advisors no longer report unindexed foreign keys for the new action-item/ledger relationships; remaining findings are on pre-existing tables.
+- GitHub CI passed for the latest API and SQL changes. No Vercel deployment is planned.
 
 ## Validation status
 
