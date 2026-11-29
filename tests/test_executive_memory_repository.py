@@ -246,6 +246,10 @@ def test_failed_memory_ingestion_can_retry_from_original_artifact() -> None:
                     }
                 ],
             )
+        if request.method == "GET" and request.url.path.endswith("/memory_entities"):
+            return httpx.Response(200, json=[])
+        if request.method == "GET" and request.url.path.endswith("/memory_entity_aliases"):
+            return httpx.Response(200, json=[])
         if request.method == "GET" and request.url.path.endswith("/meeting_artifacts"):
             return httpx.Response(
                 200,
@@ -410,7 +414,7 @@ def test_observation_entity_suggestion_requires_a_unique_exact_name_or_alias_mat
         {"content": "ACME approved the pilot."},
         {"content": "Beta Project will start next week."},
         {"content": "Acme Corporation and Beta Project need a joint review."},
-        {"content": "Acme should not be assumed from an incomplete AcmeCo mention."},
+        {"content": "AcmeCo should not be assumed from an incomplete AcmeCo mention."},
     ]
     try:
         repository._suggest_observation_entities("owner-a", observations)
