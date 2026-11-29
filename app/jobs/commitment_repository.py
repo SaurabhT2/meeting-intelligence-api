@@ -69,41 +69,25 @@ class CommitmentRepository:
             if not description:
                 continue
             source_key = self._source_key(meeting_id, index, item)
-            rows = self._request(
+            result = self._request(
                 "POST",
-                "/memory_commitments",
-                params={"on_conflict": "owner_id,source_action_key"},
+                "/rpc/ingest_memory_commitment",
                 json={
-                    "owner_id": owner_id,
-                    "source_action_key": source_key,
-                    "description": description,
-                    "assignee_label": item.get("owner"),
-                    "due_date": item.get("due_date"),
-                    "status": "open",
-                    "review_state": "suggested",
-                    "created_from_meeting_id": meeting_id,
-                    "last_seen_meeting_id": meeting_id,
-                    "source_transcript_id": transcript_id,
-                    "source_artifact_id": artifact_id,
-                    "evidence_start_seconds": item.get("start_seconds"),
+                    "p_owner_id": owner_id,
+                    "p_source_action_key": source_key,
+                    "p_description": description,
+                    "p_assignee_label": item.get("owner"),
+                    "p_due_date": item.get("due_date"),
+                    "p_meeting_id": meeting_id,
+                    "p_transcript_id": transcript_id,
+                    "p_artifact_id": artifact_id,
+                    "p_evidence_start_seconds": item.get("start_seconds"),
                 },
-                headers={"Prefer": "resolution=ignore-duplicates,return=representation"},
-            ) or []
-            if rows:
+            )
+            if isinstance(result, list):
+                result = result[0] if result else None
+            if isinstance(result, dict) and result.get("created") is True:
                 inserted_count += 1
-                self._request(
-                    "POST",
-                    "/memory_commitment_events",
-                    json={
-                        "owner_id": owner_id,
-                        "commitment_id": rows[0]["id"],
-                        "event_type": "suggested",
-                        "from_meeting_id": meeting_id,
-                        "to_meeting_id": meeting_id,
-                        "metadata": {"source": "meeting_notes", "source_key": source_key},
-                    },
-                    headers={"Prefer": "return=minimal"},
-                )
         return {"action_items_considered": len(items), "commitments_created": inserted_count}
 
     def list_commitments(
