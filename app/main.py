@@ -3,6 +3,10 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api import (
     account,
+    agents,
+    calendar,
+    integrations,
+    notifications,
     assistant_jobs,
     commitments,
     executive_memory,
@@ -67,6 +71,22 @@ def create_app() -> FastAPI:
     application.include_router(
         workflows.router,
         prefix=f"{settings.api_v1_prefix}/workflows",
+    )
+    application.include_router(
+        agents.router,
+        prefix=f"{settings.api_v1_prefix}/agents",
+    )
+    application.include_router(
+        notifications.router,
+        prefix=f"{settings.api_v1_prefix}/notifications",
+    )
+    application.include_router(
+        integrations.router,
+        prefix=f"{settings.api_v1_prefix}/integrations",
+    )
+    application.include_router(
+        calendar.router,
+        prefix=f"{settings.api_v1_prefix}/calendar",
     )
     application.include_router(
         transcriptions.router,
