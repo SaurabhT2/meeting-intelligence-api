@@ -5,6 +5,7 @@ REPO_DIR="${1:?Usage: start-worker-wsl.sh /mnt/c/path/to/whisper-platform-api}"
 WINDOWS_HOST_GATEWAY="${2:?The Windows WSL gateway address is required}"
 MEETING_NOTES_BASE_URL="http://${WINDOWS_HOST_GATEWAY}:11436/v1"
 MEETING_NOTES_MODEL="qwen2.5:7b"
+MEETING_EMBEDDING_MODEL="nomic-embed-text"
 cd "$REPO_DIR"
 
 echo
@@ -102,12 +103,13 @@ raw = raw.replace("\\n", "\n")
 lines = raw.splitlines()
 lines = [
     line for line in lines
-    if not line.startswith(("MEETING_NOTES_BASE_URL=", "MEETING_NOTES_MODEL=", "MEETING_NOTES_API_KEY="))
+    if not line.startswith(("MEETING_NOTES_BASE_URL=", "MEETING_NOTES_MODEL=", "MEETING_NOTES_API_KEY=", "MEETING_EMBEDDING_MODEL="))
 ]
 lines.extend([
     f"MEETING_NOTES_BASE_URL={base_url}",
     f"MEETING_NOTES_MODEL={model}",
     "MEETING_NOTES_API_KEY=",
+    "MEETING_EMBEDDING_MODEL=nomic-embed-text",
 ])
 path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 path.chmod(0o600)
@@ -145,6 +147,7 @@ import httpx
 
 base_url = os.environ.get("MEETING_NOTES_BASE_URL")
 model = os.environ.get("MEETING_NOTES_MODEL")
+embedding_model = os.environ.get("MEETING_EMBEDDING_MODEL", "nomic-embed-text")
 if not base_url or not model:
     raise SystemExit(
         "Worker configuration is missing MEETING_NOTES_BASE_URL or MEETING_NOTES_MODEL. "
@@ -154,12 +157,17 @@ base_url = base_url.removesuffix("/v1")
 response = httpx.get(f"{base_url}/api/tags", timeout=10.0)
 response.raise_for_status()
 models = {item.get("name", "") for item in response.json().get("models", [])}
-if not any(name == model or name.startswith(model + ":") for name in models):
+missing = [
+    name for name in (model, embedding_model)
+    if not any(installed == name or installed.startswith(name + ":") for installed in models)
+]
+if missing:
     available = ", ".join(sorted(models)) or "none"
     raise SystemExit(
-        f"Required Ollama model '{model}' is not installed. Available models: {available}"
+        f"Required Ollama model(s) {', '.join(missing)} are not installed. "
+        f"Available models: {available}"
     )
-print(f"Ollama reachable; model '{model}' is installed.")
+print(f"Ollama reachable; models '{model}' and '{embedding_model}' are installed.")
 PY
 
 echo
