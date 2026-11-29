@@ -78,7 +78,6 @@ def test_webhook_target_rejects_non_https_and_local_hosts() -> None:
 def test_worker_sends_hmac_signed_webhook(monkeypatch) -> None:
     import hashlib
     import hmac
-    import json
 
     import httpx
 
