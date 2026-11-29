@@ -12,7 +12,7 @@ The master roadmap defines P5-01–P5-10 as eleven specialist agents: Meeting, E
 - Notification preferences include timezone, reminders, push preference and reminder lead days. The database cron job enqueues in-app reminders for confirmed open commitments. Users can read or dismiss notifications.
 - Push subscription registration endpoints exist for Web, Android and iOS. **Push delivery is not active** until an FCM/Web Push sender and provider credentials are configured.
 - Calendar export generates an authenticated ICS file with meeting events and open commitments as VTODO entries.
-- Integration registry identifies Calendar, Email, task/project and CRM providers. Provider OAuth credentials are not configured in this environment, so those OAuth connections are not marked connected.
+- Integration registry lists Calendar, Email, task/project and CRM providers. Provider-specific OAuth adapters and external action execution are not implemented yet; no provider is represented as connected.
 - Owner-created HTTPS webhooks use a random signing key stored in Supabase Vault. Workflow audit events enqueue deliveries; the worker signs payloads with HMAC-SHA256, rejects non-public targets, uses delivery leases and retries.
 - Permission-scoped JSON-RPC MCP endpoint exposes owner-scoped actions, commitments, decisions, memory search and approval-gated workflow proposals.
 - Workflow worker claims only approved internal actions. It prepares follow-up drafts for user review; it does not send email or modify external systems. Webhook deliveries are processed separately.
