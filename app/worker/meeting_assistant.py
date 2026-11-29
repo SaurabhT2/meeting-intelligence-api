@@ -61,40 +61,50 @@ class MeetingAssistantWorker:
         processing_error = None
         try:
             evidence = []
+            semantic_available = self.embedding_service is not None
             for meeting_id in claimed.meeting_ids:
                 meeting = self.meetings.get_meeting(claimed.owner_id, meeting_id)
                 if meeting is None:
                     raise ValueError("MEETING_NOT_FOUND")
                 chunks = build_meeting_chunks(meeting)
                 evidence.extend(chunks)
-                if self.embedding_service is not None:
-                    indexed = self.queue.get_chunk_hashes(
-                        claimed.owner_id, meeting_id, self.embedding_model
-                    )
-                    changed = [
-                        chunk
-                        for chunk in chunks
-                        if indexed.get(chunk["chunk_index"]) != chunk["content_hash"]
-                    ]
-                    batch_size = max(1, get_settings().meeting_embedding_batch_size)
-                    for offset in range(0, len(changed), batch_size):
-                        batch = changed[offset : offset + batch_size]
-                        vectors = self.embedding_service.embed(
-                            [chunk["text"] for chunk in batch]
+                if semantic_available:
+                    try:
+                        indexed = self.queue.get_chunk_hashes(
+                            claimed.owner_id, meeting_id, self.embedding_model
                         )
-                        for chunk, vector in zip(batch, vectors, strict=True):
-                            chunk["embedding"] = vector
-                    self.queue.upsert_chunks(
-                        claimed.owner_id,
-                        meeting_id,
-                        self.embedding_model,
-                        changed,
-                        len(chunks),
-                    )
+                        changed = [
+                            chunk
+                            for chunk in chunks
+                            if indexed.get(chunk["chunk_index"]) != chunk["content_hash"]
+                        ]
+                        batch_size = max(1, get_settings().meeting_embedding_batch_size)
+                        for offset in range(0, len(changed), batch_size):
+                            batch = changed[offset : offset + batch_size]
+                            vectors = self.embedding_service.embed(
+                                [chunk["text"] for chunk in batch]
+                            )
+                            for chunk, vector in zip(batch, vectors, strict=True):
+                                chunk["embedding"] = vector
+                        self.queue.upsert_chunks(
+                            claimed.owner_id,
+                            meeting_id,
+                            self.embedding_model,
+                            changed,
+                            len(chunks),
+                        )
+                    except Exception:
+                        semantic_available = False
+                        logger.warning(
+                            "Embedding/indexing unavailable for assistant job %s; "
+                            "falling back to lexical retrieval",
+                            claimed.job_id,
+                            exc_info=True,
+                        )
 
             selected = rank_evidence(claimed.question, evidence)
             retrieval_mode = "lexical"
-            if self.embedding_service is not None:
+            if semantic_available:
                 try:
                     query_embedding = self.embedding_service.embed([claimed.question])[0]
                     semantic = self.queue.search_chunks(
