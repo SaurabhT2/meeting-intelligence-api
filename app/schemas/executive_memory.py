@@ -65,6 +65,7 @@ class MemoryObservation(APIModel):
 class MemoryObservationReview(APIModel):
     review_state: Literal["confirmed", "corrected", "rejected"]
     content: str | None = Field(default=None, min_length=1, max_length=8000)
+    entity_id: UUID | None = None
 
     @model_validator(mode="after")
     def require_corrected_content(self) -> "MemoryObservationReview":
