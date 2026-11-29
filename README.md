@@ -26,7 +26,7 @@ For GPU ASR, install `pip install -e ".[gpu]"`. For optional speaker diarization
 
 Meeting notes and Phase 3 assistant Q&A are generated asynchronously by the local PC worker. The API writes durable owner-scoped jobs to Supabase; the PC uses its local Ollama instance and saves results to the same shared database. Web, Android and iOS submit assistant jobs and poll the authenticated status endpoint. The hosted API does not call back into the PC and there is no silent cloud-model fallback.
 
-The worker uses `MEETING_NOTES_BASE_URL`, `MEETING_NOTES_MODEL`, and `MEETING_EMBEDDING_MODEL` from its private local configuration. The Windows launcher configures the local WSL-to-Windows Ollama relay automatically. The default generation model is `qwen2.5:7b`; the default embedding model is `nomic-embed-text`. Both must be installed in Ollama. No Cloudflare tunnel or public Ollama endpoint is required.
+The worker uses `MEETING_NOTES_BASE_URL`, `MEETING_NOTES_MODEL`, `MEETING_EMBEDDING_MODEL`, and `MEETING_ASSISTANT_OWNER_ID` from its private local configuration. Set the owner ID to the intended development/test account; the assistant worker claims only that account's jobs. The Windows launcher configures the local WSL-to-Windows Ollama relay automatically. The default generation model is `qwen2.5:7b`; the default embedding model is `nomic-embed-text`. Both must be installed in Ollama. No Cloudflare tunnel or public Ollama endpoint is required.
 
 Never expose Supabase service-role keys or Hugging Face tokens to Android/browser clients. The worker keeps the Supabase server-side key in its private local configuration.
 
@@ -73,3 +73,6 @@ See [docs/api-contracts.md](docs/api-contracts.md) for API contracts, local mode
 - Private `meeting-audio` bucket is provisioned and verified.
 - Phase 3 assistant queue migration is applied to the Whisper test project only; production migration remains unapproved and unapplied.
 - The Git-free Windows GPU worker artifact is built on both `feature/m2-unified-local-agent` and `feature/phase3-conversational-intelligence`; use the Phase 3 artifact to enable local Q&A polling.
+
+
+**Security boundary:** the Phase 3 local GPU worker is currently a controlled development/test component. It requires a trusted Supabase service-role credential and is pinned to one configured `MEETING_ASSISTANT_OWNER_ID` to prevent accidental cross-account job processing. Never embed or distribute the service-role key in Android, iOS, Web clients, or to end users. Production requires a hosted worker or per-user worker authentication before customer-operated local GPU workers can be supported.
