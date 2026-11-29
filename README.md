@@ -26,7 +26,7 @@ For GPU ASR, install `pip install -e ".[gpu]"`. For optional speaker diarization
 
 Meeting notes and Phase 3 assistant Q&A are generated asynchronously by the local PC worker. The API writes durable owner-scoped jobs to Supabase; the PC uses its local Ollama instance and saves results to the same shared database. Web, Android and iOS submit assistant jobs and poll the authenticated status endpoint. The hosted API does not call back into the PC and there is no silent cloud-model fallback.
 
-The worker uses `MEETING_NOTES_BASE_URL` and `MEETING_NOTES_MODEL` from its private local configuration. The Windows launcher configures the local WSL-to-Windows Ollama relay automatically. The default model is `qwen2.5:7b`, which must already be installed in Ollama. No Cloudflare tunnel or public Ollama endpoint is required.
+The worker uses `MEETING_NOTES_BASE_URL`, `MEETING_NOTES_MODEL`, and `MEETING_EMBEDDING_MODEL` from its private local configuration. The Windows launcher configures the local WSL-to-Windows Ollama relay automatically. The default generation model is `qwen2.5:7b`; the default embedding model is `nomic-embed-text`. Both must be installed in Ollama. No Cloudflare tunnel or public Ollama endpoint is required.
 
 Never expose Supabase service-role keys or Hugging Face tokens to Android/browser clients. The worker keeps the Supabase server-side key in its private local configuration.
 
