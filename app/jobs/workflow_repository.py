@@ -234,14 +234,6 @@ class WorkflowRepository:
             "owner_id": f"eq.{owner_id}", "order": "created_at.desc"
         }) or []
 
-    def create_webhook(self, owner_id: str, payload: dict[str, Any]) -> dict[str, Any]:
-        rows = self._request("POST", "/webhook_subscriptions",
-            json={"owner_id": owner_id, **payload},
-            headers={"Prefer": "return=representation"})
-        if not rows:
-            raise RuntimeError("Webhook subscription was not saved.")
-        return rows[0]
-
     def delete_webhook(self, owner_id: str, webhook_id: str) -> bool:
         rows = self._request("DELETE", "/webhook_subscriptions", params={
             "id": f"eq.{webhook_id}", "owner_id": f"eq.{owner_id}"
