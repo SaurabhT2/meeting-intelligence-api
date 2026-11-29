@@ -101,11 +101,19 @@ class Speaker(APIModel):
     speaking_seconds: float = Field(ge=0)
 
 
+class TranscriptWord(APIModel):
+    start: float = Field(ge=0)
+    end: float = Field(ge=0)
+    word: str
+    probability: float | None = Field(default=None, ge=0, le=1)
+
+
 class TranscriptSegment(APIModel):
     start: float = Field(ge=0)
     end: float = Field(ge=0)
     text: str
     speaker_id: str | None = None
+    words: list[TranscriptWord] = Field(default_factory=list)
 
 
 class DiarizationResult(APIModel):
