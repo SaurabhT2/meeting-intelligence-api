@@ -72,3 +72,42 @@ Android can continue transcribing locally. It sends final transcript text with a
 - `MEETING_NOTES_BASE_URL` is configured privately by the local worker launcher; the hosted API only enqueues notes jobs.
 - Keep Supabase service-role keys and Hugging Face tokens in worker-only secrets. Never include them in Android/browser builds.
 - The M2.0 notes-queue migration is included in this branch and has been applied to the dedicated Whisper Supabase project for validation. The API and web changes remain on feature branches pending review and deployment.
+
+
+## Phase 6 — contextual and location intelligence (V2.3)
+
+All routes require a verified Supabase bearer token. The API derives `owner_id` from the verified JWT; clients cannot submit an owner identity.
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/api/v1/locations/preferences` | Read global location and exact-precision consent |
+| PATCH | `/api/v1/locations/preferences` | Enable/disable global location; exact precision is a separate opt-in |
+| PUT | `/api/v1/locations/meetings/{meeting_id}/consent` | Grant or revoke per-meeting consent |
+| POST | `/api/v1/locations/meetings/{meeting_id}/snapshots` | Idempotently upsert one start/end snapshot |
+| GET | `/api/v1/locations/meetings/{meeting_id}/snapshots` | Read snapshots for one meeting |
+| GET | `/api/v1/locations/search` | Search by venue, meeting title, date, entity, or radius |
+| POST | `/api/v1/locations/snapshots/{snapshot_id}/associations` | Explicitly associate a snapshot with an account or project |
+| DELETE | `/api/v1/locations/snapshots/{snapshot_id}/associations/{entity_id}` | Remove one explicit association |
+| GET | `/api/v1/locations/briefings/{entity_id}` | Return consented locations explicitly associated with an account/project |
+| GET | `/api/v1/locations/travel-timeline` | Chronological start/end snapshots with straight-line distances |
+| GET | `/api/v1/locations/export` | Export location preferences, consent, snapshots, links and consent events |
+| DELETE | `/api/v1/locations/snapshots/{snapshot_id}` | Delete one location snapshot |
+| DELETE | `/api/v1/locations/meetings/{meeting_id}` | Delete only location data for one meeting |
+| DELETE | `/api/v1/locations` | Delete all location data without deleting meetings, transcripts or recordings |
+
+### Privacy and data rules
+
+- Global location tagging is disabled until the owner explicitly enables it.
+- Every meeting needs its own active consent. Disabling global location revokes all meeting consents; re-enabling global location does not restore them.
+- Exact precision is disabled by default and requires both global and per-meeting exact consent.
+- Approximate coordinates are rounded to three decimal places before persistence and checked again by a database constraint.
+- A snapshot is only a user-triggered start/end event. The API has no background tracking or continuous location ingestion.
+- Venue labels may be entered manually. No reverse geocoding or third-party venue lookup occurs in this API.
+- Account associations use the existing `memory_entities.entity_type='account'`; project associations use `entity_type='project'`. Associations are explicit and never inferred from proximity.
+- Location-aware meeting preparation includes only explicitly associated locations while global and meeting consent are active. No sensitive inference is generated.
+- The travel timeline reports straight-line distance between consecutive captured points; it is not a road route or an estimate of actual travel.
+- Location tables have owner-scoped RLS, composite owner/meeting/entity foreign keys, and service-role-only API writes. The API derives the owner from JWT claims and never accepts owner_id from the request body.
+- Location export and deletion operate only on the location tables. Deleting location metadata does not delete the source meeting, transcript, notes, decisions, commitments or audio.
+- No exact GPS permission is requested by the API; mobile clients must request foreground location only after explicit user action.
+
+The database migration is `20261129171303_p6_location_intelligence.sql`. The location search RPC is SECURITY INVOKER and executable only by the server-side service role.
