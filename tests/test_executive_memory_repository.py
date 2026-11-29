@@ -214,3 +214,60 @@ def test_supersede_decision_calls_atomic_owner_scoped_rpc() -> None:
         "p_expected_revision": 3,
         "p_change_note": "Approved revised direction.",
     }
+
+
+def test_failed_memory_ingestion_can_retry_from_original_artifact() -> None:
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        if request.method == "GET" and request.url.path.endswith("/memory_ingestion_runs"):
+            return httpx.Response(
+                200,
+                json=[
+                    {
+                        "id": "run-failed",
+                        "owner_id": "owner-a",
+                        "meeting_id": "meeting-a",
+                        "artifact_id": "artifact-a",
+                        "transcript_id": "transcript-a",
+                        "occurred_at": "2026-11-29T09:00:00Z",
+                        "generated_by": "test-model",
+                        "status": "failed",
+                    }
+                ],
+            )
+        if request.method == "GET" and request.url.path.endswith("/meeting_artifacts"):
+            return httpx.Response(
+                200,
+                json=[
+                    {
+                        "id": "artifact-a",
+                        "meeting_id": "meeting-a",
+                        "owner_id": "owner-a",
+                        "generated_by": "test-model",
+                        "content": {"notes": {"decisions": [{"text": "Retry the decision"}]}},
+                    }
+                ],
+            )
+        if request.url.path.endswith("/rpc/start_memory_ingestion"):
+            return httpx.Response(200, json="run-retry")
+        if request.url.path.endswith("/interaction_timeline"):
+            return httpx.Response(201, json=[{"id": "timeline-retry"}])
+        if request.url.path.endswith("/rpc/ingest_memory_decision"):
+            return httpx.Response(200, json={"decision": {"id": "decision-retry"}, "inserted": True})
+        if request.url.path.endswith("/rpc/finish_memory_ingestion"):
+            return httpx.Response(200, json={"id": "run-retry", "status": "succeeded"})
+        return httpx.Response(404)
+
+    repository, client = make_repository(handler)
+    try:
+        result = repository.retry_memory_ingestion("owner-a", "run-failed")
+    finally:
+        client.close()
+
+    assert result["decisions_considered"] == 1
+    assert result["decisions_inserted"] == 1
+    assert requests[0].url.params["owner_id"] == "eq.owner-a"
+    assert requests[1].url.params["owner_id"] == "eq.owner-a"
+    assert requests[-1].url.path.endswith("/rpc/finish_memory_ingestion")
