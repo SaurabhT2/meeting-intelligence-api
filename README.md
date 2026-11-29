@@ -11,6 +11,7 @@ Shared backend for Transcribe AI web and Android clients, private audio storage,
 - W0.8: optional pyannote speaker diarization and timestamp-to-speaker alignment.
 - W0.9: bounded chunked meeting-notes generation for long recordings, preserving segment timestamps and speaker attribution.
 - W1.2: explicit CORS allow-list for the browser client.
+- P3: evidence-grounded per-meeting and cross-meeting Q&A, saved answers, and a durable local-inference assistant queue with owner-scoped polling.
 
 ## Local development
 
@@ -23,7 +24,7 @@ uvicorn app.main:app --reload
 
 For GPU ASR, install `pip install -e ".[gpu]"`. For optional speaker diarization, install `pip install -e ".[diarization]"` and configure a Hugging Face token with access to the selected pyannote model.
 
-Meeting notes are generated asynchronously by the local PC worker. The API writes a durable job to Supabase; the PC uses its local Ollama instance and saves the resulting notes artifact to the same shared database. Android and web read the saved artifact. The hosted API does not call back into the PC.
+Meeting notes and Phase 3 assistant Q&A are generated asynchronously by the local PC worker. The API writes durable owner-scoped jobs to Supabase; the PC uses its local Ollama instance and saves results to the same shared database. Web, Android and iOS submit assistant jobs and poll the authenticated status endpoint. The hosted API does not call back into the PC and there is no silent cloud-model fallback.
 
 The worker uses `MEETING_NOTES_BASE_URL` and `MEETING_NOTES_MODEL` from its private local configuration. The Windows launcher configures the local WSL-to-Windows Ollama relay automatically. The default model is `qwen2.5:7b`, which must already be installed in Ollama. No Cloudflare tunnel or public Ollama endpoint is required.
 
@@ -35,7 +36,7 @@ The current browser client sends Supabase access tokens explicitly in the `Autho
 
 ## Worker
 
-The Windows PC runs one persistent local agent for both transcription and meeting-notes generation. It reuses the transcription engine under `src/`, downloads audio from the private bucket, and persists transcripts to Supabase. It also polls the durable `meeting_notes_jobs` queue, calls Ollama locally, and atomically writes completed meeting notes to `meeting_artifacts`. A single scheduler processes one inference job at a time to avoid competing for the RTX 3070.
+The Windows PC runs one persistent local agent for transcription, meeting-notes generation, and assistant Q&A. It reuses the transcription engine under `src/`, downloads audio from the private bucket, and persists transcripts to Supabase. It polls the durable `meeting_notes_jobs` and `meeting_assistant_jobs` queues, calls Ollama locally, and writes completed results to Supabase. A round-robin scheduler processes one inference job at a time to avoid competing for the RTX 3070.
 
 For a Windows PC, download the `meeting-workspace-local-agent` artifact from the successful GitHub Actions run, extract the ZIP, and run one command from the extracted folder:
 
@@ -70,4 +71,5 @@ See [docs/api-contracts.md](docs/api-contracts.md) for API contracts, local mode
 - Dedicated Supabase project `Whisper` is active in Mumbai.
 - W0.2–W0.8 schema migrations and W1.0 least-privilege/index migrations are applied to Whisper.
 - Private `meeting-audio` bucket is provisioned and verified.
-- Backend API, CORS origins, service credentials, persistent GPU worker, local notes model, Vercel custom domain, and DNS still require configuration.
+- Phase 3 assistant queue migration is applied to the Whisper test project only; production migration remains unapproved and unapplied.
+- The Git-free Windows GPU worker artifact is built on both `feature/m2-unified-local-agent` and `feature/phase3-conversational-intelligence`; use the Phase 3 artifact to enable local Q&A polling.
