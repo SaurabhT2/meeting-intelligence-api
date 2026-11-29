@@ -4,8 +4,8 @@ from typing import Any
 from uuid import uuid4
 
 from app.core.config import get_settings
-from app.jobs.executive_memory_repository import ExecutiveMemoryRepository
 from app.jobs.commitment_repository import CommitmentRepository
+from app.jobs.executive_memory_repository import ExecutiveMemoryRepository
 from app.jobs.meeting_notes_repository import MeetingNotesJobRepository
 from app.jobs.supabase_repository import SupabaseJobRepository
 from app.services.meeting_notes import MeetingNotesService
@@ -148,7 +148,9 @@ class MeetingNotesWorker:
                                 owner_id=claimed.owner_id,
                                 meeting_id=claimed.meeting_id,
                                 transcript_id=meeting.get("transcript_id"),
-                                occurred_at=meeting.get("started_at") or meeting.get("created_at"),
+                                occurred_at=(
+                                    meeting.get("started_at") or meeting.get("created_at")
+                                ),
                                 notes=notes_payload,
                                 generated_by=model_name,
                                 artifact_id=completed.get("artifact_id") if completed else None,
