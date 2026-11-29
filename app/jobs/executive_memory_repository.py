@@ -207,6 +207,145 @@ class ExecutiveMemoryRepository:
         generated_by: str,
         artifact_id: str | None = None,
     ) -> dict[str, int]:
+        run_id = self._start_memory_ingestion(
+            owner_id, meeting_id, artifact_id, transcript_id, occurred_at, generated_by
+        )
+        try:
+            result = self._ingest_meeting_notes(
+                owner_id,
+                meeting_id,
+                transcript_id,
+                occurred_at,
+                notes,
+                generated_by,
+                artifact_id,
+            )
+        except Exception as exc:
+            if run_id:
+                try:
+                    self._finish_memory_ingestion(owner_id, run_id, "failed", {}, str(exc))
+                except Exception:
+                    pass
+            raise
+        if run_id:
+            self._finish_memory_ingestion(owner_id, run_id, "succeeded", result, None)
+        return result
+
+    def _start_memory_ingestion(
+        self,
+        owner_id: str,
+        meeting_id: str,
+        artifact_id: str | None,
+        transcript_id: str | None,
+        occurred_at: str | None,
+        generated_by: str,
+    ) -> str | None:
+        if not artifact_id:
+            return None
+        result = self._request(
+            "POST",
+            "/rpc/start_memory_ingestion",
+            json={
+                "p_owner_id": owner_id,
+                "p_meeting_id": meeting_id,
+                "p_artifact_id": artifact_id,
+                "p_transcript_id": transcript_id,
+                "p_occurred_at": occurred_at,
+                "p_generated_by": generated_by,
+            },
+        )
+        return str(result) if result else None
+
+    def _finish_memory_ingestion(
+        self,
+        owner_id: str,
+        run_id: str,
+        status: str,
+        result: dict[str, int],
+        error: str | None,
+    ) -> None:
+        self._request(
+            "POST",
+            "/rpc/finish_memory_ingestion",
+            json={
+                "p_owner_id": owner_id,
+                "p_run_id": run_id,
+                "p_status": status,
+                "p_observations_considered": result.get("observations_considered", 0),
+                "p_observations_inserted": result.get("observations_inserted", 0),
+                "p_decisions_considered": result.get("decisions_considered", 0),
+                "p_decisions_inserted": result.get("decisions_inserted", 0),
+                "p_timeline_rows": result.get("timeline_rows", 0),
+                "p_error_code": error[:2000] if error else None,
+            },
+        )
+
+    def list_ingestion_runs(
+        self, owner_id: str, status: str | None = None, limit: int = 50
+    ) -> list[dict[str, Any]]:
+        params: dict[str, str] = {
+            "select": "*",
+            "owner_id": f"eq.{owner_id}",
+            "order": "updated_at.desc",
+            "limit": str(min(max(limit, 1), 100)),
+        }
+        if status:
+            params["status"] = f"eq.{status}"
+        return self._request("GET", "/memory_ingestion_runs", params=params) or []
+
+    def retry_memory_ingestion(self, owner_id: str, run_id: str) -> dict[str, int]:
+        runs = self._request(
+            "GET",
+            "/memory_ingestion_runs",
+            params={
+                "select": "*",
+                "id": f"eq.{run_id}",
+                "owner_id": f"eq.{owner_id}",
+                "limit": "1",
+            },
+        ) or []
+        if not runs:
+            raise ValueError("Memory ingestion run was not found.")
+        run = runs[0]
+        if run.get("status") != "failed":
+            raise ValueError("Only failed memory ingestion runs can be retried.")
+        artifacts = self._request(
+            "GET",
+            "/meeting_artifacts",
+            params={
+                "select": "id,meeting_id,owner_id,content,generated_by",
+                "id": f"eq.{run['artifact_id']}",
+                "owner_id": f"eq.{owner_id}",
+                "limit": "1",
+            },
+        ) or []
+        if not artifacts:
+            raise ValueError("The source meeting artifact is no longer available.")
+        artifact = artifacts[0]
+        content = artifact.get("content") or {}
+        notes = content.get("notes") if isinstance(content, dict) else None
+        if not isinstance(notes, dict):
+            raise ValueError("The source artifact does not contain structured meeting notes.")
+        return self.ingest_meeting_notes(
+            owner_id=owner_id,
+            meeting_id=str(run["meeting_id"]),
+            transcript_id=run.get("transcript_id"),
+            occurred_at=run.get("occurred_at"),
+            notes=notes,
+            generated_by=str(run.get("generated_by") or artifact.get("generated_by") or "unknown"),
+            artifact_id=str(run["artifact_id"]),
+        )
+
+    def _ingest_meeting_notes(
+        self,
+        owner_id: str,
+        meeting_id: str,
+        transcript_id: str | None,
+        occurred_at: str | None,
+        notes: dict[str, Any],
+        generated_by: str,
+        artifact_id: str | None = None,
+    ) -> dict[str, int]:
         from app.services.meeting_memory_ingestion import MeetingMemoryIngestionService
 
         ingestion = MeetingMemoryIngestionService()
