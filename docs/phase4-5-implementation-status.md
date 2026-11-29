@@ -99,7 +99,7 @@ RLS is enabled on the new owner-private tables. Authenticated users receive owne
 - Transactional source-deletion test: deleting a source meeting cascades through its observations, timeline, decisions, revisions, supersession links and ingestion runs.
 - Earlier Commitment Ledger SQL test validated duplicate action-item ingestion, confirmation, carry-forward, due-date preservation, chain links, closure evidence and lifecycle events.
 - All SQL test data was rolled back. The test project currently has zero rows in the new Executive Memory, Decision Ledger, supersession-link and ingestion-run tables. Commitment test rows were also rolled back.
-- Backend GitHub Actions passed Ruff lint, Ruff format and Pytest on the expanded Phase 4 API/repository/test changes (run for commit `af0163e95cc4ee9de918b23ed3b014c718280418`).
+- Backend GitHub Actions passed Ruff lint, Ruff format and Pytest on the expanded Phase 4 API/repository/test changes (run for commit `14554302095acb3f5091df1e2d6aa6f076f70d85`).
 
 ### Web implementation
 
