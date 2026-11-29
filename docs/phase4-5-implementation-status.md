@@ -106,7 +106,7 @@ All repository operations include the authenticated owner ID. The service-role c
 1. Add reviewed entity resolution and link timeline entries to confirmed people, accounts and projects.
 2. Add SQL/RLS integration tests, including cross-account access and source deletion behavior.
 3. Add explicit supersession links and contradiction detection across decisions; the append-only revision ledger is now in place.
-4. Add reviewed entity resolution and link commitment/action-item evidence to confirmed people, accounts and projects.
+4. Add explicit commitment status transitions, reminders and user-reviewed cross-meeting matching.
 5. Add a recoverable ingestion job/status so memory ingestion failures can be retried without regenerating meeting notes.
 
 ## Guardrails
