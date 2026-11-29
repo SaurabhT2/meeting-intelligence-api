@@ -427,3 +427,30 @@ def test_observation_entity_suggestion_requires_a_unique_exact_name_or_alias_mat
     assert "entity_id" not in observations[3]
     assert len(requests) == 2
     assert all(request.url.params["owner_id"] == "eq.owner-a" for request in requests)
+
+
+def test_observation_review_can_clear_a_suggested_entity_link() -> None:
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(
+            200,
+            json=[{"id": "observation-a", "entity_id": None, "review_state": "confirmed"}],
+        )
+
+    repository, client = make_repository(handler)
+    try:
+        result = repository.review_observation(
+            "owner-a",
+            "observation-a",
+            "confirmed",
+            None,
+            clear_entity=True,
+        )
+    finally:
+        client.close()
+
+    assert result is not None
+    assert json.loads(requests[0].content)["entity_id"] is None
+    assert requests[0].url.params["owner_id"] == "eq.owner-a"
