@@ -1,6 +1,5 @@
 """Additional deterministic contract tests mapped to Phase 0-5 acceptance areas."""
 
-from datetime import date
 
 import pytest
 from pydantic import ValidationError
@@ -242,6 +241,3 @@ def test_workflow_compensation_requires_nonblank_reason_and_key():
     assert value.reason == "Reverse duplicate task"
     assert value.idempotency_key == "comp-key-0001"
 
-
-def test_date_fixture_uses_calendar_date_not_timezone_conversion():
-    assert date.fromisoformat("2026-12-05").isoformat() == "2026-12-05"
