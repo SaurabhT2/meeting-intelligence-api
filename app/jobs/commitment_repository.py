@@ -62,7 +62,8 @@ class CommitmentRepository:
         artifact_id: str | None,
         notes: dict[str, Any],
     ) -> dict[str, int]:
-        del transcript_id, artifact_id  # Provenance is meeting_id + evidence offset on action_items.
+        # Provenance is the meeting ID and evidence offset on action_items.
+        del transcript_id, artifact_id
         items = notes.get("action_items") or []
         inserted_count = 0
         for index, item in enumerate(items):
