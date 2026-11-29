@@ -10,18 +10,16 @@ def _repository(responder):
     return CommitmentRepository("https://example.supabase.co", "service-role-test", client)
 
 
-def test_ingest_action_items_creates_suggested_commitment_and_event():
+def test_ingest_action_items_uses_atomic_owner_scoped_rpc():
     calls = []
 
     def responder(request):
         calls.append(request)
-        if request.method == "POST" and request.url.path.endswith("/memory_commitments"):
-            return httpx.Response(
-                201,
-                json=[{"id": "commitment-1"}],
-                request=request,
-            )
-        return httpx.Response(201, json=[], request=request)
+        return httpx.Response(
+            200,
+            json={"created": True, "commitment": {"id": "commitment-1"}},
+            request=request,
+        )
 
     repository = _repository(responder)
     result = repository.ingest_action_items(
@@ -42,24 +40,27 @@ def test_ingest_action_items_creates_suggested_commitment_and_event():
     )
 
     assert result == {"action_items_considered": 1, "commitments_created": 1}
-    inserted = json.loads(calls[0].content)
-    assert inserted["owner_id"] == "owner-1"
-    assert inserted["created_from_meeting_id"] == "meeting-1"
-    assert inserted["last_seen_meeting_id"] == "meeting-1"
-    assert inserted["due_date"] == "2026-12-05"
-    assert inserted["review_state"] == "suggested"
-    assert inserted["status"] == "open"
-    event = json.loads(calls[1].content)
-    assert event["event_type"] == "suggested"
-    assert event["commitment_id"] == "commitment-1"
+    assert len(calls) == 1
+    assert calls[0].url.path.endswith("/rpc/ingest_memory_commitment")
+    payload = json.loads(calls[0].content)
+    assert payload["p_owner_id"] == "owner-1"
+    assert payload["p_meeting_id"] == "meeting-1"
+    assert payload["p_transcript_id"] == "transcript-1"
+    assert payload["p_artifact_id"] == "artifact-1"
+    assert payload["p_due_date"] == "2026-12-05"
+    assert payload["p_description"] == "Send the revised proposal"
 
 
-def test_ingest_action_items_ignores_duplicate_source_key():
+def test_ingest_action_items_counts_existing_source_key_as_duplicate():
     calls = []
 
     def responder(request):
         calls.append(request)
-        return httpx.Response(201, json=[], request=request)
+        return httpx.Response(
+            200,
+            json={"created": False, "commitment": {"id": "commitment-1"}},
+            request=request,
+        )
 
     repository = _repository(responder)
     result = repository.ingest_action_items(
@@ -72,7 +73,7 @@ def test_ingest_action_items_ignores_duplicate_source_key():
 
     assert result == {"action_items_considered": 1, "commitments_created": 0}
     assert len(calls) == 1
-    assert calls[0].url.params["on_conflict"] == "owner_id,source_action_key"
+    assert calls[0].url.path.endswith("/rpc/ingest_memory_commitment")
 
 
 def test_carry_forward_calls_atomic_owner_scoped_rpc():
