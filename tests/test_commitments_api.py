@@ -29,8 +29,6 @@ def test_commitment_close_requires_evidence() -> None:
 
 
 def test_commitment_carry_forward_does_not_change_due_date_by_default() -> None:
-    payload = CommitmentCarryForwardRequest(
-        meeting_id="00000000-0000-0000-0000-000000000002"
-    )
+    payload = CommitmentCarryForwardRequest(meeting_id="00000000-0000-0000-0000-000000000002")
     assert payload.update_due_date is False
     assert payload.due_date is None
