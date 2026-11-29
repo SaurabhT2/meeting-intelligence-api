@@ -59,6 +59,11 @@ class FakeLibraryRepository:
             "updated_at": "2026-11-29T00:00:00Z",
         }
 
+    def get_audio_object_path(self, owner_id, meeting_id):
+        assert owner_id == OWNER
+        assert meeting_id == MEETING
+        return "owner/audio.mp4"
+
     def search(
         self,
         owner_id,
@@ -267,5 +272,46 @@ def test_library_search_accepts_date_meeting_and_speaker_filters(monkeypatch):
             headers={"Authorization": "Bearer test-token"},
         )
         assert response.status_code == 200
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_meeting_audio_download_uses_short_lived_signed_url(monkeypatch):
+    _auth(monkeypatch)
+
+    class FakeStorage:
+        def __init__(self, supabase_url, service_role_key, bucket):
+            assert bucket == "meeting-audio"
+
+        def create_signed_download_url(self, object_path, expires_in_seconds):
+            assert object_path == "owner/audio.mp4"
+            assert expires_in_seconds == 900
+            return {
+                "signed_url": "https://storage.example/signed/audio.mp4",
+                "expires_in_seconds": 900,
+            }
+
+    monkeypatch.setattr(library, "SupabaseStorage", FakeStorage)
+    monkeypatch.setattr(
+        library,
+        "get_settings",
+        lambda: type(
+            "Settings",
+            (),
+            {
+                "supabase_url": "https://supabase.example",
+                "supabase_service_role_key": "service-role",
+                "audio_storage_bucket": "meeting-audio",
+            },
+        )(),
+    )
+    try:
+        response = client.get(
+            f"/api/v1/library/meetings/{MEETING}/audio",
+            headers={"Authorization": "Bearer test-token"},
+        )
+        assert response.status_code == 200
+        assert response.json()["expires_in_seconds"] == 900
+        assert response.json()["url"] == "https://storage.example/signed/audio.mp4"
     finally:
         app.dependency_overrides.clear()
