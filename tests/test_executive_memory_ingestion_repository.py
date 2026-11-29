@@ -15,7 +15,9 @@ def test_ingest_meeting_notes_uses_owner_scoped_idempotent_writes() -> None:
         if request.url.path.endswith("/interaction_timeline"):
             return httpx.Response(201, json=[{"id": "timeline-1"}])
         if request.url.path.endswith("/rpc/ingest_memory_decision"):
-            return httpx.Response(200, json={"decision": {"id": "decision-1"}, "inserted": True})
+            return httpx.Response(
+                200, json={"decision": {"id": "decision-1"}, "inserted": True}
+            )
         return httpx.Response(404)
 
     client = httpx.Client(
