@@ -71,3 +71,10 @@ def test_memory_alias_listing_requires_authentication() -> None:
 
 def test_memory_export_requires_authentication() -> None:
     assert client.get("/api/v1/memory/export").status_code == 401
+
+
+def test_meeting_preparation_requires_authentication() -> None:
+    response = client.get(
+        "/api/v1/memory/meeting-prep?entity_id=00000000-0000-0000-0000-000000000001"
+    )
+    assert response.status_code == 401
