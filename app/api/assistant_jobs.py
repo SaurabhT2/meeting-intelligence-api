@@ -59,8 +59,9 @@ def enqueue_meeting_assistant_job(
             raise HTTPException(
                 status_code=503, detail={"code": "DURABLE_SYNC_STORE_REQUIRED"}
             )
-        candidates = [str(row["meeting_id"]) for row in matches]
-        candidates.extend(durable.list_meeting_ids(account.user_id, limit=20))
+        lexical_ids = list(dict.fromkeys(str(row["meeting_id"]) for row in matches))
+        recent_ids = durable.list_meeting_ids(account.user_id, limit=20)
+        candidates = lexical_ids[:10] + recent_ids[:10] + lexical_ids[10:] + recent_ids[10:]
         meeting_ids = list(dict.fromkeys(candidates))[:20]
 
     if not meeting_ids:
