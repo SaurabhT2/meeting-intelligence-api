@@ -284,3 +284,79 @@ class ExecutiveMemoryRepository:
         return self._request(
             "GET", "/interaction_timeline", params=params
         ) or []
+
+    def list_decisions(
+        self, owner_id: str, status: str | None = None, limit: int = 100
+    ) -> list[dict[str, Any]]:
+        params: dict[str, str] = {
+            "select": "*",
+            "owner_id": f"eq.{owner_id}",
+            "order": "updated_at.desc",
+            "limit": str(min(max(limit, 1), 200)),
+        }
+        if status:
+            params["status"] = f"eq.{status}"
+        return self._request("GET", "/memory_decisions", params=params) or []
+
+    def get_decision(
+        self, owner_id: str, decision_id: str
+    ) -> dict[str, Any] | None:
+        rows = self._request(
+            "GET", "/memory_decisions",
+            params={
+                "select": "*", "id": f"eq.{decision_id}",
+                "owner_id": f"eq.{owner_id}", "limit": "1",
+            },
+        ) or []
+        return rows[0] if rows else None
+
+    def list_decision_revisions(
+        self, owner_id: str, decision_id: str
+    ) -> list[dict[str, Any]]:
+        return self._request(
+            "GET", "/memory_decision_revisions",
+            params={
+                "select": "*", "decision_id": f"eq.{decision_id}",
+                "owner_id": f"eq.{owner_id}", "order": "revision_number.asc",
+                "limit": "200",
+            },
+        ) or []
+
+    def create_decision(self, owner_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+        rpc_payload = {
+            "p_owner_id": owner_id,
+            "p_title": payload["title"],
+            "p_decision_text": payload["decision_text"],
+            "p_status": payload.get("status", "proposed"),
+            "p_entity_id": payload.get("entity_id"),
+            "p_source_meeting_id": payload.get("source_meeting_id"),
+            "p_source_transcript_id": payload.get("source_transcript_id"),
+            "p_evidence_start_seconds": payload.get("evidence_start_seconds"),
+            "p_evidence_end_seconds": payload.get("evidence_end_seconds"),
+            "p_change_note": payload.get("change_note"),
+        }
+        result = self._request("POST", "/rpc/create_memory_decision", json=rpc_payload)
+        if not isinstance(result, dict) or not result.get("id"):
+            raise RuntimeError("The decision ledger did not return the created decision.")
+        return result
+
+    def append_decision_revision(
+        self, owner_id: str, decision_id: str, payload: dict[str, Any]
+    ) -> dict[str, Any] | None:
+        rpc_payload = {
+            "p_owner_id": owner_id,
+            "p_decision_id": decision_id,
+            "p_expected_revision": payload["expected_revision"],
+            "p_title": payload.get("title"),
+            "p_decision_text": payload.get("decision_text"),
+            "p_status": payload.get("status"),
+            "p_change_note": payload.get("change_note"),
+            "p_source_meeting_id": payload.get("source_meeting_id"),
+            "p_source_transcript_id": payload.get("source_transcript_id"),
+            "p_evidence_start_seconds": payload.get("evidence_start_seconds"),
+            "p_evidence_end_seconds": payload.get("evidence_end_seconds"),
+        }
+        result = self._request(
+            "POST", "/rpc/append_memory_decision_revision", json=rpc_payload
+        )
+        return result if isinstance(result, dict) and result.get("id") else None
