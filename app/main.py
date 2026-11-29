@@ -11,6 +11,7 @@ from app.api import (
     health,
     integrations,
     library,
+    locations,
     mcp,
     meeting_assistant,
     meetings,
@@ -55,6 +56,7 @@ def create_app() -> FastAPI:
         prefix=f"{settings.api_v1_prefix}/assistant",
     )
     application.include_router(library.router, prefix=f"{settings.api_v1_prefix}/library")
+    application.include_router(locations.router, prefix=f"{settings.api_v1_prefix}/locations")
     application.include_router(
         notes_templates.router,
         prefix=f"{settings.api_v1_prefix}/notes/templates",
