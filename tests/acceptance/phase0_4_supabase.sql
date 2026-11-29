@@ -83,9 +83,9 @@ begin
   insert into public.transcripts(meeting_id,owner_id,content,source,is_final,language)
   values(v_meeting_1,v_owner,
     'We agreed to deliver the revised proposal by 15 December. Alex owns the action.',
-    'android',true,'en');
+    'manual_import',true,'en');
   insert into public.meeting_artifacts(meeting_id,owner_id,artifact_type,content,generated_by)
-  values(v_meeting_1,v_owner,'meeting_notes',
+  values(v_meeting_1,v_owner,'summary',
     '{"summary":"Proposal delivery agreed","action_items":[{"text":"Deliver revised proposal","owner":"Alex","due_date":"2026-12-15"}]}'::jsonb,
     'acceptance-suite');
   select count(*) into v_count from public.transcripts
@@ -98,9 +98,9 @@ begin
   -- P2: personal workspace metadata persistence.
   insert into public.meeting_folders(owner_id,name) values(v_owner,'AT Acceptance Folder');
   insert into public.meeting_tags(owner_id,name,color) values(v_owner,'AT Acceptance Tag','#334155');
-  insert into public.meeting_marks(owner_id,meeting_id,mark_type,label,position_seconds)
+  insert into public.meeting_marks(owner_id,meeting_id,kind,label,start_seconds)
   values(v_owner,v_meeting_1,'bookmark','Decision point',42.5);
-  insert into public.meeting_human_notes(owner_id,meeting_id,content,position_seconds)
+  insert into public.meeting_human_notes(owner_id,meeting_id,body,start_seconds)
   values(v_owner,v_meeting_1,'Confirm proposal delivery date.',48.0);
   select count(*) into v_count from public.meeting_marks
    where owner_id=v_owner and meeting_id=v_meeting_1 and label='Decision point';
