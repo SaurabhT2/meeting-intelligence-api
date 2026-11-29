@@ -28,6 +28,9 @@ from app.schemas.library import (
     TranscriptUpdateResponse,
 )
 
+from app.storage.supabase import SupabaseStorage
+
+
 router = APIRouter(tags=["library"])
 account_dependency = Depends(get_current_account)
 
