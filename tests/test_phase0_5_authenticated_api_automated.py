@@ -1,8 +1,9 @@
 """Authenticated API behavior tests using isolated in-memory repository doubles."""
 
 from datetime import UTC, datetime
-from fastapi.testclient import TestClient
+
 import pytest
+from fastapi.testclient import TestClient
 
 from app.api import dependencies
 from app.api.commitments import get_commitment_repository
