@@ -414,6 +414,65 @@ class ExecutiveMemoryRepository:
             artifact_id=str(run["artifact_id"]),
         )
 
+    def _suggest_observation_entities(
+        self, owner_id: str, observations: list[dict[str, Any]]
+    ) -> None:
+        if not observations:
+            return
+        entities = (
+            self._request(
+                "GET",
+                "/memory_entities",
+                params={
+                    "select": "id,canonical_name",
+                    "owner_id": f"eq.{owner_id}",
+                    "lifecycle_state": "eq.active",
+                    "limit": "500",
+                },
+            )
+            or []
+        )
+        aliases = (
+            self._request(
+                "GET",
+                "/memory_entity_aliases",
+                params={
+                    "select": "entity_id,alias",
+                    "owner_id": f"eq.{owner_id}",
+                    "limit": "1000",
+                },
+            )
+            or []
+        )
+        names_by_entity: dict[str, set[str]] = {}
+        for entity in entities:
+            names_by_entity.setdefault(str(entity["id"]), set()).add(
+                str(entity.get("canonical_name") or "")
+            )
+        for alias in aliases:
+            entity_id = str(alias.get("entity_id") or "")
+            if entity_id in names_by_entity:
+                names_by_entity[entity_id].add(str(alias.get("alias") or ""))
+        candidates = [
+            (entity_id, name.strip())
+            for entity_id, names in names_by_entity.items()
+            for name in names
+            if len(name.strip()) >= 4
+        ]
+        for observation in observations:
+            content = str(observation.get("content") or "")
+            matches = {
+                entity_id
+                for entity_id, name in candidates
+                if re.search(
+                    rf"(?<![\\w]){re.escape(name)}(?![\\w])",
+                    content,
+                    flags=re.IGNORECASE,
+                )
+            }
+            if len(matches) == 1:
+                observation["entity_id"] = matches.pop()
+
     def _ingest_meeting_notes(
         self,
         owner_id: str,
@@ -428,6 +487,7 @@ class ExecutiveMemoryRepository:
 
         ingestion = MeetingMemoryIngestionService()
         observations = ingestion.build_observations(meeting_id, transcript_id, notes, generated_by)
+        self._suggest_observation_entities(owner_id, observations)
         inserted = (
             self._request(
                 "POST",
