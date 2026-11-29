@@ -120,7 +120,7 @@ def get_my_actions(
     repository: Annotated[WorkflowRepository, Depends(require_repository)],
     limit: int = Query(default=100, ge=1, le=200),
 ) -> dict:
-    from datetime import datetime
+    from datetime import date, datetime
     from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
     preferences = repository.get_notification_preferences(account.user_id)
