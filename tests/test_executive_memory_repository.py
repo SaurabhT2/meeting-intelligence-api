@@ -86,3 +86,45 @@ def test_review_observation_filters_by_owner_and_preserves_source_record() -> No
     assert requests[0].url.params["id"] == f"eq.{expected['id']}"
     assert requests[0].url.params["owner_id"] == "eq.owner-a"
     assert "content" not in json.loads(requests[0].content)
+
+
+def test_confirmed_observation_links_its_timeline_to_selected_entity() -> None:
+    requests: list[httpx.Request] = []
+    observation = {
+        "id": "observation-1",
+        "owner_id": "owner-a",
+        "source_meeting_id": "meeting-a",
+        "entity_id": "entity-a",
+        "review_state": "confirmed",
+    }
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        if request.method == "PATCH" and request.url.path.endswith("/memory_observations"):
+            return httpx.Response(200, json=[observation])
+        if request.method == "GET" and request.url.path.endswith("/interaction_timeline"):
+            return httpx.Response(200, json=[{"id": "timeline-a"}])
+        if request.method == "POST" and request.url.path.endswith("/interaction_timeline_entities"):
+            return httpx.Response(201)
+        return httpx.Response(404)
+
+    repository, client = make_repository(handler)
+    try:
+        result = repository.review_observation(
+            "owner-a", "observation-1", "confirmed", None, "entity-a"
+        )
+    finally:
+        client.close()
+
+    assert result == observation
+    assert len(requests) == 3
+    assert requests[0].url.params["owner_id"] == "eq.owner-a"
+    assert json.loads(requests[0].content)["entity_id"] == "entity-a"
+    assert requests[1].url.params["meeting_id"] == "eq.meeting-a"
+    assert requests[2].url.path.endswith("/interaction_timeline_entities")
+    assert json.loads(requests[2].content) == {
+        "owner_id": "owner-a",
+        "timeline_id": "timeline-a",
+        "entity_id": "entity-a",
+    }
+
