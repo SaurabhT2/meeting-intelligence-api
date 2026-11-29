@@ -6,8 +6,8 @@ Run from the API repository root:
 
 Optional integrations:
     SUPABASE_DB_URL  Non-production Supabase PostgreSQL connection string.
-    ANDROID_REPO     Android checkout; runs unit and connected instrumentation tests.
-    WEB_REPO         Web checkout; runs its test:e2e script when present.
+    ANDROID_REPO     Android checkout; defaults to a sibling checkout.
+    WEB_REPO         Web checkout; defaults to a sibling checkout.
 
 The runner never deploys or prints credentials. SQL fixtures are rolled back.
 """
@@ -28,12 +28,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SQL_SUITE = ROOT / "tests" / "acceptance" / "phase0_4_supabase.sql"
 
 
-def result(
-    name: str,
-    status: str,
-    detail: str,
-    duration: float = 0,
-) -> dict[str, Any]:
+def result(name: str, status: str, detail: str, duration: float = 0) -> dict[str, Any]:
     return {
         "name": name,
         "status": status,
@@ -50,17 +45,12 @@ def run_check(
     show_command: bool = True,
 ) -> dict[str, Any]:
     started = time.monotonic()
-    print(f"
-=== {name} ===", flush=True)
+    print(f"\n=== {name} ===", flush=True)
     if show_command:
         print("$ " + " ".join(command), flush=True)
     try:
         completed = subprocess.run(
-            command,
-            cwd=cwd,
-            text=True,
-            check=False,
-            timeout=timeout,
+            command, cwd=cwd, text=True, check=False, timeout=timeout
         )
         status = "passed" if completed.returncode == 0 else "failed"
         detail = f"exit_code={completed.returncode}"
@@ -77,14 +67,18 @@ def run_database_check(required: bool) -> dict[str, Any]:
     db_url = os.environ.get("SUPABASE_DB_URL", "").strip()
     psql = shutil.which("psql")
     if not db_url or not psql:
-        detail = "Requires SUPABASE_DB_URL and the psql client."
         status = "failed" if required else "blocked"
-        return result("Supabase P0-P4 database acceptance", status, detail)
+        return result(
+            "Supabase P0-P4 database acceptance",
+            status,
+            "Requires SUPABASE_DB_URL and the psql client.",
+        )
     return run_check(
         "Supabase P0-P4 database acceptance",
         [psql, db_url, "-X", "-v", "ON_ERROR_STOP=1", "-f", str(SQL_SUITE)],
         ROOT,
         timeout=300,
+        show_command=False,
     )
 
 
@@ -92,20 +86,11 @@ def run_android_checks(required: bool) -> list[dict[str, Any]]:
     repo_value = os.environ.get(
         "ANDROID_REPO", str(ROOT.parent / "voice-transcriber-android")
     ).strip()
-    if not repo_value:
-        status = "failed" if required else "blocked"
-        return [
-            result(
-                "Android emulator instrumentation",
-                status,
-                "ANDROID_REPO is not configured.",
-            )
-        ]
-
     repo = Path(repo_value).resolve()
     wrapper = repo / ("gradlew.bat" if os.name == "nt" else "gradlew")
     if not wrapper.is_file():
-        return [result("Android tests", "failed", f"Gradle wrapper not found in {repo}.")]
+        status = "failed" if required else "blocked"
+        return [result("Android tests", status, "Android checkout or Gradle wrapper missing.")]
 
     checks = [
         run_check("Android unit tests", [str(wrapper), "testDebugUnitTest"], repo, 2400)
@@ -114,15 +99,11 @@ def run_android_checks(required: bool) -> list[dict[str, Any]]:
     devices = ""
     if adb:
         probe = subprocess.run(
-            [adb, "devices"],
-            text=True,
-            capture_output=True,
-            check=False,
+            [adb, "devices"], text=True, capture_output=True, check=False
         )
         devices = probe.stdout
-    emulator_ready = adb and any(
-        line.rstrip().endswith("\tdevice")
-        for line in devices.splitlines()[1:]
+    emulator_ready = bool(adb) and any(
+        line.rstrip().endswith("\tdevice") for line in devices.splitlines()[1:]
     )
     if emulator_ready:
         checks.append(
@@ -149,23 +130,16 @@ def run_web_checks(required: bool) -> dict[str, Any]:
     repo_value = os.environ.get(
         "WEB_REPO", str(ROOT.parent / "whisper-platform-web")
     ).strip()
-    if not repo_value:
-        status = "failed" if required else "blocked"
-        return result("Web browser E2E", status, "WEB_REPO is not configured.")
-
     repo = Path(repo_value).resolve()
     package_file = repo / "package.json"
     if not package_file.is_file():
-        return result("Web browser E2E", "failed", "Web package.json was not found.")
+        status = "failed" if required else "blocked"
+        return result("Web browser E2E", status, "Web checkout or package.json missing.")
 
     package = json.loads(package_file.read_text(encoding="utf-8"))
     if "test:e2e" not in package.get("scripts", {}):
         status = "failed" if required else "blocked"
-        return result(
-            "Web browser E2E",
-            status,
-            "The Web repository does not yet define a test:e2e script.",
-        )
+        return result("Web browser E2E", status, "Web test:e2e script is not configured.")
     npm = shutil.which("npm")
     if not npm:
         return result("Web browser E2E", "failed", "npm is unavailable.")
@@ -208,10 +182,8 @@ def main() -> int:
     }
     report_path = (ROOT / args.report).resolve()
     report_path.parent.mkdir(parents=True, exist_ok=True)
-    report_path.write_text(json.dumps(report, indent=2) + "
-", encoding="utf-8")
-    print("
-=== Acceptance summary ===")
+    report_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    print("\n=== Acceptance summary ===")
     print(json.dumps(summary, indent=2))
     print(f"Report: {report_path}")
     return 1 if summary["failed"] else 0
