@@ -198,6 +198,7 @@ def update_meeting_transcript(
         updated_at=row["updated_at"],
     )
 
+
 @router.get("/search", response_model=list[MeetingSearchResult])
 def search_meetings(
     account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
@@ -251,6 +252,7 @@ def get_meeting_audio_download(
         url=result["signed_url"],
         expires_in_seconds=result["expires_in_seconds"],
     )
+
 
 @router.get("/meetings/{meeting_id}/marks", response_model=list[MeetingMark])
 def list_meeting_marks(
@@ -341,8 +343,6 @@ def list_actions(
     status_filter: str | None = Query(
         default=None, alias="status", pattern="^(open|done|dropped)$"
     ),
-    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
-    repository: Annotated[LibraryRepository | None, Depends(get_library_repository)],
 ) -> list[ActionItem]:
     rows = require_library(repository).list_actions(account.user_id, status_filter)
     return [ActionItem(**row) for row in rows]
