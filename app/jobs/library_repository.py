@@ -147,7 +147,9 @@ class LibraryRepository:
         )
         return bool(rows)
 
-    def update_transcript(self, owner_id: str, meeting_id: str, content: str) -> dict[str, Any] | None:
+    def update_transcript(
+        self, owner_id: str, meeting_id: str, content: str
+    ) -> dict[str, Any] | None:
         transcripts = self._request(
             "GET",
             "/transcripts",
