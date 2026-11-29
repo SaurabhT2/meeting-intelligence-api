@@ -34,3 +34,8 @@ def test_corrected_observation_requires_replacement_content() -> None:
     except ValueError:
         return
     raise AssertionError("Corrected observation must include replacement content.")
+
+
+def test_executive_memory_search_and_briefing_require_authentication() -> None:
+    assert client.get("/api/v1/memory/search?q=launch").status_code == 401
+    assert client.get("/api/v1/memory/briefing").status_code == 401
