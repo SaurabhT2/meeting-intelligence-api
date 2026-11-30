@@ -28,6 +28,11 @@ class Settings(BaseSettings):
     live_chunk_retention_hours: int = 24
     live_chunk_orphan_retention_hours: int = 24
     live_chunk_cleanup_interval_seconds: int = 3600
+    feature_live_transcription_enabled: bool = True
+    feature_shared_gpu_transcription_enabled: bool = True
+    feature_meeting_notes_enabled: bool = True
+    feature_meeting_assistant_enabled: bool = False
+    feature_cloud_inference_enabled: bool = False
     whisper_model_size: str = "medium"
     whisper_device: Literal["cuda", "cpu"] = "cuda"
     whisper_compute_type: str = "int8_float16"
