@@ -79,6 +79,7 @@ def test_account_endpoint_returns_verified_identity(monkeypatch) -> None:
         "email": "test@example.com",
     }
 
+
 def test_account_endpoint_rejects_malformed_bearer_token(monkeypatch) -> None:
     from jwt import InvalidTokenError
 
