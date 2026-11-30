@@ -48,7 +48,7 @@ A common branch name does not imply identical commit histories. Record the exact
 | P0-03 | Migrations, RLS and storage policies | Partial | Two-user meeting/live-session owner isolation, chunk insert/close transition, Storage prefix and service-only queue tests pass transactionally; historical live-transcription migration source reconstructed; complete signed-URL HTTP expiry/wrong-owner and clean-database bootstrap tests | API, Supabase |
 | P0-04 | Offline recording and upload recovery | Partial | Offline audio upload recovery and interruption testing | Android, API |
 | P0-05 | GPU worker processing and recovery | Partial | Existing transcription leases plus new live-chunk lease renewal/recovery are implemented; verify long-running GPU inference, expired-lease recovery and interactive concurrency on the target workstation | API, local worker |
-| P0-06 | Production API configuration | Partial | Production API configuration and release-client verification | API, Web, Android, iOS |
+| P0-06 | Production API configuration | Partial | Vercel integration remains disconnected; no non-Vercel production API host has been approved; use a local/test API for Phase 0 and verify all release-client configs before shipping | API, Web, Android, iOS |
 | P0-07 | PC/GPU agent online-offline status | Partial | API runner publishes independent multi-instance heartbeats; Whisper test DB table and least-privilege grants are applied; Web/iOS banners poll the API; Android banner is now wired with parser tests; verify live PostgREST service-role calls, heartbeat freshness and client acceptance on devices/browsers | API, local worker, clients |
 | P0-08 | Processing progress and job visibility | Partial | Consistent progress visibility on all clients | API, Android, Web, iOS |
 | P0-09 | Structured error reporting | Partial | Actionable cross-client errors and recovery validation | API, all clients |
@@ -58,7 +58,7 @@ A common branch name does not imply identical commit histories. Record the exact
 | P0-13 | Document processing data flows | Partial | Added `docs/phase0-data-flows-and-privacy.md` covering local, shared-GPU, live-chunk, notes and cloud-routing boundaries; still reconcile each flow with runtime code and verify retention/deletion behavior | All repositories |
 | P0-14 | Privacy copy matches processing | Partial | Android README now discloses live-chunk upload, unverified deletion and configured notes endpoint; verify in-app consent/copy and equivalent Web/iOS disclosures against the data-flow matrix | Android, Web, API, iOS |
 | P0-15 | Feature flags and release configuration | Partial | Added typed API feature-flags endpoint and env-controlled release switches (cloud inference off by default); wire flags into Android/Web/iOS controls and validate release build configuration | API, all clients |
-| P0-16 | Record Phase 0 decisions | Partial | Close hosting, cloud model, language benchmark, template, iOS parity and legal decisions | Product, all repositories |
+| P0-16 | Record Phase 0 decisions | Partial | Added `docs/phase0-owner-decisions.md` with recommended defaults; owner approval required for product direction, live beta, templates, cloud opt-in, languages, iOS parity, API hosting, legal/biometric boundaries and retention | Product, all repositories |
 | P0-17 | Documentation matches code | Partial | Android README NDK requirement corrected to CI's NDK 28.0.13004108; add/verify live and notes API contract docs, production API config, and cross-repository build/config consistency | All repositories |
 | P0-18 | Scheduler v2 and VRAM measurement | Partial | Added strict queue order (live → interactive Q&A → notes → batch transcription), single-permit serialized inference scheduler and a no-cost NVIDIA VRAM sampling script; run large-v3 + Ollama measurements on the target GPU and record headroom | API, local worker |
 | P0-19 | Server-side live-chunk retention | Pending | Automated completed-session/orphan cleanup and retention verification | API, Supabase |
@@ -86,6 +86,11 @@ A common branch name does not imply identical commit histories. Record the exact
 - Added repository, worker, AAC validation and scheduler unit tests. These tests have been committed but have **not yet been executed**; no CI pass is claimed.
 - Added `scripts/measure_gpu_vram.py` and `docs/phase0-scheduler-vram.md` to capture total and per-process VRAM while large-v3 and Ollama are loaded. Actual target-workstation measurements remain outstanding.
 - P0-02, P0-05 and P0-18 remain **Partial** until integration tests and hardware measurements pass.
+
+### P0-16 — owner decision register
+
+- Added `docs/phase0-owner-decisions.md` with recommended defaults for self-hosted/small-team first, live transcription beta, curated templates, explicit cloud opt-in, English/Hindi/Marathi/Hinglish benchmarks, iOS parity, non-Vercel API hosting, consent/biometric limits and 24-hour live-audio retention.
+- These are proposals only. P0-16 remains Partial until the owner approves or changes them. Cloud inference and retention remain disabled by default; no production API endpoint is selected.
 
 ### P0-15 — release feature flags
 
