@@ -35,7 +35,12 @@ class LiveChunkRetentionRepository:
             return None
         return response.json()
 
-    def closed_sessions_before(self, cutoff: datetime, limit: int = 100) -> list[dict[str, str]]:
+    def closed_sessions_before(
+        self,
+        cutoff: datetime,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> list[dict[str, str]]:
         rows = self._request(
             "GET",
             "/live_sessions",
@@ -45,26 +50,33 @@ class LiveChunkRetentionRepository:
                 "closed_at": f"lt.{cutoff.astimezone(UTC).isoformat()}",
                 "order": "closed_at.asc",
                 "limit": str(limit),
+                "offset": str(offset),
             },
         )
         return rows or []
 
     def terminal_chunk_paths(self, session_id: str) -> list[str] | None:
-        rows = self._request(
-            "GET",
-            "/live_chunks",
-            params={
-                "select": "audio_object_path,status",
-                "session_id": f"eq.{session_id}",
-                "order": "chunk_index.asc",
-                "limit": "1000",
-            },
-        )
-        if not rows:
-            return None
-        if any(row["status"] not in {"succeeded", "failed"} for row in rows):
-            return None
-        return [row["audio_object_path"] for row in rows]
+        paths: list[str] = []
+        offset = 0
+        while True:
+            rows = self._request(
+                "GET",
+                "/live_chunks",
+                params={
+                    "select": "audio_object_path,status",
+                    "session_id": f"eq.{session_id}",
+                    "order": "chunk_index.asc",
+                    "limit": "1000",
+                    "offset": str(offset),
+                },
+            ) or []
+            if any(row["status"] not in {"succeeded", "failed"} for row in rows):
+                return None
+            paths.extend(row["audio_object_path"] for row in rows)
+            if len(rows) < 1000:
+                break
+            offset += len(rows)
+        return paths or None
 
     def has_chunk_record(self, object_path: str) -> bool:
         rows = self._request(
