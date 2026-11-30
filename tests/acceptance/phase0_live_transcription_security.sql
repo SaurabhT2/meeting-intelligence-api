@@ -275,6 +275,7 @@ declare
     v_transcript_id uuid;
     v_marked_session_id uuid;
     v_persisted_transcript_id uuid;
+    v_marker_timestamp timestamptz;
 begin
     if has_column_privilege(
         'authenticated', 'public.live_sessions', 'final_transcript_id', 'UPDATE'
@@ -324,6 +325,19 @@ begin
       from public.mark_live_session_final_transcript(v_session_id, v_transcript_id);
     if v_marked_session_id <> v_session_id then
         raise exception 'AT-P0-RETENTION-004: repeated final transcript marker was not idempotent';
+    end if;
+
+    -- A user may later delete the final transcript. The FK clears the reference,
+    -- while the timestamp remains as evidence; retention must then fail closed.
+    delete from public.transcripts where id = v_transcript_id;
+
+    select final_transcript_id, final_transcript_marked_at
+      into v_persisted_transcript_id, v_marker_timestamp
+      from public.live_sessions
+     where id = v_session_id;
+
+    if v_persisted_transcript_id is not null or v_marker_timestamp is null then
+        raise exception 'AT-P0-RETENTION-005: transcript deletion did not invalidate the retention marker safely';
     end if;
 end
 $phase0_retention_marker$;
