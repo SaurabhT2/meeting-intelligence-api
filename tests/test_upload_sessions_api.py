@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from fastapi.testclient import TestClient
 
@@ -7,7 +7,7 @@ from app.api.transcriptions import get_job_repository, get_storage
 from app.jobs.supabase_repository import SupabaseJobRepository
 from app.main import app
 from app.schemas.account import AuthenticatedAccount
-from app.schemas.transcription import TranscriptionJob, TranscriptionSource, TranscriptionStatus
+from app.schemas.transcription import TranscriptionJob, TranscriptionStatus
 
 client = TestClient(app)
 
@@ -22,7 +22,7 @@ class FakeSupabaseJobRepository(SupabaseJobRepository):
         key = (owner_id, idempotency_key)
         if idempotency_key and key in self.jobs:
             return self.jobs[key]
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         job = TranscriptionJob(
             job_id=f"job-{self.next_id}",
             status=TranscriptionStatus.UPLOAD_PENDING,
