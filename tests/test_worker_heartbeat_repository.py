@@ -82,6 +82,44 @@ def test_get_status_marks_stale_heartbeat_offline() -> None:
     assert result["last_seen_at"] == last_seen
 
 
+def test_get_status_keeps_worker_online_when_another_instance_shuts_down() -> None:
+    fresh_online = datetime.now(UTC).isoformat()
+    newer_offline = (datetime.now(UTC) + timedelta(seconds=1)).isoformat()
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.params["order"] == "last_seen_at.desc"
+        assert "limit" not in request.url.params
+        return httpx.Response(
+            200,
+            json=[
+                {"status": "offline", "last_seen_at": newer_offline},
+                {"status": "online", "last_seen_at": fresh_online},
+            ],
+        )
+
+    result = make_repository(handler).get_status(45)
+
+    assert result == {"status": "online", "last_seen_at": fresh_online}
+
+
+def test_get_status_is_offline_when_no_instance_is_fresh_and_online() -> None:
+    older_online = (datetime.now(UTC) - timedelta(minutes=5)).isoformat()
+    latest_offline = (datetime.now(UTC) - timedelta(minutes=1)).isoformat()
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json=[
+                {"status": "offline", "last_seen_at": latest_offline},
+                {"status": "online", "last_seen_at": older_online},
+            ],
+        )
+
+    result = make_repository(handler).get_status(45)
+
+    assert result == {"status": "offline", "last_seen_at": latest_offline}
+
+
 def test_get_status_rejects_non_positive_stale_threshold() -> None:
     repository = make_repository(lambda _request: httpx.Response(200, json=[]))
 
