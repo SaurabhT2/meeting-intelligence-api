@@ -138,7 +138,10 @@ jobs:
       - name: Verify signed upload URL contract
         run: |
           eval "$(supabase status -o env)"
-          SUPABASE_URL="$API_URL" SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY" python scripts/accept_signed_upload_expiry.py
+          SUPABASE_URL="${API_URL:-${SUPABASE_URL:-}}"
+          SUPABASE_SERVICE_ROLE_KEY="${SERVICE_ROLE_KEY:-${SUPABASE_SERVICE_ROLE_KEY:-${SECRET_KEY:-}}}"
+          export SUPABASE_URL SUPABASE_SERVICE_ROLE_KEY
+          python scripts/accept_signed_upload_expiry.py
       - name: Stop local Supabase
         if: always()
         run: supabase stop --no-backup || true
