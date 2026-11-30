@@ -55,11 +55,11 @@ A common branch name does not imply identical commit histories. Record the exact
 | P0-10 | Android CI, lint, unit tests, APK and alignment | Implemented | Run final Phase 0 acceptance and instrumentation on the frozen branch head | Android |
 | P0-11 | iOS and Web integration verification | Partial | Final Web build and iOS compilation/integration verification | Web, iOS |
 | P0-12 | Crash reporting and recording recovery | Partial | Crash reporting and complete crash/restart recovery acceptance | Android, API |
-| P0-13 | Document processing data flows | Partial | Reconcile each documented data flow with deployed code | All repositories |
-| P0-14 | Privacy copy matches processing | Partial | Verify live-chunk and retention disclosures across clients | Android, Web, API |
+| P0-13 | Document processing data flows | Partial | Added `docs/phase0-data-flows-and-privacy.md` covering local, shared-GPU, live-chunk, notes and cloud-routing boundaries; still reconcile each flow with runtime code and verify retention/deletion behavior | All repositories |
+| P0-14 | Privacy copy matches processing | Partial | Android README now discloses live-chunk upload, unverified deletion and configured notes endpoint; verify in-app consent/copy and equivalent Web/iOS disclosures against the data-flow matrix | Android, Web, API, iOS |
 | P0-15 | Feature flags and release configuration | Pending | Complete per-feature application switches and release flags | API, all clients |
 | P0-16 | Record Phase 0 decisions | Partial | Close hosting, cloud model, language benchmark, template, iOS parity and legal decisions | Product, all repositories |
-| P0-17 | Documentation matches code | Partial | Final API contract, configuration and native build consistency audit | All repositories |
+| P0-17 | Documentation matches code | Partial | Android README NDK requirement corrected to CI's NDK 28.0.13004108; add/verify live and notes API contract docs, production API config, and cross-repository build/config consistency | All repositories |
 | P0-18 | Scheduler v2 and VRAM measurement | Partial | GPU semaphore, strict priority and measured VRAM contention controls | API, local worker |
 | P0-19 | Server-side live-chunk retention | Pending | Automated completed-session/orphan cleanup and retention verification | API, Supabase |
 | P0-20 | Golden-meeting evaluation set | Pending | Create reference meetings and language-specific benchmarks | API, local worker |
@@ -78,7 +78,13 @@ A common branch name does not imply identical commit histories. Record the exact
 - Web CI now includes the Phase 0 branch in push and pull-request triggers. API browser acceptance now checks out the matching Phase 0 Web branch instead of the Phase 6 branch.
 - The API's actual PostgREST service-role request, heartbeat freshness, and device/browser acceptance remain unverified; no GitHub Actions pass is claimed. P0-07 therefore remains **Partial**.
 
-### P0-03 — read-only database and security audit
+### P0-13 / P0-14 / P0-17 — data flows, privacy and documentation
+
+- Added `docs/phase0-data-flows-and-privacy.md` with separate local, shared-GPU, live-chunk, notes and cloud-routing paths, plus explicit unverified retention/deletion claims.
+- Updated Android README to disclose live audio chunk upload, the absence of verified immediate chunk deletion, and the configured notes inference endpoint. Corrected its NDK requirement from 25.2.9519653 to the CI workflow's 28.0.13004108.
+- P0-13, P0-14 and P0-17 remain Partial until Web/iOS in-product disclosures and all live/notes runtime flows are checked against this matrix.
+
+### P0-03 — database and security audit
 
 - Supabase project `Whisper` is on the Free plan. Audit performed read-only on 30 November 2026; no DDL, grants, policies, Storage settings or Auth settings were changed.
 - All inspected public tables have RLS enabled. No anon SELECT/INSERT privileges were found on inspected public tables.
