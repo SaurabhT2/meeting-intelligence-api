@@ -254,3 +254,10 @@ Execute in this dependency order; retain Partial until each acceptance gate pass
 - Reviewed `CloudUploadRetryWorker` in `SyncWork.kt`: it is enqueued before foreground Shared GPU upload, constrained to connected network, uses exponential backoff, validates the signed-in owner, and reuses the foreground upload's idempotency key. The foreground path cancels the retry only after upload creation succeeds.
 - Existing `CloudUploadRetryTest.kt` covers transient network/server failures, permanent client errors, expired-session retry and attempt exhaustion. `AudioLinksTest.kt` covers discovery of unlinked recordings after a new store instance is created.
 - Remaining P0-04 acceptance is real process-death/network-interruption testing, verifying staged-file persistence for imported content URIs, and confirming retry/cancellation behavior on target Android devices. P0-04 remains **Partial**.
+
+
+### Wave 1 — P0-12 local crash/recovery marker implemented
+
+- Added a local-only `recording_recovery.json` marker containing only the active recording filename and start timestamp; it stores no audio or transcript content.
+- The marker is written when recording starts, left intact if finalization throws or the process dies, cleared after normal stop, and used to prioritize the matching unlinked audio file in the recovery UI. The marker is cleared when the user selects that file for recovery.
+- Added four unit tests for restart persistence, normal-stop clearing, tampered-path rejection and corrupt-marker quarantine. CI execution and physical-device force-stop/crash acceptance remain pending. No external crash SDK or telemetry provider is enabled.
