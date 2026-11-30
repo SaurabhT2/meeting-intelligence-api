@@ -12,7 +12,8 @@
 | iOS parity | Required for every Phase 0 capability that is technically applicable; document Android-only capabilities explicitly | Prevents an untracked platform gap while recognizing hardware-specific features |
 | API hosting | Use the existing Supabase test-data project for database integration; use a local/non-Vercel API for Phase 0 testing; select a production host later | Vercel Git integration/deployments remain disabled; no replacement production endpoint has been approved |
 | Recording consent / biometrics | Explicit recording consent in each capture mode; do not create voiceprints or persistent speaker identity profiles before legal review | Limits privacy and legal exposure |
-| Live chunk retention | Proposed 24 hours after session close and all chunks reaching terminal state; orphan objects after 24 hours | Matches the current disabled-by-default cleanup worker. Current schema does not link a session to the final full-transcript row; decide whether a final-transcript marker is required before deletion |
+| Crash telemetry | Local-only crash/recovery markers and sanitized diagnostics in Phase 0; no third-party crash SDK or audio/transcript payloads until a provider and disclosure are explicitly approved | Preserves zero-cost operation and avoids sending meeting content to an external telemetry service |
+| Live chunk retention | Require a durable final-transcript marker, closed session and all chunks terminal; then retain chunk audio for 24 hours. Orphan objects: 24 hours | Safer against deleting audio before the full transcript is persisted. The cleanup worker remains disabled until the marker is implemented and this policy is approved |
 | Scorecard | Use the provisional weights in phase0-parity-scorecard.md until the owner approves replacements | Provides a measurable starting baseline without treating it as a release score |
 
 ## Approval rule
