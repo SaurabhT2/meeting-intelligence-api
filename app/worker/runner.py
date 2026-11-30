@@ -11,6 +11,7 @@ from app.jobs.commitment_repository import CommitmentRepository
 from app.jobs.executive_memory_repository import ExecutiveMemoryRepository
 from app.jobs.meeting_notes_repository import MeetingNotesJobRepository
 from app.jobs.supabase_repository import SupabaseJobRepository
+from app.jobs.worker_heartbeat_repository import WorkerHeartbeatRepository
 from app.services.meeting_embeddings import OllamaEmbeddingService
 from app.services.meeting_notes import MeetingNotesService
 from app.services.meeting_qa import MeetingQAService
@@ -136,6 +137,9 @@ def run_forever(processor: TranscriptionProcessor | None = None) -> None:
         raise RuntimeError(
             "SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required for the worker."
         )
+    if settings.worker_status_heartbeat_seconds < 1:
+        raise RuntimeError("Worker status heartbeat interval must be positive.")
+
     storage = SupabaseStorage(
         settings.supabase_url,
         settings.supabase_service_role_key,
@@ -239,20 +243,50 @@ def run_forever(processor: TranscriptionProcessor | None = None) -> None:
     worker = JobWorker(repository, active_processor, notes_queue=notes_queue)
     logger.info("Starting transcription worker %s", worker.worker_id)
 
+    # Publish liveness independently of inference so long-running jobs do not
+    # make an otherwise healthy local worker appear offline.
+    heartbeat_repository = WorkerHeartbeatRepository(
+        settings.supabase_url,
+        settings.supabase_service_role_key,
+    )
+    stop_status_heartbeat = Event()
+
+    def publish_worker_status() -> None:
+        while not stop_status_heartbeat.wait(settings.worker_status_heartbeat_seconds):
+            try:
+                heartbeat_repository.set_status(worker.worker_id, "online")
+            except Exception:
+                logger.exception("Unable to publish local worker heartbeat")
+
+    try:
+        heartbeat_repository.set_status(worker.worker_id, "online")
+    except Exception:
+        logger.exception("Unable to publish initial local worker heartbeat")
+    status_thread = Thread(target=publish_worker_status, daemon=True)
+    status_thread.start()
+
     # Round-robin prevents long Q&A jobs from starving transcription or meeting notes.
     workers = [worker, notes_worker, assistant_worker]
     next_worker = 0
-    while True:
-        processed = False
-        for offset in range(len(workers)):
-            index = (next_worker + offset) % len(workers)
-            candidate = workers[index]
-            if candidate is not None and candidate.run_once():
-                next_worker = (index + 1) % len(workers)
-                processed = True
-                break
-        if not processed:
-            time.sleep(settings.worker_poll_interval_seconds)
+    try:
+        while True:
+            processed = False
+            for offset in range(len(workers)):
+                index = (next_worker + offset) % len(workers)
+                candidate = workers[index]
+                if candidate is not None and candidate.run_once():
+                    next_worker = (index + 1) % len(workers)
+                    processed = True
+                    break
+            if not processed:
+                time.sleep(settings.worker_poll_interval_seconds)
+    finally:
+        stop_status_heartbeat.set()
+        status_thread.join(timeout=settings.worker_status_heartbeat_seconds + 1)
+        try:
+            heartbeat_repository.set_status(worker.worker_id, "offline")
+        except Exception:
+            logger.exception("Unable to publish local worker shutdown status")
 
 
 if __name__ == "__main__":
