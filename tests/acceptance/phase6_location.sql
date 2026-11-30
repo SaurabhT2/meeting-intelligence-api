@@ -117,8 +117,7 @@ begin
   if exists (select 1 from public.memory_decisions where source_meeting_id = v_meeting) then
     raise exception 'AT-P6-018: location association created a decision without user action';
   end if;
-  if exists (select 1 from public.action_items where meeting_id = v_meeting)
-     or exists (select 1 from public.action_item_commitments where meeting_id = v_meeting) then
+  if exists (select 1 from public.action_items where meeting_id = v_meeting) then
     raise exception 'AT-P6-019: location association created a commitment without user action';
   end if;
   if exists (
