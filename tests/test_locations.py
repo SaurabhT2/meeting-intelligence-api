@@ -292,6 +292,7 @@ def test_search_and_timeline_preserve_precision_from_location_rpc() -> None:
     assert "precision_level" not in timeline[0]
     client.close()
 
+
 def test_device_location_snapshot_requires_source_capture_timestamp() -> None:
     with pytest.raises(ValidationError, match="source capture timestamp"):
         LocationSnapshotCreate(
@@ -300,6 +301,7 @@ def test_device_location_snapshot_requires_source_capture_timestamp() -> None:
             latitude=18.5,
             longitude=73.8,
         )
+
 
 
 def test_location_briefing_uses_only_explicitly_associated_context() -> None:
@@ -349,6 +351,7 @@ def test_location_briefing_uses_only_explicitly_associated_context() -> None:
     client.close()
 
 
+
 def test_delete_all_location_data_is_owner_scoped_and_leaves_meetings_untouched() -> None:
     owner_id = str(uuid4())
     deleted_tables: list[str] = []
@@ -384,6 +387,7 @@ def test_delete_all_location_data_is_owner_scoped_and_leaves_meetings_untouched(
     client.close()
 
 
+
 def test_delete_snapshot_is_scoped_to_owner_and_snapshot_id() -> None:
     owner_id = str(uuid4())
     snapshot_id = str(uuid4())
@@ -403,6 +407,7 @@ def test_delete_snapshot_is_scoped_to_owner_and_snapshot_id() -> None:
     assert repository.delete_snapshot(owner_id, snapshot_id) is True
     client.close()
 
+
 def test_location_preferences_default_to_disabled_without_a_saved_row() -> None:
     owner_id = str(uuid4())
 
@@ -421,6 +426,7 @@ def test_location_preferences_default_to_disabled_without_a_saved_row() -> None:
     assert preferences["enabled"] is False
     assert preferences["allow_exact"] is False
     client.close()
+
 
 
 def test_empty_location_briefing_does_not_invent_context() -> None:
@@ -446,6 +452,7 @@ def test_empty_location_briefing_does_not_invent_context() -> None:
     assert briefing["recent_locations"] == []
     assert briefing["recent_venues"] == []
     client.close()
+
 
 
 def test_global_location_revocation_is_not_silently_restored_on_reenable() -> None:
