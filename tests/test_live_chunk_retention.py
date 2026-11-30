@@ -53,10 +53,12 @@ def test_retention_deletes_audio_for_closed_sessions_with_terminal_chunks():
         sessions=[{"id": "session-1", "closed_at": old.isoformat()}],
         paths={"session-1": ["live/owner/session-1/0.aac", "live/owner/session-1/1.aac"]},
     )
-    storage = FakeStorage(objects={
-        "live/owner/session-1/0.aac": {},
-        "live/owner/session-1/1.aac": {},
-    })
+    storage = FakeStorage(
+        objects={
+            "live/owner/session-1/0.aac": {},
+            "live/owner/session-1/1.aac": {},
+        }
+    )
     worker = LiveChunkRetentionWorker(repository, storage, enabled=True)
 
     result = worker.run_once()
@@ -86,22 +88,24 @@ def test_retention_removes_old_orphans_but_keeps_recent_and_referenced_objects()
     old = (datetime.now(UTC) - timedelta(hours=48)).isoformat()
     recent = datetime.now(UTC).isoformat()
     repository = FakeRepository(existing={"live/owner/session-1/1.aac"})
-    storage = FakeStorage(objects={
-        "listing:live": [
-            {"name": "owner", "id": None},
-        ],
-        "listing:live/owner": [
-            {"name": "session-1", "id": None},
-            {"name": "orphan-session", "id": None},
-        ],
-        "listing:live/owner/session-1": [
-            {"name": "1.aac", "id": "object-1", "created_at": old},
-            {"name": "2.aac", "id": "object-2", "created_at": recent},
-        ],
-        "listing:live/owner/orphan-session": [
-            {"name": "0.aac", "id": "object-3", "created_at": old},
-        ],
-    })
+    storage = FakeStorage(
+        objects={
+            "listing:live": [
+                {"name": "owner", "id": None},
+            ],
+            "listing:live/owner": [
+                {"name": "session-1", "id": None},
+                {"name": "orphan-session", "id": None},
+            ],
+            "listing:live/owner/session-1": [
+                {"name": "1.aac", "id": "object-1", "created_at": old},
+                {"name": "2.aac", "id": "object-2", "created_at": recent},
+            ],
+            "listing:live/owner/orphan-session": [
+                {"name": "0.aac", "id": "object-3", "created_at": old},
+            ],
+        }
+    )
     worker = LiveChunkRetentionWorker(repository, storage, enabled=True)
 
     result = worker.run_once()
