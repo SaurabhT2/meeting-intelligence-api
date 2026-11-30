@@ -13,7 +13,7 @@ This document is the source-controlled cross-repository status dashboard for the
 
 | Phase | Features | Implemented | Partial | Pending | Deferred | Unverified / not implemented |
 |---|---:|---:|---:|---:|---:|---:|
-| Phase 0 | 22 | 1 | 21 | 0 | 0 | 0 |
+| Phase 0 | 22 | 1 | 19 | 2 | 0 | 0 |
 | Phase 1 | 35 | 24 | 8 | 2 | 0 | 1 |
 | Phase 2 | 39 | 15 | 16 | 8 | 0 | 0 |
 | Phase 3 | 19 | 6 | 8 | 3 | 2 | 0 |
