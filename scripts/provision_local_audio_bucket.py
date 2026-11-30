@@ -52,7 +52,9 @@ def verify_bucket(bucket: dict) -> None:
         raise RuntimeError("Local meeting-audio bucket has an unexpected file-size limit.")
     actual_types = set(bucket.get("allowed_mime_types") or [])
     if actual_types != set(ALLOWED_MIME_TYPES):
-        raise RuntimeError("Local meeting-audio bucket MIME allowlist differs from the test project.")
+        raise RuntimeError(
+            "Local meeting-audio bucket MIME allowlist differs from the test project."
+        )
 
 
 def main() -> int:
