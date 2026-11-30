@@ -5,14 +5,13 @@ alter table public.live_sessions
     add column final_transcript_id uuid,
     add column final_transcript_marked_at timestamptz,
     add constraint live_sessions_final_transcript_owner_fk
-        foreign key (final_transcript_id, owner_id)
-        references public.transcripts (id, owner_id)
-        on delete restrict,
+        foreign key (final_transcript_id)
+        references public.transcripts (id)
+        on delete set null,
     add constraint live_sessions_final_transcript_marker_pair_check
         check (
-            (final_transcript_id is null and final_transcript_marked_at is null)
-            or
-            (final_transcript_id is not null and final_transcript_marked_at is not null)
+            final_transcript_id is null
+            or final_transcript_marked_at is not null
         );
 
 create index live_sessions_final_transcript_retention_idx
