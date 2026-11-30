@@ -41,6 +41,11 @@ class LiveChunkRetentionWorker:
         while True:
             sessions = self.repository.closed_sessions_before(session_cutoff, offset=offset)
             for session in sessions:
+                if (
+                    not session.get("final_transcript_id")
+                    or not session.get("final_transcript_marked_at")
+                ):
+                    continue
                 paths = self.repository.terminal_chunk_paths(session["id"])
                 if paths is None:
                     continue
