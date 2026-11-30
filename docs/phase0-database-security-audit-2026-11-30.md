@@ -87,6 +87,12 @@ The database has applied migrations through Phase 6, including the live-transcri
 
 This is a migration-source reconciliation task, not a reason to replay migrations or alter the current database.
 
+### 8. Data API exposure must be verified for newly created tables
+
+Supabase announced that new tables in the `public` schema are no longer automatically exposed to the Data and GraphQL APIs; this behavior was enforced for all projects on 30 October 2026. The heartbeat repository uses the PostgREST endpoint `/rest/v1/worker_heartbeats`. When the heartbeat migration is tested in an approved non-production environment, explicitly verify that the table is exposed to the Data API for the server-side service-role integration. Keep client-role table grants revoked; schema exposure is not a reason to grant access to `anon` or `authenticated`.
+
+Reference: [Supabase breaking change — tables not exposed to Data and GraphQL API automatically](https://supabase.com/changelog?types=breaking-change).
+
 ## Required follow-up work
 
 | Priority | Work item | Acceptance evidence |
@@ -96,7 +102,7 @@ This is a migration-source reconciliation task, not a reason to replay migration
 | P0 | Validate service-only queue access | Authenticated role denied; service role worker path succeeds |
 | P0 | Validate signed upload lifecycle | Expired/invalid token rejected; wrong owner/path denied; private object cannot be anonymously read |
 | P0 | Test live-session/chunk lifecycle and policy performance | Existing semantics preserved; advisor init-plan warnings addressed in a reviewed migration |
-| P0 | Apply heartbeat migration only in an approved non-production environment | Table exists, least-privilege grants verified, API endpoint and Android/Web/iOS acceptance pass |
+| P0 | Apply heartbeat migration only in an approved non-production environment | Table exists, PostgREST exposure verified for service-role API access, least-privilege grants verified, API endpoint and Android/Web/iOS acceptance pass |
 | P1 | Review Auth leaked-password protection | Remains plan-limited on Free; no plan upgrade without explicit cost approval |
 
 ## Explicit non-actions
