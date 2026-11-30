@@ -203,22 +203,48 @@ def main() -> int:
             succeeded = [row for row in terminal if row["status"] == "succeeded"]
             failed = [row for row in terminal if row["status"] == "failed"]
             transcript = " ".join(str(row.get("text") or "").strip() for row in succeeded).strip()
+            session_state = client.get(
+                "/rest/v1/live_sessions",
+                params={
+                    "select": "status,detected_language",
+                    "id": f"eq.{session_id}",
+                },
+            )
+            session_state.raise_for_status()
+            session_rows = session_state.json()
+            if len(session_rows) != 1:
+                raise RuntimeError("The uploaded live session is not readable by its owner.")
+            final_session = session_rows[0]
+            detected_language = final_session.get("detected_language")
+            missing_chunk_text = [
+                row["chunk_index"] for row in succeeded if not str(row.get("text") or "").strip()
+            ]
             print(f"owner_id={owner_id}")
             print(f"session_id={session_id}")
+            print(f"session_status={final_session.get('status')}")
+            print(f"detected_language={detected_language}")
             print(f"chunks_uploaded={uploaded}")
             print(f"chunks_terminal={len(terminal)}")
             print(f"chunks_succeeded={len(succeeded)}")
             print(f"chunks_failed={len(failed)}")
+            print(f"chunks_without_text={len(missing_chunk_text)}")
             print(f"transcript_chars={len(transcript)}")
             for row in terminal:
                 print(
                     f"chunk={row['chunk_index']} status={row['status']} "
                     f"text={(str(row.get('text') or '').strip())[:180]!r}"
                 )
-            if len(terminal) != uploaded or failed or not transcript:
+            if (
+                final_session.get("status") != "closed"
+                or not detected_language
+                or len(terminal) != uploaded
+                or failed
+                or missing_chunk_text
+                or not transcript
+            ):
                 print(
-                    "Acceptance FAILED: not every uploaded chunk reached succeeded "
-                    "with non-empty transcript text.",
+                    "Acceptance FAILED: session closure, detected language and "
+                    "non-empty transcript text are required for every uploaded chunk.",
                     file=sys.stderr,
                 )
                 return 1
