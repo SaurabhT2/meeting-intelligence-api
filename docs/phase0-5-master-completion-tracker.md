@@ -62,7 +62,7 @@ The companion CSV is the row-level register for **all 173 features across Phases
 | P0-13 | Document processing data flows | Partial | Added `docs/phase0-data-flows-and-privacy.md` covering local, shared-GPU, live-chunk, notes and cloud-routing boundaries; still reconcile each flow with runtime code and verify retention/deletion behavior | All repositories |
 | P0-14 | Privacy copy matches processing | Partial | Android README now discloses live-chunk upload, unverified deletion and configured notes endpoint; verify in-app consent/copy and equivalent Web/iOS disclosures against the data-flow matrix | Android, Web, API, iOS |
 | P0-15 | Feature flags and release configuration | Partial | Added typed API feature-flags endpoint and env-controlled release switches (cloud inference off by default); wire flags into Android/Web/iOS controls and validate release build configuration | API, all clients |
-| P0-16 | Record Phase 0 decisions | Partial | Added `docs/phase0-owner-decisions.md` with recommended defaults; owner approval required for product direction, live beta, templates, cloud opt-in, languages, iOS parity, API hosting, consent/biometric boundaries, crash telemetry and final-transcript-gated retention | Product, all repositories |
+| P0-16 | Record Phase 0 decisions | Implemented | All 11 owner decisions approved and recorded in `docs/phase0-owner-decisions.md` on 30 November 2026; apply these approved constraints to downstream work | Product, all repositories |
 | P0-17 | Documentation matches code | Partial | Android README NDK requirement corrected to CI's NDK 28.0.13004108; add/verify live and notes API contract docs, production API config, and cross-repository build/config consistency | All repositories |
 | P0-18 | Scheduler v2 and VRAM measurement | Partial | Added strict queue order (live → interactive Q&A → notes → batch transcription), single-permit serialized inference scheduler and a no-cost NVIDIA VRAM sampling script; run large-v3 + Ollama measurements on the target GPU and record headroom | API, local worker |
 | P0-19 | Server-side live-chunk retention | Partial | Owner approved 24-hour retention. The durable final-transcript marker and session-to-final-transcript association are not implemented; add the marker and require a closed session plus all chunks terminal before any deletion. Verify in a disposable database. Cleanup remains disabled by default | API, Supabase |
@@ -123,7 +123,7 @@ The companion CSV is the row-level register for **all 173 features across Phases
 ### P0-16 — owner decision register
 
 - Added `docs/phase0-owner-decisions.md` with recommended defaults for self-hosted/small-team first, live transcription beta, curated templates, explicit cloud opt-in, English/Hindi/Marathi/Hinglish benchmarks, iOS parity, non-Vercel API hosting, consent/biometric limits and 24-hour live-audio retention.
-- These are proposals only. P0-16 remains Partial until the owner approves or changes them. Cloud inference and retention remain disabled by default; no production API endpoint is selected.
+- All 11 decisions were approved by the owner on 30 November 2026 and recorded in the decision register. P0-16 is Implemented. Cloud inference and retention cleanup remain disabled by default; no production API endpoint is selected.
 
 ### P0-15 — release feature flags
 
