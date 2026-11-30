@@ -498,4 +498,3 @@ def test_global_location_revocation_is_not_silently_restored_on_reenable() -> No
     assert consent_patches[1][0]["enabled"] == "eq.true"
     assert "enabled" not in consent_patches[1][1]
     client.close()
-
