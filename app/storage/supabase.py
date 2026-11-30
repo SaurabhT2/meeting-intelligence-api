@@ -131,9 +131,32 @@ class SupabaseStorage:
                 for chunk in response.iter_bytes():
                     output.write(chunk)
 
+    def list_objects(
+        self,
+        prefix: str,
+        limit: int = 1000,
+        offset: int = 0,
+    ) -> list[dict[str, Any]]:
+        response = self._client.post(
+            f"/object/list/{quote(self.bucket, safe='')}",
+            json={
+                "prefix": prefix.strip("/"),
+                "limit": limit,
+                "offset": offset,
+                "sortBy": {"column": "created_at", "order": "asc"},
+            },
+        )
+        response.raise_for_status()
+        payload: Any = response.json()
+        if not isinstance(payload, list):
+            raise RuntimeError("Supabase Storage returned an invalid object-list response.")
+        return [item for item in payload if isinstance(item, dict)]
+
     def delete(self, object_path: str) -> None:
         response = self._client.delete(
             f"/object/{quote(self.bucket, safe='')}",
             json={"prefixes": [object_path]},
         )
+        if response.status_code == 404:
+            return
         response.raise_for_status()
