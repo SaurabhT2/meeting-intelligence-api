@@ -109,6 +109,14 @@ def encode_chunk(audio: Path, destination: Path, start: float, duration: float) 
         raise RuntimeError(f"FFmpeg produced an empty AAC chunk at {destination.name}.")
 
 
+def require_http_status(response: httpx.Response, allowed: set[int], operation: str) -> None:
+    if response.status_code not in allowed:
+        raise RuntimeError(
+            f"{operation} returned unexpected HTTP {response.status_code}; "
+            f"expected one of {sorted(allowed)}."
+        )
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("audio", type=Path, help="Consent-cleared speech audio file")
@@ -167,9 +175,7 @@ def main() -> int:
                         content=chunk_file.read_bytes(),
                         headers={"Content-Type": "audio/aac", "x-upsert": "false"},
                     )
-                    if upload.status_code not in (200, 201):
-                        if upload.status_code != 409:
-                            upload.raise_for_status()
+                    require_http_status(upload, {200, 201}, "Storage chunk upload")
                     row = {
                         "session_id": session_id,
                         "chunk_index": index,
@@ -182,8 +188,7 @@ def main() -> int:
                         json=row,
                         headers={"Prefer": "resolution=ignore-duplicates,return=minimal"},
                     )
-                    if inserted.status_code not in (200, 201, 204, 409):
-                        inserted.raise_for_status()
+                    require_http_status(inserted, {200, 201, 204}, "Live chunk row insert")
                     uploaded += 1
 
             closed_response = client.patch(
