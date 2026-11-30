@@ -139,7 +139,7 @@ class SupabaseStorage:
         with_delimiter: bool = False,
     ) -> dict[str, Any]:
         payload: dict[str, Any] = {
-            "prefix": prefix.lstrip("/"),
+            "prefix": f"{prefix.strip('/')}/" if prefix.strip("/") else "",
             "limit": limit,
             "with_delimiter": with_delimiter,
         }
