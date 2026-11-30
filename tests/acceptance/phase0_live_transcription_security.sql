@@ -1,4 +1,4 @@
-\\set ON_ERROR_STOP on
+\set ON_ERROR_STOP on
 
 -- Phase 0 live-transcription security acceptance.
 -- Uses only synthetic identities in an ephemeral local Supabase database.
