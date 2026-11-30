@@ -33,6 +33,8 @@ def token_expiry(token: str) -> int:
     payload_part = parts[1]
     payload_part += "=" * (-len(payload_part) % 4)
     payload = json.loads(base64.urlsafe_b64decode(payload_part))
+    if not isinstance(payload, dict):
+        raise RuntimeError("Signed-upload JWT payload must be a JSON object.")
     expires_at = payload.get("exp")
     if type(expires_at) is not int:
         raise RuntimeError("Signed-upload JWT does not contain an integer exp claim.")
