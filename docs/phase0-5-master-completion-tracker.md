@@ -44,7 +44,7 @@ A common branch name does not imply identical commit histories. Record the exact
 | ID | Feature | Status | Remaining work / acceptance gap | Repository / layer |
 |---|---|---|---|---|
 | P0-01 | Android live transcription V1 | Partial | Multi-device and supported-Android-version acceptance; final release gates | Android, API |
-| P0-02 | Live-chunk backend E2E | Partial | Added leased PostgREST live-chunk repository/worker, AAC decoding support, timestamp rebasing, bounded retries and unit tests; run a real capture→Storage→worker→live text→final transcript E2E against Whisper | API, Supabase, Android |
+| P0-02 | Live-chunk backend E2E | Partial | DB RPC claim/renew/complete/retry/terminal-fail flow now passes transactionally with previous-chunk context and language detection; API worker/repository and AAC support are implemented; still run real audio Storage→GPU→Android→final transcript E2E | API, Supabase, Android |
 | P0-03 | Migrations, RLS and storage policies | Partial | Two-user meeting/live-session owner isolation, chunk insert/close transition, Storage prefix and service-only queue tests pass transactionally; historical live-transcription migration source reconstructed; complete signed-URL HTTP expiry/wrong-owner and clean-database bootstrap tests | API, Supabase |
 | P0-04 | Offline recording and upload recovery | Partial | Offline audio upload recovery and interruption testing | Android, API |
 | P0-05 | GPU worker processing and recovery | Partial | Existing transcription leases plus new live-chunk lease renewal/recovery are implemented; verify long-running GPU inference, expired-lease recovery and interactive concurrency on the target workstation | API, local worker |
@@ -84,6 +84,7 @@ A common branch name does not imply identical commit histories. Record the exact
 - Added `LiveChunkWorker`, reusing the existing Faster-Whisper processor, supporting raw ADTS AAC, preserving previous-chunk prompt context, and shifting segment/word timestamps back to the source recording timeline.
 - Integrated the live worker into the main local agent. Queue priority is now live chunks → interactive Q&A → meeting notes → batch transcription. A single-permit scheduler serializes work in this process; active inference is not preempted.
 - Added repository, worker, AAC validation and scheduler unit tests. These tests have been committed but have **not yet been executed**; no CI pass is claimed.
+- Ran a non-destructive Supabase transaction through the real live queue RPCs: claim chunk 0, renew lease, complete chunk 0, claim chunk 1 with previous text context, retry a temporary failure, reclaim attempt 2, then record a terminal failure. Verified chunk 0 succeeded, chunk 1 failed as expected, and detected language became `en`. The transaction was rolled back; no synthetic user/session/chunk rows remain.
 - Added `scripts/measure_gpu_vram.py` and `docs/phase0-scheduler-vram.md` to capture total and per-process VRAM while large-v3 and Ollama are loaded. Actual target-workstation measurements remain outstanding.
 - P0-02, P0-05 and P0-18 remain **Partial** until integration tests and hardware measurements pass.
 
