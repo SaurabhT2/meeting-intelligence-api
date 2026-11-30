@@ -187,6 +187,11 @@ declare
     v_status text;
     v_detected_language text;
 begin
+    -- Remove the earlier RLS fixtures from this transaction so the queue claim
+    -- is deterministic and can only select the lease-recovery fixture below.
+    delete from public.live_chunks where owner_id = v_owner_id;
+    delete from public.live_sessions where owner_id = v_owner_id;
+
     insert into public.live_sessions(owner_id)
     values (v_owner_id)
     returning id into v_session_id;
