@@ -24,6 +24,10 @@ class Settings(BaseSettings):
     worker_status_heartbeat_seconds: int = 15
     worker_status_stale_after_seconds: int = 45
     worker_retry_delay_seconds: int = 30
+    live_chunk_retention_enabled: bool = False
+    live_chunk_retention_hours: int = 24
+    live_chunk_orphan_retention_hours: int = 24
+    live_chunk_cleanup_interval_seconds: int = 3600
     whisper_model_size: str = "medium"
     whisper_device: Literal["cuda", "cpu"] = "cuda"
     whisper_compute_type: str = "int8_float16"
