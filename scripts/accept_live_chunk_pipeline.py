@@ -55,6 +55,23 @@ def probe_duration(audio: Path) -> float:
     return duration
 
 
+def chunk_windows(duration: float, chunk_seconds: int) -> list[tuple[float, float]]:
+    """Split audio without silently dropping a sub-second trailing fragment."""
+    count = max(1, math.ceil(duration / chunk_seconds))
+    final_duration = duration - ((count - 1) * chunk_seconds)
+    if count > 1 and final_duration < 1.0:
+        count -= 1
+    return [
+        (
+            index * chunk_seconds,
+            duration - (index * chunk_seconds)
+            if index == count - 1
+            else float(chunk_seconds),
+        )
+        for index in range(count)
+    ]
+
+
 def encode_chunk(audio: Path, destination: Path, start: float, duration: float) -> None:
     subprocess.run(
         [
@@ -115,7 +132,8 @@ def main() -> int:
         "Authorization": f"Bearer {access_token}",
     }
     duration = probe_duration(audio)
-    chunk_count = math.ceil(duration / args.chunk_seconds)
+    windows = chunk_windows(duration, args.chunk_seconds)
+    chunk_count = len(windows)
 
     with httpx.Client(base_url=base_url, headers=headers, timeout=60.0) as client:
         user_response = client.get("/auth/v1/user")
@@ -139,11 +157,7 @@ def main() -> int:
         try:
             with tempfile.TemporaryDirectory(prefix="phase0-live-e2e-") as temp_dir:
                 temp = Path(temp_dir)
-                for index in range(chunk_count):
-                    start = index * args.chunk_seconds
-                    chunk_duration = min(args.chunk_seconds, duration - start)
-                    if chunk_duration < 1.0:
-                        continue
+                for index, (start, chunk_duration) in enumerate(windows):
                     chunk_file = temp / f"{index:05d}.aac"
                     encode_chunk(audio, chunk_file, start, chunk_duration)
                     object_path = f"live/{owner_id}/{session_id}/{index}.aac"
@@ -200,6 +214,8 @@ def main() -> int:
                 time.sleep(3)
 
             terminal = [row for row in rows if row["status"] in {"succeeded", "failed"}]
+            observed_indexes = sorted(int(row["chunk_index"]) for row in rows)
+            expected_indexes = list(range(uploaded))
             succeeded = [row for row in terminal if row["status"] == "succeeded"]
             failed = [row for row in terminal if row["status"] == "failed"]
             transcript = " ".join(str(row.get("text") or "").strip() for row in succeeded).strip()
@@ -238,6 +254,7 @@ def main() -> int:
                 final_session.get("status") != "closed"
                 or not detected_language
                 or len(terminal) != uploaded
+                or observed_indexes != expected_indexes
                 or failed
                 or missing_chunk_text
                 or not transcript
