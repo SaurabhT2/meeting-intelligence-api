@@ -135,22 +135,25 @@ class SupabaseStorage:
         self,
         prefix: str,
         limit: int = 1000,
-        offset: int = 0,
-    ) -> list[dict[str, Any]]:
+        cursor: str | None = None,
+        with_delimiter: bool = False,
+    ) -> dict[str, Any]:
+        payload: dict[str, Any] = {
+            "prefix": prefix.strip("/"),
+            "limit": limit,
+            "with_delimiter": with_delimiter,
+        }
+        if cursor:
+            payload["cursor"] = cursor
         response = self._client.post(
-            f"/object/list/{quote(self.bucket, safe='')}",
-            json={
-                "prefix": prefix.strip("/"),
-                "limit": limit,
-                "offset": offset,
-                "sortBy": {"column": "created_at", "order": "asc"},
-            },
+            f"/object/list-v2/{quote(self.bucket, safe='')}",
+            json=payload,
         )
         response.raise_for_status()
-        payload: Any = response.json()
-        if not isinstance(payload, list):
-            raise RuntimeError("Supabase Storage returned an invalid object-list response.")
-        return [item for item in payload if isinstance(item, dict)]
+        result: Any = response.json()
+        if not isinstance(result, dict) or not isinstance(result.get("objects"), list):
+            raise RuntimeError("Supabase Storage returned an invalid cursor-list response.")
+        return result
 
     def delete(self, object_path: str) -> None:
         response = self._client.request(
