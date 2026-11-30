@@ -37,7 +37,11 @@ declare
   v_owner uuid := auth.uid();
   v_meeting uuid := current_setting('app.test_meeting_id')::uuid;
   v_exact_denied boolean := false;
+  v_wrong_type_denied boolean := false;
   v_count integer;
+  v_approx_snapshot_id uuid;
+  v_exact_snapshot_id uuid;
+  v_entity_id uuid;
 begin
   if v_owner is distinct from current_setting('app.test_owner_id')::uuid then
     raise exception 'AT-P6-002: owner JWT did not resolve to the configured identity';
@@ -58,7 +62,8 @@ begin
   values(
     v_owner, v_meeting, 'start', 'approximate', 18.123, 73.456,
     now(), 'device_location', 'phase6-v1', gen_random_uuid()
-  );
+  )
+  returning id into v_approx_snapshot_id;
 
   begin
     insert into public.meeting_location_snapshots(
@@ -89,13 +94,48 @@ begin
   values(
     v_owner, v_meeting, 'end', 'exact', 18.123456, 73.456789,
     now(), 'device_location', 'phase6-v1', gen_random_uuid()
-  );
+  )
+  returning id into v_exact_snapshot_id;
+
+  insert into public.memory_entities(owner_id, entity_type, canonical_name)
+  values(v_owner, 'account', 'AT-P6 location account')
+  returning id into v_entity_id;
+
+  insert into public.meeting_location_entity_links(owner_id, snapshot_id, entity_id, association_type)
+  values(v_owner, v_approx_snapshot_id, v_entity_id, 'account');
+
+  begin
+    insert into public.meeting_location_entity_links(owner_id, snapshot_id, entity_id, association_type)
+    values(v_owner, v_exact_snapshot_id, v_entity_id, 'project');
+  exception when insufficient_privilege then
+    v_wrong_type_denied := true;
+  end;
+  if not v_wrong_type_denied then
+    raise exception 'AT-P6-014: a location snapshot was linked to an entity with a mismatched type';
+  end if;
 
   select count(*) into v_count
     from public.meeting_location_snapshots
    where owner_id = v_owner and meeting_id = v_meeting;
   if v_count <> 2 then
     raise exception 'AT-P6-004: owner cannot read both consented location snapshots';
+  end if;
+
+  delete from public.meeting_location_snapshots
+   where id = v_approx_snapshot_id and owner_id = v_owner;
+  get diagnostics v_count = row_count;
+  if v_count <> 1 then
+    raise exception 'AT-P6-015: owner cannot delete one location snapshot';
+  end if;
+  if exists (
+    select 1 from public.meeting_location_entity_links where snapshot_id = v_approx_snapshot_id
+  ) then
+    raise exception 'AT-P6-016: deleting one location snapshot did not remove its derived entity link';
+  end if;
+  if not exists (
+    select 1 from public.meeting_location_snapshots where id = v_exact_snapshot_id
+  ) then
+    raise exception 'AT-P6-017: deleting one snapshot removed an unrelated location snapshot';
   end if;
 
 end
