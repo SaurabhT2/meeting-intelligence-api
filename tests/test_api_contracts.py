@@ -78,3 +78,25 @@ def test_account_endpoint_returns_verified_identity(monkeypatch) -> None:
         "role": "authenticated",
         "email": "test@example.com",
     }
+
+def test_account_endpoint_rejects_malformed_bearer_token(monkeypatch) -> None:
+    from jwt import InvalidTokenError
+
+    from app.api import dependencies
+
+    def reject_token(_token: str):
+        raise InvalidTokenError("malformed token")
+
+    monkeypatch.setattr(dependencies, "verify_access_token", reject_token)
+    response = client.get("/api/v1/me", headers={"Authorization": "Bearer not-a-jwt"})
+    assert response.status_code == 401
+    assert response.json()["detail"]["code"] == "INVALID_ACCESS_TOKEN"
+
+
+def test_account_endpoint_rejects_empty_bearer_token() -> None:
+    response = client.get("/api/v1/me", headers={"Authorization": "Bearer "})
+    assert response.status_code == 401
+    assert response.json()["detail"]["code"] in {
+        "AUTHENTICATION_REQUIRED",
+        "INVALID_ACCESS_TOKEN",
+    }
