@@ -47,8 +47,12 @@ def main() -> int:
     )
     args = parser.parse_args()
 
-    if (args.duration_seconds < 1 or args.gpu_index < 0 or
-            not math.isfinite(args.interval_seconds) or args.interval_seconds <= 0):
+    if (
+        args.duration_seconds < 1
+        or args.gpu_index < 0
+        or not math.isfinite(args.interval_seconds)
+        or args.interval_seconds <= 0
+    ):
         parser.error(
             "duration and GPU index must be non-negative/positive; "
             "interval must be finite and positive"
