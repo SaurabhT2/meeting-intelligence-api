@@ -51,7 +51,7 @@ A common branch name does not imply identical commit histories. Record the exact
 | P0-06 | Production API configuration | Partial | Vercel integration remains disconnected; no non-Vercel production API host has been approved; use a local/test API for Phase 0 and verify all release-client configs before shipping | API, Web, Android, iOS |
 | P0-07 | PC/GPU agent online-offline status | Partial | API runner publishes independent multi-instance heartbeats; Whisper test DB table and least-privilege grants are applied; Web/iOS banners poll the API; Android banner is now wired with parser tests; verify live PostgREST service-role calls, heartbeat freshness and client acceptance on devices/browsers | API, local worker, clients |
 | P0-08 | Processing progress and job visibility | Partial | Consistent progress visibility on all clients | API, Android, Web, iOS |
-| P0-09 | Structured error reporting | Partial | Actionable cross-client errors and recovery validation | API, all clients |
+| P0-09 | Structured error reporting | Partial | API now returns stable error code/message/retryable/request_id fields and X-Request-ID; validation details omit raw input and existing detail remains compatible; wire client error-code presentation and run API/client regression tests | API, all clients |
 | P0-10 | Android CI, lint, unit tests, APK and alignment | Implemented | Run final Phase 0 acceptance and instrumentation on the frozen branch head | Android |
 | P0-11 | iOS and Web integration verification | Partial | Final Web build and iOS compilation/integration verification | Web, iOS |
 | P0-12 | Crash reporting and recording recovery | Partial | Android now surfaces orphaned local recordings for recovery after interruption; add crash telemetry policy/provider decision and verify interrupted MediaRecorder files, app restart and upload/transcription recovery | Android, API |
@@ -87,6 +87,12 @@ A common branch name does not imply identical commit histories. Record the exact
 - Ran a non-destructive Supabase transaction through the real live queue RPCs: claim chunk 0, renew lease, complete chunk 0, claim chunk 1 with previous text context, retry a temporary failure, reclaim attempt 2, then record a terminal failure. Verified chunk 0 succeeded, chunk 1 failed as expected, and detected language became `en`. The transaction was rolled back; no synthetic user/session/chunk rows remain.
 - Added `scripts/measure_gpu_vram.py` and `docs/phase0-scheduler-vram.md` to capture total and per-process VRAM while large-v3 and Ollama are loaded. Actual target-workstation measurements remain outstanding.
 - P0-02, P0-05 and P0-18 remain **Partial** until integration tests and hardware measurements pass.
+
+### P0-09 — structured API error envelope
+
+- Added request correlation IDs, stable HTTP status codes, retryability classification, sanitized validation errors and generic 500 responses that do not expose internal exception details.
+- Kept the legacy `detail` field for compatibility with existing clients. Added API contract documentation and tests for HTTP, validation and unhandled errors.
+- Tests have not yet been executed; Android/Web/iOS still need to display actionable error codes and recovery guidance. P0-09 remains Partial.
 
 ### P0-04 / P0-12 — local audio recovery
 
