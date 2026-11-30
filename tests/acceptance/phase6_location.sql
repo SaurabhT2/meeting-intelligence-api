@@ -114,6 +114,16 @@ begin
     raise exception 'AT-P6-014: a location snapshot was linked to an entity with a mismatched type';
   end if;
 
+  if exists (select 1 from public.memory_decisions where source_meeting_id = v_meeting) then
+    raise exception 'AT-P6-018: location association created a decision without user action';
+  end if;
+  if exists (select 1 from public.action_items where meeting_id = v_meeting) then
+    raise exception 'AT-P6-019: location association created a commitment without user action';
+  end if;
+  if exists (select 1 from public.workflow_actions where source_meeting_id = v_meeting) then
+    raise exception 'AT-P6-020: location association created an external workflow action without user action';
+  end if;
+
   select count(*) into v_count
     from public.meeting_location_snapshots
    where owner_id = v_owner and meeting_id = v_meeting;
