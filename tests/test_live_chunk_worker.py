@@ -1,3 +1,4 @@
+import time
 from types import SimpleNamespace
 
 from app.jobs.live_chunk_repository import ClaimedLiveChunk
@@ -10,12 +11,16 @@ class FakeRepository:
         self.claimed = claimed
         self.completed = None
         self.failed = None
+        self.renew_count = 0
+        self.renew_error = None
 
     def claim_next(self, _worker_id, _lease_seconds):
         return self.claimed
 
     def renew_lease(self, *_args):
-        return None
+        self.renew_count += 1
+        if self.renew_error is not None:
+            raise self.renew_error
 
     def complete(self, claimed, worker_id, result, segments):
         self.completed = (claimed, worker_id, result, segments)
@@ -123,3 +128,62 @@ def test_absolute_segments_preserve_timestamps_when_words_are_missing() -> None:
         30.0,
     )
     assert result == [{"start": 31.0, "end": 32.0, "text": "ok"}]
+
+
+
+def test_live_worker_renews_lease_during_long_running_inference(monkeypatch) -> None:
+    monkeypatch.setattr(
+        "app.worker.live_chunks.get_settings",
+        lambda: SimpleNamespace(
+            worker_heartbeat_seconds=0.01,
+            worker_lease_seconds=1,
+            worker_retry_delay_seconds=0.01,
+        ),
+    )
+    repository = FakeRepository(claimed_chunk())
+
+    class SlowProcessor(FakeProcessor):
+        def process(self, claimed):
+            time.sleep(0.05)
+            return {
+                "text": "long inference completed",
+                "language": "en",
+                "language_probability": 0.99,
+                "segments": [],
+            }
+
+    worker = LiveChunkWorker(repository, SlowProcessor(), worker_id="live-long-running")
+
+    assert worker.run_once() is True
+    assert repository.renew_count >= 1
+    assert repository.completed is not None
+
+
+def test_live_worker_does_not_commit_after_lease_renewal_fails(monkeypatch) -> None:
+    monkeypatch.setattr(
+        "app.worker.live_chunks.get_settings",
+        lambda: SimpleNamespace(
+            worker_heartbeat_seconds=0.01,
+            worker_lease_seconds=1,
+            worker_retry_delay_seconds=0.01,
+        ),
+    )
+    repository = FakeRepository(claimed_chunk())
+    repository.renew_error = RuntimeError("simulated lease renewal failure")
+
+    class SlowProcessor(FakeProcessor):
+        def process(self, claimed):
+            time.sleep(0.05)
+            return {
+                "text": "must not be committed",
+                "language": "en",
+                "language_probability": 0.99,
+                "segments": [],
+            }
+
+    worker = LiveChunkWorker(repository, SlowProcessor(), worker_id="live-lease-lost")
+
+    assert worker.run_once() is True
+    assert repository.renew_count >= 1
+    assert repository.completed is None
+    assert repository.failed is None
