@@ -91,10 +91,24 @@ All routes require a verified Supabase bearer token. The API derives `owner_id` 
 | POST | `/api/v1/locations/snapshots/{snapshot_id}/associations` | Explicitly associate a snapshot with an account or project |
 | DELETE | `/api/v1/locations/snapshots/{snapshot_id}/associations/{entity_id}` | Remove one explicit association |
 | GET | `/api/v1/locations/briefings/{entity_id}` | Return consented locations explicitly associated with an account/project |
-| GET | `/api/v1/locations/travel-timeline` | Chronological start/end snapshots with straight-line distances |
-| GET | `/api/v1/locations/export` | Export location preferences, consent, snapshots, links and consent events |
+| GET | `/api/v1/locations/travel-timeline` | Chronological start/end snapshots with straight-line distances; optional `event_id` limits it to one event |
+| GET | `/api/v1/locations/export` | Export location preferences, consent, snapshots, links, consent events, venues and events |
 | DELETE | `/api/v1/locations/snapshots/{snapshot_id}` | Delete one location snapshot |
 | DELETE | `/api/v1/locations/meetings/{meeting_id}` | Delete only location data for one meeting |
+| GET | `/api/v1/locations/venues` | List the caller's saved venues (approximate coordinates only) |
+| POST | `/api/v1/locations/venues` | Save a venue from one of the caller's consented snapshots; coordinates are always rounded to 3 decimals |
+| DELETE | `/api/v1/locations/venues/{venue_id}` | Delete one saved venue (labels already applied to snapshots are unchanged) |
+| GET | `/api/v1/locations/snapshots/{snapshot_id}/venue-suggestions` | Suggest the caller's own saved venues within their radius; read-only, never applied automatically |
+| PUT | `/api/v1/locations/snapshots/{snapshot_id}/venue` | Apply a user-confirmed venue (`venue_id` or free-text `venue_label`) or clear it |
+| GET | `/api/v1/locations/meetings/{meeting_id}/map` | Tile-free map view model: plotted start/end points, scale bar, uncertainty and a handoff disclosure; `consent_required` when consent is not active |
+| GET | `/api/v1/locations/events` | List conference/offsite events with meeting counts |
+| POST | `/api/v1/locations/events` | Create an event (`conference` or `offsite`, up to 31 days, IANA timezone) |
+| GET | `/api/v1/locations/events/{event_id}` | Read one event |
+| PATCH | `/api/v1/locations/events/{event_id}` | Update an event |
+| DELETE | `/api/v1/locations/events/{event_id}` | Delete an event; its meetings are never deleted |
+| PUT | `/api/v1/locations/events/{event_id}/meetings/{meeting_id}` | Attach a meeting to an event (a meeting belongs to at most one event; attaching moves it) |
+| DELETE | `/api/v1/locations/events/{event_id}/meetings/{meeting_id}` | Detach a meeting from an event |
+| GET | `/api/v1/locations/events/{event_id}/briefing` | Event briefing grouped by local day with consented venues and explicitly linked entities |
 | DELETE | `/api/v1/locations` | Delete all location data without deleting meetings, transcripts or recordings |
 
 ### Privacy and data rules

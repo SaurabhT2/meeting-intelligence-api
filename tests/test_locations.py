@@ -375,6 +375,9 @@ def test_delete_all_location_data_is_owner_scoped_and_leaves_meetings_untouched(
         "consents": 1,
         "events": 1,
         "preferences": 1,
+        "event_meetings": 1,
+        "location_events": 1,
+        "venues": 1,
     }
     assert set(deleted_tables) == {
         "meeting_location_entity_links",
@@ -382,6 +385,9 @@ def test_delete_all_location_data_is_owner_scoped_and_leaves_meetings_untouched(
         "meeting_location_consents",
         "meeting_location_consent_events",
         "meeting_location_preferences",
+        "meeting_location_event_meetings",
+        "meeting_location_events",
+        "meeting_location_venues",
     }
     assert "meetings" not in deleted_tables
     client.close()
