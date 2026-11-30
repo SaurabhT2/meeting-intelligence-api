@@ -1,0 +1,177 @@
+\\set ON_ERROR_STOP on
+
+-- Phase 0 live-transcription security acceptance.
+-- Uses only synthetic identities in an ephemeral local Supabase database.
+begin;
+
+select set_config('app.test_owner_id', :'owner_id', true);
+select set_config('app.test_other_owner_id', :'other_owner_id', true);
+
+do $phase0_fixture$
+begin
+    if current_setting('app.test_owner_id') = current_setting('app.test_other_owner_id') then
+        raise exception 'AT-P0-SEC-001: owner fixtures must be distinct';
+    end if;
+end
+$phase0_fixture$;
+
+set local role authenticated;
+select set_config('request.jwt.claim.sub', current_setting('app.test_owner_id'), true);
+select set_config(
+    'request.jwt.claims',
+    jsonb_build_object('sub', current_setting('app.test_owner_id'), 'role', 'authenticated')::text,
+    true
+);
+
+do $phase0_owner$
+declare
+    v_session_id uuid;
+    v_count integer;
+    v_updated integer;
+begin
+    insert into public.live_sessions(language)
+    values ('en')
+    returning id into v_session_id;
+
+    perform set_config('app.test_session_id', v_session_id::text, true);
+
+    insert into public.live_chunks(
+        session_id, chunk_index, audio_object_path, start_seconds, duration_seconds
+    )
+    values (
+        v_session_id,
+        0,
+        'live/' || auth.uid()::text || '/' || v_session_id::text || '/0.aac',
+        0,
+        30
+    );
+
+    select count(*) into v_count
+      from public.live_sessions
+     where id = v_session_id and owner_id = auth.uid();
+    if v_count <> 1 then
+        raise exception 'AT-P0-SEC-002: owner cannot read their live session';
+    end if;
+
+    select count(*) into v_count
+      from public.live_chunks
+     where session_id = v_session_id and owner_id = auth.uid();
+    if v_count <> 1 then
+        raise exception 'AT-P0-SEC-003: owner cannot read their live chunk';
+    end if;
+
+    update public.live_sessions
+       set status = 'closed', closed_at = now()
+     where id = v_session_id and status = 'recording';
+    get diagnostics v_updated = row_count;
+    if v_updated <> 1 then
+        raise exception 'AT-P0-SEC-004: owner cannot close their recording session';
+    end if;
+end
+$phase0_owner$;
+
+select set_config('request.jwt.claim.sub', current_setting('app.test_other_owner_id'), true);
+select set_config(
+    'request.jwt.claims',
+    jsonb_build_object('sub', current_setting('app.test_other_owner_id'), 'role', 'authenticated')::text,
+    true
+);
+
+do $phase0_other_owner$
+declare
+    v_session_id uuid := current_setting('app.test_session_id')::uuid;
+    v_count integer;
+    v_updated integer;
+    v_other_session_id uuid;
+    v_wrong_path_denied boolean := false;
+begin
+    select count(*) into v_count
+      from public.live_sessions
+     where id = v_session_id;
+    if v_count <> 0 then
+        raise exception 'AT-P0-SEC-005: another owner can read a private live session';
+    end if;
+
+    select count(*) into v_count
+      from public.live_chunks
+     where session_id = v_session_id;
+    if v_count <> 0 then
+        raise exception 'AT-P0-SEC-006: another owner can read private live chunks';
+    end if;
+
+    update public.live_sessions
+       set status = 'closed', closed_at = now()
+     where id = v_session_id;
+    get diagnostics v_updated = row_count;
+    if v_updated <> 0 then
+        raise exception 'AT-P0-SEC-007: another owner updated a private live session';
+    end if;
+
+    insert into public.live_sessions(language)
+    values ('en')
+    returning id into v_other_session_id;
+
+    begin
+        insert into public.live_chunks(
+            session_id, chunk_index, audio_object_path, start_seconds, duration_seconds
+        )
+        values (
+            v_other_session_id,
+            0,
+            'live/' || current_setting('app.test_owner_id') || '/' ||
+                v_other_session_id::text || '/0.aac',
+            0,
+            30
+        );
+    exception when insufficient_privilege then
+        v_wrong_path_denied := true;
+    end;
+
+    if not v_wrong_path_denied then
+        raise exception 'AT-P0-SEC-008: a chunk upload path for another owner was accepted';
+    end if;
+end
+$phase0_other_owner$;
+
+reset role;
+set local role anon;
+do $phase0_anon$
+declare
+    v_count integer;
+    v_denied boolean := false;
+begin
+    begin
+        select count(*) into v_count from public.live_sessions;
+    exception when insufficient_privilege then
+        v_denied := true;
+    end;
+    if not v_denied then
+        raise exception 'AT-P0-SEC-009: anon can access live sessions';
+    end if;
+end
+$phase0_anon$;
+
+reset role;
+do $phase0_service_role$
+begin
+    if not has_table_privilege('service_role', 'public.live_sessions', 'SELECT')
+       or not has_table_privilege('service_role', 'public.live_sessions', 'INSERT')
+       or not has_table_privilege('service_role', 'public.live_sessions', 'UPDATE')
+       or not has_table_privilege('service_role', 'public.live_sessions', 'DELETE')
+       or not has_table_privilege('service_role', 'public.live_chunks', 'SELECT')
+       or not has_table_privilege('service_role', 'public.live_chunks', 'INSERT')
+       or not has_table_privilege('service_role', 'public.live_chunks', 'UPDATE')
+       or not has_table_privilege('service_role', 'public.live_chunks', 'DELETE') then
+        raise exception 'AT-P0-SEC-010: service_role queue privileges are incomplete';
+    end if;
+
+    if not has_function_privilege('service_role', 'public.claim_live_chunk(text,integer)', 'EXECUTE')
+       or not has_function_privilege('service_role', 'public.renew_live_chunk_lease(uuid,integer,text,integer)', 'EXECUTE')
+       or not has_function_privilege('service_role', 'public.complete_live_chunk(uuid,integer,text,text,jsonb,text,numeric)', 'EXECUTE')
+       or not has_function_privilege('service_role', 'public.fail_live_chunk(uuid,integer,text,text,boolean,integer)', 'EXECUTE') then
+        raise exception 'AT-P0-SEC-011: service_role cannot execute all live queue RPCs';
+    end if;
+end
+$phase0_service_role$;
+
+rollback;
