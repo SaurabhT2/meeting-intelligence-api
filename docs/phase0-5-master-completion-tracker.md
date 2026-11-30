@@ -7,7 +7,7 @@
 
 ## Purpose and source of truth
 
-This document is the source-controlled cross-repository status dashboard for the 173 roadmap features in Phases 0–6. The row-level workbook used for the 30 November audit remains a separate analysis artifact and is not yet versioned in this repository. This Markdown file is the GitHub-maintained dashboard and implementation backlog. Stable feature IDs are used across all repositories.
+This document is the source-controlled cross-repository status dashboard for the 173 roadmap features in Phases 0–6. This Markdown file is the GitHub-maintained engineering dashboard and implementation backlog. The companion [Phase 0–6 feature-level workbook](Meeting_Intelligence_Phase_0_to_6_Master_Tracker.xlsx) is versioned in this same repository and contains the complete 173-row feature inventory, phase-wise status, acceptance gaps, repository mapping, test references and execution status. GitHub is the sole source of truth; do not maintain a separate local tracker copy. Stable feature IDs are used across all repositories.
 
 ## Phase summary
 
@@ -20,9 +20,9 @@ This document is the source-controlled cross-repository status dashboard for the
 | Phase 4 | 26 | 19 | 6 | 0 | 0 | 1 |
 | Phase 5 | 22 | 13 | 9 | 0 | 0 | 0 |
 | Phase 6 | 10 | 7 | 3 | 0 | 0 | 0 |
-| **Total** | **173** | **85** | **73** | **11** | **2** | **2** |
+| **Total** | **173** | **85** | **71** | **13** | **2** | **2** |
 
-The totals reconcile: 85 implemented + 71 partial + 13 pending + 2 deferred + 2 unverified = 173 features.
+The totals reconcile: 85 implemented + 71 partial + 13 pending + 2 deferred + 2 unverified = 173 features. These are implementation statuses, not acceptance-complete counts.
 
 **Baseline caveat:** Phase 0–5 statuses are carried forward from the 29 November audit and have not all been independently re-audited row by row in this 30 November refresh. Phase 6 reflects the 30 November implementation snapshot. P0-07 has advanced from Pending to Partial on the current implementation branches (API heartbeat persistence and Android/Web/iOS status banners); migration application and cross-client acceptance remain open. Statuses describe implementation evidence, not release approval.
 
@@ -36,6 +36,10 @@ The totals reconcile: 85 implemented + 71 partial + 13 pending + 2 deferred + 2 
 | iOS | `SaurabhT2/meeting-workspace-ios` |
 
 A common branch name does not imply identical commit histories. Record the exact head SHA for each repository before acceptance runs.
+
+## Feature-level tracker
+
+The companion workbook is the row-level register for **all 173 features across Phases 0–6**. Its `Phase-wise Feature Status` sheet explicitly lists each feature ID, feature name, current status, remaining acceptance work, repository/layer, test reference, test execution status and Wave 1 priority. The `Phase Summary` sheet is calculated from those feature rows. Update the feature row first, then reconcile the summary; never update only aggregate numbers.
 
 ## Phase 0 — implementation backlog
 
