@@ -62,17 +62,21 @@ def test_live_worker_offsets_segment_and_word_timestamps(monkeypatch) -> None:
         ),
     )
     repository = FakeRepository(claimed_chunk())
-    processor = FakeProcessor({
-        "text": "hello world",
-        "language": "en",
-        "language_probability": 0.98,
-        "segments": [{
-            "start": 0.5,
-            "end": 2.0,
+    processor = FakeProcessor(
+        {
             "text": "hello world",
-            "words": [{"start": 0.5, "end": 1.0, "word": "hello"}],
-        }],
-    })
+            "language": "en",
+            "language_probability": 0.98,
+            "segments": [
+                {
+                    "start": 0.5,
+                    "end": 2.0,
+                    "text": "hello world",
+                    "words": [{"start": 0.5, "end": 1.0, "word": "hello"}],
+                }
+            ],
+        }
+    )
     worker = LiveChunkWorker(repository, processor, worker_id="live-test")
 
     assert worker.run_once() is True
