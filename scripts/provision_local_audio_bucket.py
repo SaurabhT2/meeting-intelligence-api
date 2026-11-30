@@ -58,11 +58,7 @@ def verify_bucket(bucket: dict) -> None:
 
 
 def main() -> int:
-    api_url = (
-        os.environ.get("API_URL")
-        or os.environ.get("SUPABASE_URL")
-        or ""
-    ).strip()
+    api_url = (os.environ.get("API_URL") or os.environ.get("SUPABASE_URL") or "").strip()
     service_role_key = (
         os.environ.get("SERVICE_ROLE_KEY")
         or os.environ.get("SUPABASE_SERVICE_ROLE_KEY")
