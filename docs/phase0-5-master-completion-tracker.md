@@ -72,7 +72,8 @@ A common branch name does not imply identical commit histories. Record the exact
 
 - API commit `044019dcd862729cdb24bde93279975553107580`: worker liveness now aggregates all worker-instance heartbeat rows. A fresh online worker is no longer masked by a newer shutdown record from another instance.
 - API commit `8f8f6fe27d8900a4a2973dea19e40ec6dbc44f3e`: added regression tests for mixed online/offline worker instances and the all-stale/offline case.
-- Automated test execution for these two commits is **pending confirmation**. No Supabase migration was applied and no client acceptance run was performed.
+- Targeted local test execution against the updated repository module and test cases: **8 passed**. Ruff is not installed in the available execution environment, and no full-repository GitHub Actions run was returned for the latest commits; full API CI remains unverified.
+- No Supabase migration was applied and no client acceptance run was performed.
 - P0-07 therefore remains **Partial**.
 
 ## Status definitions
