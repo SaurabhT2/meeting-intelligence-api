@@ -46,7 +46,7 @@ A common branch name does not imply identical commit histories. Record the exact
 | P0-01 | Android live transcription V1 | Partial | Multi-device and supported-Android-version acceptance; final release gates | Android, API |
 | P0-02 | Live-chunk backend E2E | Partial | DB RPC claim/renew/complete/retry/terminal-fail flow now passes transactionally with previous-chunk context and language detection; API worker/repository and AAC support are implemented; still run real audio Storage→GPU→Android→final transcript E2E | API, Supabase, Android |
 | P0-03 | Migrations, RLS and storage policies | Partial | Two-user meeting/live-session owner isolation, chunk insert/close transition, Storage prefix and service-only queue tests pass transactionally; historical live-transcription migration source reconstructed; complete signed-URL HTTP expiry/wrong-owner and clean-database bootstrap tests | API, Supabase |
-| P0-04 | Offline recording and upload recovery | Partial | Offline audio upload recovery and interruption testing | Android, API |
+| P0-04 | Offline recording and upload recovery | Partial | Android now scans for unlinked local M4A recordings after app restart and exposes a recovery action; complete durable upload retry scheduling, network-interruption tests and recovery across app/process restart | Android, API |
 | P0-05 | GPU worker processing and recovery | Partial | Existing transcription leases plus new live-chunk lease renewal/recovery are implemented; verify long-running GPU inference, expired-lease recovery and interactive concurrency on the target workstation | API, local worker |
 | P0-06 | Production API configuration | Partial | Vercel integration remains disconnected; no non-Vercel production API host has been approved; use a local/test API for Phase 0 and verify all release-client configs before shipping | API, Web, Android, iOS |
 | P0-07 | PC/GPU agent online-offline status | Partial | API runner publishes independent multi-instance heartbeats; Whisper test DB table and least-privilege grants are applied; Web/iOS banners poll the API; Android banner is now wired with parser tests; verify live PostgREST service-role calls, heartbeat freshness and client acceptance on devices/browsers | API, local worker, clients |
@@ -54,7 +54,7 @@ A common branch name does not imply identical commit histories. Record the exact
 | P0-09 | Structured error reporting | Partial | Actionable cross-client errors and recovery validation | API, all clients |
 | P0-10 | Android CI, lint, unit tests, APK and alignment | Implemented | Run final Phase 0 acceptance and instrumentation on the frozen branch head | Android |
 | P0-11 | iOS and Web integration verification | Partial | Final Web build and iOS compilation/integration verification | Web, iOS |
-| P0-12 | Crash reporting and recording recovery | Partial | Crash reporting and complete crash/restart recovery acceptance | Android, API |
+| P0-12 | Crash reporting and recording recovery | Partial | Android now surfaces orphaned local recordings for recovery after interruption; add crash telemetry policy/provider decision and verify interrupted MediaRecorder files, app restart and upload/transcription recovery | Android, API |
 | P0-13 | Document processing data flows | Partial | Added `docs/phase0-data-flows-and-privacy.md` covering local, shared-GPU, live-chunk, notes and cloud-routing boundaries; still reconcile each flow with runtime code and verify retention/deletion behavior | All repositories |
 | P0-14 | Privacy copy matches processing | Partial | Android README now discloses live-chunk upload, unverified deletion and configured notes endpoint; verify in-app consent/copy and equivalent Web/iOS disclosures against the data-flow matrix | Android, Web, API, iOS |
 | P0-15 | Feature flags and release configuration | Partial | Added typed API feature-flags endpoint and env-controlled release switches (cloud inference off by default); wire flags into Android/Web/iOS controls and validate release build configuration | API, all clients |
@@ -87,6 +87,12 @@ A common branch name does not imply identical commit histories. Record the exact
 - Ran a non-destructive Supabase transaction through the real live queue RPCs: claim chunk 0, renew lease, complete chunk 0, claim chunk 1 with previous text context, retry a temporary failure, reclaim attempt 2, then record a terminal failure. Verified chunk 0 succeeded, chunk 1 failed as expected, and detected language became `en`. The transaction was rolled back; no synthetic user/session/chunk rows remain.
 - Added `scripts/measure_gpu_vram.py` and `docs/phase0-scheduler-vram.md` to capture total and per-process VRAM while large-v3 and Ollama are loaded. Actual target-workstation measurements remain outstanding.
 - P0-02, P0-05 and P0-18 remain **Partial** until integration tests and hardware measurements pass.
+
+### P0-04 / P0-12 — local audio recovery
+
+- Added `AudioLinkStore.unlinkedRecordings`, which finds valid-sized M4A files in the private recordings directory that are not linked to a local transcript, meeting or job.
+- Added Android startup/resume discovery and a Transcribe-tab recovery panel. Users can restore a file and continue with Local or Shared GPU processing after an interrupted app/process session.
+- Added an Android unit test proving linked recordings and invalid/small files are excluded. Test execution remains pending; this does not yet implement automatic background upload retries or remote crash telemetry.
 
 ### P0-16 — owner decision register
 
