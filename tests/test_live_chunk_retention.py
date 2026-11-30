@@ -110,3 +110,34 @@ def test_retention_removes_old_orphans_but_keeps_recent_and_referenced_objects()
 
     assert result["orphan_objects_deleted"] == 1
     assert storage.deleted == ["live/owner/orphan-session/0.aac"]
+
+
+def test_retention_scans_all_cursor_pages_for_orphan_objects():
+    old = (datetime.now(UTC) - timedelta(hours=48)).isoformat()
+    repository = FakeRepository()
+    storage = FakeStorage()
+
+    def list_objects(prefix, limit=1000, cursor=None, with_delimiter=False):
+        assert prefix == "live/"
+        if cursor is None:
+            return {
+                "objects": [{"name": "live/user/session-a/0.aac", "created_at": old}],
+                "hasNext": True,
+                "nextCursor": "page-2",
+            }
+        return {
+            "objects": [{"name": "live/user/session-b/0.aac", "created_at": old}],
+            "hasNext": False,
+            "nextCursor": None,
+        }
+
+    storage.list_objects = list_objects
+    worker = LiveChunkRetentionWorker(repository, storage, enabled=True)
+
+    result = worker.run_once()
+
+    assert result["orphan_objects_deleted"] == 2
+    assert storage.deleted == [
+        "live/user/session-a/0.aac",
+        "live/user/session-b/0.aac",
+    ]
