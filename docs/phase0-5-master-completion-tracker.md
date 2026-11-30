@@ -45,11 +45,11 @@ A common branch name does not imply identical commit histories. Record the exact
 |---|---|---|---|---|
 | P0-01 | Android live transcription V1 | Partial | Multi-device and supported-Android-version acceptance; final release gates | Android, API |
 | P0-02 | Live-chunk backend E2E | Partial | Automated capture-to-final-transcript E2E | API, Supabase, Android |
-| P0-03 | Migrations, RLS and storage policies | Partial | Apply migrations only to an explicitly approved non-production test project; authenticated two-user API and Storage adversarial tests | API, Supabase |
+| P0-03 | Migrations, RLS and storage policies | Partial | Reconcile applied DB migrations with checked-in source; run two-user owner-isolation and signed-upload adversarial tests in an approved non-production environment; preserve service-role-only queues | API, Supabase |
 | P0-04 | Offline recording and upload recovery | Partial | Offline audio upload recovery and interruption testing | Android, API |
 | P0-05 | GPU worker processing and recovery | Partial | Long-running transcription and interactive concurrency validation | API, local worker |
 | P0-06 | Production API configuration | Partial | Production API configuration and release-client verification | API, Web, Android, iOS |
-| P0-07 | PC/GPU agent online-offline status | Partial | Verify heartbeat freshness, stale/offline transition and Android/Web/iOS banner acceptance; apply migration only to an approved non-production project | API, local worker, clients |
+| P0-07 | PC/GPU agent online-offline status | Partial | `worker_heartbeats` table and migration are absent from the live Whisper DB; apply only to an approved non-production environment, then verify heartbeat freshness and Android/Web/iOS acceptance | API, local worker, clients |
 | P0-08 | Processing progress and job visibility | Partial | Consistent progress visibility on all clients | API, Android, Web, iOS |
 | P0-09 | Structured error reporting | Partial | Actionable cross-client errors and recovery validation | API, all clients |
 | P0-10 | Android CI, lint, unit tests, APK and alignment | Implemented | Run final Phase 0 acceptance and instrumentation on the frozen branch head | Android |
@@ -75,6 +75,18 @@ A common branch name does not imply identical commit histories. Record the exact
 - Targeted local test execution against the updated repository module and test cases: **8 passed**. Ruff is not installed in the available execution environment, and no full-repository GitHub Actions run was returned for the latest commits; full API CI remains unverified.
 - No Supabase migration was applied and no client acceptance run was performed.
 - P0-07 therefore remains **Partial**.
+
+### P0-03 — read-only database and security audit
+
+- Supabase project `Whisper` is on the Free plan. Audit performed read-only on 30 November 2026; no DDL, grants, policies, Storage settings or Auth settings were changed.
+- All inspected public tables have RLS enabled. No anon SELECT/INSERT privileges were found on inspected public tables.
+- `meeting_notes_jobs`, `meeting_assistant_jobs` and `meeting_assistant_chunks` have no RLS policies, but authenticated has no table privileges and service_role has the required privileges. Preserve this intentional service-only queue design; do not add client policies just to clear the INFO advisor.
+- `meeting-audio` is private, limited to 50 MiB, with an explicit MIME allowlist. The only authenticated Storage object policy is scoped to live chunk uploads under the caller's own `live/{uid}/...` prefix.
+- Performance Advisor reports five live-transcription RLS init-plan warnings; review policy expressions to use `(select auth.uid())` without weakening existing owner/state predicates.
+- Security Advisor reports leaked-password protection disabled. Supabase documents this as Pro+; the organization is Free, so do not upgrade or incur cost solely to clear this warning.
+- Applied migration history includes `20261127143152_hardened_live_transcription`, but the source file was not located at its expected path in the reviewed API branch. Reconcile migration source before additional schema changes.
+- Full evidence and SQL audit summary: [Phase 0 database security audit](phase0-database-security-audit-2026-11-30.md).
+- P0-03 remains **Partial** until non-production two-user, queue-role and signed-upload negative tests pass and migration-source reconciliation is complete.
 
 ## Status definitions
 
