@@ -249,7 +249,7 @@ Execute in this dependency order; retain Partial until each acceptance gate pass
 
 - Extracted the imported-audio staging operation into a testable helper while retaining the production path under `context.filesDir/pending_uploads` (not cache storage).
 - Added four Android unit tests covering persistent path and reuse after a new process/store instance, sanitized filenames, empty input rejection, and removal of partial files after an interrupted copy.
-- The Android CI unit-test step has passed with these tests included. Real process-death/network interruption and WorkManager cancellation acceptance still require a target device; P0-04 remains **Partial**.
+- Android CI unit tests, lint, debug APK assembly and 16 KB native-library alignment have all passed with these tests included. Real process-death/network interruption and WorkManager cancellation acceptance still require a target device; P0-04 remains **Partial**.
 
 
 - Reviewed `CloudUploadRetryWorker` in `SyncWork.kt`: it is enqueued before foreground Shared GPU upload, constrained to connected network, uses exponential backoff, validates the signed-in owner, and reuses the foreground upload's idempotency key. The foreground path cancels the retry only after upload creation succeeds.
@@ -261,7 +261,7 @@ Execute in this dependency order; retain Partial until each acceptance gate pass
 
 - Added a local-only `recording_recovery.marker` marker containing only the active recording filename and start timestamp; it stores no audio or transcript content.
 - The marker is written when recording starts, left intact if finalization throws or the process dies, cleared after normal stop, and used to prioritize the matching unlinked audio file in the recovery UI. The marker is cleared when the user selects that file for recovery.
-- Added four unit tests for restart persistence, normal-stop clearing, tampered-path rejection and corrupt-marker quarantine. The Android CI unit-test step has passed with these tests included; physical-device force-stop/crash acceptance remains pending. No external crash SDK or telemetry provider is enabled.
+- Added four unit tests for restart persistence, normal-stop clearing, tampered-path rejection and corrupt-marker quarantine. Android CI unit tests, lint, debug APK assembly and 16 KB native-library alignment have all passed with these tests included; physical-device force-stop/crash acceptance remains pending. No external crash SDK or telemetry provider is enabled.
 
 
 ### Wave 1 — P0-03 signed-upload contract aligned with Supabase behavior
