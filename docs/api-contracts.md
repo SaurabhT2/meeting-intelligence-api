@@ -76,6 +76,27 @@ The local worker scheduler checks queues in strict priority order: live chunks, 
 
 **Retention caveat:** P0-19 now has an opt-in server-side cleanup worker. It is disabled by default. When enabled, it deletes chunk audio for closed sessions whose chunks are all terminal after LIVE_CHUNK_RETENTION_HOURS, and removes old objects under the live Storage prefix that have no matching chunk row after LIVE_CHUNK_ORPHAN_RETENTION_HOURS. Proposed defaults are 24 hours, pending owner approval. No live-audio objects have been deleted by this implementation. The current schema does not link a session to the final full-transcript record; eligibility is closed session + terminal chunks + grace period.
 
+## P0-09 — structured API errors
+
+All API errors include an X-Request-ID response header and a backward-compatible JSON envelope:
+
+```json
+{
+  "detail": "Human-readable message",
+  "error": {
+    "code": "HTTP_409",
+    "message": "Human-readable message",
+    "retryable": false
+  },
+  "request_id": "correlation-id"
+}
+```
+
+- HTTP errors use a stable HTTP_<status> code unless the endpoint supplies an explicit code.
+- Validation errors use VALIDATION_ERROR, are non-retryable, and omit raw input values.
+- Unhandled server errors use INTERNAL_SERVER_ERROR, return a generic client message, and log the request ID for server-side correlation.
+- Existing detail is preserved so current Android/Web/iOS clients remain compatible while they adopt the structured fields.
+
 ## P0-15 — release feature flags
 
 GET /api/v1/features returns the current release switches:
