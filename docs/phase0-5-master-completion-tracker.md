@@ -65,7 +65,7 @@ The companion CSV is the row-level register for **all 173 features across Phases
 | P0-16 | Record Phase 0 decisions | Implemented | All 11 owner decisions approved and recorded in `docs/phase0-owner-decisions.md` on 30 November 2026; apply these approved constraints to downstream work | Product, all repositories |
 | P0-17 | Documentation matches code | Partial | Android README NDK requirement corrected to CI's NDK 28.0.13004108; add/verify live and notes API contract docs, production API config, and cross-repository build/config consistency | All repositories |
 | P0-18 | Scheduler v2 and VRAM measurement | Partial | Added strict queue order (live → interactive Q&A → notes → batch transcription), single-permit serialized inference scheduler and a no-cost NVIDIA VRAM sampling script; run large-v3 + Ollama measurements on the target GPU and record headroom | API, local worker |
-| P0-19 | Server-side live-chunk retention | Partial | Owner approved 24-hour retention. The durable final-transcript marker and session-to-final-transcript association are not implemented; add the marker and require a closed session plus all chunks terminal before any deletion. Verify in a disposable database. Cleanup remains disabled by default | API, Supabase |
+| P0-19 | Server-side live-chunk retention | Partial | Owner-approved 24-hour retention. Added a durable owner-scoped `final_transcript_id` / `final_transcript_marked_at` schema marker and service-role-only idempotent RPC. Retention now requires a closed session, a marker at least 24 hours old, and all chunks terminal; the worker also fails closed if marker fields are absent. The marker RPC is not yet wired into final-transcript completion; add that association and execute the local Supabase/retention acceptance. Cleanup remains disabled by default | API, Supabase |
 | P0-20 | Golden-meeting evaluation set | Partial | Added 10 synthetic text-only fixtures in English, Hindi, Marathi and Hinglish with expected decisions/actions/questions; add consent-cleared/synthetic audio, approve languages and human-review annotations before ASR-quality gates | API, local worker |
 | P0-21 | Parity scorecard baseline | Partial | Agree weights and measure baseline capability scores | Product |
 | P0-22 | Port hardening fixes to iOS | Partial | Final Xcode build, device testing and parity verification | iOS |
@@ -140,12 +140,12 @@ The companion CSV is the row-level register for **all 173 features across Phases
 
 ### P0-19 — guarded live-chunk retention
 
-- Added a server-side retention repository and worker that selects closed sessions with terminal chunks, deletes their chunk audio after the configured grace window, scans the private live Storage prefix through cursor-paged Storage list-v2, and removes old objects with no matching database row.
-- Storage deletion is idempotent for already-missing objects. The worker is configured through `LIVE_CHUNK_RETENTION_ENABLED`, `LIVE_CHUNK_RETENTION_HOURS`, `LIVE_CHUNK_ORPHAN_RETENTION_HOURS` and `LIVE_CHUNK_CLEANUP_INTERVAL_SECONDS`.
-- Retention is **disabled by default**; no Storage objects have been deleted. Proposed windows are 24 hours, but they require owner approval. The schema currently does not explicitly link a live session to the final full-transcript record, so the eligibility gate is closed session + terminal chunks + grace period. Confirm whether this is acceptable or whether a final-transcript marker is required before activation.
-- Added unit tests for closed-session eligibility, pending-chunk protection, old-orphan deletion, recent-object preservation, and idempotent Storage delete. Tests have not yet been executed.
-- P0-19 is now **Partial**, not Pending.
-
+- Added the server-side retention repository and worker for closed sessions, terminal chunks, 24-hour grace windows and cursor-paged orphan scanning. Storage deletion remains idempotent for already-missing objects.
+- Added migration `20261130100000_p0_19_final_transcript_marker.sql` with an owner-scoped foreign key to a durable final transcript, a server timestamp, and a service-role-only idempotent RPC that only marks closed sessions against an `is_final=true` transcript owned by the same user.
+- The retention repository now selects only closed sessions with a non-null marker older than 24 hours. The worker independently checks both marker fields before deleting session objects; sessions without the marker remain untouched. Orphan deletion still requires no matching chunk row and an object older than 24 hours.
+- Added repository/unit tests and extended the local Supabase SQL acceptance for marker ownership, role restrictions and idempotent marking. These tests and the new migration have not yet passed a fresh CI run.
+- The final transcript completion flow is not yet calling the marker RPC. Until that integration and its acceptance pass, no sessions qualify for deletion in normal operation. `LIVE_CHUNK_RETENTION_ENABLED` remains false by default; no Storage objects have been deleted.
+- P0-19 remains **Partial**.
 ### P0-13 / P0-14 / P0-17 — data flows, privacy and documentation
 
 - Added `docs/phase0-data-flows-and-privacy.md` with separate local, shared-GPU, live-chunk, notes and cloud-routing paths, plus explicit unverified retention/deletion claims.
