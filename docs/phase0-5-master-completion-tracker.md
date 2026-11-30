@@ -13,16 +13,16 @@ This document is the source-controlled cross-repository status dashboard for the
 
 | Phase | Features | Implemented | Partial | Pending | Deferred | Unverified / not implemented |
 |---|---:|---:|---:|---:|---:|---:|
-| Phase 0 | 22 | 1 | 17 | 4 | 0 | 0 |
+| Phase 0 | 22 | 1 | 18 | 3 | 0 | 0 |
 | Phase 1 | 35 | 24 | 8 | 2 | 0 | 1 |
 | Phase 2 | 39 | 15 | 16 | 8 | 0 | 0 |
 | Phase 3 | 19 | 6 | 8 | 3 | 2 | 0 |
 | Phase 4 | 26 | 19 | 6 | 0 | 0 | 1 |
 | Phase 5 | 22 | 13 | 9 | 0 | 0 | 0 |
 | Phase 6 | 10 | 7 | 3 | 0 | 0 | 0 |
-| **Total** | **173** | **85** | **67** | **17** | **2** | **2** |
+| **Total** | **173** | **85** | **68** | **16** | **2** | **2** |
 
-The totals reconcile: 85 implemented + 67 partial + 17 pending + 2 deferred + 2 unverified = 173 features.
+The totals reconcile: 85 implemented + 68 partial + 16 pending + 2 deferred + 2 unverified = 173 features.
 
 **Baseline caveat:** Phase 0–5 statuses are carried forward from the 29 November audit and have not all been independently re-audited row by row in this 30 November refresh. Phase 6 reflects the 30 November implementation snapshot. P0-07 has advanced from Pending to Partial on the current implementation branches (API heartbeat persistence and Android/Web/iOS status banners); migration application and cross-client acceptance remain open. Statuses describe implementation evidence, not release approval.
 
@@ -39,7 +39,7 @@ A common branch name does not imply identical commit histories. Record the exact
 
 ## Phase 0 — implementation backlog
 
-**Target:** Close all 17 Partial and 4 Pending features. P0-10 remains Implemented, but its final acceptance evidence must still be run.
+**Target:** Close all 18 Partial and 3 Pending features. P0-10 remains Implemented, but its final acceptance evidence must still be run.
 
 | ID | Feature | Status | Remaining work / acceptance gap | Repository / layer |
 |---|---|---|---|---|
@@ -86,6 +86,14 @@ A common branch name does not imply identical commit histories. Record the exact
 - Added repository, worker, AAC validation and scheduler unit tests. These tests have been committed but have **not yet been executed**; no CI pass is claimed.
 - Added `scripts/measure_gpu_vram.py` and `docs/phase0-scheduler-vram.md` to capture total and per-process VRAM while large-v3 and Ollama are loaded. Actual target-workstation measurements remain outstanding.
 - P0-02, P0-05 and P0-18 remain **Partial** until integration tests and hardware measurements pass.
+
+### P0-19 — guarded live-chunk retention
+
+- Added a server-side retention repository and worker that selects closed sessions with terminal chunks, deletes their chunk audio after the configured grace window, recursively lists the private live Storage prefix, and removes old objects with no matching database row.
+- Storage deletion is idempotent for already-missing objects. The worker is configured through `LIVE_CHUNK_RETENTION_ENABLED`, `LIVE_CHUNK_RETENTION_HOURS`, `LIVE_CHUNK_ORPHAN_RETENTION_HOURS` and `LIVE_CHUNK_CLEANUP_INTERVAL_SECONDS`.
+- Retention is **disabled by default**; no Storage objects have been deleted. Proposed windows are 24 hours, but they require owner approval. The schema currently does not explicitly link a live session to the final full-transcript record, so the eligibility gate is closed session + terminal chunks + grace period. Confirm whether this is acceptable or whether a final-transcript marker is required before activation.
+- Added unit tests for closed-session eligibility, pending-chunk protection, old-orphan deletion, recent-object preservation, and idempotent Storage delete. Tests have not yet been executed.
+- P0-19 is now **Partial**, not Pending.
 
 ### P0-13 / P0-14 / P0-17 — data flows, privacy and documentation
 
