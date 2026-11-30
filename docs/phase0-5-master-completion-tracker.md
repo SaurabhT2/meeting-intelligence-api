@@ -13,16 +13,16 @@ This document is the source-controlled cross-repository status dashboard for the
 
 | Phase | Features | Implemented | Partial | Pending | Deferred | Unverified / not implemented |
 |---|---:|---:|---:|---:|---:|---:|
-| Phase 0 | 22 | 1 | 20 | 1 | 0 | 0 |
+| Phase 0 | 22 | 1 | 21 | 0 | 0 | 0 |
 | Phase 1 | 35 | 24 | 8 | 2 | 0 | 1 |
 | Phase 2 | 39 | 15 | 16 | 8 | 0 | 0 |
 | Phase 3 | 19 | 6 | 8 | 3 | 2 | 0 |
 | Phase 4 | 26 | 19 | 6 | 0 | 0 | 1 |
 | Phase 5 | 22 | 13 | 9 | 0 | 0 | 0 |
 | Phase 6 | 10 | 7 | 3 | 0 | 0 | 0 |
-| **Total** | **173** | **85** | **70** | **14** | **2** | **2** |
+| **Total** | **173** | **85** | **71** | **13** | **2** | **2** |
 
-The totals reconcile: 85 implemented + 70 partial + 14 pending + 2 deferred + 2 unverified = 173 features.
+The totals reconcile: 85 implemented + 71 partial + 13 pending + 2 deferred + 2 unverified = 173 features.
 
 **Baseline caveat:** Phase 0–5 statuses are carried forward from the 29 November audit and have not all been independently re-audited row by row in this 30 November refresh. Phase 6 reflects the 30 November implementation snapshot. P0-07 has advanced from Pending to Partial on the current implementation branches (API heartbeat persistence and Android/Web/iOS status banners); migration application and cross-client acceptance remain open. Statuses describe implementation evidence, not release approval.
 
@@ -39,7 +39,7 @@ A common branch name does not imply identical commit histories. Record the exact
 
 ## Phase 0 — implementation backlog
 
-**Target:** Close all 20 Partial and 1 Pending feature. P0-10 remains Implemented, but its final acceptance evidence must still be run.
+**Target:** Close all 21 Partial features. P0-10 remains Implemented, but its final acceptance evidence must still be run.
 
 | ID | Feature | Status | Remaining work / acceptance gap | Repository / layer |
 |---|---|---|---|---|
@@ -57,7 +57,7 @@ A common branch name does not imply identical commit histories. Record the exact
 | P0-12 | Crash reporting and recording recovery | Partial | Crash reporting and complete crash/restart recovery acceptance | Android, API |
 | P0-13 | Document processing data flows | Partial | Added `docs/phase0-data-flows-and-privacy.md` covering local, shared-GPU, live-chunk, notes and cloud-routing boundaries; still reconcile each flow with runtime code and verify retention/deletion behavior | All repositories |
 | P0-14 | Privacy copy matches processing | Partial | Android README now discloses live-chunk upload, unverified deletion and configured notes endpoint; verify in-app consent/copy and equivalent Web/iOS disclosures against the data-flow matrix | Android, Web, API, iOS |
-| P0-15 | Feature flags and release configuration | Pending | Complete per-feature application switches and release flags | API, all clients |
+| P0-15 | Feature flags and release configuration | Partial | Added typed API feature-flags endpoint and env-controlled release switches (cloud inference off by default); wire flags into Android/Web/iOS controls and validate release build configuration | API, all clients |
 | P0-16 | Record Phase 0 decisions | Partial | Close hosting, cloud model, language benchmark, template, iOS parity and legal decisions | Product, all repositories |
 | P0-17 | Documentation matches code | Partial | Android README NDK requirement corrected to CI's NDK 28.0.13004108; add/verify live and notes API contract docs, production API config, and cross-repository build/config consistency | All repositories |
 | P0-18 | Scheduler v2 and VRAM measurement | Partial | Added strict queue order (live → interactive Q&A → notes → batch transcription), single-permit serialized inference scheduler and a no-cost NVIDIA VRAM sampling script; run large-v3 + Ollama measurements on the target GPU and record headroom | API, local worker |
@@ -86,6 +86,12 @@ A common branch name does not imply identical commit histories. Record the exact
 - Added repository, worker, AAC validation and scheduler unit tests. These tests have been committed but have **not yet been executed**; no CI pass is claimed.
 - Added `scripts/measure_gpu_vram.py` and `docs/phase0-scheduler-vram.md` to capture total and per-process VRAM while large-v3 and Ollama are loaded. Actual target-workstation measurements remain outstanding.
 - P0-02, P0-05 and P0-18 remain **Partial** until integration tests and hardware measurements pass.
+
+### P0-15 — release feature flags
+
+- Added environment-controlled flags for live transcription, shared-GPU transcription, meeting notes, meeting assistant and cloud inference.
+- Added `GET /api/v1/features` with a typed response. Meeting notes and assistant are reported unavailable when their local inference endpoint is not configured; assistant additionally requires an owner ID. Cloud inference defaults to false and requires explicit configuration.
+- Added API unit tests for disabled feature states and cloud/assistant gating. Tests have not yet been executed. Android/Web/iOS clients do not yet consume the endpoint, so P0-15 remains Partial.
 
 ### P0-20 / P0-21 — evaluation set and parity baseline
 
