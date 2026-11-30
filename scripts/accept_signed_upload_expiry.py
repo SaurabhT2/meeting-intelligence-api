@@ -93,7 +93,9 @@ def main() -> int:
             remaining = verify_two_hour_expiry_claim(scoped_token)
             wrong_path_upload = upload_with_token(client, bucket, wrong_path, scoped_token)
             if 200 <= wrong_path_upload.status_code < 300:
-                raise RuntimeError("A signed-upload token was accepted for a different object path.")
+                raise RuntimeError(
+                    "A signed-upload token was accepted for a different object path."
+                )
             if wrong_path_upload.status_code not in (400, 401, 403, 404, 409, 410):
                 raise RuntimeError(
                     "Wrong-path token rejection returned an unexpected status: "
@@ -110,7 +112,10 @@ def main() -> int:
                 )
 
             print("PASS: meeting-audio bucket is private.")
-            print(f"PASS: signed-upload token carries the documented two-hour expiry ({remaining}s remaining).")
+            print(
+                "PASS: signed-upload token carries the documented two-hour expiry "
+                f"({remaining}s remaining)."
+            )
             print(
                 "PASS: signed-upload token rejected for a different object path "
                 f"(HTTP {wrong_path_upload.status_code})."
