@@ -25,3 +25,11 @@ class MetaResponse(APIModel):
     version: str
     api_version: str
     capabilities: list[str]
+
+
+class FeatureFlagsResponse(APIModel):
+    live_transcription: bool
+    shared_gpu_transcription: bool
+    meeting_notes: bool
+    meeting_assistant: bool
+    cloud_inference: bool
