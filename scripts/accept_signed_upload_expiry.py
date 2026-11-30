@@ -45,7 +45,7 @@ def upload_with_token(
         f"/storage/v1/object/upload/sign/{quote(bucket, safe='')}/{quote(object_path, safe='/')}",
         params={"token": token},
         content=b"phase0-signed-upload-acceptance",
-        headers={"Content-Type": "application/octet-stream"},
+        headers={"Content-Type": "audio/aac"},
     )
 
 
@@ -53,14 +53,20 @@ def main() -> int:
     base_url = required_env("SUPABASE_URL").rstrip("/")
     service_role_key = required_env("SUPABASE_SERVICE_ROLE_KEY")
     bucket = os.environ.get("SUPABASE_AUDIO_BUCKET", "meeting-audio").strip()
-    object_path = f"p0-03-acceptance/{uuid4()}.bin"
-    expired_path = f"p0-03-acceptance/{uuid4()}-expired.bin"
+    object_path = f"p0-03-acceptance/{uuid4()}.aac"
+    expired_path = f"p0-03-acceptance/{uuid4()}-expired.aac"
     headers = {
         "apikey": service_role_key,
         "Authorization": f"Bearer {service_role_key}",
     }
 
     with httpx.Client(base_url=base_url, headers=headers, timeout=20.0) as client:
+        bucket_response = client.get(f"/storage/v1/bucket/{quote(bucket, safe='')}")
+        bucket_response.raise_for_status()
+        bucket_config = bucket_response.json()
+        if bucket_config.get("public") is not False:
+            raise RuntimeError("The meeting-audio bucket must remain private for Phase 0.")
+
         try:
             fresh_token = signed_upload_token(client, bucket, object_path, 30)
             fresh_upload = upload_with_token(client, bucket, object_path, fresh_token)
