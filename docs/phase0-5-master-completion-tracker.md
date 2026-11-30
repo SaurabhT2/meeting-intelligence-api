@@ -13,14 +13,14 @@ This document is the source-controlled cross-repository status dashboard for the
 
 | Phase | Features | Implemented | Partial | Pending | Deferred | Unverified / not implemented |
 |---|---:|---:|---:|---:|---:|---:|
-| Phase 0 | 22 | 1 | 19 | 2 | 0 | 0 |
+| Phase 0 | 22 | 1 | 21 | 0 | 0 | 0 |
 | Phase 1 | 35 | 24 | 8 | 2 | 0 | 1 |
 | Phase 2 | 39 | 15 | 16 | 8 | 0 | 0 |
 | Phase 3 | 19 | 6 | 8 | 3 | 2 | 0 |
 | Phase 4 | 26 | 19 | 6 | 0 | 0 | 1 |
 | Phase 5 | 22 | 13 | 9 | 0 | 0 | 0 |
 | Phase 6 | 10 | 7 | 3 | 0 | 0 | 0 |
-| **Total** | **173** | **85** | **71** | **13** | **2** | **2** |
+| **Total** | **173** | **85** | **73** | **11** | **2** | **2** |
 
 The totals reconcile: 85 implemented + 71 partial + 13 pending + 2 deferred + 2 unverified = 173 features.
 
@@ -61,9 +61,9 @@ A common branch name does not imply identical commit histories. Record the exact
 | P0-16 | Record Phase 0 decisions | Partial | Added `docs/phase0-owner-decisions.md` with recommended defaults; owner approval required for product direction, live beta, templates, cloud opt-in, languages, iOS parity, API hosting, legal/biometric boundaries and retention | Product, all repositories |
 | P0-17 | Documentation matches code | Partial | Android README NDK requirement corrected to CI's NDK 28.0.13004108; add/verify live and notes API contract docs, production API config, and cross-repository build/config consistency | All repositories |
 | P0-18 | Scheduler v2 and VRAM measurement | Partial | Added strict queue order (live → interactive Q&A → notes → batch transcription), single-permit serialized inference scheduler and a no-cost NVIDIA VRAM sampling script; run large-v3 + Ollama measurements on the target GPU and record headroom | API, local worker |
-| P0-19 | Server-side live-chunk retention | Pending | Automated completed-session/orphan cleanup and retention verification | API, Supabase |
+| P0-19 | Server-side live-chunk retention | Partial | Automated completed-session/orphan cleanup and retention verification | API, Supabase |
 | P0-20 | Golden-meeting evaluation set | Partial | Added 10 synthetic text-only fixtures in English, Hindi, Marathi and Hinglish with expected decisions/actions/questions; add consent-cleared/synthetic audio, approve languages and human-review annotations before ASR-quality gates | API, local worker |
-| P0-21 | Parity scorecard baseline | Pending | Agree weights and measure baseline capability scores | Product |
+| P0-21 | Parity scorecard baseline | Partial | Agree weights and measure baseline capability scores | Product |
 | P0-22 | Port hardening fixes to iOS | Partial | Final Xcode build, device testing and parity verification | iOS |
 
 ## 30 November implementation log
@@ -180,6 +180,20 @@ A roadmap feature may be marked **COMPLETE** only when all applicable conditions
 7. No unresolved blocker remains for the feature's intended use.
 
 A phase is **RELEASE COMPLETE** only when every mandatory feature and phase exit criterion is complete, required CI/build checks pass on the same frozen baseline, and end-to-end acceptance is signed off.
+
+## Wave 1 — release-critical foundation completion
+
+Execute in this dependency order; retain Partial until each acceptance gate passes:
+
+1. **P0-16 — owner decisions:** confirm product defaults that gate retention, privacy and release behavior.
+2. **P0-03 — database and Storage security:** reconcile migration history; pass clean bootstrap, owner-isolation, queue-role and signed-upload tests.
+3. **P0-02 — live-chunk backend E2E:** pass actual audio Storage → GPU worker → Android transcript flow.
+4. **P0-05 — GPU worker recovery:** pass long-running inference, lease expiry/recovery and serialized-workload tests.
+5. **P0-04 — offline recording/upload recovery:** pass durable retry and process/network interruption recovery.
+6. **P0-12 — crash and recording recovery:** validate interrupted media recovery and approve/implement crash telemetry.
+7. **P0-19 — live-chunk retention:** prove safe session/orphan cleanup; keep deletion disabled until retention and transcript-finalization policy is approved.
+
+**Wave 1 guardrails:** no Vercel deployment, no paid infrastructure, no production migration replay, and no activation of cloud inference or audio deletion without explicit approval.
 
 ## Phase 0 execution sequence
 
