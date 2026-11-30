@@ -28,19 +28,21 @@ def test_claim_next_calls_ordered_live_chunk_rpc_and_parses_claim() -> None:
         }
         return httpx.Response(
             200,
-            json=[{
-                "session_id": "session-1",
-                "chunk_index": 2,
-                "owner_id": "owner-1",
-                "audio_object_path": "live/owner-1/session-1/2.aac",
-                "start_seconds": 60,
-                "duration_seconds": 30,
-                "attempt_count": 1,
-                "max_attempts": 3,
-                "language": "en",
-                "requested_model": "large-v3",
-                "previous_text": "previous words",
-            }],
+            json=[
+                {
+                    "session_id": "session-1",
+                    "chunk_index": 2,
+                    "owner_id": "owner-1",
+                    "audio_object_path": "live/owner-1/session-1/2.aac",
+                    "start_seconds": 60,
+                    "duration_seconds": 30,
+                    "attempt_count": 1,
+                    "max_attempts": 3,
+                    "language": "en",
+                    "requested_model": "large-v3",
+                    "previous_text": "previous words",
+                }
+            ],
         )
 
     claimed = make_repository(handler).claim_next("live-test", 300)
