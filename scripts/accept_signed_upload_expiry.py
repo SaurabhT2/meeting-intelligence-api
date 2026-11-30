@@ -26,9 +26,7 @@ def required_env(name: str) -> str:
     return value
 
 
-def signed_upload_token(
-    client: httpx.Client, bucket: str, object_path: str
-) -> str:
+def signed_upload_token(client: httpx.Client, bucket: str, object_path: str) -> str:
     response = client.post(
         f"/storage/v1/object/upload/sign/{quote(bucket, safe='')}/{quote(object_path, safe='/')}",
         json={"upsert": False},
@@ -107,8 +105,7 @@ def main() -> int:
             fresh_upload = upload_with_token(client, bucket, object_path, fresh_token)
             if fresh_upload.status_code not in (200, 201):
                 raise RuntimeError(
-                    "A fresh signed-upload token was rejected "
-                    f"(HTTP {fresh_upload.status_code})."
+                    f"A fresh signed-upload token was rejected (HTTP {fresh_upload.status_code})."
                 )
 
             print("PASS: meeting-audio bucket is private.")
