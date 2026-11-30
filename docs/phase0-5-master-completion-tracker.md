@@ -98,7 +98,7 @@ The companion CSV is the row-level register for **all 173 features across Phases
 - Added repository, worker, AAC validation and scheduler unit tests. These tests have been committed but have **not yet been executed**; no CI pass is claimed.
 - Ran a non-destructive Supabase transaction through the real live queue RPCs: claim chunk 0, renew lease, complete chunk 0, claim chunk 1 with previous text context, retry a temporary failure, reclaim attempt 2, then record a terminal failure. Verified chunk 0 succeeded, chunk 1 failed as expected, and detected language became `en`. The transaction was rolled back; no synthetic user/session/chunk rows remain.
 - Added `scripts/measure_gpu_vram.py` and `docs/phase0-scheduler-vram.md` to capture total and per-process VRAM while large-v3 and Ollama are loaded. Actual target-workstation measurements remain outstanding.
-- Added two worker tests for lease heartbeat during long-running inference and refusing to commit after lease renewal fails. These are committed but have not yet been executed by CI.
+- Added two worker tests for lease heartbeat during long-running inference and refusing to commit after lease renewal fails. Both are included in the latest passing API suite: **322 tests passed**. Target GPU long-running inference and VRAM measurements remain pending.
 - P0-02, P0-05 and P0-18 remain **Partial** until integration tests and hardware measurements pass.
 
 ### P0-14 — recording data-flow disclosure
