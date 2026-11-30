@@ -174,4 +174,88 @@ begin
 end
 $phase0_service_role$;
 
+
+reset role;
+set local role service_role;
+
+do $phase0_lease_recovery$
+declare
+    v_owner_id uuid := current_setting('app.test_owner_id')::uuid;
+    v_session_id uuid;
+    v_claim record;
+    v_count integer;
+    v_status text;
+    v_detected_language text;
+begin
+    insert into public.live_sessions(owner_id)
+    values (v_owner_id)
+    returning id into v_session_id;
+
+    insert into public.live_chunks(
+        session_id, chunk_index, audio_object_path, start_seconds, duration_seconds
+    )
+    values (
+        v_session_id,
+        0,
+        'live/' || v_owner_id::text || '/' || v_session_id::text || '/0.aac',
+        0,
+        30
+    );
+
+    select * into v_claim
+      from public.claim_live_chunk('worker-before-expiry', 1);
+    if not found or v_claim.session_id <> v_session_id or v_claim.attempt_count <> 1 then
+        raise exception 'AT-P0-WORKER-001: first worker did not claim the queued chunk';
+    end if;
+
+    update public.live_chunks
+       set locked_until = now() - interval '1 second'
+     where session_id = v_session_id and chunk_index = 0;
+
+    select * into v_claim
+      from public.claim_live_chunk('worker-after-expiry', 300);
+    if not found
+       or v_claim.session_id <> v_session_id
+       or v_claim.attempt_count <> 2 then
+        raise exception 'AT-P0-WORKER-002: expired lease was not reclaimed with incremented attempt';
+    end if;
+
+    select count(*) into v_count
+      from public.renew_live_chunk_lease(
+          v_session_id, 0, 'worker-before-expiry', 300
+      );
+    if v_count <> 0 then
+        raise exception 'AT-P0-WORKER-003: previous worker renewed a lease after reassignment';
+    end if;
+
+    select count(*) into v_count
+      from public.renew_live_chunk_lease(
+          v_session_id, 0, 'worker-after-expiry', 300
+      );
+    if v_count <> 1 then
+        raise exception 'AT-P0-WORKER-004: replacement worker could not renew its lease';
+    end if;
+
+    select count(*) into v_count
+      from public.complete_live_chunk(
+          v_session_id, 0, 'worker-after-expiry',
+          'lease recovery verified', '[]'::jsonb, 'en', 0.99
+      );
+    if v_count <> 1 then
+        raise exception 'AT-P0-WORKER-005: replacement worker could not complete its claimed chunk';
+    end if;
+
+    select status into v_status
+      from public.live_chunks
+     where session_id = v_session_id and chunk_index = 0;
+    select detected_language into v_detected_language
+      from public.live_sessions
+     where id = v_session_id;
+
+    if v_status <> 'succeeded' or v_detected_language <> 'en' then
+        raise exception 'AT-P0-WORKER-006: recovered chunk did not reach successful terminal state';
+    end if;
+end
+$phase0_lease_recovery$;
+
 rollback;
