@@ -33,12 +33,18 @@ def main() -> int:
     if args.duration_seconds < 1 or args.interval_seconds <= 0:
         parser.error("duration and interval must be positive")
     if not shutil.which("nvidia-smi"):
-        print("nvidia-smi was not found; run this script on the Windows/WSL GPU host.", file=sys.stderr)
+        print(
+            "nvidia-smi was not found; run this script on the Windows/WSL GPU host.",
+            file=sys.stderr,
+        )
         return 2
 
     if args.require_ollama_model:
         if not shutil.which("ollama"):
-            print("ollama CLI was not found; load the requested model before measuring.", file=sys.stderr)
+            print(
+                "ollama CLI was not found; load the requested model before measuring.",
+                file=sys.stderr,
+            )
             return 2
         try:
             loaded_models = query(["ollama", "ps"])
