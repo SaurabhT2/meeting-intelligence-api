@@ -147,7 +147,10 @@ def run_forever(processor: TranscriptionProcessor | None = None) -> None:
     if settings.live_chunk_retention_enabled:
         if settings.live_chunk_cleanup_interval_seconds < 60:
             raise RuntimeError("Live chunk cleanup interval must be at least 60 seconds.")
-        if settings.live_chunk_retention_hours < 1 or settings.live_chunk_orphan_retention_hours < 1:
+        if (
+            settings.live_chunk_retention_hours < 1
+            or settings.live_chunk_orphan_retention_hours < 1
+        ):
             raise RuntimeError("Live chunk retention windows must be at least one hour.")
 
     storage = SupabaseStorage(
