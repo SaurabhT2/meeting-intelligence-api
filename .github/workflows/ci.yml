@@ -149,4 +149,4 @@ jobs:
           python scripts/accept_signed_upload_expiry.py
       - name: Stop local Supabase
         if: always()
-        run: supabase stop --no-backup || true
+        run: timeout 90s supabase stop --no-backup || true
