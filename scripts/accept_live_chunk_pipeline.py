@@ -141,7 +141,6 @@ def main() -> int:
     }
     duration = probe_duration(audio)
     windows = chunk_windows(duration, args.chunk_seconds)
-    chunk_count = len(windows)
 
     with httpx.Client(base_url=base_url, headers=headers, timeout=60.0) as client:
         user_response = client.get("/auth/v1/user")
