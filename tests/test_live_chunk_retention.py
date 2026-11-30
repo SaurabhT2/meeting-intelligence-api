@@ -93,7 +93,7 @@ def test_retention_removes_old_orphans_but_keeps_recent_and_referenced_objects()
     repository = FakeRepository(existing={"live/owner/session-1/1.aac"})
     storage = FakeStorage(
         objects={
-            "listing:live": {
+            "listing:live/": {
                 "objects": [
                     {"name": "live/owner/session-1/1.aac", "id": "object-1", "created_at": old},
                     {"name": "live/owner/session-1/2.aac", "id": "object-2", "created_at": recent},
