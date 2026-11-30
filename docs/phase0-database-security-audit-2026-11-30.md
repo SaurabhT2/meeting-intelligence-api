@@ -3,9 +3,7 @@
 **Audit date:** 30 November 2026  
 **Supabase project:** Whisper (`nxkooahxizfbqgrsnvjd`)  
 **Organization plan:** Free  
-**Scope:** Read-only inspection of schema, migration history, role grants, RLS policies, Storage bucket configuration and Supabase security/performance advisors.
-
-No schema, data, Auth settings, Storage configuration, migration history or project settings were changed during this audit.
+**Scope:** Schema, migration history, role grants, RLS policies, Storage bucket configuration and Supabase security/performance advisors. Initial inspection was read-only; two reviewed DDL migrations were subsequently applied to this test-data project.
 
 ## Executive result
 
@@ -65,15 +63,15 @@ The shared upload flow is server-mediated through short-lived signed upload URLs
 
 Supabase Performance Advisor flags five policies across `live_sessions` and `live_chunks` because they evaluate `auth.uid()` per row.
 
-Recommended source migration hardening is to use the init-plan form `(select auth.uid())` consistently in policy expressions, preserving the existing ownership and state constraints. This is a performance optimization, not evidence that the current owner checks are absent.
+Migration `20261130062909_p0_live_transcription_rls_initplan` has now changed all five affected policies to the init-plan form `(select auth.uid())`. A post-migration policy inspection confirmed that owner, status, state, chunk metadata and audio object-path predicates are preserved. Performance Advisor no longer reports `auth_rls_initplan`.
 
-The applied migration history includes `20261127143152_hardened_live_transcription`, but the corresponding source migration was not found at the expected path in the reviewed API branch. Reconcile the applied migration with a checked-in source migration before making further changes.
+The older applied migration `20261127143152_hardened_live_transcription` still has no matching source file located in the reviewed API branch; this historical source reconciliation remains open.
 
-### 5. Worker heartbeat migration is not applied
+### 5. Worker heartbeat migration applied to test-data project
 
-The API branch contains `supabase/migrations/20261130120000_p0_worker_heartbeats.sql`, but the applied migration history does not include it and `public.worker_heartbeats` does not exist in the Whisper database.
+The user confirmed that the existing Whisper project contains test data and authorized its use instead of creating a paid development branch. Migration `20261130062847_p0_07_worker_heartbeats` has been applied. `public.worker_heartbeats` exists with RLS enabled and no client policies. `anon` and `authenticated` have no table privileges; `service_role` has SELECT/INSERT/UPDATE/DELETE. The table is currently empty, as expected before a worker publishes its first heartbeat.
 
-Therefore P0-07 cannot be considered database-integrated or complete. The migration must first be reviewed and applied to an explicitly approved non-production environment, followed by endpoint and cross-client acceptance. Do not apply it to the current Whisper database as part of this audit.
+The matching source is checked in as `supabase/migrations/20261130062847_p0_07_worker_heartbeats.sql`. P0-07 remains Partial until the API's service-role PostgREST write/read, heartbeat freshness, and Android/Web/iOS acceptance pass.
 
 ### 6. Auth leaked-password protection
 
@@ -87,9 +85,9 @@ The database has applied migrations through Phase 6, including the live-transcri
 
 This is a migration-source reconciliation task, not a reason to replay migrations or alter the current database.
 
-### 8. Data API exposure must be verified for newly created tables
+### 8. Data API exposure and least-privilege grants
 
-Supabase announced that new tables in the `public` schema are no longer automatically exposed to the Data and GraphQL APIs; this behavior was enforced for all projects on 30 October 2026. The heartbeat repository uses the PostgREST endpoint `/rest/v1/worker_heartbeats`. When the heartbeat migration is tested in an approved non-production environment, explicitly verify that the table is exposed to the Data API for the server-side service-role integration. Keep client-role table grants revoked; schema exposure is not a reason to grant access to `anon` or `authenticated`.
+Supabase announced that new tables in the `public` schema are no longer automatically exposed to the Data and GraphQL APIs; this behavior was enforced for all projects on 30 October 2026. The heartbeat migration explicitly grants table CRUD only to `service_role` and revokes all privileges from `anon` and `authenticated`, satisfying the database privilege requirement for a server-side Data API client. The actual API adapter request to `/rest/v1/worker_heartbeats` remains to be tested end-to-end.
 
 Reference: [Supabase breaking change — tables not exposed to Data and GraphQL API automatically](https://supabase.com/changelog?types=breaking-change).
 
@@ -101,16 +99,24 @@ Reference: [Supabase breaking change — tables not exposed to Data and GraphQL 
 | P0 | Validate owner isolation for meetings, transcripts, jobs and Storage | Two-user negative/positive tests; no cross-owner read/write |
 | P0 | Validate service-only queue access | Authenticated role denied; service role worker path succeeds |
 | P0 | Validate signed upload lifecycle | Expired/invalid token rejected; wrong owner/path denied; private object cannot be anonymously read |
-| P0 | Test live-session/chunk lifecycle and policy performance | Existing semantics preserved; advisor init-plan warnings addressed in a reviewed migration |
-| P0 | Apply heartbeat migration only in an approved non-production environment | Table exists, PostgREST exposure verified for service-role API access, least-privilege grants verified, API endpoint and Android/Web/iOS acceptance pass |
+| P0 | Test live-session/chunk lifecycle and policy performance | Existing semantics preserved; init-plan warnings remediated; run live-session/chunk integration tests |
+| P0 | Validate heartbeat integration in the existing test-data project | Table and migration source reconciled; least-privilege grants verified; API PostgREST endpoint and Android/Web/iOS acceptance pass |
 | P1 | Review Auth leaked-password protection | Remains plan-limited on Free; no plan upgrade without explicit cost approval |
+
+## Changes applied after initial audit
+
+- Applied `20261130062847_p0_07_worker_heartbeats` to create the server-managed heartbeat table with RLS and service_role-only CRUD.
+- Applied `20261130062909_p0_live_transcription_rls_initplan` to optimize the five live-transcription RLS policies without changing their authorization predicates.
+- Verified the heartbeat table exists, RLS is enabled, anon/authenticated have no table privileges, and service_role has CRUD.
+- Verified all five live-transcription policies retain their ownership and lifecycle checks; the `auth_rls_initplan` advisor warning is cleared.
 
 ## Explicit non-actions
 
-This audit did not:
+This audit and follow-up did not:
 
-- Apply a migration or execute DDL.
-- Change RLS policies or table grants.
+- Read transcript/audio contents or enumerate user identities.
+- Change Storage bucket settings or upload policies.
+- Enable Auth settings or change the Supabase plan.
 - Change Storage bucket settings or upload policies.
 - Enable Auth settings or change the Supabase plan.
 - Read transcript/audio contents or enumerate user identities.
