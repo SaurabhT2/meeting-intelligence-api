@@ -13,16 +13,16 @@ This document is the source-controlled cross-repository status dashboard for the
 
 | Phase | Features | Implemented | Partial | Pending | Deferred | Unverified / not implemented |
 |---|---:|---:|---:|---:|---:|---:|
-| Phase 0 | 22 | 1 | 18 | 3 | 0 | 0 |
+| Phase 0 | 22 | 1 | 20 | 1 | 0 | 0 |
 | Phase 1 | 35 | 24 | 8 | 2 | 0 | 1 |
 | Phase 2 | 39 | 15 | 16 | 8 | 0 | 0 |
 | Phase 3 | 19 | 6 | 8 | 3 | 2 | 0 |
 | Phase 4 | 26 | 19 | 6 | 0 | 0 | 1 |
 | Phase 5 | 22 | 13 | 9 | 0 | 0 | 0 |
 | Phase 6 | 10 | 7 | 3 | 0 | 0 | 0 |
-| **Total** | **173** | **85** | **68** | **16** | **2** | **2** |
+| **Total** | **173** | **85** | **70** | **14** | **2** | **2** |
 
-The totals reconcile: 85 implemented + 68 partial + 16 pending + 2 deferred + 2 unverified = 173 features.
+The totals reconcile: 85 implemented + 70 partial + 14 pending + 2 deferred + 2 unverified = 173 features.
 
 **Baseline caveat:** Phase 0–5 statuses are carried forward from the 29 November audit and have not all been independently re-audited row by row in this 30 November refresh. Phase 6 reflects the 30 November implementation snapshot. P0-07 has advanced from Pending to Partial on the current implementation branches (API heartbeat persistence and Android/Web/iOS status banners); migration application and cross-client acceptance remain open. Statuses describe implementation evidence, not release approval.
 
@@ -39,7 +39,7 @@ A common branch name does not imply identical commit histories. Record the exact
 
 ## Phase 0 — implementation backlog
 
-**Target:** Close all 18 Partial and 3 Pending features. P0-10 remains Implemented, but its final acceptance evidence must still be run.
+**Target:** Close all 20 Partial and 1 Pending feature. P0-10 remains Implemented, but its final acceptance evidence must still be run.
 
 | ID | Feature | Status | Remaining work / acceptance gap | Repository / layer |
 |---|---|---|---|---|
@@ -62,7 +62,7 @@ A common branch name does not imply identical commit histories. Record the exact
 | P0-17 | Documentation matches code | Partial | Android README NDK requirement corrected to CI's NDK 28.0.13004108; add/verify live and notes API contract docs, production API config, and cross-repository build/config consistency | All repositories |
 | P0-18 | Scheduler v2 and VRAM measurement | Partial | Added strict queue order (live → interactive Q&A → notes → batch transcription), single-permit serialized inference scheduler and a no-cost NVIDIA VRAM sampling script; run large-v3 + Ollama measurements on the target GPU and record headroom | API, local worker |
 | P0-19 | Server-side live-chunk retention | Pending | Automated completed-session/orphan cleanup and retention verification | API, Supabase |
-| P0-20 | Golden-meeting evaluation set | Pending | Create reference meetings and language-specific benchmarks | API, local worker |
+| P0-20 | Golden-meeting evaluation set | Partial | Added 10 synthetic text-only fixtures in English, Hindi, Marathi and Hinglish with expected decisions/actions/questions; add consent-cleared/synthetic audio, approve languages and human-review annotations before ASR-quality gates | API, local worker |
 | P0-21 | Parity scorecard baseline | Pending | Agree weights and measure baseline capability scores | Product |
 | P0-22 | Port hardening fixes to iOS | Partial | Final Xcode build, device testing and parity verification | iOS |
 
@@ -86,6 +86,13 @@ A common branch name does not imply identical commit histories. Record the exact
 - Added repository, worker, AAC validation and scheduler unit tests. These tests have been committed but have **not yet been executed**; no CI pass is claimed.
 - Added `scripts/measure_gpu_vram.py` and `docs/phase0-scheduler-vram.md` to capture total and per-process VRAM while large-v3 and Ollama are loaded. Actual target-workstation measurements remain outstanding.
 - P0-02, P0-05 and P0-18 remain **Partial** until integration tests and hardware measurements pass.
+
+### P0-20 / P0-21 — evaluation set and parity baseline
+
+- Added ten synthetic, text-only golden meeting fixtures covering English, Hindi, Marathi and Hinglish. Each has expected decisions, actions, open questions and speaker/timestamp evidence. The JSON file was parsed successfully and contains ten meetings.
+- The fixture set does not yet include audio, so it cannot measure WER/CER, diarization, noise robustness or timestamp drift. Languages and annotations remain provisional pending owner confirmation and human review.
+- Added `docs/phase0-parity-scorecard.md` with the proposed nine capability weights and scores. The provisional weighted coverage computes to 24.75%; this is capability coverage, not a quality or release score.
+- P0-20 and P0-21 move from Pending to Partial; audio fixtures and owner approval remain open.
 
 ### P0-19 — guarded live-chunk retention
 
