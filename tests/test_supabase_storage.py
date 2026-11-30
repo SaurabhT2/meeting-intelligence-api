@@ -78,7 +78,7 @@ def test_object_exists_handles_missing_object() -> None:
 def test_list_objects_uses_private_storage_list_endpoint() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         assert request.method == "POST"
-        assert request.url.path == "/storage/v1/object/list/meeting-audio"
+        assert request.url.path == "/storage/v1/object/list-v2/meeting-audio"
         assert request.headers["apikey"] == "service-secret"
         assert json.loads(request.content)["prefix"] == "live"
         return httpx.Response(
@@ -99,8 +99,8 @@ def test_list_objects_uses_private_storage_list_endpoint() -> None:
 
     result = storage.list_objects("live")
 
-    assert result[0]["name"] == "chunk.aac"
-    assert result[0]["id"] == "object-1"
+    assert result["objects"][0]["name"] == "live/user/session/chunk.aac"
+    assert result["objects"][0]["id"] == "object-1"
 
 
 def test_delete_treats_missing_storage_object_as_already_cleaned() -> None:
