@@ -84,6 +84,7 @@ A common branch name does not imply identical commit histories. Record the exact
 - `meeting-audio` is private, limited to 50 MiB, with an explicit MIME allowlist. The only authenticated Storage object policy is scoped to live chunk uploads under the caller's own `live/{uid}/...` prefix.
 - Performance Advisor reports five live-transcription RLS init-plan warnings; review policy expressions to use `(select auth.uid())` without weakening existing owner/state predicates.
 - Security Advisor reports leaked-password protection disabled. Supabase documents this as Pro+; the organization is Free, so do not upgrade or incur cost solely to clear this warning.
+- Supabase no longer automatically exposes newly created public tables to the Data API. Before testing P0-07, verify `worker_heartbeats` is exposed to PostgREST for the server-side service-role adapter while keeping anon/authenticated table privileges revoked.
 - Applied migration history includes `20261127143152_hardened_live_transcription`, but the source file was not located at its expected path in the reviewed API branch. Reconcile migration source before additional schema changes.
 - Full evidence and SQL audit summary: [Phase 0 database security audit](phase0-database-security-audit-2026-11-30.md).
 - P0-03 remains **Partial** until non-production two-user, queue-role and signed-upload negative tests pass and migration-source reconciliation is complete.
