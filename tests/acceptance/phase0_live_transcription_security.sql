@@ -263,4 +263,69 @@ begin
 end
 $phase0_lease_recovery$;
 
+
+reset role;
+set local role service_role;
+
+do $phase0_retention_marker$
+declare
+    v_owner_id uuid := current_setting('app.test_owner_id')::uuid;
+    v_session_id uuid;
+    v_meeting_id uuid;
+    v_transcript_id uuid;
+    v_marked_session_id uuid;
+    v_persisted_transcript_id uuid;
+begin
+    if has_column_privilege(
+        'authenticated', 'public.live_sessions', 'final_transcript_id', 'UPDATE'
+    ) then
+        raise exception 'AT-P0-RETENTION-001: authenticated can write the final transcript marker';
+    end if;
+
+    if has_function_privilege(
+        'authenticated',
+        'public.mark_live_session_final_transcript(uuid,uuid)',
+        'EXECUTE'
+    ) then
+        raise exception 'AT-P0-RETENTION-002: authenticated can invoke the final transcript marker RPC';
+    end if;
+
+    insert into public.live_sessions(owner_id, status, closed_at)
+    values (v_owner_id, 'closed', now())
+    returning id into v_session_id;
+
+    insert into public.meetings(owner_id, title, source)
+    values (v_owner_id, 'Synthetic retention acceptance', 'android')
+    returning id into v_meeting_id;
+
+    insert into public.transcripts(
+        meeting_id, owner_id, content, source, is_final
+    )
+    values (
+        v_meeting_id, v_owner_id, 'Synthetic final transcript',
+        'server_inference', true
+    )
+    returning id into v_transcript_id;
+
+    select session_id into v_marked_session_id
+      from public.mark_live_session_final_transcript(v_session_id, v_transcript_id);
+
+    select final_transcript_id into v_persisted_transcript_id
+      from public.live_sessions
+     where id = v_session_id;
+
+    if v_marked_session_id <> v_session_id
+       or v_persisted_transcript_id <> v_transcript_id then
+        raise exception 'AT-P0-RETENTION-003: durable final transcript marker was not persisted';
+    end if;
+
+    -- Repeating the same marker is idempotent and must not replace its evidence.
+    select session_id into v_marked_session_id
+      from public.mark_live_session_final_transcript(v_session_id, v_transcript_id);
+    if v_marked_session_id <> v_session_id then
+        raise exception 'AT-P0-RETENTION-004: repeated final transcript marker was not idempotent';
+    end if;
+end
+$phase0_retention_marker$;
+
 rollback;
