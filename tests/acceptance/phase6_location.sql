@@ -98,10 +98,6 @@ begin
     raise exception 'AT-P6-004: owner cannot read both consented location snapshots';
   end if;
 
-  insert into public.meeting_location_consent_events(
-    owner_id, meeting_id, scope, enabled, allow_exact, consent_version
-  )
-  values(v_owner, v_meeting, 'meeting', true, true, 'phase6-v1');
 end
 $phase6_owner$;
 
@@ -173,6 +169,18 @@ end
 $phase6_anon$;
 
 reset role;
+-- Consent events are service-role written, like the repository endpoint.
+insert into public.meeting_location_consent_events(
+  owner_id, meeting_id, scope, enabled, allow_exact, consent_version
+)
+values(
+  current_setting('app.test_owner_id')::uuid,
+  current_setting('app.test_meeting_id')::uuid,
+  'meeting',
+  true,
+  true,
+  'phase6-v1'
+);
 -- Simulate the service-role delete endpoint: location history is removed independently
 -- and the source meeting remains available.
 delete from public.meeting_location_entity_links
