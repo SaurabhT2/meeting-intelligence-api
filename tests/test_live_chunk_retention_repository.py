@@ -1,4 +1,5 @@
 from datetime import UTC, datetime
+import json
 
 import httpx
 
@@ -85,7 +86,7 @@ def test_mark_final_transcript_calls_server_only_marker_rpc() -> None:
         assert request.method == "POST"
         assert request.url.path == "/rest/v1/rpc/mark_live_session_final_transcript"
         assert request.headers["apikey"] == "service-role-secret"
-        assert request.json() == {
+        assert json.loads(request.content) == {
             "p_session_id": "session-1",
             "p_transcript_id": "transcript-1",
         }
