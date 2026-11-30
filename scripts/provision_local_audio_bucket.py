@@ -58,10 +58,21 @@ def verify_bucket(bucket: dict) -> None:
 
 
 def main() -> int:
-    api_url = os.environ.get("API_URL", "").strip()
-    service_role_key = os.environ.get("SERVICE_ROLE_KEY", "").strip()
+    api_url = (
+        os.environ.get("API_URL")
+        or os.environ.get("SUPABASE_URL")
+        or ""
+    ).strip()
+    service_role_key = (
+        os.environ.get("SERVICE_ROLE_KEY")
+        or os.environ.get("SUPABASE_SERVICE_ROLE_KEY")
+        or os.environ.get("SECRET_KEY")
+        or ""
+    ).strip()
     if not api_url or not service_role_key:
-        raise SystemExit("Run with API_URL and SERVICE_ROLE_KEY from supabase status -o env.")
+        raise SystemExit(
+            "Run with the local API URL and service-role/secret key from supabase status."
+        )
 
     path = f"/storage/v1/bucket/{BUCKET}"
     status, existing = request(api_url, service_role_key, "GET", path)
