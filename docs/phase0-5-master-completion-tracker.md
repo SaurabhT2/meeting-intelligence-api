@@ -244,6 +244,13 @@ Execute in this dependency order; retain Partial until each acceptance gate pass
 
 ### Wave 1 — P0-04 Android retry-path audit
 
+### Wave 1 — P0-04 persistent upload staging tests added
+
+- Extracted the imported-audio staging operation into a testable helper while retaining the production path under `context.filesDir/pending_uploads` (not cache storage).
+- Added four Android unit tests covering persistent path and reuse after a new process/store instance, sanitized filenames, empty input rejection, and removal of partial files after an interrupted copy.
+- These tests are committed but await Android CI execution. Real process-death/network interruption and WorkManager cancellation acceptance still require a target device; P0-04 remains **Partial**.
+
+
 - Reviewed `CloudUploadRetryWorker` in `SyncWork.kt`: it is enqueued before foreground Shared GPU upload, constrained to connected network, uses exponential backoff, validates the signed-in owner, and reuses the foreground upload's idempotency key. The foreground path cancels the retry only after upload creation succeeds.
 - Existing `CloudUploadRetryTest.kt` covers transient network/server failures, permanent client errors, expired-session retry and attempt exhaustion. `AudioLinksTest.kt` covers discovery of unlinked recordings after a new store instance is created.
 - Remaining P0-04 acceptance is real process-death/network-interruption testing, verifying staged-file persistence for imported content URIs, and confirming retry/cancellation behavior on target Android devices. P0-04 remains **Partial**.
