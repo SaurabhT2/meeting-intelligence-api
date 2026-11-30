@@ -501,6 +501,7 @@ def test_global_location_revocation_is_not_silently_restored_on_reenable() -> No
     assert "enabled" not in consent_patches[1][1]
     client.close()
 
+
 def test_snapshot_list_is_scoped_to_owner_and_meeting() -> None:
     owner_id = str(uuid4())
     meeting_id = str(uuid4())
