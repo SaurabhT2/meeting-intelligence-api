@@ -277,3 +277,11 @@ Execute in this dependency order; retain Partial until each acceptance gate pass
 - Android debug and release API defaults now use `https://api.example.invalid`; README documents explicit local/non-Vercel override and requires an approved HTTPS host before release.
 - Web `.env.example` and iOS `Config/MeetingWorkspace.xcconfig` now use the same fail-closed placeholder. iOS setup docs point developers to the ignored `Config/Local.xcconfig` for a local/non-Vercel API.
 - This removes all committed Vercel preview API defaults from Android, Web and iOS. No Vercel deployment or hosted API call was made. Local API connectivity and release-build acceptance remain pending; no production host has been approved.
+
+
+### Wave 1 — P0-02 acceptance chunk-boundary hardening
+
+- Updated `scripts/accept_live_chunk_pipeline.py` to merge a trailing audio fragment shorter than one second into the preceding chunk rather than silently skipping it.
+- Added an explicit contiguous chunk-index check so the E2E acceptance fails if any expected chunk row is missing or out of order.
+- Added six parameterized unit cases covering short recordings, exact boundaries, sub-second tails and multi-chunk recordings. The chunk-window cases were independently checked against their expected windows; the full repository CI execution is still pending.
+- The authenticated Storage → GPU worker → Postgres → Android live/final transcript acceptance remains blocked on consent-cleared audio and the target local GPU worker. P0-02 remains Partial.
