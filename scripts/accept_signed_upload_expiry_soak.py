@@ -91,7 +91,10 @@ def main() -> int:
                 time.sleep(min(30, max(1, expires_at + 5 - int(time.time()))))
 
             response = client.put(
-                f"/storage/v1/object/upload/sign/{quote(bucket, safe='')}/{quote(object_path, safe='/')}",
+                (
+                    f"/storage/v1/object/upload/sign/{quote(bucket, safe='')}/"
+                    f"{quote(object_path, safe='/')}"
+                ),
                 params={"token": str(token)},
                 content=b"phase0-expired-signed-upload-acceptance",
                 headers={"Content-Type": "audio/aac"},
