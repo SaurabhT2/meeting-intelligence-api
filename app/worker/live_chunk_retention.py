@@ -67,27 +67,29 @@ class LiveChunkRetentionWorker:
 
     def _list_live_objects(self) -> list[tuple[str, str | None]]:
         found: list[tuple[str, str | None]] = []
-
-        def visit(prefix: str, depth: int) -> None:
-            offset = 0
-            while True:
-                items = self.storage.list_objects(prefix, limit=1000, offset=offset)
-                for item in items:
-                    name = item.get("name")
-                    if not isinstance(name, str) or not name:
-                        continue
-                    path = f"{prefix.rstrip('/')}/{name}"
-                    if item.get("id") is None:
-                        if depth < 3:
-                            visit(path, depth + 1)
-                    else:
-                        created_at = item.get("created_at")
-                        found.append((path, created_at if isinstance(created_at, str) else None))
-                if len(items) < 1000:
-                    break
-                offset += len(items)
-
-        visit("live", 0)
+        cursor: str | None = None
+        while True:
+            page = self.storage.list_objects(
+                "live",
+                limit=1000,
+                cursor=cursor,
+                with_delimiter=False,
+            )
+            objects = page.get("objects", [])
+            for item in objects:
+                name = item.get("name")
+                if not isinstance(name, str) or not name:
+                    continue
+                object_path = name.lstrip("/")
+                if not object_path.startswith("live/"):
+                    object_path = f"live/{object_path}"
+                created_at = item.get("created_at")
+                found.append((object_path, created_at if isinstance(created_at, str) else None))
+            if not page.get("hasNext"):
+                break
+            cursor = page.get("nextCursor")
+            if not isinstance(cursor, str) or not cursor:
+                raise RuntimeError("Supabase Storage list-v2 reported another page without a cursor.")
         return found
 
     @staticmethod
