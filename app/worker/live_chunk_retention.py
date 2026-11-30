@@ -89,7 +89,9 @@ class LiveChunkRetentionWorker:
                 break
             cursor = page.get("nextCursor")
             if not isinstance(cursor, str) or not cursor:
-                raise RuntimeError("Supabase Storage list-v2 reported another page without a cursor.")
+                raise RuntimeError(
+                    "Supabase Storage list-v2 reported another page without a cursor."
+                )
         return found
 
     @staticmethod
