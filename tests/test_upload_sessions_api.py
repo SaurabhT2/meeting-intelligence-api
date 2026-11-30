@@ -1,0 +1,174 @@
+from datetime import datetime, timezone
+
+from fastapi.testclient import TestClient
+
+from app.api.dependencies import get_current_account
+from app.api.transcriptions import get_job_repository, get_storage
+from app.jobs.supabase_repository import SupabaseJobRepository
+from app.main import app
+from app.schemas.account import AuthenticatedAccount
+from app.schemas.transcription import TranscriptionJob, TranscriptionSource, TranscriptionStatus
+
+client = TestClient(app)
+
+
+class FakeSupabaseJobRepository(SupabaseJobRepository):
+    def __init__(self):
+        self.jobs = {}
+        self.paths = {}
+        self.next_id = 1
+
+    def create_upload(self, owner_id, payload, object_path, idempotency_key=None):
+        key = (owner_id, idempotency_key)
+        if idempotency_key and key in self.jobs:
+            return self.jobs[key]
+        now = datetime.now(timezone.utc)
+        job = TranscriptionJob(
+            job_id=f"job-{self.next_id}",
+            status=TranscriptionStatus.UPLOAD_PENDING,
+            source=payload.source,
+            created_at=now,
+            updated_at=now,
+            language=payload.language,
+            requested_model=payload.model,
+            initial_prompt=payload.initial_prompt,
+        )
+        self.next_id += 1
+        self.jobs[key] = job
+        self.paths[job.job_id] = (owner_id, object_path)
+        return job
+
+    def get_audio_path(self, owner_id, job_id):
+        stored = self.paths.get(job_id)
+        return stored[1] if stored and stored[0] == owner_id else None
+
+    def get(self, owner_id, job_id):
+        stored = self.paths.get(job_id)
+        if not stored or stored[0] != owner_id:
+            return None
+        return next(job for job in self.jobs.values() if job.job_id == job_id)
+
+    def mark_uploaded(self, owner_id, job_id):
+        job = self.get(owner_id, job_id)
+        if job is None or job.status != TranscriptionStatus.UPLOAD_PENDING:
+            return None
+        updated = job.model_copy(update={"status": TranscriptionStatus.QUEUED})
+        for key, current in list(self.jobs.items()):
+            if current.job_id == job_id:
+                self.jobs[key] = updated
+                break
+        return updated
+
+
+class FakeStorage:
+    def __init__(self):
+        self.signed_paths = []
+        self.exists_calls = []
+
+    def create_upload_url(self, object_path):
+        self.signed_paths.append(object_path)
+        return {
+            "signed_url": "https://storage.example.test/upload?token=test-token",
+            "token": "test-token",
+        }
+
+    def object_exists(self, object_path):
+        self.exists_calls.append(object_path)
+        return True
+
+
+def payload():
+    return {
+        "filename": "meeting.m4a",
+        "content_type": "audio/mp4",
+        "source": "android_upload",
+        "language": "en",
+        "model": "large-v3",
+    }
+
+
+def test_upload_idempotency_is_scoped_to_authenticated_owner():
+    repository = FakeSupabaseJobRepository()
+    storage = FakeStorage()
+    owner = {"id": "user-1"}
+    app.dependency_overrides[get_current_account] = lambda: AuthenticatedAccount(
+        user_id=owner["id"], role="authenticated"
+    )
+    app.dependency_overrides[get_job_repository] = lambda: repository
+    app.dependency_overrides[get_storage] = lambda: storage
+    try:
+        first = client.post(
+            "/api/v1/transcriptions/upload",
+            json=payload(),
+            headers={"Idempotency-Key": "stable-upload-123"},
+        )
+        repeated = client.post(
+            "/api/v1/transcriptions/upload",
+            json=payload(),
+            headers={"Idempotency-Key": "stable-upload-123"},
+        )
+        assert first.status_code == 201
+        assert repeated.status_code == 201
+        assert first.json()["job"]["job_id"] == repeated.json()["job"]["job_id"]
+        assert first.json()["object_path"] == repeated.json()["object_path"]
+        assert first.json()["object_path"].startswith("user-1/")
+        assert first.json()["expires_in_seconds"] == 7200
+
+        owner["id"] = "user-2"
+        other_owner = client.post(
+            "/api/v1/transcriptions/upload",
+            json=payload(),
+            headers={"Idempotency-Key": "stable-upload-123"},
+        )
+        assert other_owner.status_code == 201
+        assert other_owner.json()["job"]["job_id"] != first.json()["job"]["job_id"]
+        assert other_owner.json()["object_path"].startswith("user-2/")
+        assert other_owner.json()["object_path"] != first.json()["object_path"]
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_other_owner_cannot_complete_or_probe_upload_object():
+    repository = FakeSupabaseJobRepository()
+    storage = FakeStorage()
+    owner = {"id": "user-1"}
+    app.dependency_overrides[get_current_account] = lambda: AuthenticatedAccount(
+        user_id=owner["id"], role="authenticated"
+    )
+    app.dependency_overrides[get_job_repository] = lambda: repository
+    app.dependency_overrides[get_storage] = lambda: storage
+    try:
+        created = client.post(
+            "/api/v1/transcriptions/upload",
+            json=payload(),
+            headers={"Idempotency-Key": "owner-check"},
+        )
+        assert created.status_code == 201
+        job_id = created.json()["job"]["job_id"]
+
+        owner["id"] = "user-2"
+        response = client.post(f"/api/v1/transcriptions/{job_id}/complete-upload")
+        assert response.status_code == 404
+        assert response.json()["detail"]["code"] == "TRANSCRIPTION_JOB_NOT_FOUND"
+        assert storage.exists_calls == []
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_owner_can_complete_an_uploaded_object():
+    repository = FakeSupabaseJobRepository()
+    storage = FakeStorage()
+    app.dependency_overrides[get_current_account] = lambda: AuthenticatedAccount(
+        user_id="user-1", role="authenticated"
+    )
+    app.dependency_overrides[get_job_repository] = lambda: repository
+    app.dependency_overrides[get_storage] = lambda: storage
+    try:
+        created = client.post("/api/v1/transcriptions/upload", json=payload())
+        job_id = created.json()["job"]["job_id"]
+        response = client.post(f"/api/v1/transcriptions/{job_id}/complete-upload")
+        assert response.status_code == 200
+        assert response.json()["status"] == "queued"
+        assert storage.exists_calls == [created.json()["object_path"]]
+    finally:
+        app.dependency_overrides.clear()
