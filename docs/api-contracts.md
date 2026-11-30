@@ -74,7 +74,19 @@ Live capture is an Android beta path that is separate from the final full-record
 
 The local worker scheduler checks queues in strict priority order: live chunks, interactive meeting Q&A, meeting notes, then batch transcription. Model work is serialized through a single GPU semaphore in this process; it does not preempt an active inference task.
 
-**Retention caveat:** Live chunk objects are not yet automatically deleted after session completion. Do not promise immediate deletion or a fixed retention duration until P0-19 cleanup is implemented and verified.
+**Retention caveat:** P0-19 now has an opt-in server-side cleanup worker. It is disabled by default. When enabled, it deletes chunk audio for closed sessions whose chunks are all terminal after LIVE_CHUNK_RETENTION_HOURS, and removes old objects under the live Storage prefix that have no matching chunk row after LIVE_CHUNK_ORPHAN_RETENTION_HOURS. Proposed defaults are 24 hours, pending owner approval. No live-audio objects have been deleted by this implementation. The current schema does not link a session to the final full-transcript record; eligibility is closed session + terminal chunks + grace period.
+
+## P0-15 — release feature flags
+
+GET /api/v1/features returns the current release switches:
+
+- live_transcription
+- shared_gpu_transcription
+- meeting_notes
+- meeting_assistant
+- cloud_inference
+
+Flags are controlled by environment variables. Notes and assistant are reported unavailable when the configured local inference endpoint is absent; assistant additionally requires an explicit owner ID. Cloud inference defaults to disabled. Clients should fail closed when a flag cannot be loaded and should not infer availability from a local UI toggle alone.
 
 ## W0.6 — Android offline sync
 
