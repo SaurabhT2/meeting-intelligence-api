@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import math
 import shutil
 import subprocess
 import sys
@@ -16,6 +17,22 @@ from pathlib import Path
 def query(command: list[str]) -> str:
     result = subprocess.run(command, capture_output=True, text=True, check=True, timeout=10)
     return result.stdout.strip()
+
+
+def parse_gpu_metrics(output: str) -> tuple[int, int, int, float]:
+    fields = [value.strip() for value in output.split(",")]
+    if len(fields) != 4:
+        raise ValueError("nvidia-smi returned an unexpected GPU metrics row.")
+    try:
+        total, used, free = (int(value) for value in fields[:3])
+        utilization = float(fields[3])
+    except ValueError as exc:
+        raise ValueError("nvidia-smi returned non-numeric GPU metrics.") from exc
+    if total <= 0 or min(used, free) < 0 or used > total:
+        raise ValueError("nvidia-smi returned out-of-range GPU memory values.")
+    if not math.isfinite(utilization) or not 0 <= utilization <= 100:
+        raise ValueError("nvidia-smi returned out-of-range GPU utilization.")
+    return total, used, free, utilization
 
 
 def main() -> int:
@@ -30,8 +47,9 @@ def main() -> int:
     )
     args = parser.parse_args()
 
-    if args.duration_seconds < 1 or args.interval_seconds <= 0:
-        parser.error("duration and interval must be positive")
+    if (args.duration_seconds < 1 or args.gpu_index < 0 or
+            not math.isfinite(args.interval_seconds) or args.interval_seconds <= 0):
+        parser.error("duration and GPU index must be non-negative/positive; interval must be finite and positive")
     if not shutil.which("nvidia-smi"):
         print(
             "nvidia-smi was not found; run this script on the Windows/WSL GPU host.",
@@ -97,7 +115,11 @@ def main() -> int:
                 print(f"GPU sampling failed: {exc}", file=sys.stderr)
                 return 1
 
-            total, used, free, utilization = [value.strip() for value in gpu.split(",")]
+            try:
+                total, used, free, utilization = parse_gpu_metrics(gpu)
+            except ValueError as exc:
+                print(f"GPU metrics parsing failed: {exc}", file=sys.stderr)
+                return 1
             writer.writerow(
                 {
                     "sampled_at_utc": datetime.now(UTC).isoformat(),
