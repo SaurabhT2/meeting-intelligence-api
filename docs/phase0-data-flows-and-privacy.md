@@ -26,8 +26,9 @@
 ## Retention and deletion status
 
 - The live-chunk Storage bucket is private, but privacy is not the same as deletion.
-- P0-19 remains open: no verified server-side process currently proves that chunk objects are removed after a final transcript is committed or that orphan objects are swept after the configured age.
-- Do not promise immediate live-audio deletion or a specific retention duration until the cleanup worker, policy value, failure recovery and end-to-end storage verification are implemented.
+- P0-19 now has an opt-in server-side cleanup worker. It targets closed sessions whose chunks are all terminal and orphan objects older than their configured age. It is disabled by default; no objects have been deleted by this code.
+- The proposed default windows are 24 hours for closed sessions and 24 hours for orphans, but the feature remains disabled until the owner approves the policy. The current schema does not link a live session to the final full-transcript record, so the current eligibility gate is closed session + terminal chunks + grace window, not an explicit final-transcript foreign key.
+- Do not promise immediate live-audio deletion or a fixed retention duration until the owner approves the policy and a real Storage cleanup pass is verified.
 - Meeting deletion/cascade behavior must be validated separately; this document does not claim that every derived object is currently removed.
 
 ## Required release disclosures
@@ -47,7 +48,7 @@
 | P0-06 | Production API endpoint | Explicit non-preview API host and successful Android/Web/iOS configuration checks |
 | P0-11 | Web and iOS integration | Branch-matched builds and API contract tests |
 | P0-14 | UI privacy copy | Verify every mode's consent and disclosure text against this matrix |
-| P0-19 | Live-chunk retention | Completed-session deletion, orphan sweep, retries, and object-not-found verification |
+| P0-19 | Live-chunk retention | Owner-approved retention window; enable only after approval; verify completed-session deletion, orphan sweep, retries and object-not-found behavior |
 | P0-16 | Cloud model and product direction | Owner decision recorded before any cloud routing or hosting changes |
 
 ## Source notes
