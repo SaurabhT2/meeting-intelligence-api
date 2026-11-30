@@ -81,7 +81,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: SaurabhT2/whisper-platform-web
-          ref: feature/phase6-location-intelligence
+          ref: feature/phase0-foundation-closure
           path: web
           token: ${{ secrets.PHASE5_CROSS_REPO_TOKEN }}
       - name: Set up Node.js
