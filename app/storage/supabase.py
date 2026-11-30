@@ -153,7 +153,8 @@ class SupabaseStorage:
         return [item for item in payload if isinstance(item, dict)]
 
     def delete(self, object_path: str) -> None:
-        response = self._client.delete(
+        response = self._client.request(
+            "DELETE",
             f"/object/{quote(self.bucket, safe='')}",
             json={"prefixes": [object_path]},
         )
