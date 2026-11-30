@@ -24,7 +24,7 @@ This document is the source-controlled cross-repository status dashboard for the
 
 The totals reconcile: 85 implemented + 67 partial + 17 pending + 2 deferred + 2 unverified = 173 features.
 
-**Baseline caveat:** Phase 0–5 statuses are carried forward from the 29 November audit and have not all been independently re-audited row by row in this 30 November refresh. Phase 6 reflects the 30 November implementation snapshot. P0-07 has since advanced from Pending to Partial on the current implementation branches (API heartbeat persistence and Android/Web/iOS status banners); database migration application and cross-client acceptance remain open. Statuses describe implementation evidence, not release approval.
+**Baseline caveat:** Phase 0–5 statuses are carried forward from the 29 November audit and have not all been independently re-audited row by row in this 30 November refresh. Phase 6 reflects the 30 November implementation snapshot. P0-07 has advanced from Pending to Partial on the current implementation branches (API heartbeat persistence and Android/Web/iOS status banners); migration application and cross-client acceptance remain open. Statuses describe implementation evidence, not release approval.
 
 ## Repositories in scope
 
@@ -39,20 +39,20 @@ A common branch name does not imply identical commit histories. Record the exact
 
 ## Phase 0 — implementation backlog
 
-**Target:** Close all 16 Partial and 5 Pending features. P0-10 remains Implemented, but its final acceptance evidence must still be run.
+**Target:** Close all 17 Partial and 4 Pending features. P0-10 remains Implemented, but its final acceptance evidence must still be run.
 
 | ID | Feature | Status | Remaining work / acceptance gap | Repository / layer |
 |---|---|---|---|---|
 | P0-01 | Android live transcription V1 | Partial | Multi-device and supported-Android-version acceptance; final release gates | Android, API |
 | P0-02 | Live-chunk backend E2E | Partial | Automated capture-to-final-transcript E2E | API, Supabase, Android |
-| P0-03 | Migrations, RLS and storage policies | Partial | Authenticated two-user API and Storage adversarial tests | API, Supabase |
+| P0-03 | Migrations, RLS and storage policies | Partial | Apply migrations only to an explicitly approved non-production test project; authenticated two-user API and Storage adversarial tests | API, Supabase |
 | P0-04 | Offline recording and upload recovery | Partial | Offline audio upload recovery and interruption testing | Android, API |
 | P0-05 | GPU worker processing and recovery | Partial | Long-running transcription and interactive concurrency validation | API, local worker |
 | P0-06 | Production API configuration | Partial | Production API configuration and release-client verification | API, Web, Android, iOS |
-| P0-07 | PC/GPU agent online-offline status | Partial | Apply migration to approved test project; verify heartbeat freshness, stale/offline transition and Android/Web/iOS banner acceptance | API, local worker, clients |
+| P0-07 | PC/GPU agent online-offline status | Partial | Verify heartbeat freshness, stale/offline transition and Android/Web/iOS banner acceptance; apply migration only to an approved non-production project | API, local worker, clients |
 | P0-08 | Processing progress and job visibility | Partial | Consistent progress visibility on all clients | API, Android, Web, iOS |
 | P0-09 | Structured error reporting | Partial | Actionable cross-client errors and recovery validation | API, all clients |
-| P0-10 | Android CI, lint, unit tests, APK and alignment | Implemented | Run final Phase 0–5 acceptance and instrumentation on the frozen branch head | Android |
+| P0-10 | Android CI, lint, unit tests, APK and alignment | Implemented | Run final Phase 0 acceptance and instrumentation on the frozen branch head | Android |
 | P0-11 | iOS and Web integration verification | Partial | Final Web build and iOS compilation/integration verification | Web, iOS |
 | P0-12 | Crash reporting and recording recovery | Partial | Crash reporting and complete crash/restart recovery acceptance | Android, API |
 | P0-13 | Document processing data flows | Partial | Reconcile each documented data flow with deployed code | All repositories |
@@ -65,6 +65,15 @@ A common branch name does not imply identical commit histories. Record the exact
 | P0-20 | Golden-meeting evaluation set | Pending | Create reference meetings and language-specific benchmarks | API, local worker |
 | P0-21 | Parity scorecard baseline | Pending | Agree weights and measure baseline capability scores | Product |
 | P0-22 | Port hardening fixes to iOS | Partial | Final Xcode build, device testing and parity verification | iOS |
+
+## 30 November implementation log
+
+### P0-07 — multi-instance heartbeat aggregation
+
+- API commit `044019dcd862729cdb24bde93279975553107580`: worker liveness now aggregates all worker-instance heartbeat rows. A fresh online worker is no longer masked by a newer shutdown record from another instance.
+- API commit `8f8f6fe27d8900a4a2973dea19e40ec6dbc44f3e`: added regression tests for mixed online/offline worker instances and the all-stale/offline case.
+- Automated test execution for these two commits is **pending confirmation**. No Supabase migration was applied and no client acceptance run was performed.
+- P0-07 therefore remains **Partial**.
 
 ## Status definitions
 
