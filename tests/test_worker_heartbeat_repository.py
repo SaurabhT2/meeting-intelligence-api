@@ -1,4 +1,5 @@
 from datetime import UTC, datetime, timedelta
+import json
 
 import httpx
 import pytest
@@ -26,7 +27,7 @@ def test_set_status_upserts_server_only_worker_record() -> None:
         assert request.headers["apikey"] == "service-role-test-key"
         assert request.headers["Authorization"] == "Bearer service-role-test-key"
         assert request.headers["Prefer"] == "resolution=merge-duplicates,return=minimal"
-        payload = __import__("json").loads(request.content)
+        payload = json.loads(request.content)
         assert payload["worker_id"] == "worker-test"
         assert payload["worker_type"] == "local_gpu"
         assert payload["status"] == "online"
