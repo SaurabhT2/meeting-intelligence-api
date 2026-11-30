@@ -58,7 +58,7 @@ The companion CSV is the row-level register for **all 173 features across Phases
 | P0-09 | Structured error reporting | Partial | API now returns stable error code/message/retryable/request_id fields and X-Request-ID; validation details omit raw input and existing detail remains compatible; wire client error-code presentation and run API/client regression tests | API, all clients |
 | P0-10 | Android CI, lint, unit tests, APK and alignment | Implemented | Run final Phase 0 acceptance and instrumentation on the frozen branch head | Android |
 | P0-11 | iOS and Web integration verification | Partial | Final Web build and iOS compilation/integration verification | Web, iOS |
-| P0-12 | Crash reporting and recording recovery | Partial | Added local-only `recording_recovery.json` with active filename and start timestamp; it survives process death, prioritizes the marked orphan in recovery UI and clears on normal stop or recovery selection. Validate force-stop/process-crash behavior and interrupted MediaRecorder file readability on physical devices; no external crash SDK or meeting-content telemetry | Android |
+| P0-12 | Crash reporting and recording recovery | Partial | Added local-only `recording_recovery.marker` with active filename and start timestamp; it survives process death, prioritizes the marked orphan in recovery UI and clears on normal stop or recovery selection. Validate force-stop/process-crash behavior and interrupted MediaRecorder file readability on physical devices; no external crash SDK or meeting-content telemetry | Android |
 | P0-13 | Document processing data flows | Partial | Added `docs/phase0-data-flows-and-privacy.md` covering local, shared-GPU, live-chunk, notes and cloud-routing boundaries; still reconcile each flow with runtime code and verify retention/deletion behavior | All repositories |
 | P0-14 | Privacy copy matches processing | Partial | Android README now discloses live-chunk upload, unverified deletion and configured notes endpoint; verify in-app consent/copy and equivalent Web/iOS disclosures against the data-flow matrix | Android, Web, API, iOS |
 | P0-15 | Feature flags and release configuration | Partial | Added typed API feature-flags endpoint and env-controlled release switches (cloud inference off by default); wire flags into Android/Web/iOS controls and validate release build configuration | API, all clients |
@@ -118,7 +118,7 @@ The companion CSV is the row-level register for **all 173 features across Phases
 - Added `AudioLinkStore.unlinkedRecordings`, which finds valid-sized M4A files in the private recordings directory that are not linked to a local transcript, meeting or job.
 - Added Android startup/resume discovery and a Transcribe-tab recovery panel. Users can restore a file and continue with Local or Shared GPU processing after an interrupted app/process session.
 - Added Android unit tests proving linked recordings and invalid/small files are excluded, retry classification is bounded, and imported audio is staged atomically under persistent `filesDir/pending_uploads` for WorkManager recovery. The retry worker is already network-constrained with exponential backoff and owner/idempotency checks; physical-device process-death and network-interruption acceptance remains pending.
-- Added a local-only `recording_recovery.json` marker for active capture. The recovery UI prioritizes the marked orphan; the marker is cleared on normal stop or when the user selects the recovered file. Four marker tests are committed; force-stop/crash acceptance on physical devices remains pending. No third-party crash SDK or audio/transcript telemetry is enabled.
+- Added a local-only `recording_recovery.marker` marker for active capture. The recovery UI prioritizes the marked orphan; the marker is cleared on normal stop or when the user selects the recovered file. Four marker tests are committed; force-stop/crash acceptance on physical devices remains pending. No third-party crash SDK or audio/transcript telemetry is enabled.
 
 ### P0-16 — owner decision register
 
@@ -259,7 +259,7 @@ Execute in this dependency order; retain Partial until each acceptance gate pass
 
 ### Wave 1 — P0-12 local crash/recovery marker implemented
 
-- Added a local-only `recording_recovery.json` marker containing only the active recording filename and start timestamp; it stores no audio or transcript content.
+- Added a local-only `recording_recovery.marker` marker containing only the active recording filename and start timestamp; it stores no audio or transcript content.
 - The marker is written when recording starts, left intact if finalization throws or the process dies, cleared after normal stop, and used to prioritize the matching unlinked audio file in the recovery UI. The marker is cleared when the user selects that file for recovery.
 - Added four unit tests for restart persistence, normal-stop clearing, tampered-path rejection and corrupt-marker quarantine. CI execution and physical-device force-stop/crash acceptance remain pending. No external crash SDK or telemetry provider is enabled.
 
