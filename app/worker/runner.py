@@ -10,6 +10,7 @@ from app.jobs.assistant_job_repository import MeetingAssistantJobRepository
 from app.jobs.commitment_repository import CommitmentRepository
 from app.jobs.executive_memory_repository import ExecutiveMemoryRepository
 from app.jobs.live_chunk_repository import LiveChunkRepository
+from app.jobs.live_chunk_retention_repository import LiveChunkRetentionRepository
 from app.jobs.meeting_notes_repository import MeetingNotesJobRepository
 from app.jobs.supabase_repository import SupabaseJobRepository
 from app.jobs.worker_heartbeat_repository import WorkerHeartbeatRepository
@@ -19,6 +20,7 @@ from app.services.meeting_qa import MeetingQAService
 from app.storage.supabase import SupabaseStorage
 from app.worker.diarization import PyannoteDiarizer
 from app.worker.faster_whisper import FasterWhisperProcessor
+from app.worker.live_chunk_retention import LiveChunkRetentionWorker
 from app.worker.live_chunks import LiveChunkWorker
 from app.worker.meeting_assistant import MeetingAssistantWorker
 from app.worker.meeting_notes import MeetingNotesWorker
@@ -277,6 +279,42 @@ def run_forever(processor: TranscriptionProcessor | None = None) -> None:
     status_thread = Thread(target=publish_worker_status, daemon=True)
     status_thread.start()
 
+    stop_retention = Event()
+    retention_thread = None
+    if settings.live_chunk_retention_enabled:
+        if settings.live_chunk_cleanup_interval_seconds < 60:
+            raise RuntimeError("Live chunk cleanup interval must be at least 60 seconds.")
+        retention_repository = LiveChunkRetentionRepository(
+            settings.supabase_url,
+            settings.supabase_service_role_key,
+        )
+        retention_worker = LiveChunkRetentionWorker(
+            retention_repository,
+            storage,
+            retention_hours=settings.live_chunk_retention_hours,
+            orphan_retention_hours=settings.live_chunk_orphan_retention_hours,
+            enabled=True,
+        )
+
+        def run_live_chunk_retention() -> None:
+            while not stop_retention.wait(settings.live_chunk_cleanup_interval_seconds):
+                try:
+                    deleted = retention_worker.run_once()
+                    if deleted["session_objects_deleted"] or deleted["orphan_objects_deleted"]:
+                        logger.info("Live chunk retention completed: %s", deleted)
+                except Exception:
+                    logger.exception("Live chunk retention pass failed")
+
+        retention_thread = Thread(target=run_live_chunk_retention, daemon=True)
+        retention_thread.start()
+        logger.info(
+            "Live chunk retention enabled (session=%sh, orphan=%sh)",
+            settings.live_chunk_retention_hours,
+            settings.live_chunk_orphan_retention_hours,
+        )
+    else:
+        logger.info("Live chunk retention is disabled; no live audio objects will be deleted.")
+
     # Strict queue priority: live chunks, interactive Q&A, meeting notes, then
     # batch transcription. Only one inference task runs at a time in this process,
     # so local Whisper/Ollama GPU allocations cannot overlap accidentally.
@@ -286,6 +324,9 @@ def run_forever(processor: TranscriptionProcessor | None = None) -> None:
             if not scheduler.run_once():
                 time.sleep(settings.worker_poll_interval_seconds)
     finally:
+        stop_retention.set()
+        if retention_thread is not None:
+            retention_thread.join(timeout=settings.live_chunk_cleanup_interval_seconds + 1)
         stop_status_heartbeat.set()
         status_thread.join(timeout=settings.worker_status_heartbeat_seconds + 1)
         try:
