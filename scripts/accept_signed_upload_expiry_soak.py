@@ -103,8 +103,7 @@ def main() -> int:
             )
             if 200 <= response.status_code < 300:
                 raise RuntimeError(
-                    "Expired signed-upload token was accepted "
-                    f"(HTTP {response.status_code})."
+                    f"Expired signed-upload token was accepted (HTTP {response.status_code})."
                 )
             if response.status_code not in (400, 401, 403, 404, 409, 410):
                 raise RuntimeError(
