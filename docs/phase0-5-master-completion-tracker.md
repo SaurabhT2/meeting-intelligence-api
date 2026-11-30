@@ -7,7 +7,7 @@
 
 ## Purpose and source of truth
 
-This document is the source-controlled cross-repository status dashboard for the 173 roadmap features in Phases 0–6. This Markdown file is the GitHub-maintained engineering dashboard and implementation backlog. The companion [Phase 0–6 feature-level workbook](Meeting_Intelligence_Phase_0_to_6_Master_Tracker.xlsx) is versioned in this same repository and contains the complete 173-row feature inventory, phase-wise status, acceptance gaps, repository mapping, test references and execution status. GitHub is the sole source of truth; do not maintain a separate local tracker copy. Stable feature IDs are used across all repositories.
+This document is the source-controlled cross-repository status dashboard for the 173 roadmap features in Phases 0–6. This Markdown file is the GitHub-maintained engineering dashboard and implementation backlog. The companion [Phase 0–6 feature inventory (CSV)](phase0-6-feature-inventory.csv) is versioned in this same repository and contains the complete 173-row feature inventory, phase-wise status, acceptance gaps, repository mapping, test references and execution status. GitHub is the sole source of truth; do not maintain a separate local tracker copy. Stable feature IDs are used across all repositories.
 
 ## Phase summary
 
@@ -39,7 +39,7 @@ A common branch name does not imply identical commit histories. Record the exact
 
 ## Feature-level tracker
 
-The companion workbook is the row-level register for **all 173 features across Phases 0–6**. Its `Phase-wise Feature Status` sheet explicitly lists each feature ID, feature name, current status, remaining acceptance work, repository/layer, test reference, test execution status and Wave 1 priority. The `Phase Summary` sheet is calculated from those feature rows. Update the feature row first, then reconcile the summary; never update only aggregate numbers.
+The companion CSV is the row-level register for **all 173 features across Phases 0–6**. It explicitly lists each feature ID, feature name, current status, remaining acceptance work, repository/layer, test reference, test execution status and Wave 1 priority. Update the feature row first, then reconcile the phase summary; never update only aggregate numbers.
 
 ## Phase 0 — implementation backlog
 
