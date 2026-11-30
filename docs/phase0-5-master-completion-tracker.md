@@ -98,6 +98,7 @@ The companion CSV is the row-level register for **all 173 features across Phases
 - Added repository, worker, AAC validation and scheduler unit tests. These tests have been committed but have **not yet been executed**; no CI pass is claimed.
 - Ran a non-destructive Supabase transaction through the real live queue RPCs: claim chunk 0, renew lease, complete chunk 0, claim chunk 1 with previous text context, retry a temporary failure, reclaim attempt 2, then record a terminal failure. Verified chunk 0 succeeded, chunk 1 failed as expected, and detected language became `en`. The transaction was rolled back; no synthetic user/session/chunk rows remain.
 - Added `scripts/measure_gpu_vram.py` and `docs/phase0-scheduler-vram.md` to capture total and per-process VRAM while large-v3 and Ollama are loaded. Actual target-workstation measurements remain outstanding.
+- Added two worker tests for lease heartbeat during long-running inference and refusing to commit after lease renewal fails. These are committed but have not yet been executed by CI.
 - P0-02, P0-05 and P0-18 remain **Partial** until integration tests and hardware measurements pass.
 
 ### P0-14 — recording data-flow disclosure
@@ -221,6 +222,13 @@ Execute in this dependency order; retain Partial until each acceptance gate pass
 
 
 ### Wave 1 — P0-03 signed-upload expiry acceptance added
+
+### Wave 1 — P0-05 worker lease-recovery tests added
+
+- Extended `tests/test_live_chunk_worker.py` with a long-running inference case that proves the heartbeat renews the queue lease while processing is active.
+- Added a lease-loss case proving the worker does not commit transcript output after a renewal failure; it leaves recovery to the queue rather than writing under a stale lease.
+- Both tests are committed. CI execution is pending; target GPU long-running inference, VRAM headroom and interactive concurrency still require workstation validation.
+
 
 - Added `scripts/accept_signed_upload_expiry.py` to exercise the actual local Supabase Storage HTTP API using the ephemeral local service-role key only.
 - The acceptance creates a short-lived signed upload URL, verifies a fresh token can upload a synthetic object, waits past a one-second expiry, and verifies the expired token is rejected. It removes the synthetic object in a `finally` cleanup path.
