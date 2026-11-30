@@ -31,8 +31,11 @@ class FakeStorage:
         self.deleted.append(object_path)
         self.objects.pop(object_path, None)
 
-    def list_objects(self, prefix, limit=1000, offset=0):
-        return self.objects.get(f"listing:{prefix}", [])[offset : offset + limit]
+    def list_objects(self, prefix, limit=1000, cursor=None, with_delimiter=False):
+        return self.objects.get(
+            f"listing:{prefix}",
+            {"objects": [], "hasNext": False, "nextCursor": None},
+        )
 
 
 def test_retention_is_disabled_by_default_and_does_not_touch_storage():
@@ -90,20 +93,15 @@ def test_retention_removes_old_orphans_but_keeps_recent_and_referenced_objects()
     repository = FakeRepository(existing={"live/owner/session-1/1.aac"})
     storage = FakeStorage(
         objects={
-            "listing:live": [
-                {"name": "owner", "id": None},
-            ],
-            "listing:live/owner": [
-                {"name": "session-1", "id": None},
-                {"name": "orphan-session", "id": None},
-            ],
-            "listing:live/owner/session-1": [
-                {"name": "1.aac", "id": "object-1", "created_at": old},
-                {"name": "2.aac", "id": "object-2", "created_at": recent},
-            ],
-            "listing:live/owner/orphan-session": [
-                {"name": "0.aac", "id": "object-3", "created_at": old},
-            ],
+            "listing:live": {
+                "objects": [
+                    {"name": "live/owner/session-1/1.aac", "id": "object-1", "created_at": old},
+                    {"name": "live/owner/session-1/2.aac", "id": "object-2", "created_at": recent},
+                    {"name": "live/owner/orphan-session/0.aac", "id": "object-3", "created_at": old},
+                ],
+                "hasNext": False,
+                "nextCursor": None,
+            },
         }
     )
     worker = LiveChunkRetentionWorker(repository, storage, enabled=True)
