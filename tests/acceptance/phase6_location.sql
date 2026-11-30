@@ -20,6 +20,10 @@ begin
   values(v_owner, 'AT-P6 location privacy fixture', 'android')
   returning id into v_meeting;
 
+  -- Global preferences are service-role managed; authenticated clients only read them.
+  insert into public.meeting_location_preferences(owner_id, enabled, allow_exact)
+  values(v_owner, true, true);
+
   perform set_config('app.test_meeting_id', v_meeting::text, true);
 end
 $phase6_setup$;
@@ -46,9 +50,6 @@ begin
   if v_owner is distinct from current_setting('app.test_owner_id')::uuid then
     raise exception 'AT-P6-002: owner JWT did not resolve to the configured identity';
   end if;
-
-  insert into public.meeting_location_preferences(owner_id, enabled, allow_exact)
-  values(v_owner, true, false);
 
   insert into public.meeting_location_consents(
     owner_id, meeting_id, enabled, allow_exact, consent_version, consented_at
@@ -82,7 +83,6 @@ begin
     raise exception 'AT-P6-003: exact coordinates were accepted without both exact-consent switches';
   end if;
 
-  update public.meeting_location_preferences set allow_exact = true where owner_id = v_owner;
   update public.meeting_location_consents
      set allow_exact = true
    where owner_id = v_owner and meeting_id = v_meeting;
