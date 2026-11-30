@@ -291,3 +291,115 @@ def test_search_and_timeline_preserve_precision_from_location_rpc() -> None:
     assert timeline[0]["precision"] == "exact"
     assert "precision_level" not in timeline[0]
     client.close()
+
+def test_device_location_snapshot_requires_source_capture_timestamp() -> None:
+    with pytest.raises(ValidationError, match="source capture timestamp"):
+        LocationSnapshotCreate(
+            boundary="start",
+            source="device_location",
+            latitude=18.5,
+            longitude=73.8,
+        )
+
+
+def test_location_briefing_uses_only_explicitly_associated_context() -> None:
+    owner_id = str(uuid4())
+    entity_id = str(uuid4())
+    snapshot_id = str(uuid4())
+    meeting_id = str(uuid4())
+    captured_at = datetime.now(UTC).isoformat()
+    row = {
+        "id": snapshot_id,
+        "meeting_id": meeting_id,
+        "boundary": "start",
+        "precision_level": "approximate",
+        "latitude": 18.5,
+        "longitude": 73.8,
+        "venue_label": "Client office",
+        "captured_at": captured_at,
+        "source": "device_location",
+        "consent_version": "phase6-v1",
+        "meeting_title": "Account review",
+        "meeting_started_at": captured_at,
+        "meeting_ended_at": None,
+        "entity_id": entity_id,
+        "entity_name": "Example account",
+        "association_type": "account",
+        "distance_meters": None,
+    }
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.method == "POST"
+        assert request.url.path.endswith("/rpc/search_meeting_locations")
+        body = __import__("json").loads(request.content)
+        assert body["p_owner_id"] == owner_id
+        assert body["p_entity_id"] == entity_id
+        return httpx.Response(200, json=[row])
+
+    client = httpx.Client(
+        base_url="https://supabase.test/rest/v1",
+        transport=httpx.MockTransport(handler),
+    )
+    repository = LocationRepository("https://supabase.test", "service-role-test", client=client)
+    briefing = repository.location_briefing(owner_id, entity_id)
+    assert briefing["location_context_count"] == 1
+    assert briefing["latest_location"]["id"] == snapshot_id
+    assert briefing["recent_venues"] == ["Client office"]
+    assert "Only explicitly associated meeting locations" in briefing["inference_policy"]
+    client.close()
+
+
+def test_delete_all_location_data_is_owner_scoped_and_leaves_meetings_untouched() -> None:
+    owner_id = str(uuid4())
+    deleted_tables: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        table = request.url.path.rsplit("/", 1)[-1]
+        assert request.method == "DELETE"
+        assert request.url.params.get("owner_id") == f"eq.{owner_id}"
+        deleted_tables.append(table)
+        return httpx.Response(200, json=[{"id": str(uuid4())}])
+
+    client = httpx.Client(
+        base_url="https://supabase.test/rest/v1",
+        transport=httpx.MockTransport(handler),
+    )
+    repository = LocationRepository("https://supabase.test", "service-role-test", client=client)
+    result = repository.delete_all_location_data(owner_id)
+    assert result == {
+        "associations": 1,
+        "snapshots": 1,
+        "consents": 1,
+        "events": 1,
+        "preferences": 1,
+    }
+    assert set(deleted_tables) == {
+        "meeting_location_entity_links",
+        "meeting_location_snapshots",
+        "meeting_location_consents",
+        "meeting_location_consent_events",
+        "meeting_location_preferences",
+    }
+    assert "meetings" not in deleted_tables
+    client.close()
+
+
+def test_delete_snapshot_is_scoped_to_owner_and_snapshot_id() -> None:
+    owner_id = str(uuid4())
+    snapshot_id = str(uuid4())
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.method == "DELETE"
+        assert request.url.path.endswith("/meeting_location_snapshots")
+        assert request.url.params.get("owner_id") == f"eq.{owner_id}"
+        assert request.url.params.get("id") == f"eq.{snapshot_id}"
+        return httpx.Response(200, json=[{"id": snapshot_id}])
+
+    client = httpx.Client(
+        base_url="https://supabase.test/rest/v1",
+        transport=httpx.MockTransport(handler),
+    )
+    repository = LocationRepository("https://supabase.test", "service-role-test", client=client)
+    assert repository.delete_snapshot(owner_id, snapshot_id) is True
+    client.close()
+
