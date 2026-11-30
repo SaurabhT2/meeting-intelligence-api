@@ -7,24 +7,24 @@
 
 ## Purpose and source of truth
 
-This document is the source-controlled cross-repository status dashboard for the 173 roadmap features in Phases 0–6. The detailed feature register is maintained in the companion workbook `Meeting_Intelligence_Phase_0_to_6_Master_Tracker.xlsx` in the project working files. Stable feature IDs are used across all repositories.
+This document is the source-controlled cross-repository status dashboard for the 173 roadmap features in Phases 0–6. The row-level workbook used for the 30 November audit remains a separate analysis artifact and is not yet versioned in this repository. This Markdown file is the GitHub-maintained dashboard and implementation backlog. Stable feature IDs are used across all repositories.
 
 ## Phase summary
 
 | Phase | Features | Implemented | Partial | Pending | Deferred | Unverified / not implemented |
 |---|---:|---:|---:|---:|---:|---:|
-| Phase 0 | 22 | 1 | 16 | 5 | 0 | 0 |
+| Phase 0 | 22 | 1 | 17 | 4 | 0 | 0 |
 | Phase 1 | 35 | 24 | 8 | 2 | 0 | 1 |
 | Phase 2 | 39 | 15 | 16 | 8 | 0 | 0 |
 | Phase 3 | 19 | 6 | 8 | 3 | 2 | 0 |
 | Phase 4 | 26 | 19 | 6 | 0 | 0 | 1 |
 | Phase 5 | 22 | 13 | 9 | 0 | 0 | 0 |
 | Phase 6 | 10 | 7 | 3 | 0 | 0 | 0 |
-| **Total** | **173** | **85** | **66** | **18** | **2** | **2** |
+| **Total** | **173** | **85** | **67** | **17** | **2** | **2** |
 
-The totals reconcile: 85 implemented + 66 partial + 18 pending + 2 deferred + 2 unverified = 173 features.
+The totals reconcile: 85 implemented + 67 partial + 17 pending + 2 deferred + 2 unverified = 173 features.
 
-**Baseline caveat:** Phase 0–5 statuses are carried forward from the 29 November audit and have not all been independently re-audited row by row in this 30 November refresh. Phase 6 reflects the 30 November implementation snapshot. Statuses describe implementation evidence, not release approval.
+**Baseline caveat:** Phase 0–5 statuses are carried forward from the 29 November audit and have not all been independently re-audited row by row in this 30 November refresh. Phase 6 reflects the 30 November implementation snapshot. P0-07 has since advanced from Pending to Partial on the current implementation branches (API heartbeat persistence and Android/Web/iOS status banners); database migration application and cross-client acceptance remain open. Statuses describe implementation evidence, not release approval.
 
 ## Repositories in scope
 
@@ -49,7 +49,7 @@ A common branch name does not imply identical commit histories. Record the exact
 | P0-04 | Offline recording and upload recovery | Partial | Offline audio upload recovery and interruption testing | Android, API |
 | P0-05 | GPU worker processing and recovery | Partial | Long-running transcription and interactive concurrency validation | API, local worker |
 | P0-06 | Production API configuration | Partial | Production API configuration and release-client verification | API, Web, Android, iOS |
-| P0-07 | PC/GPU agent online-offline status | Pending | Heartbeat, online/offline detection and client status banner | API, local worker, clients |
+| P0-07 | PC/GPU agent online-offline status | Partial | Apply migration to approved test project; verify heartbeat freshness, stale/offline transition and Android/Web/iOS banner acceptance | API, local worker, clients |
 | P0-08 | Processing progress and job visibility | Partial | Consistent progress visibility on all clients | API, Android, Web, iOS |
 | P0-09 | Structured error reporting | Partial | Actionable cross-client errors and recovery validation | API, all clients |
 | P0-10 | Android CI, lint, unit tests, APK and alignment | Implemented | Run final Phase 0–5 acceptance and instrumentation on the frozen branch head | Android |
