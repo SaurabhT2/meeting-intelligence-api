@@ -23,6 +23,7 @@ from app.worker.live_chunks import LiveChunkWorker
 from app.worker.meeting_assistant import MeetingAssistantWorker
 from app.worker.meeting_notes import MeetingNotesWorker
 from app.worker.processor import ProcessingError, TranscriptionProcessor
+from app.worker.scheduler import PriorityWorkerScheduler
 from src.logging_utils import setup_logging
 
 logger = logging.getLogger(__name__)
@@ -279,15 +280,10 @@ def run_forever(processor: TranscriptionProcessor | None = None) -> None:
     # Strict queue priority: live chunks, interactive Q&A, meeting notes, then
     # batch transcription. Only one inference task runs at a time in this process,
     # so local Whisper/Ollama GPU allocations cannot overlap accidentally.
-    workers = [live_worker, assistant_worker, notes_worker, worker]
+    scheduler = PriorityWorkerScheduler([live_worker, assistant_worker, notes_worker, worker])
     try:
         while True:
-            processed = False
-            for candidate in workers:
-                if candidate is not None and candidate.run_once():
-                    processed = True
-                    break
-            if not processed:
+            if not scheduler.run_once():
                 time.sleep(settings.worker_poll_interval_seconds)
     finally:
         stop_status_heartbeat.set()
