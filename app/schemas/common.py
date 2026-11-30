@@ -1,3 +1,5 @@
+from datetime import datetime
+
 from pydantic import BaseModel, ConfigDict
 
 
@@ -11,6 +13,11 @@ class APIModel(BaseModel):
 
 class HealthResponse(APIModel):
     status: str
+
+
+class WorkerHealthResponse(APIModel):
+    status: str
+    last_seen_at: datetime | None = None
 
 
 class MetaResponse(APIModel):
