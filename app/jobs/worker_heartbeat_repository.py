@@ -64,15 +64,30 @@ class WorkerHeartbeatRepository:
             params={
                 "select": "status,last_seen_at",
                 "order": "last_seen_at.desc",
-                "limit": "1",
             },
         )
         if not rows:
             return {"status": "unknown", "last_seen_at": None}
 
-        last_seen = datetime.fromisoformat(rows[0]["last_seen_at"].replace("Z", "+00:00"))
-        if last_seen.tzinfo is None:
-            last_seen = last_seen.replace(tzinfo=UTC)
-        is_fresh = datetime.now(UTC) - last_seen <= timedelta(seconds=stale_after_seconds)
-        status = "online" if rows[0]["status"] == "online" and is_fresh else "offline"
-        return {"status": status, "last_seen_at": last_seen.isoformat()}
+        now = datetime.now(UTC)
+        heartbeats: list[tuple[str, datetime]] = []
+        for row in rows:
+            last_seen = datetime.fromisoformat(row["last_seen_at"].replace("Z", "+00:00"))
+            if last_seen.tzinfo is None:
+                last_seen = last_seen.replace(tzinfo=UTC)
+            heartbeats.append((row["status"], last_seen))
+
+        # A healthy worker instance must not be hidden by a newer shutdown
+        # record from a different instance. The endpoint represents whether
+        # at least one local GPU worker is currently available.
+        fresh_online = [
+            last_seen
+            for status, last_seen in heartbeats
+            if status == "online" and now - last_seen <= timedelta(seconds=stale_after_seconds)
+        ]
+        if fresh_online:
+            last_seen = max(fresh_online)
+            return {"status": "online", "last_seen_at": last_seen.isoformat()}
+
+        last_seen = max(timestamp for _, timestamp in heartbeats)
+        return {"status": "offline", "last_seen_at": last_seen.isoformat()}
