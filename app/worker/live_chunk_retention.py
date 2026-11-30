@@ -70,7 +70,7 @@ class LiveChunkRetentionWorker:
         cursor: str | None = None
         while True:
             page = self.storage.list_objects(
-                "live",
+                "live/",
                 limit=1000,
                 cursor=cursor,
                 with_delimiter=False,
