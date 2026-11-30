@@ -64,9 +64,7 @@ def chunk_windows(duration: float, chunk_seconds: int) -> list[tuple[float, floa
     return [
         (
             index * chunk_seconds,
-            duration - (index * chunk_seconds)
-            if index == count - 1
-            else float(chunk_seconds),
+            duration - (index * chunk_seconds) if index == count - 1 else float(chunk_seconds),
         )
         for index in range(count)
     ]
