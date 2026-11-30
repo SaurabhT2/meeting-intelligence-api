@@ -21,6 +21,8 @@ class Settings(BaseSettings):
     worker_poll_interval_seconds: int = 2
     worker_lease_seconds: int = 300
     worker_heartbeat_seconds: int = 60
+    worker_status_heartbeat_seconds: int = 15
+    worker_status_stale_after_seconds: int = 45
     worker_retry_delay_seconds: int = 30
     whisper_model_size: str = "medium"
     whisper_device: Literal["cuda", "cpu"] = "cuda"
