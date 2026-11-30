@@ -59,17 +59,20 @@ class LiveChunkRetentionRepository:
         paths: list[str] = []
         offset = 0
         while True:
-            rows = self._request(
-                "GET",
-                "/live_chunks",
-                params={
-                    "select": "audio_object_path,status",
-                    "session_id": f"eq.{session_id}",
-                    "order": "chunk_index.asc",
-                    "limit": "1000",
-                    "offset": str(offset),
-                },
-            ) or []
+            rows = (
+                self._request(
+                    "GET",
+                    "/live_chunks",
+                    params={
+                        "select": "audio_object_path,status",
+                        "session_id": f"eq.{session_id}",
+                        "order": "chunk_index.asc",
+                        "limit": "1000",
+                        "offset": str(offset),
+                    },
+                )
+                or []
+            )
             if any(row["status"] not in {"succeeded", "failed"} for row in rows):
                 return None
             paths.extend(row["audio_object_path"] for row in rows)
