@@ -68,6 +68,14 @@ A common branch name does not imply identical commit histories. Record the exact
 
 ## 30 November implementation log
 
+### P0-03 / P0-05 — owner-scoped upload and lease-recovery acceptance
+
+- CI run [46375541787](https://github.com/SaurabhT2/whisper-platform-api/actions/runs/46375541787) completed successfully: Ruff lint passed, 159 files formatted, **320 API tests passed**, and the ephemeral local Supabase security acceptance passed.
+- Added API tests for stable idempotency keys scoped to the authenticated owner, distinct object paths across owners, and rejection of cross-owner `complete-upload` calls before Storage is probed.
+- Expanded the Supabase acceptance transaction to claim a live chunk with worker A, expire its lease, reclaim it with worker B, prove worker A can no longer renew, and prove worker B can renew and complete the chunk.
+- P0-03 remains Partial only for actual signed-upload token expiry behavior against the Storage HTTP endpoint. P0-05 remains Partial pending long-running inference, VRAM headroom and interactive-concurrency measurements on the target workstation.
+
+
 ### P0-07 — multi-instance heartbeat aggregation
 
 - API commit `044019dcd862729cdb24bde93279975553107580`: worker liveness now aggregates all worker-instance heartbeat rows. A fresh online worker is no longer masked by a newer shutdown record from another instance.
