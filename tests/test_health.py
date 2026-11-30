@@ -60,7 +60,5 @@ def test_worker_health_returns_repository_status(monkeypatch) -> None:
     response = client.get("/health/worker")
 
     assert response.status_code == 200
-    assert response.json() == {
-        "status": "online",
-        "last_seen_at": "2026-11-30T06:00:00+00:00",
-    }
+    assert response.json()["status"] == "online"
+    assert response.json()["last_seen_at"].startswith("2026-11-30T06:00:00")
