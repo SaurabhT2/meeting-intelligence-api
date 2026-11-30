@@ -39,7 +39,6 @@ def list_providers() -> dict[str, list]:
     return {"providers": [item.model_dump() for item in provider_registry.capabilities()]}
 
 
-
 @router.get("/features", response_model=FeatureFlagsResponse, tags=["system"])
 def feature_flags() -> FeatureFlagsResponse:
     """Expose release-safe feature switches; no provider is activated by this endpoint."""
