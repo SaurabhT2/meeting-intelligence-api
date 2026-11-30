@@ -21,6 +21,8 @@ def test_token_expiry_reads_integer_exp_claim() -> None:
         "not-a-jwt",
         "header.!.signature",
         make_token({}),
+        make_token([]),
+        make_token(None),
         make_token({"exp": "1900000000"}),
         make_token({"exp": True}),
         make_token({"exp": 1900000000.0}),
