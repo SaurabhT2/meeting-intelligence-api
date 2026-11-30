@@ -207,7 +207,7 @@ Execute in this dependency order; retain Partial until each acceptance gate pass
 6. **P0-12 — crash and recording recovery:** validate interrupted media recovery and approve/implement crash telemetry.
 7. **P0-19 — live-chunk retention:** prove safe session/orphan cleanup; keep deletion disabled until retention and transcript-finalization policy is approved.
 
-**Wave 1 guardrails:** no Vercel deployment, no paid infrastructure, no production migration replay, and no activation of cloud inference or audio deletion without explicit approval.
+**Wave 1 guardrails:** no Vercel deployment, no paid infrastructure, no production migration replay, and no activation of cloud inference or audio deletion. The 24-hour retention policy is approved, but deletion remains disabled until the durable final-transcript marker and eligibility acceptance gate are implemented.
 
 ## Phase 0 execution sequence
 
@@ -269,7 +269,7 @@ Execute in this dependency order; retain Partial until each acceptance gate pass
 - Verified the Whisper test project's `meeting-audio` bucket is private, limited to 50 MiB, and allows the configured audio MIME types.
 - Supabase documents signed-upload URLs as having a fixed two-hour lifetime; the SDK does not expose a custom short expiry. Updated the acceptance to inspect the issued JWT `exp` claim, verify path binding, and perform a fresh upload rather than passing an unsupported `expiresIn` value.
 - Added `supabase/config.toml` so the ephemeral Supabase stack creates the same private 50 MiB bucket and MIME allowlist as the test project; a local-only Storage API verification/provisioning script checks the result before HTTP acceptance. No hosted bucket or database was changed.
-- A real post-expiry HTTP rejection still needs a two-hour soak; no such pass is claimed. CI execution remains pending.
+- A real post-expiry HTTP rejection still needs a two-hour soak; `scripts/accept_signed_upload_expiry_soak.py` now performs this against local Supabase only and refuses hosted URLs. No soak pass is claimed. The updated CI execution remains unverified.
 
 
 ### Phase 0 — P0-06 fail-closed API defaults across clients
