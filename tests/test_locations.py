@@ -403,3 +403,97 @@ def test_delete_snapshot_is_scoped_to_owner_and_snapshot_id() -> None:
     assert repository.delete_snapshot(owner_id, snapshot_id) is True
     client.close()
 
+def test_location_preferences_default_to_disabled_without_a_saved_row() -> None:
+    owner_id = str(uuid4())
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.method == "GET"
+        assert request.url.path.endswith("/meeting_location_preferences")
+        assert request.url.params.get("owner_id") == f"eq.{owner_id}"
+        return httpx.Response(200, json=[])
+
+    client = httpx.Client(
+        base_url="https://supabase.test/rest/v1",
+        transport=httpx.MockTransport(handler),
+    )
+    repository = LocationRepository("https://supabase.test", "service-role-test", client=client)
+    preferences = repository.get_preferences(owner_id)
+    assert preferences["enabled"] is False
+    assert preferences["allow_exact"] is False
+    client.close()
+
+
+def test_empty_location_briefing_does_not_invent_context() -> None:
+    owner_id = str(uuid4())
+    entity_id = str(uuid4())
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.method == "POST"
+        assert request.url.path.endswith("/rpc/search_meeting_locations")
+        body = __import__("json").loads(request.content)
+        assert body["p_owner_id"] == owner_id
+        assert body["p_entity_id"] == entity_id
+        return httpx.Response(200, json=[])
+
+    client = httpx.Client(
+        base_url="https://supabase.test/rest/v1",
+        transport=httpx.MockTransport(handler),
+    )
+    repository = LocationRepository("https://supabase.test", "service-role-test", client=client)
+    briefing = repository.location_briefing(owner_id, entity_id)
+    assert briefing["location_context_count"] == 0
+    assert briefing["latest_location"] is None
+    assert briefing["recent_locations"] == []
+    assert briefing["recent_venues"] == []
+    client.close()
+
+
+def test_global_location_revocation_is_not_silently_restored_on_reenable() -> None:
+    owner_id = str(uuid4())
+    now = datetime.now(UTC).isoformat()
+    meeting_enabled = True
+    meeting_exact = True
+    consent_patches: list[tuple[dict[str, str], dict[str, object]]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal meeting_enabled, meeting_exact
+        if request.url.path.endswith("/meeting_location_preferences") and request.method == "POST":
+            body = __import__("json").loads(request.content)
+            assert body["owner_id"] == owner_id
+            return httpx.Response(200, json=[{**body, "updated_at": now}])
+        if request.url.path.endswith("/meeting_location_consents") and request.method == "PATCH":
+            body = __import__("json").loads(request.content)
+            consent_patches.append((dict(request.url.params), body))
+            if body.get("enabled") is False:
+                meeting_enabled = False
+                meeting_exact = False
+            elif body.get("allow_exact") is False:
+                # The repository only targets currently enabled exact consents;
+                # a previously revoked consent must remain disabled.
+                assert request.url.params.get("enabled") == "eq.true"
+                assert request.url.params.get("allow_exact") == "eq.true"
+                meeting_exact = False
+            return httpx.Response(204)
+        if (
+            request.url.path.endswith("/meeting_location_consent_events")
+            and request.method == "POST"
+        ):
+            return httpx.Response(201, json=[])
+        return httpx.Response(404, json={"message": "unexpected request"})
+
+    client = httpx.Client(
+        base_url="https://supabase.test/rest/v1",
+        transport=httpx.MockTransport(handler),
+    )
+    repository = LocationRepository("https://supabase.test", "service-role-test", client=client)
+    repository.update_preferences(owner_id, enabled=False, allow_exact=False)
+    assert meeting_enabled is False
+    repository.update_preferences(owner_id, enabled=True, allow_exact=False)
+    assert meeting_enabled is False
+    assert meeting_exact is False
+    assert len(consent_patches) == 2
+    assert consent_patches[0][1]["enabled"] is False
+    assert consent_patches[1][0]["enabled"] == "eq.true"
+    assert "enabled" not in consent_patches[1][1]
+    client.close()
+
