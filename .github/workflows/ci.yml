@@ -125,6 +125,10 @@ jobs:
             sudo apt-get update
             sudo apt-get install -y postgresql-client
           fi
+      - name: Provision private local audio bucket
+        run: |
+          eval "$(supabase status -o env)"
+          python scripts/provision_local_audio_bucket.py
       - name: Run Phase 0 live-transcription security acceptance
         run: psql "$SUPABASE_DB_URL" -X -v ON_ERROR_STOP=1 -v owner_id="$SUPABASE_TEST_OWNER_ID" -v other_owner_id="$SUPABASE_TEST_OTHER_OWNER_ID" -f tests/acceptance/phase0_live_transcription_security.sql
         env:
