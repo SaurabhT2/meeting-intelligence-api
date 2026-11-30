@@ -53,12 +53,14 @@ def test_retention_is_disabled_by_default_and_does_not_touch_storage():
 def test_retention_deletes_audio_for_closed_sessions_with_terminal_chunks():
     old = datetime.now(UTC) - timedelta(hours=48)
     repository = FakeRepository(
-        sessions=[{
-            "id": "session-1",
-            "closed_at": old.isoformat(),
-            "final_transcript_id": "transcript-1",
-            "final_transcript_marked_at": old.isoformat(),
-        }],
+        sessions=[
+            {
+                "id": "session-1",
+                "closed_at": old.isoformat(),
+                "final_transcript_id": "transcript-1",
+                "final_transcript_marked_at": old.isoformat(),
+            }
+        ],
         paths={"session-1": ["live/owner/session-1/0.aac", "live/owner/session-1/1.aac"]},
     )
     storage = FakeStorage(
@@ -80,11 +82,13 @@ def test_retention_deletes_audio_for_closed_sessions_with_terminal_chunks():
 
 def test_retention_keeps_non_terminal_sessions():
     repository = FakeRepository(
-        sessions=[{
-            "id": "session-1",
-            "final_transcript_id": "transcript-1",
-            "final_transcript_marked_at": datetime.now(UTC).isoformat(),
-        }],
+        sessions=[
+            {
+                "id": "session-1",
+                "final_transcript_id": "transcript-1",
+                "final_transcript_marked_at": datetime.now(UTC).isoformat(),
+            }
+        ],
         paths={"session-1": None},
     )
     storage = FakeStorage()
