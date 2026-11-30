@@ -130,7 +130,6 @@ def test_absolute_segments_preserve_timestamps_when_words_are_missing() -> None:
     assert result == [{"start": 31.0, "end": 32.0, "text": "ok"}]
 
 
-
 def test_live_worker_renews_lease_during_long_running_inference(monkeypatch) -> None:
     monkeypatch.setattr(
         "app.worker.live_chunks.get_settings",
