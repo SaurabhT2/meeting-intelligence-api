@@ -80,10 +80,23 @@ def test_list_objects_uses_private_storage_list_endpoint() -> None:
         assert request.method == "POST"
         assert request.url.path == "/storage/v1/object/list-v2/meeting-audio"
         assert request.headers["apikey"] == "service-secret"
-        assert json.loads(request.content)["prefix"] == "live"
+        payload = json.loads(request.content)
+        assert payload["prefix"] == "live"
+        assert payload["with_delimiter"] is False
         return httpx.Response(
             200,
-            json=[{"name": "chunk.aac", "id": "object-1", "created_at": "2026-11-29T10:00:00Z"}],
+            json={
+                "objects": [
+                    {
+                        "name": "live/user/session/chunk.aac",
+                        "id": "object-1",
+                        "created_at": "2026-11-29T10:00:00Z",
+                    }
+                ],
+                "folders": [],
+                "hasNext": False,
+                "nextCursor": None,
+            },
         )
 
     client = httpx.Client(
