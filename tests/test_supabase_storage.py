@@ -81,7 +81,7 @@ def test_list_objects_uses_private_storage_list_endpoint() -> None:
         assert request.url.path == "/storage/v1/object/list-v2/meeting-audio"
         assert request.headers["apikey"] == "service-secret"
         payload = json.loads(request.content)
-        assert payload["prefix"] == "live"
+        assert payload["prefix"] == "live/"
         assert payload["with_delimiter"] is False
         return httpx.Response(
             200,
