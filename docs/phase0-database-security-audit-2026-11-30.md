@@ -103,6 +103,13 @@ Reference: [Supabase breaking change — tables not exposed to Data and GraphQL 
 | P0 | Validate heartbeat integration in the existing test-data project | Table and migration source reconciled; least-privilege grants verified; API PostgREST endpoint and Android/Web/iOS acceptance pass |
 | P1 | Review Auth leaked-password protection | Remains plan-limited on Free; no plan upgrade without explicit cost approval |
 
+## Additional non-destructive authorization tests
+
+- Two synthetic Auth users and two synthetic meeting rows were created inside a single transaction, then tested under the `authenticated` role with distinct JWT subjects. Each user could read their own meeting (`1` row); cross-owner reads returned `0`; a cross-owner insert was blocked by RLS. The transaction was rolled back, so no test users or meeting rows remain.
+- A second transaction tested the `meeting-audio` Storage insert policy. The caller's own `live/{uid}/...` path was allowed; a different user's path was blocked; authenticated SELECT of the object returned `0`. The transaction was rolled back, so no Storage object rows remain.
+- Verified `meeting_notes_jobs`, `meeting_assistant_jobs` and `meeting_assistant_chunks`: `authenticated` has no SELECT/INSERT/UPDATE privilege, while `service_role` has the required privileges. Preserve these tables as service-only queues.
+- These are SQL/RLS policy tests, not a complete signed-URL HTTP lifecycle test. Expired-token rejection, wrong-owner signed URL attempts and actual Storage byte upload/download still require API-level integration testing.
+
 ## Changes applied after initial audit
 
 - Applied `20261130062847_p0_07_worker_heartbeats` to create the server-managed heartbeat table with RLS and service_role-only CRUD.
