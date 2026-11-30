@@ -45,9 +45,11 @@ class LiveChunkRetentionRepository:
             "GET",
             "/live_sessions",
             params={
-                "select": "id,closed_at",
+                "select": "id,closed_at,final_transcript_id,final_transcript_marked_at",
                 "status": "eq.closed",
                 "closed_at": f"lt.{cutoff.astimezone(UTC).isoformat()}",
+                "final_transcript_id": "not.is.null",
+                "final_transcript_marked_at": f"lt.{cutoff.astimezone(UTC).isoformat()}",
                 "order": "closed_at.asc",
                 "limit": str(limit),
                 "offset": str(offset),
@@ -80,6 +82,17 @@ class LiveChunkRetentionRepository:
                 break
             offset += len(rows)
         return paths or None
+
+    def mark_final_transcript(self, session_id: str, transcript_id: str) -> bool:
+        rows = self._request(
+            "POST",
+            "/rpc/mark_live_session_final_transcript",
+            json={
+                "p_session_id": session_id,
+                "p_transcript_id": transcript_id,
+            },
+        )
+        return bool(rows)
 
     def has_chunk_record(self, object_path: str) -> bool:
         rows = self._request(
