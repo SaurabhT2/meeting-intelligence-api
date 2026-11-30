@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
-"""Verify Supabase signed-upload token expiry against an ephemeral local project.
+"""Verify the local Supabase signed-upload contract for the private audio bucket.
 
-The test uses only the local Supabase service-role key emitted by `supabase status`.
-It creates one synthetic object, proves a fresh token works, proves an expired token
-is rejected, and removes the synthetic object in a finally block.
+Supabase documents signed-upload tokens as having a fixed two-hour lifetime. The
+acceptance checks the issued JWT expiry claim, rejects use against another object
+path, proves a fresh token can upload, and removes all synthetic objects.
+Actual post-expiry rejection requires a two-hour soak and is tracked separately.
 """
 
 from __future__ import annotations
 
+import base64
+import json
 import os
 import time
 from urllib.parse import quote
@@ -24,18 +27,36 @@ def required_env(name: str) -> str:
 
 
 def signed_upload_token(
-    client: httpx.Client, bucket: str, object_path: str, expires_in: int
+    client: httpx.Client, bucket: str, object_path: str
 ) -> str:
     response = client.post(
         f"/storage/v1/object/upload/sign/{quote(bucket, safe='')}/{quote(object_path, safe='/')}",
-        json={"expiresIn": expires_in, "upsert": False},
+        json={"upsert": False},
     )
     response.raise_for_status()
-    payload = response.json()
-    token = payload.get("token")
+    token = response.json().get("token")
     if not token:
         raise RuntimeError("Supabase Storage did not return a signed-upload token.")
     return str(token)
+
+
+def verify_two_hour_expiry_claim(token: str) -> int:
+    parts = token.split(".")
+    if len(parts) != 3:
+        raise RuntimeError("Signed-upload token is not a three-part JWT.")
+    payload_part = parts[1]
+    payload_part += "=" * (-len(payload_part) % 4)
+    payload = json.loads(base64.urlsafe_b64decode(payload_part))
+    expires_at = payload.get("exp")
+    if not isinstance(expires_at, int):
+        raise RuntimeError("Signed-upload JWT does not contain an integer exp claim.")
+    remaining = expires_at - int(time.time())
+    if not 7000 <= remaining <= 7230:
+        raise RuntimeError(
+            "Expected Supabase's documented two-hour signed-upload lifetime; "
+            f"observed {remaining} seconds remaining."
+        )
+    return remaining
 
 
 def upload_with_token(
@@ -54,7 +75,7 @@ def main() -> int:
     service_role_key = required_env("SUPABASE_SERVICE_ROLE_KEY")
     bucket = os.environ.get("SUPABASE_AUDIO_BUCKET", "meeting-audio").strip()
     object_path = f"p0-03-acceptance/{uuid4()}.aac"
-    expired_path = f"p0-03-acceptance/{uuid4()}-expired.aac"
+    wrong_path = f"p0-03-acceptance/{uuid4()}-wrong-path.aac"
     headers = {
         "apikey": service_role_key,
         "Authorization": f"Bearer {service_role_key}",
@@ -68,7 +89,19 @@ def main() -> int:
             raise RuntimeError("The meeting-audio bucket must remain private for Phase 0.")
 
         try:
-            fresh_token = signed_upload_token(client, bucket, object_path, 30)
+            scoped_token = signed_upload_token(client, bucket, object_path)
+            remaining = verify_two_hour_expiry_claim(scoped_token)
+            wrong_path_upload = upload_with_token(client, bucket, wrong_path, scoped_token)
+            if 200 <= wrong_path_upload.status_code < 300:
+                raise RuntimeError("A signed-upload token was accepted for a different object path.")
+            if wrong_path_upload.status_code not in (400, 401, 403, 404, 409, 410):
+                raise RuntimeError(
+                    "Wrong-path token rejection returned an unexpected status: "
+                    f"HTTP {wrong_path_upload.status_code}."
+                )
+
+            fresh_token = signed_upload_token(client, bucket, object_path)
+            verify_two_hour_expiry_claim(fresh_token)
             fresh_upload = upload_with_token(client, bucket, object_path, fresh_token)
             if fresh_upload.status_code not in (200, 201):
                 raise RuntimeError(
@@ -76,32 +109,22 @@ def main() -> int:
                     f"(HTTP {fresh_upload.status_code})."
                 )
 
-            expired_token = signed_upload_token(client, bucket, expired_path, 1)
-            time.sleep(2.2)
-            expired_upload = upload_with_token(client, bucket, expired_path, expired_token)
-            if 200 <= expired_upload.status_code < 300:
-                raise RuntimeError(
-                    "An expired signed-upload token was accepted; expected HTTP 4xx."
-                )
-            if expired_upload.status_code not in (400, 401, 403, 404, 410):
-                raise RuntimeError(
-                    "Expired-token rejection returned an unexpected status: "
-                    f"HTTP {expired_upload.status_code}."
-                )
-
-            print("PASS: fresh signed-upload token accepted.")
+            print("PASS: meeting-audio bucket is private.")
+            print(f"PASS: signed-upload token carries the documented two-hour expiry ({remaining}s remaining).")
             print(
-                "PASS: expired signed-upload token rejected "
-                f"(HTTP {expired_upload.status_code})."
+                "PASS: signed-upload token rejected for a different object path "
+                f"(HTTP {wrong_path_upload.status_code})."
             )
+            print("PASS: fresh signed-upload token accepted for its intended object.")
+            print("NOTE: post-expiry HTTP rejection requires a separate two-hour soak.")
         finally:
             cleanup = client.delete(
                 f"/storage/v1/object/{quote(bucket, safe='')}",
-                json={"prefixes": [object_path]},
+                json={"prefixes": [object_path, wrong_path]},
             )
             if cleanup.status_code not in (200, 204):
                 raise RuntimeError(
-                    "Could not remove the synthetic signed-upload acceptance object "
+                    "Could not remove the synthetic signed-upload acceptance objects "
                     f"(HTTP {cleanup.status_code})."
                 )
     return 0
