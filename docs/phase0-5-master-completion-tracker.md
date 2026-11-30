@@ -13,16 +13,16 @@ This document is the source-controlled cross-repository status dashboard for the
 
 | Phase | Features | Implemented | Partial | Pending | Deferred | Unverified / not implemented |
 |---|---:|---:|---:|---:|---:|---:|
-| Phase 0 | 22 | 1 | 21 | 0 | 0 | 0 |
+| Phase 0 | 22 | 2 | 20 | 0 | 0 | 0 |
 | Phase 1 | 35 | 24 | 8 | 2 | 0 | 1 |
 | Phase 2 | 39 | 15 | 16 | 8 | 0 | 0 |
 | Phase 3 | 19 | 6 | 8 | 3 | 2 | 0 |
 | Phase 4 | 26 | 19 | 6 | 0 | 0 | 1 |
 | Phase 5 | 22 | 13 | 9 | 0 | 0 | 0 |
 | Phase 6 | 10 | 7 | 3 | 0 | 0 | 0 |
-| **Total** | **173** | **85** | **71** | **13** | **2** | **2** |
+| **Total** | **173** | **86** | **70** | **13** | **2** | **2** |
 
-The totals reconcile: 85 implemented + 71 partial + 13 pending + 2 deferred + 2 unverified = 173 features. These are implementation statuses, not acceptance-complete counts.
+The totals reconcile: 86 implemented + 70 partial + 13 pending + 2 deferred + 2 unverified = 173 features. P0-16 moved to Implemented after all 11 owner decisions were approved and recorded on 30 November 2026. These are implementation statuses, not acceptance-complete counts.
 
 **Baseline caveat:** Phase 0–5 statuses are carried forward from the 29 November audit and have not all been independently re-audited row by row in this 30 November refresh. Phase 6 reflects the 30 November implementation snapshot. P0-07 has advanced from Pending to Partial on the current implementation branches (API heartbeat persistence and Android/Web/iOS status banners); migration application and cross-client acceptance remain open. Statuses describe implementation evidence, not release approval.
 
@@ -43,7 +43,7 @@ The companion workbook is the row-level register for **all 173 features across P
 
 ## Phase 0 — implementation backlog
 
-**Target:** Close all 21 Partial features. P0-10 remains Implemented, but its final acceptance evidence must still be run.
+**Target:** Close the remaining 20 Partial features. P0-10 and P0-16 are Implemented; P0-10 still requires final acceptance evidence.
 
 | ID | Feature | Status | Remaining work / acceptance gap | Repository / layer |
 |---|---|---|---|---|
@@ -197,7 +197,7 @@ A phase is **RELEASE COMPLETE** only when every mandatory feature and phase exit
 
 Execute in this dependency order; retain Partial until each acceptance gate passes:
 
-1. **P0-16 — owner decisions:** confirm product defaults that gate retention, privacy and release behavior.
+1. **P0-16 — owner decisions:** approved and recorded; use the approved defaults as constraints for downstream implementation.
 2. **P0-03 — database and Storage security:** reconcile migration history; pass clean bootstrap, owner-isolation, queue-role and signed-upload tests.
 3. **P0-02 — live-chunk backend E2E:** pass actual audio Storage → GPU worker → Android transcript flow.
 4. **P0-05 — GPU worker recovery:** pass long-running inference, lease expiry/recovery and serialized-workload tests.
