@@ -126,7 +126,7 @@ A common branch name does not imply identical commit histories. Record the exact
 
 ### P0-19 — guarded live-chunk retention
 
-- Added a server-side retention repository and worker that selects closed sessions with terminal chunks, deletes their chunk audio after the configured grace window, recursively lists the private live Storage prefix, and removes old objects with no matching database row.
+- Added a server-side retention repository and worker that selects closed sessions with terminal chunks, deletes their chunk audio after the configured grace window, scans the private live Storage prefix through cursor-paged Storage list-v2, and removes old objects with no matching database row.
 - Storage deletion is idempotent for already-missing objects. The worker is configured through `LIVE_CHUNK_RETENTION_ENABLED`, `LIVE_CHUNK_RETENTION_HOURS`, `LIVE_CHUNK_ORPHAN_RETENTION_HOURS` and `LIVE_CHUNK_CLEANUP_INTERVAL_SECONDS`.
 - Retention is **disabled by default**; no Storage objects have been deleted. Proposed windows are 24 hours, but they require owner approval. The schema currently does not explicitly link a live session to the final full-transcript record, so the eligibility gate is closed session + terminal chunks + grace period. Confirm whether this is acceptable or whether a final-transcript marker is required before activation.
 - Added unit tests for closed-session eligibility, pending-chunk protection, old-orphan deletion, recent-object preservation, and idempotent Storage delete. Tests have not yet been executed.
