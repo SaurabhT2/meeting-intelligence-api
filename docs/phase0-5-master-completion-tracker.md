@@ -1,117 +1,104 @@
-# Meeting Intelligence — Phase 0–5 Master Completion Tracker
+# Meeting Intelligence — Phase 0–6 Master Tracker
 
-**Baseline:** 29 November 2026  
+**Baseline:** 30 November 2026  
 **Status:** Independent implementation review; not a release sign-off  
-**Branch:** `feature/phase4-5-executive-memory-agents`  
+**Implementation workstream:** `feature/phase0-foundation-closure`  
 **Repository owner:** `SaurabhT2`
 
-## Purpose
+## Purpose and source of truth
 
-This document establishes the master tracking rules and phase-level status for Phases 0–5. The roadmap-level 163-feature register is referenced by the companion workbook. The current source-controlled feature-wise testing inventory is maintained in `docs/feature-wise-test-coverage-matrix.md`. The acceptance suite is maintained in `tests/acceptance/PHASE0_1_TEST_SUITE.md`.
-
-- `Meeting_Intelligence_Phase_0_to_5_Master_Tracker.xlsx`
-
-The workbook contains:
-- Master Tracker: every roadmap feature ID, implementation status, observed evidence, pending work, repository/layer, test reference and execution status.
-- Phase Summary: feature counts by phase and implementation status.
-- P0-P1 Test Register: historical workbook baseline; the current acceptance suite has 115 P0 and 160 P1 cases (275 total), each requiring a fresh execution result.
-- Read Me: status definitions, source branch and completion rules.
+This document is the source-controlled cross-repository status dashboard for the 173 roadmap features in Phases 0–6. The detailed feature register is maintained in the companion workbook `Meeting_Intelligence_Phase_0_to_6_Master_Tracker.xlsx` in the project working files. Stable feature IDs are used across all repositories.
 
 ## Phase summary
 
-| Phase | Roadmap feature count | Independent implementation assessment | Testing / release state |
-|---|---:|---|---|
-| Phase 0 | 22 | Foundation substantially built; cleanup, worker health, scheduler, release decisions and privacy gaps remain | Acceptance incomplete; not release-ready |
-| Phase 1 | 35 | Core meeting capture, transcription and summary capability largely implemented | Device, privacy, lifecycle and quality acceptance incomplete |
-| Phase 2 | 39 | Major product-completeness capabilities implemented; meaningful gaps remain | Feature and cross-platform acceptance incomplete |
-| Phase 3 | 19 | Core conversational and retrieval architecture implemented | GPU E2E, evaluation, full-library coverage and adversarial isolation tests remain |
-| Phase 4 | 26 | Major Executive Memory, Decision Ledger and Commitment Ledger backend implementation present | SQL/repository checks exist; worker-to-client E2E and retention acceptance remain |
-| Phase 5 | 22 | Workflow control plane, approvals, audit and scheduled worker infrastructure present | External provider integrations and complete action E2E remain |
-| **Total** | **163** | **Implementation is ahead of validated release state** | **No phase should be declared fully release-complete yet** |
+| Phase | Features | Implemented | Partial | Pending | Deferred | Unverified / not implemented |
+|---|---:|---:|---:|---:|---:|---:|
+| Phase 0 | 22 | 1 | 16 | 5 | 0 | 0 |
+| Phase 1 | 35 | 24 | 8 | 2 | 0 | 1 |
+| Phase 2 | 39 | 15 | 16 | 8 | 0 | 0 |
+| Phase 3 | 19 | 6 | 8 | 3 | 2 | 0 |
+| Phase 4 | 26 | 19 | 6 | 0 | 0 | 1 |
+| Phase 5 | 22 | 13 | 9 | 0 | 0 | 0 |
+| Phase 6 | 10 | 7 | 3 | 0 | 0 | 0 |
+| **Total** | **173** | **85** | **66** | **18** | **2** | **2** |
+
+The totals reconcile: 85 implemented + 66 partial + 18 pending + 2 deferred + 2 unverified = 173 features.
+
+**Baseline caveat:** Phase 0–5 statuses are carried forward from the 29 November audit and have not all been independently re-audited row by row in this 30 November refresh. Phase 6 reflects the 30 November implementation snapshot. Statuses describe implementation evidence, not release approval.
 
 ## Repositories in scope
 
-| Layer | Repository | Review branch |
-|---|---|---|
-| Android | `SaurabhT2/voice-transcriber-android` | `feature/phase4-5-executive-memory-agents` |
-| API / workers | `SaurabhT2/whisper-platform-api` | `feature/phase4-5-executive-memory-agents` |
-| Web | `SaurabhT2/whisper-platform-web` | `feature/phase4-5-executive-memory-agents` |
-| iOS | `SaurabhT2/meeting-workspace-ios` | `feature/phase4-5-executive-memory-agents` |
+| Layer | Repository |
+|---|---|
+| Android | `SaurabhT2/voice-transcriber-android` |
+| API / workers / Supabase | `SaurabhT2/whisper-platform-api` |
+| Web | `SaurabhT2/whisper-platform-web` |
+| iOS | `SaurabhT2/meeting-workspace-ios` |
 
-The exact branch head SHA must be recorded for each repository before the acceptance run. A common branch name does not guarantee identical commit histories or integrated builds.
+A common branch name does not imply identical commit histories. Record the exact head SHA for each repository before acceptance runs.
 
-## Test inventory
+## Phase 0 — implementation backlog
 
-### Phase 0 and Phase 1
+**Target:** Close all 16 Partial and 5 Pending features. P0-10 remains Implemented, but its final acceptance evidence must still be run.
 
-Source suite: `tests/acceptance/PHASE0_1_TEST_SUITE.md`
-
-- Phase 0: 115 test cases.
-- Phase 1: 160 test cases.
-- Total: 275 defined test cases across P0/P1.
-
-The companion workbook is a historical artifact and must be reconciled separately; the source-controlled Markdown suite is the current scenario catalogue. The suite defines preconditions, synthetic fixtures and expected results. A test is not passed merely because its case is written or the relevant code exists.
-
-### Phase 2–5
-
-The current catalogue contains 126 P2, 105 P3, 142 P4 and 187 P5 cases (560 total). Across P0–P5, the catalogue contains 835 unique authored scenarios. These are not all automated or executed tests.
-
-The feature-mapped expansion added 120 scenarios (20 per phase), each linked to a feature group in `docs/feature-wise-test-coverage-matrix.md`.
-
-The current acceptance runner is `scripts/acceptance/run_phase0_4.py`. It can invoke API tests, optional Supabase database acceptance, Android tests and optional Web E2E. The runner itself is not evidence of a successful execution.
-
-Phase-specific executable acceptance coverage still needs to be consolidated and expanded for:
-- Phase 2: workspace search/filters, notes/templates, audio controls, privacy and reminders.
-- Phase 3: assistant jobs, citations, abstention, retrieval quality, semantic retrieval and cross-user isolation.
-- Phase 4: meeting artifact → memory ingestion → decision/commitment review → correction/carry-forward/closure → deletion/retention.
-- Phase 5: agent run → policy decision → approval → action execution → audit → retry/compensation, including real external receiver/provider tests.
-
-## Evidence observed during the independent review
-
-- The dedicated Whisper Supabase project contains migration history for Phases 2, 3, 4 and 5.
-- Phase 4 memory, decision and ingestion tables exist. They had zero rows at the review point; earlier SQL validation fixtures were rolled back.
-- Phase 5 workflow, approval, audit, notification and integration tables exist with RLS enabled.
-- The `phase5-workflow-worker` Edge Function is active.
-- Scheduled jobs were found for the Phase 5 workflow worker (every minute), action reminders (every 15 minutes), and Executive Memory retention (daily at 02:17 UTC).
-- Recent Phase 5 worker cron invocations returned successful scheduler execution status. This proves scheduled invocation, not a successful agent-to-external-action workflow.
-- The live-chunk table contained 10 rows and no dedicated live-chunk cleanup cron job was found in the inspected cron schedule.
-- The 365-day Executive Memory retention schedule is active; successful execution of the retention purge itself still needs evidence.
-- Historical Android/API CI and transactional SQL checks exist for selected commits. They do not replace a single acceptance run against frozen current branch heads.
-- Web and iOS final branch-head build evidence remains incomplete in the reviewed status records. Vercel build quota limitations are deployment constraints, not proof of application correctness or failure.
+| ID | Feature | Status | Remaining work / acceptance gap | Repository / layer |
+|---|---|---|---|---|
+| P0-01 | Android live transcription V1 | Partial | Multi-device and supported-Android-version acceptance; final release gates | Android, API |
+| P0-02 | Live-chunk backend E2E | Partial | Automated capture-to-final-transcript E2E | API, Supabase, Android |
+| P0-03 | Migrations, RLS and storage policies | Partial | Authenticated two-user API and Storage adversarial tests | API, Supabase |
+| P0-04 | Offline recording and upload recovery | Partial | Offline audio upload recovery and interruption testing | Android, API |
+| P0-05 | GPU worker processing and recovery | Partial | Long-running transcription and interactive concurrency validation | API, local worker |
+| P0-06 | Production API configuration | Partial | Production API configuration and release-client verification | API, Web, Android, iOS |
+| P0-07 | PC/GPU agent online-offline status | Pending | Heartbeat, online/offline detection and client status banner | API, local worker, clients |
+| P0-08 | Processing progress and job visibility | Partial | Consistent progress visibility on all clients | API, Android, Web, iOS |
+| P0-09 | Structured error reporting | Partial | Actionable cross-client errors and recovery validation | API, all clients |
+| P0-10 | Android CI, lint, unit tests, APK and alignment | Implemented | Run final Phase 0–5 acceptance and instrumentation on the frozen branch head | Android |
+| P0-11 | iOS and Web integration verification | Partial | Final Web build and iOS compilation/integration verification | Web, iOS |
+| P0-12 | Crash reporting and recording recovery | Partial | Crash reporting and complete crash/restart recovery acceptance | Android, API |
+| P0-13 | Document processing data flows | Partial | Reconcile each documented data flow with deployed code | All repositories |
+| P0-14 | Privacy copy matches processing | Partial | Verify live-chunk and retention disclosures across clients | Android, Web, API |
+| P0-15 | Feature flags and release configuration | Pending | Complete per-feature application switches and release flags | API, all clients |
+| P0-16 | Record Phase 0 decisions | Partial | Close hosting, cloud model, language benchmark, template, iOS parity and legal decisions | Product, all repositories |
+| P0-17 | Documentation matches code | Partial | Final API contract, configuration and native build consistency audit | All repositories |
+| P0-18 | Scheduler v2 and VRAM measurement | Partial | GPU semaphore, strict priority and measured VRAM contention controls | API, local worker |
+| P0-19 | Server-side live-chunk retention | Pending | Automated completed-session/orphan cleanup and retention verification | API, Supabase |
+| P0-20 | Golden-meeting evaluation set | Pending | Create reference meetings and language-specific benchmarks | API, local worker |
+| P0-21 | Parity scorecard baseline | Pending | Agree weights and measure baseline capability scores | Product |
+| P0-22 | Port hardening fixes to iOS | Partial | Final Xcode build, device testing and parity verification | iOS |
 
 ## Status definitions
 
 | Status | Meaning |
 |---|---|
-| Implemented | Code or infrastructure is present in the reviewed branch. This does not imply integration, acceptance or release readiness. |
+| Implemented | Code or infrastructure is present in the reviewed branch; this does not imply integration, acceptance or release readiness. |
 | Partial | Some components exist; stated capability gaps remain. |
 | Pending | Sufficient implementation evidence was not found. |
 | Deferred | Explicitly deferred and not a current phase exit requirement. |
-| Unverified | Evidence is insufficient to confirm the implementation or expected UX. |
-| Not implemented | Explicitly excluded or absent from the current implementation. |
+| Unverified | Evidence is insufficient to confirm implementation or expected UX. |
+| Not automatable | Use only when a specific test is technically infeasible; document the reason and review evidence. |
 
 ## Mandatory completion rule
 
 A roadmap feature may be marked **COMPLETE** only when all applicable conditions are satisfied:
 
-1. Implementation exists on the frozen branch head and the commit SHA is recorded.
+1. Implementation exists on the reviewed branch head and the commit SHA is recorded.
 2. API, database, worker and required client integrations are complete.
-3. Required platform coverage is documented (Android, Web, iOS as applicable).
-4. Acceptance cases have been executed against the approved non-production environment.
+3. Required platform coverage is documented (Android, Web and iOS as applicable).
+4. Acceptance cases have been executed against an approved non-production environment.
 5. Actual result, pass/fail/blocked status and evidence link are recorded.
 6. Security, privacy, ownership, deletion and failure-recovery checks pass where applicable.
-7. No unresolved P0/P1 defect blocks the feature's intended use.
+7. No unresolved blocker remains for the feature's intended use.
 
 A phase is **RELEASE COMPLETE** only when every mandatory feature and phase exit criterion is complete, required CI/build checks pass on the same frozen baseline, and end-to-end acceptance is signed off.
 
-## Immediate next actions
+## Phase 0 execution sequence
 
 1. Freeze and record exact commit SHAs for all four repositories.
-2. Run the Phase 0/1 suite using synthetic audio and two independent test accounts.
-3. Execute the Phase 2 and Phase 3 feature acceptance suites.
-4. Run a fresh real meeting through Phase 4 ingestion and review, then validate correction, carry-forward, closure, export and deletion.
-5. Run Phase 5 workflow acceptance through approval, execution, audit and failure recovery; validate an external webhook receiver.
-6. Reconcile every failed/blocked case with the feature rows in the companion workbook.
-7. Update this tracker and workbook only from recorded execution evidence.
+2. Audit the current Phase 0 implementation before editing; retain working behavior.
+3. Implement all Partial and Pending gaps in dependency order, splitting work by API/worker, Android, Web and iOS.
+4. Add or update automated tests alongside each code change.
+5. Run unit, integration, database/RLS, platform build and end-to-end acceptance checks.
+6. Update feature status only from code and test evidence; keep Partial until all exit criteria pass.
+7. Record any blocker with owner, dependency, reproduction and next action.
 
-**Deployment guardrail:** Continue using the dedicated Whisper test project. This tracker does not authorize production migrations, production deployments, provider activation or external side effects.
+**Deployment guardrail:** Do not trigger Vercel deployments or preview builds during this workstream. Use repository-level tests and non-deployment CI only. No production migrations, provider activation or external side effects are authorized by this tracker.
