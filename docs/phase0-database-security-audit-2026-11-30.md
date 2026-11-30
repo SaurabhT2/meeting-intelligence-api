@@ -65,7 +65,7 @@ Supabase Performance Advisor flags five policies across `live_sessions` and `liv
 
 Migration `20261130062909_p0_live_transcription_rls_initplan` has now changed all five affected policies to the init-plan form `(select auth.uid())`. A post-migration policy inspection confirmed that owner, status, state, chunk metadata and audio object-path predicates are preserved. Performance Advisor no longer reports `auth_rls_initplan`.
 
-The older applied migration `20261127143152_hardened_live_transcription` still has no matching source file located in the reviewed API branch; this historical source reconciliation remains open.
+The source file `supabase/migrations/20261127143152_hardened_live_transcription.sql` has now been reconstructed from the applied database's table columns, constraints, indexes, RLS policies, grants and function definitions. The file explicitly labels itself as a reconstruction, not byte-for-byte recovery of the original SQL editor script. It must be validated on a clean disposable database before being treated as a canonical bootstrap artifact.
 
 ### 5. Worker heartbeat migration applied to test-data project
 
