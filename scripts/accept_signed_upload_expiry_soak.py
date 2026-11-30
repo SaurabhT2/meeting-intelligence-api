@@ -64,7 +64,10 @@ def main() -> int:
 
         try:
             signed = client.post(
-                f"/storage/v1/object/upload/sign/{quote(bucket, safe='')}/{quote(object_path, safe='/')}",
+                (
+                    f"/storage/v1/object/upload/sign/{quote(bucket, safe='')}/"
+                    f"{quote(object_path, safe='/')}"
+                ),
                 json={"upsert": False},
             )
             signed.raise_for_status()
