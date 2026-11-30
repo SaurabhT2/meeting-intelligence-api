@@ -144,6 +144,11 @@ def run_forever(processor: TranscriptionProcessor | None = None) -> None:
         )
     if settings.worker_status_heartbeat_seconds < 1:
         raise RuntimeError("Worker status heartbeat interval must be positive.")
+    if settings.live_chunk_retention_enabled:
+        if settings.live_chunk_cleanup_interval_seconds < 60:
+            raise RuntimeError("Live chunk cleanup interval must be at least 60 seconds.")
+        if settings.live_chunk_retention_hours < 1 or settings.live_chunk_orphan_retention_hours < 1:
+            raise RuntimeError("Live chunk retention windows must be at least one hour.")
 
     storage = SupabaseStorage(
         settings.supabase_url,
@@ -282,8 +287,6 @@ def run_forever(processor: TranscriptionProcessor | None = None) -> None:
     stop_retention = Event()
     retention_thread = None
     if settings.live_chunk_retention_enabled:
-        if settings.live_chunk_cleanup_interval_seconds < 60:
-            raise RuntimeError("Live chunk cleanup interval must be at least 60 seconds.")
         retention_repository = LiveChunkRetentionRepository(
             settings.supabase_url,
             settings.supabase_service_role_key,
