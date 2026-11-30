@@ -88,6 +88,12 @@ A common branch name does not imply identical commit histories. Record the exact
 - Added `scripts/measure_gpu_vram.py` and `docs/phase0-scheduler-vram.md` to capture total and per-process VRAM while large-v3 and Ollama are loaded. Actual target-workstation measurements remain outstanding.
 - P0-02, P0-05 and P0-18 remain **Partial** until integration tests and hardware measurements pass.
 
+### P0-14 — recording data-flow disclosure
+
+- Updated Android recording and live-transcription copy to distinguish local-only processing, live beta chunk uploads to the private workspace, and explicit Shared GPU full-recording uploads. The UI now states that live chunk cleanup is not enabled yet.
+- Reviewed iOS recording copy: it already states that audio remains on-device until the user explicitly uploads it for private GPU transcription. No iOS live capture path is exposed in this reviewed screen.
+- Web/API disclosure and final retention language still require review; P0-14 remains Partial.
+
 ### P0-09 — structured API error envelope
 
 - Added request correlation IDs, stable HTTP status codes, retryability classification, sanitized validation errors and generic 500 responses that do not expose internal exception details.
