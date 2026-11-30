@@ -10,6 +10,7 @@ from app.jobs.assistant_job_repository import MeetingAssistantJobRepository
 from app.jobs.commitment_repository import CommitmentRepository
 from app.jobs.executive_memory_repository import ExecutiveMemoryRepository
 from app.jobs.meeting_notes_repository import MeetingNotesJobRepository
+from app.jobs.live_chunk_repository import LiveChunkRepository
 from app.jobs.supabase_repository import SupabaseJobRepository
 from app.jobs.worker_heartbeat_repository import WorkerHeartbeatRepository
 from app.services.meeting_embeddings import OllamaEmbeddingService
@@ -18,6 +19,7 @@ from app.services.meeting_qa import MeetingQAService
 from app.storage.supabase import SupabaseStorage
 from app.worker.diarization import PyannoteDiarizer
 from app.worker.faster_whisper import FasterWhisperProcessor
+from app.worker.live_chunks import LiveChunkWorker
 from app.worker.meeting_assistant import MeetingAssistantWorker
 from app.worker.meeting_notes import MeetingNotesWorker
 from app.worker.processor import ProcessingError, TranscriptionProcessor
@@ -241,7 +243,16 @@ def run_forever(processor: TranscriptionProcessor | None = None) -> None:
         )
 
     worker = JobWorker(repository, active_processor, notes_queue=notes_queue)
-    logger.info("Starting transcription worker %s", worker.worker_id)
+    live_chunk_repository = LiveChunkRepository(
+        settings.supabase_url,
+        settings.supabase_service_role_key,
+    )
+    live_worker = LiveChunkWorker(live_chunk_repository, active_processor)
+    logger.info(
+        "Starting workers: live=%s transcription=%s",
+        live_worker.worker_id,
+        worker.worker_id,
+    )
 
     # Publish liveness independently of inference so long-running jobs do not
     # make an otherwise healthy local worker appear offline.
@@ -265,17 +276,15 @@ def run_forever(processor: TranscriptionProcessor | None = None) -> None:
     status_thread = Thread(target=publish_worker_status, daemon=True)
     status_thread.start()
 
-    # Round-robin prevents long Q&A jobs from starving transcription or meeting notes.
-    workers = [worker, notes_worker, assistant_worker]
-    next_worker = 0
+    # Strict queue priority: live chunks, interactive Q&A, meeting notes, then
+    # batch transcription. Only one inference task runs at a time in this process,
+    # so local Whisper/Ollama GPU allocations cannot overlap accidentally.
+    workers = [live_worker, assistant_worker, notes_worker, worker]
     try:
         while True:
             processed = False
-            for offset in range(len(workers)):
-                index = (next_worker + offset) % len(workers)
-                candidate = workers[index]
+            for candidate in workers:
                 if candidate is not None and candidate.run_once():
-                    next_worker = (index + 1) % len(workers)
                     processed = True
                     break
             if not processed:
