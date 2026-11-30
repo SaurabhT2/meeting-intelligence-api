@@ -77,32 +77,38 @@ def main() -> int:
         deadline = time.monotonic() + args.duration_seconds
         while time.monotonic() < deadline:
             try:
-                gpu = query([
-                    "nvidia-smi",
-                    f"--id={args.gpu_index}",
-                    "--query-gpu=memory.total,memory.used,memory.free,utilization.gpu",
-                    "--format=csv,noheader,nounits",
-                ]).splitlines()[0]
-                process_list = query([
-                    "nvidia-smi",
-                    f"--id={args.gpu_index}",
-                    "--query-compute-apps=pid,process_name,used_memory",
-                    "--format=csv,noheader,nounits",
-                ])
+                gpu = query(
+                    [
+                        "nvidia-smi",
+                        f"--id={args.gpu_index}",
+                        "--query-gpu=memory.total,memory.used,memory.free,utilization.gpu",
+                        "--format=csv,noheader,nounits",
+                    ]
+                ).splitlines()[0]
+                process_list = query(
+                    [
+                        "nvidia-smi",
+                        f"--id={args.gpu_index}",
+                        "--query-compute-apps=pid,process_name,used_memory",
+                        "--format=csv,noheader,nounits",
+                    ]
+                )
             except (subprocess.SubprocessError, OSError, IndexError) as exc:
                 print(f"GPU sampling failed: {exc}", file=sys.stderr)
                 return 1
 
             total, used, free, utilization = [value.strip() for value in gpu.split(",")]
-            writer.writerow({
-                "sampled_at_utc": datetime.now(UTC).isoformat(),
-                "gpu_index": args.gpu_index,
-                "memory_total_mib": total,
-                "memory_used_mib": used,
-                "memory_free_mib": free,
-                "gpu_utilization_percent": utilization,
-                "compute_processes": process_list.replace("\n", " | "),
-            })
+            writer.writerow(
+                {
+                    "sampled_at_utc": datetime.now(UTC).isoformat(),
+                    "gpu_index": args.gpu_index,
+                    "memory_total_mib": total,
+                    "memory_used_mib": used,
+                    "memory_free_mib": free,
+                    "gpu_utilization_percent": utilization,
+                    "compute_processes": process_list.replace("\n", " | "),
+                }
+            )
             output.flush()
             time.sleep(args.interval_seconds)
 
