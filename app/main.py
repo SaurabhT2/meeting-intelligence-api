@@ -106,7 +106,11 @@ def create_app() -> FastAPI:
     @application.exception_handler(Exception)
     async def unhandled_error_handler(request: Request, exc: Exception):
         request_id = getattr(request.state, "request_id", str(uuid4()))
-        logger.exception("Unhandled API exception request_id=%s", request_id)
+        logger.error(
+            "Unhandled API exception request_id=%s",
+            request_id,
+            exc_info=(type(exc), exc, exc.__traceback__),
+        )
         return JSONResponse(
             status_code=500,
             headers={"X-Request-ID": request_id},
@@ -131,6 +135,7 @@ def create_app() -> FastAPI:
             allow_credentials=False,
             allow_methods=["*"],
             allow_headers=["*"],
+            expose_headers=["X-Request-ID"],
             max_age=600,
         )
     application.include_router(health.router)
