@@ -97,7 +97,11 @@ def test_retention_removes_old_orphans_but_keeps_recent_and_referenced_objects()
                 "objects": [
                     {"name": "live/owner/session-1/1.aac", "id": "object-1", "created_at": old},
                     {"name": "live/owner/session-1/2.aac", "id": "object-2", "created_at": recent},
-                    {"name": "live/owner/orphan-session/0.aac", "id": "object-3", "created_at": old},
+                    {
+                        "name": "live/owner/orphan-session/0.aac",
+                        "id": "object-3",
+                        "created_at": old,
+                    },
                 ],
                 "hasNext": False,
                 "nextCursor": None,
