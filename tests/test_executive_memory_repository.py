@@ -331,10 +331,14 @@ def test_memory_export_pages_each_collection_with_owner_filter() -> None:
         "decisions",
         "decision_revisions",
         "decision_links",
+        "decision_conflicts",
+        "priorities",
+        "priority_events",
+        "escalations",
         "ingestion_runs",
     }
     assert all(value == [] for value in result.values())
-    assert len(requests) == 10
+    assert len(requests) == 14
     assert all(request.url.params["owner_id"] == "eq.owner-a" for request in requests)
     assert all(request.url.params["limit"] == "1000" for request in requests)
 
@@ -472,6 +476,8 @@ def test_full_memory_deletion_is_owner_scoped_and_orders_parent_cascades() -> No
     assert result == {
         "observations": 1,
         "decisions": 1,
+        "priorities": 1,
+        "escalations": 1,
         "timeline": 1,
         "entities": 1,
         "ingestion_runs": 1,
@@ -479,6 +485,8 @@ def test_full_memory_deletion_is_owner_scoped_and_orders_parent_cascades() -> No
     assert [request.url.path.rsplit("/", 1)[-1] for request in requests] == [
         "memory_observations",
         "memory_decisions",
+        "memory_priorities",
+        "memory_escalations",
         "interaction_timeline",
         "memory_entities",
         "memory_ingestion_runs",

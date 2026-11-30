@@ -78,7 +78,53 @@ class MeetingMemoryIngestionService:
                         "review_state": "suggested",
                     }
                 )
+        observations.extend(
+            self._build_risk_observations(meeting_id, transcript_id, notes, model_name)
+        )
         return observations
+
+    def _build_risk_observations(
+        self,
+        meeting_id: str,
+        transcript_id: str | None,
+        notes: dict[str, Any],
+        model_name: str,
+    ) -> list[dict[str, Any]]:
+        """Risk/blocker items from structured note sections, kept as reviewable suggestions."""
+        risks: list[dict[str, Any]] = []
+        for section in notes.get("sections") or []:
+            if not isinstance(section, dict):
+                continue
+            label = f"{section.get('key') or ''} {section.get('heading') or ''}".casefold()
+            if "risk" not in label and "blocker" not in label:
+                continue
+            for item in section.get("items") or []:
+                if not isinstance(item, dict):
+                    continue
+                content = str(item.get("text") or "").strip()
+                if not content:
+                    continue
+                start_seconds = item.get("start_seconds")
+                if start_seconds is not None:
+                    start_seconds = float(start_seconds)
+                    if start_seconds < 0:
+                        continue
+                risks.append(
+                    {
+                        "source_key": self._source_key(
+                            meeting_id, transcript_id, "risk", content, start_seconds
+                        ),
+                        "source_meeting_id": meeting_id,
+                        "source_transcript_id": transcript_id,
+                        "observation_type": "risk",
+                        "content": content[:8000],
+                        "evidence_start_seconds": start_seconds,
+                        "extraction_model": model_name[:120] if model_name else None,
+                        "prompt_version": self.PROMPT_VERSION,
+                        "review_state": "suggested",
+                    }
+                )
+        return risks
 
     def build_decisions(
         self,

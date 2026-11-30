@@ -138,3 +138,25 @@ Web changes are committed to the feature branch, but the GitHub Web workflow job
 - No production database migration or Vercel deployment until separately approved.
 - Vercel build quota remains exhausted; commits may show a Vercel status failure, which is not evidence of an application build or runtime failure.
 - Keep zero-cost/free-tier infrastructure as the default.
+
+## Phase 4 partial-feature closure (2026-11-30)
+
+Migration `20261130120000_p4_partial_feature_closure.sql` (source only, not applied) and API additions under `/api/v1/memory`:
+
+| Feature | Endpoints |
+| --- | --- |
+| P4-11 decision conflicts | `GET /decision-conflicts`, `POST /decision-conflicts/scan`, `PATCH /decision-conflicts/{id}`; detection also runs during ingestion |
+| P4-16 pending-decision dashboard | `GET /decision-dashboard` |
+| P4-21 strategic priorities | `GET/POST /priorities`, `GET/DELETE /priorities/{id}`, `POST /priorities/{id}/transition`, `GET /priorities/{id}/events` |
+| P4-22 promise-to-delivery | `GET /promise-delivery` |
+| P4-23 cross-meeting risks | `GET /risks` |
+| P4-24 escalation suggestions | `GET /escalations`, `POST /escalations/generate`, `PATCH /escalations/{id}` |
+
+Design notes and limits:
+
+- All analytics are deterministic and evidence-linked; no model is called. Outputs are suggestions and never mutate decisions, commitments or priorities.
+- Conflict detection is intentionally conservative (shared subject plus negation, an opposing verb pair, or different figures). It will miss subtler contradictions such as differing dates.
+- Re-detection never overwrites a user's confirm/dismiss review. Escalations are keyed by trigger and subject, so a dismissed suggestion is not regenerated, and an existing suggestion's severity is not refreshed.
+- Escalations are drafts only. No message is sent externally.
+- Full-memory export and deletion include the new tables. The 365-day retention job does not yet purge priorities or escalations (conflicts cascade from decisions).
+- Still open: applying the migration, Web UI, real-data quality evaluation.

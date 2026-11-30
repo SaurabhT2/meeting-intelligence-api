@@ -1,8 +1,11 @@
+import logging
 import re
 from datetime import UTC, datetime
 from typing import Any
 
 import httpx
+
+logger = logging.getLogger(__name__)
 
 
 class ExecutiveMemoryRepository:
@@ -321,6 +324,8 @@ class ExecutiveMemoryRepository:
         for name, path in (
             ("observations", "/memory_observations"),
             ("decisions", "/memory_decisions"),
+            ("priorities", "/memory_priorities"),
+            ("escalations", "/memory_escalations"),
             ("timeline", "/interaction_timeline"),
             ("entities", "/memory_entities"),
             ("ingestion_runs", "/memory_ingestion_runs"),
@@ -348,6 +353,10 @@ class ExecutiveMemoryRepository:
             "decisions": ("/memory_decisions", "updated_at.desc"),
             "decision_revisions": ("/memory_decision_revisions", "created_at.asc"),
             "decision_links": ("/memory_decision_links", "created_at.asc"),
+            "decision_conflicts": ("/memory_decision_conflicts", "created_at.asc"),
+            "priorities": ("/memory_priorities", "created_at.asc"),
+            "priority_events": ("/memory_priority_events", "created_at.asc"),
+            "escalations": ("/memory_escalations", "created_at.asc"),
             "ingestion_runs": ("/memory_ingestion_runs", "created_at.desc"),
         }
         exported: dict[str, list[dict[str, Any]]] = {}
@@ -573,7 +582,57 @@ class ExecutiveMemoryRepository:
             "timeline_rows": len(timeline_rows),
             "decisions_considered": len(decisions),
             "decisions_inserted": sum(1 for result in decision_results if result.get("inserted")),
+            "decision_conflicts_detected": self._detect_decision_conflicts(
+                owner_id, [result["decision"] for result in decision_results]
+            ),
         }
+
+    def _detect_decision_conflicts(self, owner_id: str, new_decisions: list[dict[str, Any]]) -> int:
+        """Store reviewable contradiction candidates for newly ingested decisions (P4-11).
+
+        Candidates never alter a decision. Storage ignores duplicates, so a retried ingestion
+        keeps any confirmed/dismissed review. A detection failure must not fail ingestion of
+        the meeting's notes; it is logged and the owner can rescan on demand.
+        """
+        from app.services.executive_insights import find_decision_conflicts
+
+        if not new_decisions:
+            return 0
+        try:
+            existing = (
+                self._request(
+                    "GET",
+                    "/memory_decisions",
+                    params={
+                        "select": "id,title,decision_text,status",
+                        "owner_id": f"eq.{owner_id}",
+                        "status": "in.(proposed,accepted,implemented)",
+                        "order": "updated_at.desc",
+                        "limit": "500",
+                    },
+                )
+                or []
+            )
+            candidates = find_decision_conflicts(new_decisions, existing)
+            if not candidates:
+                return 0
+            stored = (
+                self._request(
+                    "POST",
+                    "/memory_decision_conflicts",
+                    params={"on_conflict": "owner_id,decision_a_id,decision_b_id"},
+                    json=[
+                        {"owner_id": owner_id, "detected_by": "rules-v1", **item}
+                        for item in candidates
+                    ],
+                    headers={"Prefer": "resolution=ignore-duplicates,return=representation"},
+                )
+                or []
+            )
+            return len(stored)
+        except httpx.HTTPError:
+            logger.warning("Decision conflict detection failed; owner can rescan.", exc_info=True)
+            return 0
 
     def list_relationships(
         self, owner_id: str, entity_id: str | None = None, limit: int = 100

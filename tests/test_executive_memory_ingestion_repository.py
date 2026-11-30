@@ -24,6 +24,8 @@ def test_ingest_meeting_notes_uses_owner_scoped_idempotent_writes() -> None:
             return httpx.Response(200, json={"id": "run-a", "status": "succeeded"})
         if request.url.path.endswith("/rpc/ingest_memory_decision"):
             return httpx.Response(200, json={"decision": {"id": "decision-1"}, "inserted": True})
+        if request.method == "GET" and request.url.path.endswith("/memory_decisions"):
+            return httpx.Response(200, json=[])
         return httpx.Response(404)
 
     client = httpx.Client(
@@ -56,6 +58,7 @@ def test_ingest_meeting_notes_uses_owner_scoped_idempotent_writes() -> None:
         "timeline_rows": 1,
         "decisions_considered": 1,
         "decisions_inserted": 1,
+        "decision_conflicts_detected": 0,
     }
     (
         start_request,
@@ -64,8 +67,11 @@ def test_ingest_meeting_notes_uses_owner_scoped_idempotent_writes() -> None:
         observation_request,
         timeline_request,
         decision_request,
+        conflict_lookup_request,
         finish_request,
     ) = requests
+    assert conflict_lookup_request.url.path.endswith("/memory_decisions")
+    assert conflict_lookup_request.url.params["owner_id"] == "eq.owner-a"
     assert observation_request.url.params["on_conflict"] == "owner_id,source_key"
     assert observation_request.headers["Prefer"] == (
         "resolution=ignore-duplicates,return=representation"

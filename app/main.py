@@ -7,6 +7,7 @@ from app.api import (
     assistant_jobs,
     calendar,
     commitments,
+    executive_insights,
     executive_memory,
     health,
     integrations,
@@ -69,6 +70,10 @@ def create_app() -> FastAPI:
     )
     application.include_router(
         executive_memory.router,
+        prefix=f"{settings.api_v1_prefix}/memory",
+    )
+    application.include_router(
+        executive_insights.router,
         prefix=f"{settings.api_v1_prefix}/memory",
     )
     application.include_router(
