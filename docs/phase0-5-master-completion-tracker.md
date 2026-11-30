@@ -49,7 +49,7 @@ A common branch name does not imply identical commit histories. Record the exact
 | P0-04 | Offline recording and upload recovery | Partial | Offline audio upload recovery and interruption testing | Android, API |
 | P0-05 | GPU worker processing and recovery | Partial | Long-running transcription and interactive concurrency validation | API, local worker |
 | P0-06 | Production API configuration | Partial | Production API configuration and release-client verification | API, Web, Android, iOS |
-| P0-07 | PC/GPU agent online-offline status | Partial | `worker_heartbeats` is now applied to the existing Whisper test database (migration `20261130062847`); RLS is enabled, anon/authenticated have no table privileges, service_role has CRUD; verify PostgREST service-role call, live heartbeat freshness and Android/Web/iOS acceptance | API, local worker, clients |
+| P0-07 | PC/GPU agent online-offline status | Partial | API runner publishes independent multi-instance heartbeats; Whisper test DB table and least-privilege grants are applied; Web/iOS banners poll the API; Android banner is now wired with parser tests; verify live PostgREST service-role calls, heartbeat freshness and client acceptance on devices/browsers | API, local worker, clients |
 | P0-08 | Processing progress and job visibility | Partial | Consistent progress visibility on all clients | API, Android, Web, iOS |
 | P0-09 | Structured error reporting | Partial | Actionable cross-client errors and recovery validation | API, all clients |
 | P0-10 | Android CI, lint, unit tests, APK and alignment | Implemented | Run final Phase 0 acceptance and instrumentation on the frozen branch head | Android |
@@ -74,8 +74,9 @@ A common branch name does not imply identical commit histories. Record the exact
 - API commit `8f8f6fe27d8900a4a2973dea19e40ec6dbc44f3e`: added regression tests for mixed online/offline worker instances and the all-stale/offline case.
 - Targeted local test execution against the updated repository module and test cases: **8 passed**. Ruff is not installed in the available execution environment, and no full-repository GitHub Actions run was returned for the latest commits; full API CI remains unverified.
 - Supabase migration `20261130062847_p0_07_worker_heartbeats` was applied to the existing Whisper test-data project. The table exists with RLS enabled; anon/authenticated SELECT is denied and service_role SELECT/INSERT/UPDATE/DELETE is granted. The source migration is checked in as `supabase/migrations/20261130062847_p0_07_worker_heartbeats.sql`.
-- The API code's PostgREST service-role request, heartbeat freshness, and Android/Web/iOS acceptance have not yet been exercised against the live project.
-- P0-07 therefore remains **Partial**.
+- Android now renders the worker status banner in the main workspace and includes parser unit tests for online, unknown and invalid statuses. Web and iOS status polling now refuses `.vercel.app` hosts to avoid background traffic to Vercel while deployment integration is disabled.
+- Web CI now includes the Phase 0 branch in push and pull-request triggers. API browser acceptance now checks out the matching Phase 0 Web branch instead of the Phase 6 branch.
+- The API's actual PostgREST service-role request, heartbeat freshness, and device/browser acceptance remain unverified; no GitHub Actions pass is claimed. P0-07 therefore remains **Partial**.
 
 ### P0-03 — read-only database and security audit
 
