@@ -36,7 +36,10 @@ class FakeStorage:
 
 
 def test_retention_is_disabled_by_default_and_does_not_touch_storage():
-    repository = FakeRepository(sessions=[{"id": "session-1"}], paths={"session-1": ["live/a/b/0.aac"]})
+    repository = FakeRepository(
+        sessions=[{"id": "session-1"}],
+        paths={"session-1": ["live/a/b/0.aac"]},
+    )
     storage = FakeStorage(objects={"live/a/b/0.aac": {}})
     worker = LiveChunkRetentionWorker(repository, storage)
 
