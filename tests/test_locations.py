@@ -290,6 +290,8 @@ def test_search_and_timeline_preserve_precision_from_location_rpc() -> None:
     assert "precision_level" not in search_results[0]
     assert timeline[0]["precision"] == "exact"
     assert "precision_level" not in timeline[0]
+    assert search_results[0]["captured_at"] == captured_at
+    assert timeline[0]["captured_at"] == captured_at
     client.close()
 
 
@@ -497,4 +499,24 @@ def test_global_location_revocation_is_not_silently_restored_on_reenable() -> No
     assert consent_patches[0][1]["enabled"] is False
     assert consent_patches[1][0]["enabled"] == "eq.true"
     assert "enabled" not in consent_patches[1][1]
+    client.close()
+
+def test_snapshot_list_is_scoped_to_owner_and_meeting() -> None:
+    owner_id = str(uuid4())
+    meeting_id = str(uuid4())
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.method == "GET"
+        assert request.url.path.endswith("/meeting_location_snapshots")
+        assert request.url.params.get("owner_id") == f"eq.{owner_id}"
+        assert request.url.params.get("meeting_id") == f"eq.{meeting_id}"
+        assert request.url.params.get("order") == "captured_at.asc"
+        return httpx.Response(200, json=[])
+
+    client = httpx.Client(
+        base_url="https://supabase.test/rest/v1",
+        transport=httpx.MockTransport(handler),
+    )
+    repository = LocationRepository("https://supabase.test", "service-role-test", client=client)
+    assert repository.list_meeting_snapshots(owner_id, meeting_id) == []
     client.close()
