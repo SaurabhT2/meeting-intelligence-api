@@ -49,7 +49,10 @@ def main() -> int:
 
     if (args.duration_seconds < 1 or args.gpu_index < 0 or
             not math.isfinite(args.interval_seconds) or args.interval_seconds <= 0):
-        parser.error("duration and GPU index must be non-negative/positive; interval must be finite and positive")
+        parser.error(
+            "duration and GPU index must be non-negative/positive; "
+            "interval must be finite and positive"
+        )
     if not shutil.which("nvidia-smi"):
         print(
             "nvidia-smi was not found; run this script on the Windows/WSL GPU host.",
