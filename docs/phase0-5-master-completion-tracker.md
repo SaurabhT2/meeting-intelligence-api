@@ -45,11 +45,11 @@ A common branch name does not imply identical commit histories. Record the exact
 |---|---|---|---|---|
 | P0-01 | Android live transcription V1 | Partial | Multi-device and supported-Android-version acceptance; final release gates | Android, API |
 | P0-02 | Live-chunk backend E2E | Partial | Automated capture-to-final-transcript E2E | API, Supabase, Android |
-| P0-03 | Migrations, RLS and storage policies | Partial | Reconcile applied DB migrations with checked-in source; run two-user owner-isolation and signed-upload adversarial tests in an approved non-production environment; preserve service-role-only queues | API, Supabase |
+| P0-03 | Migrations, RLS and storage policies | Partial | Live-transcription policies now use `(select auth.uid())` with owner/state predicates preserved; verify two-user owner isolation, service-only queues and signed-upload adversarial cases; reconcile remaining historical migration source | API, Supabase |
 | P0-04 | Offline recording and upload recovery | Partial | Offline audio upload recovery and interruption testing | Android, API |
 | P0-05 | GPU worker processing and recovery | Partial | Long-running transcription and interactive concurrency validation | API, local worker |
 | P0-06 | Production API configuration | Partial | Production API configuration and release-client verification | API, Web, Android, iOS |
-| P0-07 | PC/GPU agent online-offline status | Partial | `worker_heartbeats` table and migration are absent from the live Whisper DB; apply only to an approved non-production environment, then verify heartbeat freshness and Android/Web/iOS acceptance | API, local worker, clients |
+| P0-07 | PC/GPU agent online-offline status | Partial | `worker_heartbeats` is now applied to the existing Whisper test database (migration `20261130062847`); RLS is enabled, anon/authenticated have no table privileges, service_role has CRUD; verify PostgREST service-role call, live heartbeat freshness and Android/Web/iOS acceptance | API, local worker, clients |
 | P0-08 | Processing progress and job visibility | Partial | Consistent progress visibility on all clients | API, Android, Web, iOS |
 | P0-09 | Structured error reporting | Partial | Actionable cross-client errors and recovery validation | API, all clients |
 | P0-10 | Android CI, lint, unit tests, APK and alignment | Implemented | Run final Phase 0 acceptance and instrumentation on the frozen branch head | Android |
@@ -73,7 +73,8 @@ A common branch name does not imply identical commit histories. Record the exact
 - API commit `044019dcd862729cdb24bde93279975553107580`: worker liveness now aggregates all worker-instance heartbeat rows. A fresh online worker is no longer masked by a newer shutdown record from another instance.
 - API commit `8f8f6fe27d8900a4a2973dea19e40ec6dbc44f3e`: added regression tests for mixed online/offline worker instances and the all-stale/offline case.
 - Targeted local test execution against the updated repository module and test cases: **8 passed**. Ruff is not installed in the available execution environment, and no full-repository GitHub Actions run was returned for the latest commits; full API CI remains unverified.
-- No Supabase migration was applied and no client acceptance run was performed.
+- Supabase migration `20261130062847_p0_07_worker_heartbeats` was applied to the existing Whisper test-data project. The table exists with RLS enabled; anon/authenticated SELECT is denied and service_role SELECT/INSERT/UPDATE/DELETE is granted. The source migration is checked in as `supabase/migrations/20261130062847_p0_07_worker_heartbeats.sql`.
+- The API code's PostgREST service-role request, heartbeat freshness, and Android/Web/iOS acceptance have not yet been exercised against the live project.
 - P0-07 therefore remains **Partial**.
 
 ### P0-03 — read-only database and security audit
@@ -82,12 +83,12 @@ A common branch name does not imply identical commit histories. Record the exact
 - All inspected public tables have RLS enabled. No anon SELECT/INSERT privileges were found on inspected public tables.
 - `meeting_notes_jobs`, `meeting_assistant_jobs` and `meeting_assistant_chunks` have no RLS policies, but authenticated has no table privileges and service_role has the required privileges. Preserve this intentional service-only queue design; do not add client policies just to clear the INFO advisor.
 - `meeting-audio` is private, limited to 50 MiB, with an explicit MIME allowlist. The only authenticated Storage object policy is scoped to live chunk uploads under the caller's own `live/{uid}/...` prefix.
-- Performance Advisor reports five live-transcription RLS init-plan warnings; review policy expressions to use `(select auth.uid())` without weakening existing owner/state predicates.
+- The five live-transcription RLS init-plan warnings have been remediated by migration `20261130062909_p0_live_transcription_rls_initplan`; policy verification confirms the original owner, session-state, chunk-state, and object-path predicates remain intact. Performance Advisor no longer reports `auth_rls_initplan`.
 - Security Advisor reports leaked-password protection disabled. Supabase documents this as Pro+; the organization is Free, so do not upgrade or incur cost solely to clear this warning.
-- Supabase no longer automatically exposes newly created public tables to the Data API. Before testing P0-07, verify `worker_heartbeats` is exposed to PostgREST for the server-side service-role adapter while keeping anon/authenticated table privileges revoked.
+- Supabase no longer automatically exposes newly created public tables to the Data API. The heartbeat migration explicitly grants CRUD only to `service_role` and revokes all table privileges from `anon` and `authenticated`. This satisfies the database privilege layer; an actual PostgREST request from the API service is still required to verify end-to-end exposure.
 - Applied migration history includes `20261127143152_hardened_live_transcription`, but the source file was not located at its expected path in the reviewed API branch. Reconcile migration source before additional schema changes.
 - Full evidence and SQL audit summary: [Phase 0 database security audit](phase0-database-security-audit-2026-11-30.md).
-- P0-03 remains **Partial** until non-production two-user, queue-role and signed-upload negative tests pass and migration-source reconciliation is complete.
+- P0-03 remains **Partial** until two-user owner-isolation, queue-role and signed-upload negative tests pass and the historical `hardened_live_transcription` source is reconciled.
 
 ## Status definitions
 
@@ -124,4 +125,4 @@ A phase is **RELEASE COMPLETE** only when every mandatory feature and phase exit
 6. Update feature status only from code and test evidence; keep Partial until all exit criteria pass.
 7. Record any blocker with owner, dependency, reproduction and next action.
 
-**Deployment guardrail:** Do not trigger Vercel deployments or preview builds during this workstream. Use repository-level tests and non-deployment CI only. No production migrations, provider activation or external side effects are authorized by this tracker.
+**Deployment guardrail:** Do not trigger Vercel deployments or preview builds during this workstream. Use repository-level tests and non-deployment CI only. The user has authorized use of the existing Whisper Supabase project as a test-data environment; this does not authorize production releases, provider activation or unrelated external side effects.
