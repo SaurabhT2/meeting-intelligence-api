@@ -117,10 +117,17 @@ begin
   if exists (select 1 from public.memory_decisions where source_meeting_id = v_meeting) then
     raise exception 'AT-P6-018: location association created a decision without user action';
   end if;
-  if exists (select 1 from public.action_items where meeting_id = v_meeting) then
+  if exists (select 1 from public.action_items where meeting_id = v_meeting)
+     or exists (select 1 from public.action_item_commitments where meeting_id = v_meeting) then
     raise exception 'AT-P6-019: location association created a commitment without user action';
   end if;
-  if exists (select 1 from public.workflow_actions where source_meeting_id = v_meeting) then
+  if exists (
+    select 1
+      from public.workflow_actions a
+      join public.workflow_runs r
+        on r.id = a.workflow_run_id and r.owner_id = a.owner_id
+     where r.source_meeting_id = v_meeting
+  ) then
     raise exception 'AT-P6-020: location association created an external workflow action without user action';
   end if;
 
