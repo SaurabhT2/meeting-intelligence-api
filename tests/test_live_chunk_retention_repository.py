@@ -25,6 +25,8 @@ def test_closed_sessions_query_is_scoped_to_closed_and_before_cutoff():
         assert request.url.path == "/rest/v1/live_sessions"
         assert request.url.params["status"] == "eq.closed"
         assert request.url.params["closed_at"] == f"lt.{cutoff.isoformat()}"
+        assert request.url.params["final_transcript_id"] == "not.is.null"
+        assert request.url.params["final_transcript_marked_at"] == f"lt.{cutoff.isoformat()}"
         assert request.url.params["offset"] == "0"
         return httpx.Response(200, json=[{"id": "session-1", "closed_at": cutoff.isoformat()}])
 
@@ -76,3 +78,19 @@ def test_has_chunk_record_checks_exact_storage_path():
         return httpx.Response(200, json=[{"session_id": "session-1"}])
 
     assert make_repository(handler).has_chunk_record("live/user/session/0.aac") is True
+
+
+def test_mark_final_transcript_calls_server_only_marker_rpc() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.method == "POST"
+        assert request.url.path == "/rest/v1/rpc/mark_live_session_final_transcript"
+        assert request.headers["apikey"] == "service-role-secret"
+        assert request.json() == {
+            "p_session_id": "session-1",
+            "p_transcript_id": "transcript-1",
+        }
+        return httpx.Response(200, json=[{"session_id": "session-1"}])
+
+    repository = make_repository(handler)
+
+    assert repository.mark_final_transcript("session-1", "transcript-1") is True
