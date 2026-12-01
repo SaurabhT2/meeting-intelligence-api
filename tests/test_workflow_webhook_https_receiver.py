@@ -113,9 +113,9 @@ def test_worker_delivers_signed_webhook_over_verified_https_and_receiver_dedupli
             "-days",
             "1",
             "-subj",
-            "/CN=127.0.0.1",
+            "/CN=receiver.example.test",
             "-addext",
-            "subjectAltName=IP:127.0.0.1",
+            "subjectAltName=DNS:receiver.example.test",
         ],
         check=True,
         capture_output=True,
@@ -129,8 +129,12 @@ def test_worker_delivers_signed_webhook_over_verified_https_and_receiver_dedupli
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
 
-    target_url = f"https://127.0.0.1:{server.server_port}/receiver"
-    monkeypatch.setattr(worker_module, "_validate_webhook_target", lambda url: None)
+    target_url = f"https://receiver.example.test:{server.server_port}/receiver"
+    monkeypatch.setattr(
+        worker_module,
+        "_validate_webhook_target",
+        lambda url: ("127.0.0.1",),
+    )
     repository = ReceiverRepository(claims=2)
     repository.target_url = target_url
     client = httpx.Client(verify=str(cert_path), follow_redirects=False, timeout=5.0)
@@ -214,7 +218,7 @@ def test_webhook_failure_classifies_retry_and_does_not_follow_redirects(
         client.close()
 
     assert len(calls) == 1
-    assert calls == ["https://receiver.example.test/hook"]
+    assert calls == ["https://8.8.8.8/hook"]
     assert repository.completed == []
     assert len(repository.failed) == 1
     assert repository.failed[0][2] == status_code
