@@ -68,45 +68,18 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - name: Check cross-repository token availability
-        id: cross-repo-token
-        shell: bash
-        env:
-          CROSS_REPO_TOKEN: ${{ secrets.PHASE5_CROSS_REPO_TOKEN }}
-        run: |
-          if [[ -n "${CROSS_REPO_TOKEN}" ]]; then
-            echo "available=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "available=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::Browser acceptance skipped: configure PHASE5_CROSS_REPO_TOKEN to grant read access to the Web repository."
-          fi
-      - name: Check out Web application
-        if: steps.cross-repo-token.outputs.available == 'true'
-        uses: actions/checkout@v4
-        with:
-          repository: SaurabhT2/whisper-platform-web
-          ref: feature/phase6-location-intelligence
-          path: web
-          token: ${{ secrets.PHASE5_CROSS_REPO_TOKEN }}
+      - name: Check out public Web application
+        run: git clone --depth 1 --branch feature/phase6-location-intelligence https://github.com/SaurabhT2/whisper-platform-web.git web
       - name: Set up Node.js
-        if: steps.cross-repo-token.outputs.available == 'true'
         uses: actions/setup-node@v4
         with:
           node-version: 22
       - name: Install Web dependencies
-        if: steps.cross-repo-token.outputs.available == 'true'
         run: npm install --prefix web
       - name: Install Chromium
-        if: steps.cross-repo-token.outputs.available == 'true'
         run: npx --prefix web playwright install --with-deps chromium
       - name: Run browser functional acceptance
-        if: steps.cross-repo-token.outputs.available == 'true'
         run: npm --prefix web run test:e2e
-        env:
-          NEXT_PUBLIC_SUPABASE_URL: https://nxkooahxizfbqgrsnvjd.supabase.co
-          NEXT_PUBLIC_SUPABASE_ANON_KEY: placeholder-anon-key
-          NEXT_PUBLIC_API_BASE_URL: https://api.example.test
-          NEXT_PUBLIC_AUDIO_BUCKET: meeting-audio
 
   supabase-location-acceptance:
     name: Supabase local location acceptance (P6)
@@ -143,3 +116,60 @@ jobs:
       - name: Stop local Supabase
         if: always()
         run: supabase stop --no-backup || true
+
+  supabase-phase0-security:
+    name: Supabase local Phase 0 security acceptance
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install Python acceptance dependency
+        run: python -m pip install "httpx>=0.27,<1.0"
+      - name: Set up Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: 3.4.0
+      - name: Validate migration version uniqueness
+        run: python scripts/acceptance/check_migration_versions.py
+      - name: Start local Supabase
+        run: supabase start
+      - name: Apply migrations and seed synthetic identities
+        run: supabase db reset
+      - name: Install PostgreSQL client
+        run: |
+          if ! command -v psql >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y postgresql-client
+          fi
+      - name: Provision private local audio bucket
+        run: |
+          eval "$(supabase status -o env)"
+          export API_URL SERVICE_ROLE_KEY SUPABASE_URL SUPABASE_SERVICE_ROLE_KEY SECRET_KEY
+          python scripts/provision_local_audio_bucket.py
+      - name: Run Phase 0 live-transcription security acceptance
+        run: psql "$SUPABASE_DB_URL" -X -v ON_ERROR_STOP=1 -v owner_id="$SUPABASE_TEST_OWNER_ID" -v other_owner_id="$SUPABASE_TEST_OTHER_OWNER_ID" -f tests/acceptance/phase0_live_transcription_security.sql
+        env:
+          SUPABASE_DB_URL: 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+          SUPABASE_TEST_OWNER_ID: '11111111-1111-4111-8111-111111111111'
+          SUPABASE_TEST_OTHER_OWNER_ID: '22222222-2222-4222-8222-222222222222'
+      - name: Verify signed upload URL contract
+        run: |
+          eval "$(supabase status -o env)"
+          SUPABASE_URL="${API_URL:-${SUPABASE_URL:-}}"
+          SUPABASE_SERVICE_ROLE_KEY="${SERVICE_ROLE_KEY:-${SUPABASE_SERVICE_ROLE_KEY:-${SECRET_KEY:-}}}"
+          export SUPABASE_URL SUPABASE_SERVICE_ROLE_KEY
+          python scripts/accept_signed_upload_expiry.py
+      - name: Run Phase 5 workflow control-plane acceptance
+        run: psql "$SUPABASE_DB_URL" -X -v ON_ERROR_STOP=1 -v owner_id="$SUPABASE_TEST_OWNER_ID" -v other_owner_id="$SUPABASE_TEST_OTHER_OWNER_ID" -f tests/acceptance/phase5_workflow_control_plane.sql
+        env:
+          SUPABASE_DB_URL: 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+          SUPABASE_TEST_OWNER_ID: '11111111-1111-4111-8111-111111111111'
+          SUPABASE_TEST_OTHER_OWNER_ID: '22222222-2222-4222-8222-222222222222'
+      - name: Stop local Supabase
+        if: always()
+        run: timeout 90s supabase stop --no-backup || true

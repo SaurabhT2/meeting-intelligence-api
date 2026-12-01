@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
-"""Run Meeting Intelligence Phase 0-4 acceptance checks.
+"""Run Meeting Intelligence Phase 0-5 acceptance checks.
 
 Run from the API repository root:
     python scripts/acceptance/run_phase0_4.py
 
 Optional integrations:
-    SUPABASE_DB_URL  Non-production Supabase PostgreSQL connection string.
+    SUPABASE_DB_URL  Local or dedicated non-production Supabase PostgreSQL connection string.
+    SUPABASE_TEST_OWNER_ID / SUPABASE_TEST_OTHER_OWNER_ID  Synthetic auth.users UUIDs.
+    SUPABASE_TEST_PROJECT_REF  Required for hosted non-production DBs; must match the DB hostname.
+    SUPABASE_ALLOW_LOCAL_DB=true  Allows loopback DB URLs for ephemeral local CI only.
     ANDROID_REPO     Android checkout; defaults to a sibling checkout.
     WEB_REPO         Web checkout; defaults to a sibling checkout.
 
@@ -24,9 +27,14 @@ import time
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
+from uuid import UUID
 
 ROOT = Path(__file__).resolve().parents[2]
-SQL_SUITE = ROOT / "tests" / "acceptance" / "phase0_4_supabase.sql"
+SQL_SUITES = [
+    ROOT / "tests" / "acceptance" / "phase0_4_supabase.sql",
+    ROOT / "tests" / "acceptance" / "phase5_workflow_control_plane.sql",
+]
 
 
 def result(name: str, status: str, detail: str, duration: float = 0) -> dict[str, Any]:
@@ -64,19 +72,75 @@ def run_check(
 
 def run_database_check(required: bool) -> dict[str, Any]:
     db_url = os.environ.get("SUPABASE_DB_URL", "").strip()
+    owner_value = os.environ.get("SUPABASE_TEST_OWNER_ID", "").strip()
+    other_value = os.environ.get("SUPABASE_TEST_OTHER_OWNER_ID", "").strip()
+    project_ref = os.environ.get("SUPABASE_TEST_PROJECT_REF", "").strip()
+    allow_local = os.environ.get("SUPABASE_ALLOW_LOCAL_DB", "").lower() == "true"
     psql = shutil.which("psql")
-    if not db_url or not psql:
+
+    if not db_url or not psql or not owner_value or not other_value:
         status = "failed" if required else "blocked"
         return result(
-            "Supabase P0-P4 database acceptance",
+            "Supabase P0-P5 database acceptance",
             status,
-            "Requires SUPABASE_DB_URL and the psql client.",
+            "Requires SUPABASE_DB_URL, psql, and two explicit synthetic test-user UUIDs.",
         )
+    try:
+        owner_id = str(UUID(owner_value))
+        other_id = str(UUID(other_value))
+    except ValueError:
+        return result(
+            "Supabase P0-P5 database acceptance",
+            "failed",
+            "Test-user IDs must be valid UUIDs.",
+        )
+    if owner_id == other_id:
+        return result(
+            "Supabase P0-P5 database acceptance",
+            "failed",
+            "Test-user IDs must be distinct.",
+        )
+
+    hostname = (urlparse(db_url).hostname or "").lower()
+    if allow_local:
+        if hostname not in {"localhost", "127.0.0.1", "::1"}:
+            return result(
+                "Supabase P0-P5 database acceptance",
+                "failed",
+                "Local-only mode accepts loopback DB hosts only.",
+            )
+    elif not project_ref or project_ref.lower() not in hostname:
+        return result(
+            "Supabase P0-P5 database acceptance",
+            "failed",
+            "Hosted DB URL must contain SUPABASE_TEST_PROJECT_REF; "
+            "use a dedicated non-production project.",
+        )
+
+    command = [
+        psql,
+        db_url,
+        "-X",
+        "-v",
+        "ON_ERROR_STOP=1",
+        "-v",
+        f"owner_id={owner_id}",
+        "-v",
+        f"other_owner_id={other_id}",
+    ]
+    for suite in SQL_SUITES:
+        if not suite.is_file():
+            return result(
+                "Supabase P0-P5 database acceptance",
+                "failed",
+                f"Missing SQL suite: {suite.name}",
+            )
+        command.extend(["-f", str(suite)])
     return run_check(
-        "Supabase P0-P4 database acceptance",
-        [psql, db_url, "-X", "-v", "ON_ERROR_STOP=1", "-f", str(SQL_SUITE)],
+        "Supabase P0-P5 database acceptance",
+        command,
         ROOT,
-        timeout=300,
+        timeout=900,
         show_command=False,
     )
 
@@ -148,33 +212,43 @@ def run_web_checks(required: bool) -> dict[str, Any]:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--skip-api", action="store_true")
+    parser.add_argument(
+        "--database-only",
+        action="store_true",
+        help="Run only the required Supabase P0-P5 database acceptance suites.",
+    )
     parser.add_argument("--skip-db", action="store_true")
     parser.add_argument("--require-db", action="store_true")
     parser.add_argument("--require-android", action="store_true")
     parser.add_argument("--require-web", action="store_true")
-    parser.add_argument("--report", default="artifacts/phase0-4-acceptance.json")
+    parser.add_argument("--report", default="artifacts/phase0-5-acceptance.json")
     args = parser.parse_args()
 
     checks: list[dict[str, Any]] = []
-    if not args.skip_api:
-        checks.append(
-            run_check(
-                "API functional and regression tests",
-                [sys.executable, "-m", "pytest", "-q"],
-                ROOT,
+    if args.database_only:
+        if args.skip_db:
+            parser.error("--database-only cannot be combined with --skip-db")
+        checks.append(run_database_check(required=True))
+    else:
+        if not args.skip_api:
+            checks.append(
+                run_check(
+                    "API functional and regression tests",
+                    [sys.executable, "-m", "pytest", "-q"],
+                    ROOT,
+                )
             )
-        )
-    if not args.skip_db:
-        checks.append(run_database_check(args.require_db))
-    checks.extend(run_android_checks(args.require_android))
-    checks.append(run_web_checks(args.require_web))
+        if not args.skip_db:
+            checks.append(run_database_check(args.require_db))
+        checks.extend(run_android_checks(args.require_android))
+        checks.append(run_web_checks(args.require_web))
 
     summary = {
         state: sum(item["status"] == state for item in checks)
         for state in ("passed", "failed", "blocked")
     }
     report = {
-        "suite": "Meeting Intelligence Phase 0-4",
+        "suite": "Meeting Intelligence Phase 0-5",
         "generated_at": datetime.now(UTC).isoformat(),
         "summary": summary,
         "checks": checks,

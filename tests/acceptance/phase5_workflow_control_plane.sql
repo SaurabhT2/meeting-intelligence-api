@@ -1,0 +1,231 @@
+-- Transactional Phase 5 workflow-control-plane acceptance suite.
+-- Run only against the isolated local or dedicated non-production Supabase database.
+-- Every fixture write is rolled back.
+begin;
+
+select set_config('app.test_owner_id', :'owner_id', true);
+select set_config('app.test_other_owner_id', :'other_owner_id', true);
+
+do $acceptance$
+declare
+    v_owner uuid := current_setting('app.test_owner_id')::uuid;
+    v_other uuid := current_setting('app.test_other_owner_id')::uuid;
+    v_evidence jsonb := jsonb_build_array(jsonb_build_object('source','acceptance','ref','AT-P5'));
+    v_payload jsonb := jsonb_build_object('draft','AT P5 exact approved payload');
+    v_first jsonb;
+    v_replay jsonb;
+    v_approved jsonb;
+    v_rejected jsonb;
+    v_expired jsonb;
+    v_pending jsonb;
+    v_claim jsonb;
+    v_reclaim jsonb;
+    v_completed jsonb;
+    v_action_id uuid;
+    v_approval_id uuid;
+    v_request_hash text;
+    v_count integer;
+    v_table text;
+    v_rls_enabled boolean;
+begin
+    if v_owner = v_other
+       or not exists (select 1 from auth.users where id = v_owner)
+       or not exists (select 1 from auth.users where id = v_other) then
+        raise exception 'AT-P5-000: two distinct synthetic auth.users identities are required';
+    end if;
+
+    if exists (
+        select 1 from public.workflow_actions
+        where destination = 'internal' and status in ('approved','executing')
+    ) then
+        raise exception 'AT-P5-000: local acceptance DB must not contain pre-existing eligible internal workflow actions';
+    end if;
+
+    v_request_hash := repeat('a',64);
+    v_first := public.create_workflow_action(
+        v_owner,'meeting_follow_up','user','prepare_follow_up_draft','internal',
+        v_payload,v_evidence,null,null,null,'at-p5-idempotency-0001',v_request_hash
+    );
+    v_replay := public.create_workflow_action(
+        v_owner,'meeting_follow_up','user','prepare_follow_up_draft','internal',
+        v_payload,v_evidence,null,null,null,'at-p5-idempotency-0001',v_request_hash
+    );
+    if coalesce((v_first->>'replayed')::boolean,true)
+       or not coalesce((v_replay->>'replayed')::boolean,false)
+       or v_first->'action'->>'id' is distinct from v_replay->'action'->>'id' then
+        raise exception 'AT-P5-001: same idempotency key/hash did not replay the original action';
+    end if;
+
+    begin
+        perform public.create_workflow_action(
+            v_owner,'meeting_follow_up','user','prepare_follow_up_draft','internal',
+            jsonb_build_object('draft','changed payload'),v_evidence,null,null,null,
+            'at-p5-idempotency-0001',repeat('b',64)
+        );
+        raise exception 'AT-P5-002: changed request hash reused an idempotency key';
+    exception when unique_violation then
+        null;
+    end;
+
+    v_request_hash := repeat('c',64);
+    v_approved := public.create_workflow_action(
+        v_owner,'meeting_follow_up','user','prepare_follow_up_draft','internal',
+        v_payload,v_evidence,null,null,null,'at-p5-approval-0001',v_request_hash
+    );
+    v_action_id := (v_approved->'action'->>'id')::uuid;
+    v_approval_id := (v_approved->'approval'->>'id')::uuid;
+    v_approved := public.decide_workflow_approval(v_owner,v_approval_id,'approved','AT-P5 approved');
+    if v_approved->'approval'->>'status' <> 'approved'
+       or v_approved->'approval'->>'approved_request_hash' <> v_request_hash then
+        raise exception 'AT-P5-003: approval did not bind the exact request hash';
+    end if;
+
+    begin
+        update public.workflow_actions
+           set payload = payload || jsonb_build_object('tampered',true)
+         where id = v_action_id;
+        raise exception 'AT-P5-004: approved proposal payload mutation was accepted';
+    exception when sqlstate '55000' then
+        null;
+    end;
+
+    v_claim := public.claim_workflow_action('at-p5-worker-a');
+    if v_claim is null or (v_claim->'action'->>'id')::uuid <> v_action_id
+       or v_claim->'action'->>'status' <> 'executing'
+       or (v_claim->'action'->>'attempt_count')::integer <> 1 then
+        raise exception 'AT-P5-005: approved internal action was not claimed correctly';
+    end if;
+
+    update public.workflow_actions
+       set lease_until = now() - interval '1 minute'
+     where id = v_action_id;
+    v_reclaim := public.claim_workflow_action('at-p5-worker-b');
+    if v_reclaim is null or (v_reclaim->'action'->>'id')::uuid <> v_action_id
+       or v_reclaim->'action'->>'lease_owner' <> 'at-p5-worker-b'
+       or (v_reclaim->'action'->>'attempt_count')::integer <> 2 then
+        raise exception 'AT-P5-006: expired worker lease was not safely reclaimed';
+    end if;
+    select count(*) into v_count
+      from public.workflow_action_attempts
+     where action_id = v_action_id and attempt_number = 1
+       and status = 'failed' and error_code = 'WORKER_LEASE_EXPIRED';
+    if v_count <> 1 then
+        raise exception 'AT-P5-006: expired attempt was not marked failed with fencing evidence';
+    end if;
+
+    begin
+        perform public.complete_workflow_action(v_action_id,'at-p5-worker-a',jsonb_build_object('ok',true));
+        raise exception 'AT-P5-007: stale worker completed an action after lease takeover';
+    exception when sqlstate '55000' then
+        null;
+    end;
+    v_completed := public.complete_workflow_action(v_action_id,'at-p5-worker-b',jsonb_build_object('ok',true));
+    if v_completed->'action'->>'status' <> 'succeeded'
+       or v_completed->'run'->>'status' <> 'succeeded' then
+        raise exception 'AT-P5-007: current lease owner could not complete action';
+    end if;
+    perform set_config('app.test_workflow_action_id',v_action_id::text,true);
+
+    v_rejected := public.create_workflow_action(
+        v_owner,'meeting_follow_up','user','prepare_follow_up_draft','internal',
+        v_payload,v_evidence,null,null,null,'at-p5-rejected-0001',repeat('d',64)
+    );
+    v_rejected := public.decide_workflow_approval(
+        v_owner,(v_rejected->'approval'->>'id')::uuid,'rejected','AT-P5 rejected'
+    );
+    if v_rejected->'approval'->>'status' <> 'rejected'
+       or v_rejected->'action'->>'status' <> 'rejected'
+       or v_rejected->'run'->>'status' <> 'cancelled' then
+        raise exception 'AT-P5-008: rejected approval did not cancel its action/run';
+    end if;
+
+    v_expired := public.create_workflow_action(
+        v_owner,'meeting_follow_up','user','prepare_follow_up_draft','internal',
+        v_payload,v_evidence,null,null,null,'at-p5-expired-0001',repeat('e',64)
+    );
+    update public.workflow_approvals
+       set expires_at = now() - interval '1 minute'
+     where id = (v_expired->'approval'->>'id')::uuid;
+    v_expired := public.decide_workflow_approval(
+        v_owner,(v_expired->'approval'->>'id')::uuid,'approved','late approval attempt'
+    );
+    if v_expired->'approval'->>'status' <> 'expired'
+       or v_expired->'action'->>'status' <> 'cancelled'
+       or v_expired->'run'->>'status' <> 'cancelled' then
+        raise exception 'AT-P5-009: expired approval was not rejected and cancelled';
+    end if;
+
+    v_pending := public.create_workflow_action(
+        v_owner,'meeting_follow_up','user','prepare_follow_up_draft','internal',
+        v_payload,v_evidence,null,null,null,'at-p5-pending-0001',repeat('f',64)
+    );
+    v_claim := public.claim_workflow_action('at-p5-worker-c');
+    if v_claim is not null then
+        raise exception 'AT-P5-010: pending/rejected/expired action was claimable';
+    end if;
+
+    if has_table_privilege('service_role','public.workflow_audit_events','UPDATE')
+       or has_table_privilege('service_role','public.workflow_audit_events','DELETE') then
+        raise exception 'AT-P5-011: workflow audit events are mutable by service_role';
+    end if;
+
+    foreach v_table in array array[
+        'workflow_runs','workflow_actions','workflow_approvals',
+        'workflow_action_attempts','workflow_audit_events',
+        'integration_connections','webhook_subscriptions','webhook_deliveries'
+    ] loop
+        select c.relrowsecurity into v_rls_enabled
+          from pg_class c join pg_namespace n on n.oid = c.relnamespace
+         where n.nspname = 'public' and c.relname = v_table;
+        if coalesce(v_rls_enabled,false) is not true then
+            raise exception 'AT-P5-012: RLS is not enabled for public.%',v_table;
+        end if;
+        if not exists (
+            select 1 from pg_policies
+             where schemaname = 'public' and tablename = v_table
+               and coalesce(qual,'') ilike '%auth.uid%'
+        ) then
+            raise exception 'AT-P5-012: owner-scoped SELECT policy is missing for public.%',v_table;
+        end if;
+    end loop;
+end
+$acceptance$;
+
+set local role authenticated;
+select set_config('request.jwt.claim.sub', current_setting('app.test_other_owner_id'), true);
+select set_config(
+    'request.jwt.claims',
+    jsonb_build_object(
+        'sub', current_setting('app.test_other_owner_id'),
+        'role', 'authenticated'
+    )::text,
+    true
+);
+do $rls_other$
+begin
+    if auth.uid() is distinct from current_setting('app.test_other_owner_id')::uuid then
+        raise exception 'AT-P5-013A: authenticated JWT did not resolve the other-owner identity';
+    end if;
+    if exists (
+        select 1 from public.workflow_actions
+        where id = current_setting('app.test_workflow_action_id')::uuid
+    ) then
+        raise exception 'AT-P5-013: another owner can read a workflow action';
+    end if;
+end
+$rls_other$;
+
+select set_config('request.jwt.claim.sub', current_setting('app.test_owner_id'), true);
+do $rls_owner$
+begin
+    if not exists (
+        select 1 from public.workflow_actions
+        where id = current_setting('app.test_workflow_action_id')::uuid
+    ) then
+        raise exception 'AT-P5-013: owner cannot read their own workflow action';
+    end if;
+end
+$rls_owner$;
+reset role;
+
+rollback;

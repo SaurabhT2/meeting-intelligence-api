@@ -9,17 +9,23 @@ from app.core.config import get_settings
 from app.jobs.assistant_job_repository import MeetingAssistantJobRepository
 from app.jobs.commitment_repository import CommitmentRepository
 from app.jobs.executive_memory_repository import ExecutiveMemoryRepository
+from app.jobs.live_chunk_repository import LiveChunkRepository
+from app.jobs.live_chunk_retention_repository import LiveChunkRetentionRepository
 from app.jobs.meeting_notes_repository import MeetingNotesJobRepository
 from app.jobs.supabase_repository import SupabaseJobRepository
+from app.jobs.worker_heartbeat_repository import WorkerHeartbeatRepository
 from app.services.meeting_embeddings import OllamaEmbeddingService
 from app.services.meeting_notes import MeetingNotesService
 from app.services.meeting_qa import MeetingQAService
 from app.storage.supabase import SupabaseStorage
 from app.worker.diarization import PyannoteDiarizer
 from app.worker.faster_whisper import FasterWhisperProcessor
+from app.worker.live_chunk_retention import LiveChunkRetentionWorker
+from app.worker.live_chunks import LiveChunkWorker
 from app.worker.meeting_assistant import MeetingAssistantWorker
 from app.worker.meeting_notes import MeetingNotesWorker
 from app.worker.processor import ProcessingError, TranscriptionProcessor
+from app.worker.scheduler import PriorityWorkerScheduler
 from src.logging_utils import setup_logging
 
 logger = logging.getLogger(__name__)
@@ -136,6 +142,17 @@ def run_forever(processor: TranscriptionProcessor | None = None) -> None:
         raise RuntimeError(
             "SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required for the worker."
         )
+    if settings.worker_status_heartbeat_seconds < 1:
+        raise RuntimeError("Worker status heartbeat interval must be positive.")
+    if settings.live_chunk_retention_enabled:
+        if settings.live_chunk_cleanup_interval_seconds < 60:
+            raise RuntimeError("Live chunk cleanup interval must be at least 60 seconds.")
+        if (
+            settings.live_chunk_retention_hours < 1
+            or settings.live_chunk_orphan_retention_hours < 1
+        ):
+            raise RuntimeError("Live chunk retention windows must be at least one hour.")
+
     storage = SupabaseStorage(
         settings.supabase_url,
         settings.supabase_service_role_key,
@@ -237,22 +254,91 @@ def run_forever(processor: TranscriptionProcessor | None = None) -> None:
         )
 
     worker = JobWorker(repository, active_processor, notes_queue=notes_queue)
-    logger.info("Starting transcription worker %s", worker.worker_id)
+    live_chunk_repository = LiveChunkRepository(
+        settings.supabase_url,
+        settings.supabase_service_role_key,
+    )
+    live_worker = LiveChunkWorker(live_chunk_repository, active_processor)
+    logger.info(
+        "Starting workers: live=%s transcription=%s",
+        live_worker.worker_id,
+        worker.worker_id,
+    )
 
-    # Round-robin prevents long Q&A jobs from starving transcription or meeting notes.
-    workers = [worker, notes_worker, assistant_worker]
-    next_worker = 0
-    while True:
-        processed = False
-        for offset in range(len(workers)):
-            index = (next_worker + offset) % len(workers)
-            candidate = workers[index]
-            if candidate is not None and candidate.run_once():
-                next_worker = (index + 1) % len(workers)
-                processed = True
-                break
-        if not processed:
-            time.sleep(settings.worker_poll_interval_seconds)
+    # Publish liveness independently of inference so long-running jobs do not
+    # make an otherwise healthy local worker appear offline.
+    heartbeat_repository = WorkerHeartbeatRepository(
+        settings.supabase_url,
+        settings.supabase_service_role_key,
+    )
+    stop_status_heartbeat = Event()
+
+    def publish_worker_status() -> None:
+        while not stop_status_heartbeat.wait(settings.worker_status_heartbeat_seconds):
+            try:
+                heartbeat_repository.set_status(worker.worker_id, "online")
+            except Exception:
+                logger.exception("Unable to publish local worker heartbeat")
+
+    try:
+        heartbeat_repository.set_status(worker.worker_id, "online")
+    except Exception:
+        logger.exception("Unable to publish initial local worker heartbeat")
+    status_thread = Thread(target=publish_worker_status, daemon=True)
+    status_thread.start()
+
+    stop_retention = Event()
+    retention_thread = None
+    if settings.live_chunk_retention_enabled:
+        retention_repository = LiveChunkRetentionRepository(
+            settings.supabase_url,
+            settings.supabase_service_role_key,
+        )
+        retention_worker = LiveChunkRetentionWorker(
+            retention_repository,
+            storage,
+            retention_hours=settings.live_chunk_retention_hours,
+            orphan_retention_hours=settings.live_chunk_orphan_retention_hours,
+            enabled=True,
+        )
+
+        def run_live_chunk_retention() -> None:
+            while not stop_retention.wait(settings.live_chunk_cleanup_interval_seconds):
+                try:
+                    deleted = retention_worker.run_once()
+                    if deleted["session_objects_deleted"] or deleted["orphan_objects_deleted"]:
+                        logger.info("Live chunk retention completed: %s", deleted)
+                except Exception:
+                    logger.exception("Live chunk retention pass failed")
+
+        retention_thread = Thread(target=run_live_chunk_retention, daemon=True)
+        retention_thread.start()
+        logger.info(
+            "Live chunk retention enabled (session=%sh, orphan=%sh)",
+            settings.live_chunk_retention_hours,
+            settings.live_chunk_orphan_retention_hours,
+        )
+    else:
+        logger.info("Live chunk retention is disabled; no live audio objects will be deleted.")
+
+    # Strict queue priority: live chunks, interactive Q&A, meeting notes, then
+    # batch transcription. Only one inference task runs at a time in this process,
+    # so local Whisper/Ollama GPU allocations cannot overlap accidentally.
+    scheduler = PriorityWorkerScheduler([live_worker, assistant_worker, notes_worker, worker])
+    try:
+        while True:
+            if not scheduler.run_once():
+                time.sleep(settings.worker_poll_interval_seconds)
+    finally:
+        stop_retention.set()
+        if retention_thread is not None:
+            retention_thread.join(timeout=settings.live_chunk_cleanup_interval_seconds + 1)
+        stop_status_heartbeat.set()
+        status_thread.join(timeout=settings.worker_status_heartbeat_seconds + 1)
+        try:
+            heartbeat_repository.set_status(worker.worker_id, "offline")
+        except Exception:
+            logger.exception("Unable to publish local worker shutdown status")
 
 
 if __name__ == "__main__":

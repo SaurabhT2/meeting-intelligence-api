@@ -1,5 +1,12 @@
-from fastapi import FastAPI
+import logging
+import re
+from uuid import uuid4
+
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.api import (
     account,
@@ -24,6 +31,9 @@ from app.api import (
 )
 from app.core.config import get_settings
 
+logger = logging.getLogger(__name__)
+REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
+
 
 def create_app() -> FastAPI:
     settings = get_settings()
@@ -35,6 +45,87 @@ def create_app() -> FastAPI:
         redoc_url="/redoc",
         openapi_url="/openapi.json",
     )
+
+    @application.middleware("http")
+    async def request_id_middleware(request: Request, call_next):
+        supplied = request.headers.get("x-request-id", "")
+        request_id = supplied if REQUEST_ID_PATTERN.fullmatch(supplied) else str(uuid4())
+        request.state.request_id = request_id
+        response = await call_next(request)
+        response.headers["X-Request-ID"] = request_id
+        return response
+
+    @application.exception_handler(StarletteHTTPException)
+    async def http_error_handler(request: Request, exc: StarletteHTTPException):
+        detail = exc.detail
+        if isinstance(detail, dict):
+            message = str(detail.get("message") or "Request failed.")
+            code = str(detail.get("code") or f"HTTP_{exc.status_code}")
+        elif isinstance(detail, str):
+            message = detail
+            code = f"HTTP_{exc.status_code}"
+        else:
+            message = "Request failed."
+            code = f"HTTP_{exc.status_code}"
+        retryable = exc.status_code >= 500 or exc.status_code in {408, 425, 429}
+        request_id = getattr(request.state, "request_id", str(uuid4()))
+        return JSONResponse(
+            status_code=exc.status_code,
+            headers={"X-Request-ID": request_id},
+            content={
+                "detail": detail,
+                "error": {"code": code, "message": message, "retryable": retryable},
+                "request_id": request_id,
+            },
+        )
+
+    @application.exception_handler(RequestValidationError)
+    async def validation_error_handler(request: Request, exc: RequestValidationError):
+        request_id = getattr(request.state, "request_id", str(uuid4()))
+        details = [
+            {
+                "location": [str(part) for part in error.get("loc", [])],
+                "message": str(error.get("msg", "Invalid value.")),
+                "type": str(error.get("type", "validation_error")),
+            }
+            for error in exc.errors()
+        ]
+        return JSONResponse(
+            status_code=422,
+            headers={"X-Request-ID": request_id},
+            content={
+                "detail": details,
+                "error": {
+                    "code": "VALIDATION_ERROR",
+                    "message": "Request validation failed.",
+                    "retryable": False,
+                },
+                "request_id": request_id,
+            },
+        )
+
+    @application.exception_handler(Exception)
+    async def unhandled_error_handler(request: Request, exc: Exception):
+        request_id = getattr(request.state, "request_id", str(uuid4()))
+        logger.error(
+            "Unhandled API exception request_id=%s",
+            request_id,
+            exc_info=(type(exc), exc, exc.__traceback__),
+        )
+        return JSONResponse(
+            status_code=500,
+            headers={"X-Request-ID": request_id},
+            content={
+                "detail": "Internal server error.",
+                "error": {
+                    "code": "INTERNAL_SERVER_ERROR",
+                    "message": "The request could not be completed.",
+                    "retryable": True,
+                },
+                "request_id": request_id,
+            },
+        )
+
     allowed_origins = [
         origin.strip() for origin in settings.cors_allowed_origins.split(",") if origin.strip()
     ]
@@ -45,6 +136,7 @@ def create_app() -> FastAPI:
             allow_credentials=False,
             allow_methods=["*"],
             allow_headers=["*"],
+            expose_headers=["X-Request-ID"],
             max_age=600,
         )
     application.include_router(health.router)

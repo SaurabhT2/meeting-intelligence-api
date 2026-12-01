@@ -1,3 +1,5 @@
+import json
+
 import httpx
 
 from app.storage.supabase import SupabaseStorage
@@ -71,3 +73,62 @@ def test_object_exists_handles_missing_object() -> None:
     storage = SupabaseStorage("https://project.supabase.co", "secret", "meeting-audio", client)
 
     assert storage.object_exists("user-1/missing.wav") is False
+
+
+def test_list_objects_uses_private_storage_list_endpoint() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.method == "POST"
+        assert request.url.path == "/storage/v1/object/list-v2/meeting-audio"
+        assert request.headers["apikey"] == "service-secret"
+        payload = json.loads(request.content)
+        assert payload["prefix"] == "live/"
+        assert payload["with_delimiter"] is False
+        return httpx.Response(
+            200,
+            json={
+                "objects": [
+                    {
+                        "name": "live/user/session/chunk.aac",
+                        "id": "object-1",
+                        "created_at": "2026-11-29T10:00:00Z",
+                    }
+                ],
+                "folders": [],
+                "hasNext": False,
+                "nextCursor": None,
+            },
+        )
+
+    client = httpx.Client(
+        base_url="https://project.supabase.co/storage/v1",
+        transport=httpx.MockTransport(handler),
+    )
+    storage = SupabaseStorage(
+        "https://project.supabase.co",
+        "service-secret",
+        "meeting-audio",
+        client,
+    )
+
+    result = storage.list_objects("live")
+
+    assert result["objects"][0]["name"] == "live/user/session/chunk.aac"
+    assert result["objects"][0]["id"] == "object-1"
+
+
+def test_delete_treats_missing_storage_object_as_already_cleaned() -> None:
+    def handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(404, json={"message": "Object not found"})
+
+    client = httpx.Client(
+        base_url="https://project.supabase.co/storage/v1",
+        transport=httpx.MockTransport(handler),
+    )
+    storage = SupabaseStorage(
+        "https://project.supabase.co",
+        "service-secret",
+        "meeting-audio",
+        client,
+    )
+
+    storage.delete("live/user/session/0.aac")

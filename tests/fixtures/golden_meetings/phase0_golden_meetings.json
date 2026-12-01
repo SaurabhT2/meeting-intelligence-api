@@ -1,0 +1,180 @@
+{
+  "dataset": "meeting-intelligence-golden-v0",
+  "version": 1,
+  "synthetic": true,
+  "audio_included": false,
+  "languages_provisional": ["en", "hi", "mr", "hi-Latn"],
+  "purpose": [
+    "meeting-notes schema regression",
+    "decision and action extraction precision",
+    "speaker and timestamp provenance",
+    "multilingual prompt regression"
+  ],
+  "evaluation_limits": [
+    "Text-only fixtures do not measure ASR word error rate or character error rate.",
+    "Language scope and final benchmark weights require owner approval.",
+    "Expected actions must not invent owners or due dates absent from the transcript."
+  ],
+  "meetings": [
+    {
+      "id": "GM-001",
+      "language": "en",
+      "title": "Product beta launch planning",
+      "transcript": [
+        {"speaker": "speaker_1", "start_seconds": 0, "text": "We can ship the meeting summary beta on 12 December if the Android upload retry fix passes."},
+        {"speaker": "speaker_2", "start_seconds": 14, "text": "I will send the rollout checklist to the team by Friday."},
+        {"speaker": "speaker_1", "start_seconds": 25, "text": "Decision: keep cloud inference disabled for this beta. Use the local GPU worker only."},
+        {"speaker": "speaker_3", "start_seconds": 42, "text": "The open question is whether iOS joins this release or the next one."}
+      ],
+      "expected": {
+        "decisions": ["Target beta date is 12 December, conditional on Android upload retry passing.", "Cloud inference remains disabled; use the local GPU worker."],
+        "actions": [{"text": "Send the rollout checklist to the team.", "owner": "speaker_2", "due_date": "Friday"}],
+        "open_questions": ["Will iOS be included in this release or the next one?"]
+      }
+    },
+    {
+      "id": "GM-002",
+      "language": "en",
+      "title": "Customer escalation review",
+      "transcript": [
+        {"speaker": "speaker_1", "start_seconds": 0, "text": "The customer reports intermittent upload failures on large recordings."},
+        {"speaker": "speaker_2", "start_seconds": 11, "text": "We reproduced it on a slow network, but we do not yet know whether the failure is client-side or storage-side."},
+        {"speaker": "speaker_1", "start_seconds": 24, "text": "Let's collect request IDs and timestamps from three failed attempts before changing the retry policy."},
+        {"speaker": "speaker_3", "start_seconds": 38, "text": "No owner or delivery date was assigned in this meeting."}
+      ],
+      "expected": {
+        "decisions": ["Collect evidence from three failed attempts before changing retry policy."],
+        "actions": [{"text": "Collect request IDs and timestamps from three failed upload attempts.", "owner": null, "due_date": null}],
+        "open_questions": ["Is the root cause client-side or Storage-side?"]
+      }
+    },
+    {
+      "id": "GM-003",
+      "language": "hi",
+      "title": "टीम साप्ताहिक समीक्षा",
+      "transcript": [
+        {"speaker": "speaker_1", "start_seconds": 0, "text": "इस हफ्ते Android में रिकॉर्डिंग और pause-resume का परीक्षण पूरा हुआ।"},
+        {"speaker": "speaker_2", "start_seconds": 12, "text": "मैं शुक्रवार तक तीन अलग-अलग फोन पर परीक्षण के परिणाम साझा करूँगा।"},
+        {"speaker": "speaker_1", "start_seconds": 25, "text": "निर्णय है कि live transcription को beta के रूप में ही रखा जाएगा।"},
+        {"speaker": "speaker_3", "start_seconds": 37, "text": "iOS की background recording अभी सत्यापित नहीं हुई है।"}
+      ],
+      "expected": {
+        "decisions": ["Live transcription को beta के रूप में रखा जाएगा।"],
+        "actions": [{"text": "तीन अलग-अलग फोन पर परीक्षण के परिणाम साझा करना।", "owner": "speaker_2", "due_date": "Friday"}],
+        "open_questions": ["iOS background recording कब और कैसे सत्यापित होगी?"]
+      }
+    },
+    {
+      "id": "GM-004",
+      "language": "hi-Latn",
+      "title": "Hinglish sprint planning",
+      "transcript": [
+        {"speaker": "speaker_1", "start_seconds": 0, "text": "API ka heartbeat endpoint ready hai, lekin Android screen par status abhi show nahi ho raha."},
+        {"speaker": "speaker_2", "start_seconds": 13, "text": "Main kal tak Android banner wire kar dunga aur parser ke unit tests add karunga."},
+        {"speaker": "speaker_1", "start_seconds": 27, "text": "Decision: Vercel deployment trigger nahi karna. Testing existing Supabase test project par hogi."},
+        {"speaker": "speaker_3", "start_seconds": 41, "text": "Worker offline ho to recording local queue mein safe rehni chahiye."}
+      ],
+      "expected": {
+        "decisions": ["Vercel deployment trigger nahi karna; existing Supabase test project par testing karni hai."],
+        "actions": [{"text": "Android worker-status banner wire karna aur parser unit tests add karna.", "owner": "speaker_2", "due_date": "Tomorrow"}],
+        "open_questions": ["Worker offline hone par queued recording ke recovery behavior ka end-to-end test kab hoga?"]
+      }
+    },
+    {
+      "id": "GM-005",
+      "language": "mr",
+      "title": "प्रकल्प स्थिती आढावा",
+      "transcript": [
+        {"speaker": "speaker_1", "start_seconds": 0, "text": "या आठवड्यात backend migration test database वर लागू केली."},
+        {"speaker": "speaker_2", "start_seconds": 14, "text": "मी उद्यापर्यंत migration source आणि database history यांची तुलना करेन."},
+        {"speaker": "speaker_1", "start_seconds": 28, "text": "निर्णय: authenticated client ला worker heartbeat table वाचण्याची परवानगी द्यायची नाही."},
+        {"speaker": "speaker_3", "start_seconds": 42, "text": "Storage मधील live audio किती तास ठेवायचा हे अजून ठरलेले नाही."}
+      ],
+      "expected": {
+        "decisions": ["Authenticated clients ना worker heartbeat table access देऊ नये."],
+        "actions": [{"text": "Migration source आणि applied database history यांची तुलना करणे.", "owner": "speaker_2", "due_date": "Tomorrow"}],
+        "open_questions": ["Live audio साठी retention window किती असावी?"]
+      }
+    },
+    {
+      "id": "GM-006",
+      "language": "en",
+      "title": "Incident postmortem",
+      "transcript": [
+        {"speaker": "speaker_1", "start_seconds": 0, "text": "The worker restarted while holding a transcription lease, so the job remained processing until the lease expired."},
+        {"speaker": "speaker_2", "start_seconds": 16, "text": "The database reclaimed the expired job on the next claim cycle. We should add an alert when lease recovery exceeds five minutes."},
+        {"speaker": "speaker_1", "start_seconds": 31, "text": "Decision: keep the lease model and add a recovery metric; do not introduce destructive retries."},
+        {"speaker": "speaker_3", "start_seconds": 45, "text": "I can add the metric, but no due date was agreed."}
+      ],
+      "expected": {
+        "decisions": ["Keep the lease model and add a recovery metric; do not introduce destructive retries."],
+        "actions": [{"text": "Add a metric/alert for lease recovery exceeding five minutes.", "owner": "speaker_3", "due_date": null}],
+        "open_questions": []
+      }
+    },
+    {
+      "id": "GM-007",
+      "language": "hi",
+      "title": "उत्पाद गोपनीयता समीक्षा",
+      "transcript": [
+        {"speaker": "speaker_1", "start_seconds": 0, "text": "Local transcription में मूल audio फोन पर ही रहता है और केवल transcript sync होता है।"},
+        {"speaker": "speaker_2", "start_seconds": 15, "text": "Shared GPU चुनने पर पूरा audio private Storage bucket में upload होता है।"},
+        {"speaker": "speaker_1", "start_seconds": 29, "text": "Live mode में recording के दौरान छोटे audio chunks upload होते हैं।"},
+        {"speaker": "speaker_3", "start_seconds": 42, "text": "जब तक cleanup test नहीं होता, हमें immediate deletion का दावा नहीं करना चाहिए।"}
+      ],
+      "expected": {
+        "decisions": ["Cleanup verification से पहले immediate live-audio deletion का दावा नहीं करना है."],
+        "actions": [{"text": "Privacy copy में local, shared GPU और live mode के data flows स्पष्ट करना.", "owner": null, "due_date": null}],
+        "open_questions": ["Live audio के लिए approved retention period क्या होगा?"]
+      }
+    },
+    {
+      "id": "GM-008",
+      "language": "hi-Latn",
+      "title": "Sales discovery call",
+      "transcript": [
+        {"speaker": "speaker_1", "start_seconds": 0, "text": "Aapke paas abhi 40 engineers hain jo weekly customer calls record karte hain."},
+        {"speaker": "speaker_2", "start_seconds": 12, "text": "Budget abhi approve nahi hua. Finance next quarter mein review karega."},
+        {"speaker": "speaker_1", "start_seconds": 24, "text": "Aapko searchable transcripts aur action-item tracking chahiye, lekin CRM integration phase two mein ho sakta hai."},
+        {"speaker": "speaker_2", "start_seconds": 39, "text": "Main requirements document share kar sakta hoon, date confirm nahi hai."}
+      ],
+      "expected": {
+        "decisions": ["CRM integration may be deferred to phase two."],
+        "actions": [{"text": "Share the requirements document.", "owner": "speaker_2", "due_date": null}],
+        "open_questions": ["What budget will Finance approve?", "When can the requirements document be shared?"]
+      }
+    },
+    {
+      "id": "GM-009",
+      "language": "mr",
+      "title": "ग्राहक वितरण नियोजन",
+      "transcript": [
+        {"speaker": "speaker_1", "start_seconds": 0, "text": "ग्राहकाला पहिल्या टप्प्यात फक्त Android recording आणि transcript sync हवे आहे."},
+        {"speaker": "speaker_2", "start_seconds": 13, "text": "Web dashboard पुढील टप्प्यात ठेवू शकतो."},
+        {"speaker": "speaker_1", "start_seconds": 25, "text": "निर्णय: पहिल्या टप्प्यात कोणतेही cloud model वापरणार नाही."},
+        {"speaker": "speaker_3", "start_seconds": 39, "text": "पुढील review ची तारीख अजून ठरलेली नाही."}
+      ],
+      "expected": {
+        "decisions": ["पहिल्या टप्प्यात cloud model वापरणार नाही.", "पहिल्या टप्प्यात Android recording आणि transcript sync समाविष्ट असतील; Web dashboard पुढील टप्प्यात."],
+        "actions": [],
+        "open_questions": ["पुढील review कधी होईल?"]
+      }
+    },
+    {
+      "id": "GM-010",
+      "language": "en",
+      "title": "Engineering release readiness",
+      "transcript": [
+        {"speaker": "speaker_1", "start_seconds": 0, "text": "The API unit tests and Web build are green on the current branch, but the iOS device build has not been run."},
+        {"speaker": "speaker_2", "start_seconds": 14, "text": "I will run the iOS simulator build today. A physical-device test still needs a signed build."},
+        {"speaker": "speaker_1", "start_seconds": 29, "text": "Decision: do not call Phase 0 complete until Android, Web, API and iOS acceptance evidence is attached."},
+        {"speaker": "speaker_3", "start_seconds": 43, "text": "We also need the owner to approve the retention window and product direction."}
+      ],
+      "expected": {
+        "decisions": ["Phase 0 is not complete until Android, Web, API and iOS acceptance evidence is attached."],
+        "actions": [{"text": "Run the iOS simulator build.", "owner": "speaker_2", "due_date": "Today"}],
+        "open_questions": ["What retention window will the owner approve?", "Which product direction will be selected?"]
+      }
+    }
+  ]
+}

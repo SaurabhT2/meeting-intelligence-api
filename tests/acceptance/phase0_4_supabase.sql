@@ -3,6 +3,9 @@
 -- All fixture writes are enclosed in a transaction and rolled back.
 begin;
 
+select set_config('app.test_owner_id', :'owner_id', true);
+select set_config('app.test_other_owner_id', :'other_owner_id', true);
+
 do $acceptance$
 declare
   v_owner uuid;
@@ -46,10 +49,15 @@ declare
     'memory_decision_links','memory_ingestion_runs'
   ];
 begin
-  select id into v_owner from auth.users order by created_at desc limit 1;
-  select id into v_other from auth.users where id <> v_owner order by created_at desc limit 1;
-  if v_owner is null or v_other is null then
-    raise exception 'AT-P0-001: two test identities are required in auth.users';
+  -- Use the exact synthetic identities supplied to the SQL runner. Selecting
+  -- "latest" users is nondeterministic when seed timestamps tie and can make the
+  -- inserted owner differ from request.jwt.claim.sub in the RLS assertions below.
+  v_owner := current_setting('app.test_owner_id')::uuid;
+  v_other := current_setting('app.test_other_owner_id')::uuid;
+  if v_owner = v_other
+     or not exists (select 1 from auth.users where id = v_owner)
+     or not exists (select 1 from auth.users where id = v_other) then
+    raise exception 'AT-P0-001: two distinct configured test identities are required in auth.users';
   end if;
 
   -- P0: schema, RLS and ownership policy readiness.
@@ -80,6 +88,8 @@ begin
   values
     (v_meeting_1,v_owner,'AT P1 source meeting','android',now()-interval '5 minutes',now()),
     (v_meeting_2,v_owner,'AT P1 follow-up meeting','web',now()-interval '2 minutes',now());
+  -- Keep the RLS fixture alive: v_meeting_1 is deliberately deleted by the P4 cascade check.
+  perform set_config('app.test_meeting_id', v_meeting_2::text, true);
   insert into public.transcripts(meeting_id,owner_id,content,source,is_final,language)
   values(v_meeting_1,v_owner,
     'We agreed to deliver the revised proposal by 15 December. Alex owns the action.',
@@ -233,5 +243,102 @@ begin
   if v_count <> 0 then raise exception 'AT-P4-012: saved answer outlived its source meeting'; end if;
 end
 $acceptance$;
+
+-- Execute the owner policies as authenticated users, not as the database owner.
+set local role authenticated;
+select set_config('request.jwt.claim.sub', current_setting('app.test_owner_id'), true);
+select set_config(
+  'request.jwt.claims',
+  jsonb_build_object(
+    'sub', current_setting('app.test_owner_id'),
+    'role', 'authenticated'
+  )::text,
+  true
+);
+do $rls_owner$
+declare
+  v_created_meeting_id uuid;
+begin
+  if auth.uid() is distinct from current_setting('app.test_owner_id')::uuid then
+    raise exception 'AT-P0-012: authenticated JWT did not resolve the configured owner identity';
+  end if;
+  if not exists (
+    select 1 from public.meetings
+    where id = current_setting('app.test_meeting_id')::uuid
+  ) then
+    raise exception 'AT-P0-013: owner cannot read their own meeting under RLS';
+  end if;
+
+  insert into public.meetings(owner_id,title,source)
+  values(auth.uid(),'AT authenticated owner-created meeting','android')
+  returning id into v_created_meeting_id;
+  if not exists (
+    select 1 from public.meetings where id = v_created_meeting_id
+  ) then
+    raise exception 'AT-P0-013A: authenticated owner cannot read a meeting they created';
+  end if;
+end
+$rls_owner$;
+
+select set_config('request.jwt.claim.sub', current_setting('app.test_other_owner_id'), true);
+select set_config(
+  'request.jwt.claims',
+  jsonb_build_object(
+    'sub', current_setting('app.test_other_owner_id'),
+    'role', 'authenticated'
+  )::text,
+  true
+);
+do $rls_other$
+declare
+  v_affected integer;
+begin
+  if auth.uid() is distinct from current_setting('app.test_other_owner_id')::uuid then
+    raise exception 'AT-P0-014A: authenticated JWT did not resolve the configured other-owner identity';
+  end if;
+  if exists (
+    select 1 from public.meetings
+    where id = current_setting('app.test_meeting_id')::uuid
+  ) then
+    raise exception 'AT-P0-014: a different authenticated owner can read another user meeting';
+  end if;
+
+  update public.meetings
+     set title = 'AT unauthorized update'
+   where id = current_setting('app.test_meeting_id')::uuid;
+  get diagnostics v_affected = row_count;
+  if v_affected <> 0 then
+    raise exception 'AT-P0-015: another authenticated owner updated a private meeting';
+  end if;
+
+  delete from public.meetings
+   where id = current_setting('app.test_meeting_id')::uuid;
+  get diagnostics v_affected = row_count;
+  if v_affected <> 0 then
+    raise exception 'AT-P0-016: another authenticated owner deleted a private meeting';
+  end if;
+end
+$rls_other$;
+reset role;
+
+set local role anon;
+do $rls_anon$
+declare
+  v_visible boolean := false;
+begin
+  begin
+    select exists (
+      select 1 from public.meetings
+      where id = current_setting('app.test_meeting_id')::uuid
+    ) into v_visible;
+  exception when insufficient_privilege then
+    v_visible := false;
+  end;
+  if v_visible then
+    raise exception 'AT-P0-017: anonymous client can read a private meeting';
+  end if;
+end
+$rls_anon$;
+reset role;
 
 rollback;

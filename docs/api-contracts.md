@@ -60,6 +60,55 @@ The pyannote model may require accepting its model terms on Hugging Face. A toke
 
 Client requests an upload session, uploads directly to a private Supabase Storage bucket using a short-lived signed URL, then completes the upload. The worker downloads audio and runs faster-whisper. Provision the private bucket with `python -m app.storage.setup`. Default ASR model is `medium`, CUDA, `int8_float16` as a starting configuration for the current RTX 3070-class GPU. Validate actual VRAM and throughput with representative recordings.
 
+## P0-01 / P0-02 — live transcription beta
+
+Live capture is an Android beta path that is separate from the final full-recording transcription:
+
+1. Android creates an owner-scoped row in `public.live_sessions` through the Supabase Data API.
+2. The capture service encodes 16 kHz mono AAC and emits approximately 30-second ADTS chunks. Paused time is excluded from timestamps.
+3. Each chunk is uploaded with the signed-in user's JWT to the private `meeting-audio` bucket under `live/{owner_id}/{session_id}/{chunk_index}.aac`.
+4. Android inserts the matching `public.live_chunks` row. The insert policy verifies the caller owns the session, the session is recording, the object path matches the caller/session/chunk, and the initial queue state is valid.
+5. The local GPU agent claims chunks in order through `rpc/claim_live_chunk`. Claims use a lease; expired leases are returned to the queue.
+6. The live-chunk worker reuses the Faster-Whisper processor, supplies the previous successful chunk as prompt context, and writes provisional text/segments through `rpc/complete_live_chunk`. Failures use `rpc/fail_live_chunk` with bounded retries.
+7. Android polls completed chunk rows and displays provisional text. The full recording is still processed through the normal transcription path; live text is not the final transcript of record.
+
+The local worker scheduler checks queues in strict priority order: live chunks, interactive meeting Q&A, meeting notes, then batch transcription. Model work is serialized through a single GPU semaphore in this process; it does not preempt an active inference task.
+
+**Retention caveat:** P0-19 now has an opt-in server-side cleanup worker. It is disabled by default. When enabled, it deletes chunk audio for closed sessions whose chunks are all terminal after LIVE_CHUNK_RETENTION_HOURS, and removes old objects under the live Storage prefix that have no matching chunk row after LIVE_CHUNK_ORPHAN_RETENTION_HOURS. Proposed defaults are 24 hours, pending owner approval. No live-audio objects have been deleted by this implementation. The current schema does not link a session to the final full-transcript record; eligibility is closed session + terminal chunks + grace period.
+
+## P0-09 — structured API errors
+
+All API errors include an X-Request-ID response header and a backward-compatible JSON envelope:
+
+```json
+{
+  "detail": "Human-readable message",
+  "error": {
+    "code": "HTTP_409",
+    "message": "Human-readable message",
+    "retryable": false
+  },
+  "request_id": "correlation-id"
+}
+```
+
+- HTTP errors use a stable HTTP_<status> code unless the endpoint supplies an explicit code.
+- Validation errors use VALIDATION_ERROR, are non-retryable, and omit raw input values.
+- Unhandled server errors use INTERNAL_SERVER_ERROR, return a generic client message, and log the request ID for server-side correlation.
+- Existing detail is preserved so current Android/Web/iOS clients remain compatible while they adopt the structured fields.
+
+## P0-15 — release feature flags
+
+GET /api/v1/features returns the current release switches:
+
+- live_transcription
+- shared_gpu_transcription
+- meeting_notes
+- meeting_assistant
+- cloud_inference
+
+Flags are controlled by environment variables. Notes and assistant are reported unavailable when the configured local inference endpoint is absent; assistant additionally requires an explicit owner ID. Cloud inference defaults to disabled. Clients should fail closed when a flag cannot be loaded and should not infer availability from a local UI toggle alone.
+
 ## W0.6 — Android offline sync
 
 Android can continue transcribing locally. It sends final transcript text with a stable `client_event_id` to `POST /api/v1/meetings/sync`; retries return the original meeting/transcript IDs. Audio stays on the phone unless separately uploaded.
