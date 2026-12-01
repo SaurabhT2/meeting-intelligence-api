@@ -45,7 +45,9 @@ class ReceiverRepository:
             "secret": "local-https-receiver-test-secret",
         }
 
-    def complete_webhook_delivery(self, delivery_id: str, worker_id: str, status_code: int) -> None:
+    def complete_webhook_delivery(
+        self, delivery_id: str, worker_id: str, status_code: int
+    ) -> None:
         self.completed.append((delivery_id, worker_id, status_code))
 
     def fail_webhook_delivery(
@@ -59,9 +61,13 @@ class ReceiverRepository:
         self.failed.append((delivery_id, worker_id, status_code, error, retry))
 
 
-@pytest.mark.skipif(shutil.which("openssl") is None, reason="OpenSSL is required for the local TLS fixture")
+@pytest.mark.skipif(
+    shutil.which("openssl") is None,
+    reason="OpenSSL is required for the local TLS fixture",
+)
 def test_worker_delivers_signed_webhook_over_verified_https_and_receiver_deduplicates(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
 ) -> None:
     secret = b"local-https-receiver-test-secret"
     state: dict[str, Any] = {"attempts": [], "processed_keys": set(), "event_ids": []}
@@ -94,10 +100,22 @@ def test_worker_delivers_signed_webhook_over_verified_https_and_receiver_dedupli
     key_path = tmp_path / "receiver-key.pem"
     subprocess.run(
         [
-            "openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes",
-            "-keyout", str(key_path), "-out", str(cert_path), "-days", "1",
-            "-subj", "/CN=127.0.0.1",
-            "-addext", "subjectAltName=IP:127.0.0.1",
+            "openssl",
+            "req",
+            "-x509",
+            "-newkey",
+            "rsa:2048",
+            "-nodes",
+            "-keyout",
+            str(key_path),
+            "-out",
+            str(cert_path),
+            "-days",
+            "1",
+            "-subj",
+            "/CN=127.0.0.1",
+            "-addext",
+            "subjectAltName=IP:127.0.0.1",
         ],
         check=True,
         capture_output=True,
@@ -149,7 +167,11 @@ def test_webhook_target_rejects_mixed_public_and_private_dns_answers(
         (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("8.8.8.8", 443)),
         (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.1", 443)),
     ]
-    monkeypatch.setattr(worker_module.socket, "getaddrinfo", lambda *args, **kwargs: answers)
+    monkeypatch.setattr(
+        worker_module.socket,
+        "getaddrinfo",
+        lambda *args, **kwargs: answers,
+    )
 
     with pytest.raises(ValueError, match="non-public IP"):
         worker_module._validate_webhook_target("https://receiver.example.test/hook")
@@ -160,18 +182,30 @@ def test_webhook_target_rejects_mixed_public_and_private_dns_answers(
     [(503, True), (429, True), (408, True), (400, False), (302, False)],
 )
 def test_webhook_failure_classifies_retry_and_does_not_follow_redirects(
-    monkeypatch: pytest.MonkeyPatch, status_code: int, should_retry: bool
+    monkeypatch: pytest.MonkeyPatch,
+    status_code: int,
+    should_retry: bool,
 ) -> None:
     calls: list[str] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
         calls.append(str(request.url))
-        return httpx.Response(status_code, headers={"Location": "https://redirect.example.test/collect"})
+        return httpx.Response(
+            status_code,
+            headers={"Location": "https://redirect.example.test/collect"},
+        )
 
-    monkeypatch.setattr(worker_module, "_validate_webhook_target", lambda url: None)
+    monkeypatch.setattr(
+        worker_module,
+        "_validate_webhook_target",
+        lambda url: None,
+    )
     repository = ReceiverRepository(claims=1)
     repository.target_url = "https://receiver.example.test/hook"
-    client = httpx.Client(transport=httpx.MockTransport(handler), follow_redirects=False)
+    client = httpx.Client(
+        transport=httpx.MockTransport(handler),
+        follow_redirects=False,
+    )
     worker = WorkflowWorker(repository, "retry-acceptance", client=client)
 
     try:
