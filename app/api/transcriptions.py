@@ -6,7 +6,7 @@ from uuid import uuid4
 
 from fastapi import APIRouter, Depends, Header, HTTPException, status
 
-from app.api.dependencies import get_current_account
+from app.api.dependencies import get_current_account, require_feature_enabled
 from app.core.config import get_settings
 from app.jobs.repository import InMemoryJobRepository, JobRepository
 from app.jobs.supabase_repository import SupabaseJobRepository
@@ -102,6 +102,7 @@ def create_upload_session(
     storage: SupabaseStorage | None = storage_dependency,
     idempotency_key: Annotated[str | None, idempotency_key_header] = None,
 ) -> UploadSession:
+    require_feature_enabled("shared_gpu_transcription")
     if payload.source == TranscriptionSource.ANDROID_OFFLINE:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
@@ -217,6 +218,7 @@ def create_transcription(
     repository: JobRepository | None = repository_dependency,
     idempotency_key: Annotated[str | None, idempotency_key_header] = None,
 ) -> TranscriptionJob:
+    require_feature_enabled("shared_gpu_transcription")
     if payload.source == TranscriptionSource.ANDROID_OFFLINE:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
