@@ -5,8 +5,8 @@ from fastapi.testclient import TestClient
 
 import app.api.dependencies as api_dependencies
 from app.api.dependencies import get_current_account
-from app.core.config import Settings
 from app.api.transcriptions import get_job_repository, get_storage
+from app.core.config import Settings
 from app.jobs.supabase_repository import SupabaseJobRepository
 from app.main import app
 from app.schemas.account import AuthenticatedAccount
