@@ -120,7 +120,11 @@ def test_worker_sends_hmac_signed_webhook(monkeypatch) -> None:
         ) -> None:
             raise AssertionError(error)
 
-    monkeypatch.setattr(worker_module, "_validate_webhook_target", lambda url: None)
+    monkeypatch.setattr(
+        worker_module,
+        "_validate_webhook_target",
+        lambda url: ("203.0.113.10",),
+    )
     client = httpx.Client(transport=httpx.MockTransport(handler))
     repository = WebhookRepository(None)
     worker = WorkflowWorker(repository, "test-worker", client=client)
