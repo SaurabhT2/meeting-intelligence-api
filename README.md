@@ -76,7 +76,7 @@ See [docs/api-contracts.md](docs/api-contracts.md) for API contracts, local mode
 - W0.2–W0.8 schema migrations and W1.0 least-privilege/index migrations are applied to Whisper.
 - Private `meeting-audio` bucket is provisioned and verified.
 - Phase 3 assistant queue migration is applied to the Whisper test project only; production migration remains unapproved and unapplied.
-- The Git-free Windows GPU worker artifact is built on both `feature/m2-unified-local-agent` and `feature/phase3-conversational-intelligence`; use the Phase 3 artifact to enable local Q&A polling.
+- The Git-free Windows GPU worker artifact is packaged by successful pushes to `main` (and the supported feature branches) as the `meeting-workspace-local-agent` Actions artifact. Use the artifact from the latest successful main CI run so the local worker matches the current API code.
 
 
 **Security boundary:** the Phase 3 local GPU worker is currently a controlled development/test component. It requires a trusted Supabase service-role credential and is pinned to one configured `MEETING_ASSISTANT_OWNER_ID` to prevent accidental cross-account job processing. Never embed or distribute the service-role key in Android, iOS, Web clients, or to end users. Production requires a hosted worker or per-user worker authentication before customer-operated local GPU workers can be supported.
