@@ -4,9 +4,7 @@ import os, sys, jwt
 SECRET = "super-secret-jwt-key-for-local-testing-only-0123456789"
 os.environ.update(
     SUPABASE_URL="http://127.0.0.1:3112",
-    SUPABASE_SERVICE_ROLE_KEY=jwt.encode(
-        {"role": "service_role"}, SECRET, algorithm="HS256"
-    ),
+    SUPABASE_SERVICE_ROLE_KEY=jwt.encode({"role": "service_role"}, SECRET, algorithm="HS256"),
     JOB_STORE_BACKEND="supabase",
 )
 from fastapi.testclient import TestClient
@@ -20,8 +18,8 @@ from app.schemas.account import AuthenticatedAccount
 A = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
 B = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"
 who = {"id": A}
-app.dependency_overrides[dependencies.get_current_account] = lambda: (
-    AuthenticatedAccount(user_id=who["id"], role="authenticated", email=None)
+app.dependency_overrides[dependencies.get_current_account] = lambda: AuthenticatedAccount(
+    user_id=who["id"], role="authenticated", email=None
 )
 c = TestClient(app, raise_server_exceptions=False)
 P = "/api/v1/memory"
@@ -41,9 +39,7 @@ def j(r):
 
 from app.jobs.executive_memory_repository import ExecutiveMemoryRepository
 
-mem = ExecutiveMemoryRepository(
-    os.environ["SUPABASE_URL"], os.environ["SUPABASE_SERVICE_ROLE_KEY"]
-)
+mem = ExecutiveMemoryRepository(os.environ["SUPABASE_URL"], os.environ["SUPABASE_SERVICE_ROLE_KEY"])
 stored = mem._detect_decision_conflicts(
     A,
     [
@@ -79,9 +75,7 @@ check(
 )
 if rows:
     cid = rows[0]["id"]
-    r = c.patch(
-        f"{P}/decision-conflicts/{cid}", json={"review_state": "confirmed"}
-    )
+    r = c.patch(f"{P}/decision-conflicts/{cid}", json={"review_state": "confirmed"})
     check(
         "review conflict -> confirmed",
         r.status_code == 200 and j(r).get("review_state") == "confirmed",
@@ -95,9 +89,7 @@ if rows:
         f"{j(r)}",
     )
     who["id"] = B
-    r = c.patch(
-        f"{P}/decision-conflicts/{cid}", json={"review_state": "dismissed"}
-    )
+    r = c.patch(f"{P}/decision-conflicts/{cid}", json={"review_state": "dismissed"})
     check(
         "other user cannot review A's conflict (404)",
         r.status_code == 404,
@@ -252,10 +244,7 @@ if esc:
     who["id"] = B
     check(
         "B cannot update A's escalation (404)",
-        c.patch(
-            f"{P}/escalations/{eid}", json={"state": "dismissed"}
-        ).status_code
-        == 404,
+        c.patch(f"{P}/escalations/{eid}", json={"state": "dismissed"}).status_code == 404,
     )
     who["id"] = A
 
