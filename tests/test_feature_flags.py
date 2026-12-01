@@ -42,3 +42,16 @@ def test_feature_flags_require_explicit_cloud_enablement_and_assistant_owner(mon
     assert response.meeting_notes is True
     assert response.meeting_assistant is True
     assert response.cloud_inference is False
+
+
+
+def test_feature_flags_default_to_disabled(monkeypatch):
+    monkeypatch.setattr(v1, "get_settings", lambda: Settings())
+
+    response = v1.feature_flags()
+
+    assert response.live_transcription is False
+    assert response.shared_gpu_transcription is False
+    assert response.meeting_notes is False
+    assert response.meeting_assistant is False
+    assert response.cloud_inference is False
