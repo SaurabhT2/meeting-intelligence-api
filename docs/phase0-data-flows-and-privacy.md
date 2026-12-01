@@ -14,6 +14,15 @@
 | Meeting notes / summaries | Transcript text leaves the client and is sent by the worker to its configured inference endpoint | Endpoint configured by `MEETING_NOTES_BASE_URL`; commonly a local Ollama/compatible endpoint, but the destination is deployment-configurable | Notes jobs and generated artifacts are stored in Supabase | Do not describe this as local-only unless the configured endpoint is confirmed local. The Phase 0 opt-in cloud-model decision remains open |
 | Cloud Q&A / cloud model routing | Not verified as an enabled product path | No approved cloud-routing policy was found in the reviewed Phase 0 configuration | Not asserted | No silent cloud fallback is permitted. Keep this path disabled until the opt-in decision and disclosure are recorded |
 
+## Client-specific upload paths observed on main
+
+- **Android local mode:** transcription is performed on the phone. Original audio remains in app-private storage; transcript text and meeting metadata may sync to the workspace.
+- **Android Shared GPU mode:** the user selects Shared GPU and confirms a per-upload dialog before the original audio is sent. The client creates a transcription job through the API, uploads to the private Storage bucket using a signed URL, and completes the job through the API.
+- **Web upload:** the browser creates a transcription job through the API, uploads the selected file to the private Storage bucket using the signed upload token, then calls the API completion endpoint. On current Web main, a separate explicit transfer-consent checkbox is not yet present; Web PR #5 adds it and remains subject to CI/merge.
+- **iOS recording/upload:** the recording is saved locally on the iPhone; the user selects the upload action, after which the client creates a job, uploads to the private Storage bucket using the signed URL and completes the job. On current iOS main, the upload action does not yet show a separate confirmation dialog; iOS PR #4 adds one and remains subject to CI/merge.
+- **Local worker:** the API persists durable jobs; the owner-controlled Windows/WSL2 worker retrieves private audio, performs local Faster-Whisper inference and writes results to Supabase. Notes and assistant jobs use the configured local inference endpoint; the endpoint's actual location must be verified from private worker configuration, not inferred from the app UI.
+- **Boundary:** a successful upload or API job creation does not prove that the local worker is online, the job completed, or retention/deletion has occurred. Use the relevant job, worker and Storage evidence for those stages.
+
 ## Security and storage controls observed
 
 - Supabase Auth uses PKCE magic-link authentication in the Android client; the iOS README documents Keychain-backed sessions.
