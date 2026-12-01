@@ -4,8 +4,10 @@ from typing import Any
 
 import httpx
 
+from app.jobs.location_context_repository import LocationContextMixin
 
-class LocationRepository:
+
+class LocationRepository(LocationContextMixin):
     """Owner-scoped Phase 6 location persistence; called only after API JWT verification."""
 
     def __init__(
@@ -426,9 +428,17 @@ class LocationRepository:
         return bool(rows)
 
     def travel_timeline(
-        self, owner_id: str, from_at: str | None = None, to_at: str | None = None
+        self,
+        owner_id: str,
+        from_at: str | None = None,
+        to_at: str | None = None,
+        event_id: str | None = None,
     ) -> list[dict[str, Any]]:
         rows = self.search(owner_id, from_at=from_at, to_at=to_at, limit=500)
+        if event_id is not None:
+            self.get_event(owner_id, event_id)  # 404 for events the user does not own
+            in_event = set(self._event_meeting_ids(owner_id, event_id))
+            rows = [row for row in rows if str(row["meeting_id"]) in in_event]
         rows.sort(key=lambda row: row["captured_at"])
         timeline: list[dict[str, Any]] = []
         previous: dict[str, Any] | None = None
@@ -489,6 +499,7 @@ class LocationRepository:
             ],
             "associations": self._all("meeting_location_entity_links", owner_id),
             "consent_events": self._all("meeting_location_consent_events", owner_id),
+            **self.export_context(owner_id),
         }
 
     def delete_snapshot(self, owner_id: str, snapshot_id: str) -> bool:
@@ -514,10 +525,12 @@ class LocationRepository:
         consents = self._delete("meeting_location_consents", owner_id)
         events = self._delete("meeting_location_consent_events", owner_id)
         preferences = self._delete("meeting_location_preferences", owner_id)
+        context = self.delete_context(owner_id)
         return {
             "associations": associations,
             "snapshots": snapshots,
             "consents": consents,
             "events": events,
             "preferences": preferences,
+            **context,
         }

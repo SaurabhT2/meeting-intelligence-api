@@ -1,5 +1,15 @@
 # Changes
 
+## 2026-11-30 — Phase 6 completion: venues, in-record map, conference/offsite mode
+
+- P6-03: user-curated venue library. Venues are created from the caller's own consented snapshots and stored at approximate precision only. Proximity suggestions use only the caller's own venues and are never applied automatically. No third-party geocoder is used.
+- P6-04: tile-free map view model for a meeting (plot positions, scale bar, uncertainty radius, straight-line distance, shared handoff disclosure). Coordinates are not sent to any map provider by the API.
+- P6-08: conference/offsite events grouping explicitly attached meetings, with a timezone-aware per-day briefing and an optional `event_id` filter on the travel timeline.
+- Venue and event tables are API-written only (service role); authenticated users have read-only RLS access.
+- Export and delete-all now include venues, events and event membership; deleting a meeting or event never deletes the other.
+- Unexpected location errors no longer return raw exception text to clients.
+- Added unit, route and transactional SQL acceptance tests.
+
 ## 2026-11-29 — Phase 5 workflow and agent foundation
 
 - Added evidence-grounded specialist agent endpoints and approval-gated draft proposals.

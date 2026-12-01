@@ -7,18 +7,27 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from app.api.dependencies import get_current_account
 from app.core.config import get_settings
+from app.jobs.location_context_repository import LocationConflictError
 from app.jobs.location_repository import LocationRepository
 from app.schemas.account import AuthenticatedAccount
 from app.schemas.locations import (
     LocationAssociation,
     LocationAssociationCreate,
     LocationDeleteResponse,
+    LocationEvent,
+    LocationEventCreate,
+    LocationEventUpdate,
+    LocationMapView,
     LocationPreferences,
     LocationPreferencesUpdate,
     LocationSnapshot,
     LocationSnapshotCreate,
+    LocationVenue,
+    LocationVenueCreate,
+    LocationVenueSuggestion,
     MeetingLocationConsent,
     MeetingLocationConsentUpdate,
+    SnapshotVenueUpdate,
 )
 
 router = APIRouter(tags=["locations"])
@@ -45,6 +54,11 @@ def require_repository(repository: LocationRepository | None) -> LocationReposit
 def translate_location_error(exc: Exception) -> HTTPException:
     if isinstance(exc, LookupError):
         return HTTPException(status_code=404, detail={"code": "LOCATION_RESOURCE_NOT_FOUND"})
+    if isinstance(exc, LocationConflictError):
+        return HTTPException(
+            status_code=409,
+            detail={"code": "LOCATION_CONFLICT", "message": str(exc)},
+        )
     if isinstance(exc, PermissionError):
         return HTTPException(
             status_code=409,
@@ -55,9 +69,13 @@ def translate_location_error(exc: Exception) -> HTTPException:
             status_code=422,
             detail={"code": "INVALID_LOCATION_REQUEST", "message": str(exc)},
         )
+    # Unexpected failures (for example an upstream HTTP error) must not leak URLs or internals.
     return HTTPException(
         status_code=400,
-        detail={"code": "LOCATION_OPERATION_FAILED", "message": str(exc)},
+        detail={
+            "code": "LOCATION_OPERATION_FAILED",
+            "message": "The location operation could not be completed.",
+        },
     )
 
 
@@ -173,6 +191,8 @@ def delete_meeting_location_data(
         snapshots_deleted=counts["snapshots"],
         consents_deleted=counts["consents"],
         audit_events_deleted=counts["events"],
+        venues_deleted=counts["venues"],
+        events_deleted=counts["location_events"],
     )
 
 
@@ -256,12 +276,14 @@ def get_travel_timeline(
     repository: Annotated[LocationRepository | None, Depends(get_location_repository)],
     from_at: Annotated[datetime | None, Query(alias="from")] = None,
     to_at: Annotated[datetime | None, Query(alias="to")] = None,
+    event_id: UUID | None = None,
 ) -> list[dict]:
     try:
         return require_repository(repository).travel_timeline(
             account.user_id,
             from_at.isoformat() if from_at else None,
             to_at.isoformat() if to_at else None,
+            str(event_id) if event_id else None,
         )
     except Exception as exc:
         raise translate_location_error(exc) from exc
@@ -297,4 +319,198 @@ def delete_all_location_data(
         consents_deleted=counts["consents"],
         associations_deleted=counts["associations"],
         audit_events_deleted=counts["events"],
+        venues_deleted=counts["venues"],
+        events_deleted=counts["location_events"],
     )
+
+
+# --- P6-03 venue identification --------------------------------------------------------------
+
+
+@router.get("/venues", response_model=list[LocationVenue])
+def list_location_venues(
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[LocationRepository | None, Depends(get_location_repository)],
+) -> list[dict]:
+    try:
+        return require_repository(repository).list_venues(account.user_id)
+    except Exception as exc:
+        raise translate_location_error(exc) from exc
+
+
+@router.post("/venues", response_model=LocationVenue, status_code=status.HTTP_201_CREATED)
+def create_location_venue(
+    payload: LocationVenueCreate,
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[LocationRepository | None, Depends(get_location_repository)],
+) -> dict:
+    try:
+        return require_repository(repository).create_venue(
+            account.user_id, str(payload.snapshot_id), payload.name, payload.radius_meters
+        )
+    except Exception as exc:
+        raise translate_location_error(exc) from exc
+
+
+@router.delete("/venues/{venue_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_location_venue(
+    venue_id: UUID,
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[LocationRepository | None, Depends(get_location_repository)],
+) -> None:
+    if not require_repository(repository).delete_venue(account.user_id, str(venue_id)):
+        raise HTTPException(status_code=404, detail={"code": "LOCATION_RESOURCE_NOT_FOUND"})
+
+
+@router.get(
+    "/snapshots/{snapshot_id}/venue-suggestions", response_model=list[LocationVenueSuggestion]
+)
+def suggest_location_venues(
+    snapshot_id: UUID,
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[LocationRepository | None, Depends(get_location_repository)],
+) -> list[dict]:
+    try:
+        return require_repository(repository).suggest_snapshot_venues(
+            account.user_id, str(snapshot_id)
+        )
+    except Exception as exc:
+        raise translate_location_error(exc) from exc
+
+
+@router.put("/snapshots/{snapshot_id}/venue", response_model=LocationSnapshot)
+def set_location_snapshot_venue(
+    snapshot_id: UUID,
+    payload: SnapshotVenueUpdate,
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[LocationRepository | None, Depends(get_location_repository)],
+) -> dict:
+    try:
+        return require_repository(repository).set_snapshot_venue(
+            account.user_id,
+            str(snapshot_id),
+            str(payload.venue_id) if payload.venue_id else None,
+            payload.venue_label,
+        )
+    except Exception as exc:
+        raise translate_location_error(exc) from exc
+
+
+# --- P6-04 in-record map ---------------------------------------------------------------------
+
+
+@router.get("/meetings/{meeting_id}/map", response_model=LocationMapView)
+def get_meeting_location_map(
+    meeting_id: UUID,
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[LocationRepository | None, Depends(get_location_repository)],
+) -> dict:
+    try:
+        return require_repository(repository).meeting_map(account.user_id, str(meeting_id))
+    except Exception as exc:
+        raise translate_location_error(exc) from exc
+
+
+# --- P6-08 conference / offsite mode ---------------------------------------------------------
+
+
+@router.get("/events", response_model=list[LocationEvent])
+def list_location_events(
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[LocationRepository | None, Depends(get_location_repository)],
+) -> list[dict]:
+    try:
+        return require_repository(repository).list_events(account.user_id)
+    except Exception as exc:
+        raise translate_location_error(exc) from exc
+
+
+@router.post("/events", response_model=LocationEvent, status_code=status.HTTP_201_CREATED)
+def create_location_event(
+    payload: LocationEventCreate,
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[LocationRepository | None, Depends(get_location_repository)],
+) -> dict:
+    try:
+        return require_repository(repository).create_event(
+            account.user_id, payload.model_dump(mode="json")
+        )
+    except Exception as exc:
+        raise translate_location_error(exc) from exc
+
+
+@router.get("/events/{event_id}", response_model=LocationEvent)
+def get_location_event(
+    event_id: UUID,
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[LocationRepository | None, Depends(get_location_repository)],
+) -> dict:
+    try:
+        return require_repository(repository).get_event(account.user_id, str(event_id))
+    except Exception as exc:
+        raise translate_location_error(exc) from exc
+
+
+@router.patch("/events/{event_id}", response_model=LocationEvent)
+def update_location_event(
+    event_id: UUID,
+    payload: LocationEventUpdate,
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[LocationRepository | None, Depends(get_location_repository)],
+) -> dict:
+    try:
+        return require_repository(repository).update_event(
+            account.user_id, str(event_id), payload.model_dump(mode="json", exclude_unset=True)
+        )
+    except Exception as exc:
+        raise translate_location_error(exc) from exc
+
+
+@router.delete("/events/{event_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_location_event(
+    event_id: UUID,
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[LocationRepository | None, Depends(get_location_repository)],
+) -> None:
+    if not require_repository(repository).delete_event(account.user_id, str(event_id)):
+        raise HTTPException(status_code=404, detail={"code": "LOCATION_RESOURCE_NOT_FOUND"})
+
+
+@router.put("/events/{event_id}/meetings/{meeting_id}", status_code=status.HTTP_204_NO_CONTENT)
+def attach_meeting_to_location_event(
+    event_id: UUID,
+    meeting_id: UUID,
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[LocationRepository | None, Depends(get_location_repository)],
+) -> None:
+    try:
+        require_repository(repository).attach_meeting_to_event(
+            account.user_id, str(event_id), str(meeting_id)
+        )
+    except Exception as exc:
+        raise translate_location_error(exc) from exc
+
+
+@router.delete("/events/{event_id}/meetings/{meeting_id}", status_code=status.HTTP_204_NO_CONTENT)
+def detach_meeting_from_location_event(
+    event_id: UUID,
+    meeting_id: UUID,
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[LocationRepository | None, Depends(get_location_repository)],
+) -> None:
+    if not require_repository(repository).detach_meeting_from_event(
+        account.user_id, str(event_id), str(meeting_id)
+    ):
+        raise HTTPException(status_code=404, detail={"code": "LOCATION_RESOURCE_NOT_FOUND"})
+
+
+@router.get("/events/{event_id}/briefing")
+def get_location_event_briefing(
+    event_id: UUID,
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[LocationRepository | None, Depends(get_location_repository)],
+) -> dict:
+    try:
+        return require_repository(repository).event_briefing(account.user_id, str(event_id))
+    except Exception as exc:
+        raise translate_location_error(exc) from exc
