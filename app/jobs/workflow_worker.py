@@ -55,7 +55,11 @@ def _pinned_webhook_destination(url: str, address: str) -> tuple[str, str, str]:
     host_header = f"[{host_ascii}]" if ":" in host_ascii else host_ascii
     if port is not None:
         host_header = f"{host_header}:{port}"
-    pinned_url = urlsplit(url)._replace(netloc=pinned_netloc, path=parsed.path or "/", fragment="").geturl()
+    pinned_url = parsed._replace(
+        netloc=pinned_netloc,
+        path=parsed.path or "/",
+        fragment="",
+    ).geturl()
     return pinned_url, host_header, host_ascii
 
 
