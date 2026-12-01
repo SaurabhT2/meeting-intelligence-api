@@ -102,7 +102,6 @@ def create_upload_session(
     storage: SupabaseStorage | None = storage_dependency,
     idempotency_key: Annotated[str | None, idempotency_key_header] = None,
 ) -> UploadSession:
-    require_feature_enabled("shared_gpu_transcription")
     if payload.source == TranscriptionSource.ANDROID_OFFLINE:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
@@ -111,6 +110,7 @@ def create_upload_session(
                 "message": "Android offline transcripts sync as transcript data, not audio jobs.",
             },
         )
+    require_feature_enabled("shared_gpu_transcription")
     durable_repository = require_repository(repository)
     private_storage = require_storage(storage)
     if not isinstance(durable_repository, SupabaseJobRepository):
@@ -218,7 +218,6 @@ def create_transcription(
     repository: JobRepository | None = repository_dependency,
     idempotency_key: Annotated[str | None, idempotency_key_header] = None,
 ) -> TranscriptionJob:
-    require_feature_enabled("shared_gpu_transcription")
     if payload.source == TranscriptionSource.ANDROID_OFFLINE:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
@@ -230,6 +229,7 @@ def create_transcription(
                 ),
             },
         )
+    require_feature_enabled("shared_gpu_transcription")
     return require_repository(repository).create(
         account.user_id,
         payload,
