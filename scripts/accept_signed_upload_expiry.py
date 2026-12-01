@@ -120,7 +120,8 @@ def main() -> int:
             print("PASS: fresh signed-upload token accepted for its intended object.")
             print("NOTE: post-expiry HTTP rejection requires a separate two-hour soak.")
         finally:
-            cleanup = client.delete(
+            cleanup = client.request(
+                "DELETE",
                 f"/storage/v1/object/{quote(bucket, safe='')}",
                 json={"prefixes": [object_path, wrong_path]},
             )
