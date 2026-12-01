@@ -178,11 +178,14 @@ def detect_decision_conflict(first_text: str, second_text: str) -> dict[str, Any
 
     if conflict_type is None:
         return None
+    # Only keys that exist as memory_decision_conflicts columns may be returned: both the
+    # ingestion path and the on-demand scan insert these dicts directly. Shared terms are kept
+    # as readable evidence inside ``reasons`` instead of a separate (non-existent) column.
+    reasons.append("Shared subject terms: " + ", ".join(sorted(shared)[:20]) + ".")
     return {
         "conflict_type": conflict_type,
         "similarity": round(containment, 3),
         "reasons": reasons,
-        "shared_terms": sorted(shared)[:20],
     }
 
 

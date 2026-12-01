@@ -141,7 +141,7 @@ Web changes are committed to the feature branch, but the GitHub Web workflow job
 
 ## Phase 4 partial-feature closure (2026-11-30)
 
-Migration `20261130120000_p4_partial_feature_closure.sql` (source only, not applied) and API additions under `/api/v1/memory`:
+Migration `20261130120000_p4_partial_feature_closure.sql` (verified in a local Postgres harness; not yet applied to a Supabase project) and API additions under `/api/v1/memory`:
 
 | Feature | Endpoints |
 | --- | --- |
@@ -159,4 +159,17 @@ Design notes and limits:
 - Re-detection never overwrites a user's confirm/dismiss review. Escalations are keyed by trigger and subject, so a dismissed suggestion is not regenerated, and an existing suggestion's severity is not refreshed.
 - Escalations are drafts only. No message is sent externally.
 - Full-memory export and deletion include the new tables. The 365-day retention job does not yet purge priorities or escalations (conflicts cascade from decisions).
-- Still open: applying the migration, Web UI, real-data quality evaluation.
+- Still open: applying the migration to a Supabase project, Web UI, real-data quality evaluation, a retention decision for priorities and escalations (see below).
+
+### Local database verification (2026-12-01)
+
+The full 62-migration chain was applied in order to Postgres 16 with pgvector, a small Supabase compatibility shim (`auth`, `storage`, `vault`, roles, stub `pg_cron`/`pg_net`/`supabase_vault`) and PostgREST 12.2.3, and the real FastAPI app and repository classes were driven against it. Harness: `tests/acceptance/phase4_partial_closure/` (see its README). Result: 37 SQL-level checks (RLS isolation between two users, write lockdown for `authenticated` and `anon`, composite-FK cross-tenant protection, priority lifecycle, cascades) and 33 API end-to-end checks passed.
+
+It found and fixed two defects that the unit tests could not see, because their in-memory fakes do not enforce the schema:
+
+1. **Conflict detection never persisted.** `detect_decision_conflict` returned a `shared_terms` key that is not a column, so PostgREST rejected every insert with PGRST204. The ingestion path logs and swallows that error, so conflicts would silently never have been stored. Shared terms are now part of `reasons`, and a regression test pins the candidate keys to the table columns.
+2. **A stale priority update hung instead of returning 409.** The RPC raised SQLSTATE `40001`, which PostgREST 12.2.3 treats as retryable, so the request ran until the client timed out. The RPC now raises `PT409` (HTTP 409 immediately); the repository still accepts `40001`.
+
+Not verified: a real Supabase project (this was a shimmed local stack, so Supabase-specific behaviour such as the hosted PostgREST version, the real `auth` schema and the Supabase pooler is untested), real meeting data, detection quality, and any Web UI. The same `40001` pattern exists in four earlier migrations (decision revision conflicts in `20261129092128`, `20261129093249` and `20261129095046`); they were not changed and should be checked against the hosted PostgREST.
+
+Retention: the 365-day job removes decisions, so conflicts are removed with them (verified by cascade). It does not purge `memory_escalations` (their `subject_id` is not a foreign key, so they can outlive a purged decision) or `memory_priorities` (user-authored goals, not meeting-derived; whether they should expire is a policy decision).

@@ -149,11 +149,15 @@ def test_create_priority_uses_atomic_rpc_with_owner() -> None:
 
 @pytest.mark.parametrize(
     ("code", "expected"),
-    [("40001", PriorityStatusConflict), ("22023", InvalidPriorityTransition)],
+    [
+        ("PT409", PriorityStatusConflict),
+        ("40001", PriorityStatusConflict),
+        ("22023", InvalidPriorityTransition),
+    ],
 )
 def test_priority_transition_maps_database_errors(code, expected) -> None:
     def handler(request: httpx.Request) -> httpx.Response:
-        return httpx.Response(409 if code == "40001" else 400, json={"code": code})
+        return httpx.Response(409 if code in ("PT409", "40001") else 400, json={"code": code})
 
     repository, client = make_insights(handler)
     try:

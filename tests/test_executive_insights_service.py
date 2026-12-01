@@ -420,3 +420,29 @@ def test_priority_transition_rules(current, target, allowed) -> None:
 def test_priority_terminal_states_have_no_exits() -> None:
     assert PRIORITY_TRANSITIONS["achieved"] == frozenset()
     assert PRIORITY_TRANSITIONS["dropped"] == frozenset()
+
+
+# Columns of public.memory_decision_conflicts that a detected candidate may populate. Candidates
+# are inserted as-is, so an extra key (for example "shared_terms") makes PostgREST reject the row
+# with PGRST204 even though in-memory test doubles accept it.
+CONFLICT_CANDIDATE_COLUMNS = {
+    "decision_a_id",
+    "decision_b_id",
+    "conflict_type",
+    "similarity",
+    "reasons",
+}
+
+
+def test_conflict_candidates_only_contain_table_columns() -> None:
+    first = "00000000-0000-0000-0000-0000000000a1"
+    second = "00000000-0000-0000-0000-0000000000a2"
+    decisions = [
+        {"id": first, "status": "accepted", "decision_text": "Approve the Phoenix launch for Q1"},
+        {"id": second, "status": "proposed", "decision_text": "Reject the Phoenix launch for Q1"},
+    ]
+    candidates = find_decision_conflicts(decisions, decisions)
+    assert candidates
+    for candidate in candidates:
+        assert set(candidate) <= CONFLICT_CANDIDATE_COLUMNS
+        assert any("Shared subject terms" in reason for reason in candidate["reasons"])

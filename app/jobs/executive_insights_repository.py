@@ -193,7 +193,7 @@ class ExecutiveInsightsRepository:
             )
         except httpx.HTTPStatusError as exc:
             code = _postgrest_code(exc)
-            if code == "40001":
+            if code in ("PT409", "40001"):
                 raise PriorityStatusConflict from exc
             if code == "22023":
                 raise InvalidPriorityTransition from exc

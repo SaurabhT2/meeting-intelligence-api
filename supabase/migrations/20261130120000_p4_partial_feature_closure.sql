@@ -115,7 +115,9 @@ begin
         return null;
     end if;
     if v_priority.status <> p_expected_status then
-        raise exception 'Priority status changed' using errcode = '40001';
+        -- PT409 makes PostgREST answer HTTP 409 immediately. SQLSTATE 40001 is treated as a
+        -- retryable serialization failure, so the request hangs instead of failing.
+        raise exception 'Priority status changed' using errcode = 'PT409';
     end if;
     v_allowed := case v_priority.status
         when 'proposed' then p_to_status in ('active', 'dropped')
