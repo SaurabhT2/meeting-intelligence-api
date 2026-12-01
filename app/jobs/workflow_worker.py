@@ -70,7 +70,11 @@ class WorkflowWorker:
     ) -> None:
         self.repository = repository
         self.worker_id = worker_id
-        self.client = client or httpx.Client(timeout=12.0, follow_redirects=False)
+        self.client = client or httpx.Client(
+            timeout=12.0,
+            follow_redirects=False,
+            trust_env=False,
+        )
 
     def process_action(self) -> bool:
         claimed = self.repository.claim_action(self.worker_id)
