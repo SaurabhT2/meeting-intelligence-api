@@ -68,8 +68,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - name: Check out public Web application
-        run: git clone --depth 1 --branch feature/phase6-location-intelligence https://github.com/SaurabhT2/whisper-platform-web.git web
+      - name: Check out Web application
+        run: git clone --depth 1 --branch main https://github.com/SaurabhT2/meeting-intelligence-web.git web
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
@@ -77,7 +77,7 @@ jobs:
       - name: Install Web dependencies
         run: npm install --prefix web
       - name: Install Chromium
-        run: npx --prefix web playwright install --with-deps chromium
+        run: npx --prefix web playwright install chromium
       - name: Run browser functional acceptance
         run: npm --prefix web run test:e2e
 
