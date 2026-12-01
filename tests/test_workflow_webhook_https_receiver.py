@@ -45,9 +45,7 @@ class ReceiverRepository:
             "secret": "local-https-receiver-test-secret",
         }
 
-    def complete_webhook_delivery(
-        self, delivery_id: str, worker_id: str, status_code: int
-    ) -> None:
+    def complete_webhook_delivery(self, delivery_id: str, worker_id: str, status_code: int) -> None:
         self.completed.append((delivery_id, worker_id, status_code))
 
     def fail_webhook_delivery(
