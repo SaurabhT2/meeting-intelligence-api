@@ -46,7 +46,15 @@ def test_feature_flags_require_explicit_cloud_enablement_and_assistant_owner(mon
 
 
 def test_feature_flags_default_to_disabled(monkeypatch):
-    monkeypatch.setattr(v1, "get_settings", lambda: Settings())
+    for name in (
+        "FEATURE_LIVE_TRANSCRIPTION_ENABLED",
+        "FEATURE_SHARED_GPU_TRANSCRIPTION_ENABLED",
+        "FEATURE_MEETING_NOTES_ENABLED",
+        "FEATURE_MEETING_ASSISTANT_ENABLED",
+        "FEATURE_CLOUD_INFERENCE_ENABLED",
+    ):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr(v1, "get_settings", lambda: Settings(_env_file=None))
 
     response = v1.feature_flags()
 
