@@ -1,6 +1,6 @@
 # Meeting Intelligence — Phase 0 data-flow and privacy map
 
-**Review date:** 30 November 2026  
+**Review date:** 1 December 2026  
 **Scope:** Android, Web, iOS, API, local GPU worker, Supabase Auth, Postgres and Storage.  
 **Status:** Implementation-informed map; items marked unverified are not release claims.
 
@@ -47,11 +47,11 @@
 | P0-02 | Live capture → chunk upload → worker → live text → final transcript | Automated end-to-end test using the test-data project |
 | P0-03 | Two-user owner isolation and signed upload negative cases | Real Postgres/Auth test with two distinct users; wrong-owner and expired-token tests |
 | P0-06 | Production API endpoint | Explicit non-preview API host and successful Android/Web/iOS configuration checks |
-| P0-11 | Web and iOS integration | Branch-matched builds and API contract tests |
+| P0-11 | Web and iOS integration | Web main CI 46660065873 passed lint/typecheck/build/Playwright; iOS main CI 46691570760 passed Xcode build. Authenticated API integration and physical-device acceptance remain |
 | P0-14 | UI privacy copy | Verify every mode's consent and disclosure text against this matrix |
 | P0-19 | Live-chunk retention | Owner-approved retention window; enable only after approval; verify completed-session deletion, orphan sweep, retries and object-not-found behavior |
 | P0-16 | Cloud model and product direction | Owner decision recorded before any cloud routing or hosting changes |
 
 ## Source notes
 
-This map reflects the current Android/iOS READMEs, API worker configuration and repository code reviewed on 30 November 2026, plus the live-session/chunk schema and Storage policy inspection in the existing Whisper test-data Supabase project. Where implementation or runtime evidence was not available, the status is explicitly marked unverified.
+This map was refreshed on 1 December 2026 against the Android/iOS READMEs, API worker configuration, repository code, live-session/chunk schema and Storage policy inspection in the existing Whisper test-data Supabase project. Web main CI run 46660065873 and iOS main CI run 46691570760 provide build/test evidence only; they do not establish physical-device, production-runtime or full cross-client acceptance. Where implementation or runtime evidence was not available, the status is explicitly marked unverified.
