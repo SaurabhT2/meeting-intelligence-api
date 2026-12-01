@@ -26,9 +26,10 @@
 ## Retention and deletion status
 
 - The live-chunk Storage bucket is private, but privacy is not the same as deletion.
-- P0-19 now has an opt-in server-side cleanup worker. It targets closed sessions whose chunks are all terminal and orphan objects older than their configured age. It is disabled by default; no objects have been deleted by this code.
-- The proposed default windows are 24 hours for closed sessions and 24 hours for orphans, but the feature remains disabled until the owner approves the policy. The current schema does not link a live session to the final full-transcript record, so the current eligibility gate is closed session + terminal chunks + grace window, not an explicit final-transcript foreign key.
-- Do not promise immediate live-audio deletion or a fixed retention duration until the owner approves the policy and a real Storage cleanup pass is verified.
+- P0-19 now has a final-transcript marker schema: `live_sessions.final_transcript_id` is owner-validated against the final transcript, and `final_transcript_marked_at` records when the marker was set. The service-role-only `mark_live_session_final_transcript` RPC is present in the hosted schema.
+- The opt-in cleanup worker now requires a closed session, a non-null final-transcript ID and marker timestamp older than the configured retention cutoff, and all chunks in a terminal state before deleting that session's chunk objects. Orphan objects are considered separately after their configured age and only when no chunk record exists.
+- The marker RPC is not yet wired into final-transcript completion, and cleanup remains disabled by default. The schema and worker gate therefore do not establish that the end-to-end retention lifecycle is active. No objects have been deleted by this code.
+- The configured default windows are 24 hours for closed sessions and 24 hours for orphans. Do not promise immediate live-audio deletion or a fixed effective retention duration until the marker producer is wired, the owner approves the policy, and a real Storage cleanup pass is verified.
 - Meeting deletion/cascade behavior must be validated separately; this document does not claim that every derived object is currently removed.
 
 ## Required release disclosures
