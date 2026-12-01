@@ -3,7 +3,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
-from app.api.dependencies import get_current_account
+from app.api.dependencies import get_current_account, require_feature_enabled
 from app.api.library import get_library_repository, require_library
 from app.api.transcriptions import get_job_repository, require_repository
 from app.core.config import get_settings
@@ -116,6 +116,7 @@ def _executive_memory_evidence(
 
 
 def get_qa_service() -> MeetingQAService:
+    require_feature_enabled("meeting_assistant")
     settings = get_settings()
     if not settings.meeting_notes_base_url:
         raise HTTPException(
@@ -303,17 +304,22 @@ def delete_assistant_answer(
 @router.get("/capabilities")
 def assistant_capabilities() -> dict:
     settings = get_settings()
+    enabled = (
+        settings.feature_meeting_assistant_enabled
+        and bool(settings.meeting_notes_base_url)
+        and bool(settings.meeting_assistant_owner_id)
+    )
     return {
-        "per_meeting_qa": True,
-        "cross_meeting_qa": True,
-        "evidence_citations": True,
-        "audio_timestamp_navigation": True,
-        "abstention": True,
-        "reports_from_selected_meetings": True,
-        "semantic_vector_retrieval": True,
-        "hybrid_lexical_vector_retrieval": True,
+        "per_meeting_qa": enabled,
+        "cross_meeting_qa": enabled,
+        "evidence_citations": enabled,
+        "audio_timestamp_navigation": enabled,
+        "abstention": enabled,
+        "reports_from_selected_meetings": enabled,
+        "semantic_vector_retrieval": enabled,
+        "hybrid_lexical_vector_retrieval": enabled,
         "multilingual_vector_retrieval": False,
-        "assistant_job_queue": True,
+        "assistant_job_queue": enabled,
         "local_inference_worker_required": True,
         "retrieval_candidate_meeting_limit": 20,
         "saved_answers": True,
