@@ -135,7 +135,12 @@ def test_worker_delivers_signed_webhook_over_verified_https_and_receiver_dedupli
     )
     repository = ReceiverRepository(claims=2)
     repository.target_url = target_url
-    client = httpx.Client(verify=str(cert_path), follow_redirects=False, timeout=5.0)
+    tls_client_context = ssl.create_default_context(cafile=str(cert_path))
+    client = httpx.Client(
+        verify=tls_client_context,
+        follow_redirects=False,
+        timeout=5.0,
+    )
     worker = WorkflowWorker(repository, "https-receiver-acceptance", client=client)
 
     try:
@@ -200,7 +205,7 @@ def test_webhook_failure_classifies_retry_and_does_not_follow_redirects(
     monkeypatch.setattr(
         worker_module,
         "_validate_webhook_target",
-        lambda url: None,
+        lambda url: ("8.8.8.8",),
     )
     repository = ReceiverRepository(claims=1)
     repository.target_url = "https://receiver.example.test/hook"
