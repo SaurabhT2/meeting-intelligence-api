@@ -1,0 +1,405 @@
+from datetime import date
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+
+from app.api.dependencies import get_current_account
+from app.core.config import get_settings
+from app.jobs.library_repository import LibraryRepository
+from app.schemas.account import AuthenticatedAccount
+from app.schemas.library import (
+    ActionItem,
+    ActionItemCreate,
+    ActionItemUpdate,
+    FolderAssignmentUpdate,
+    FolderCreate,
+    HumanNote,
+    HumanNoteCreate,
+    MeetingAudioDownload,
+    MeetingFolder,
+    MeetingIntelligencePreferences,
+    MeetingIntelligencePreferencesUpdate,
+    MeetingMark,
+    MeetingMarkCreate,
+    MeetingSearchResult,
+    MeetingTag,
+    TagCreate,
+    TranscriptUpdate,
+    TranscriptUpdateResponse,
+)
+from app.storage.supabase import SupabaseStorage
+
+router = APIRouter(tags=["library"])
+
+
+def get_library_repository() -> LibraryRepository | None:
+    settings = get_settings()
+    if (
+        settings.job_store_backend == "supabase"
+        and settings.supabase_url
+        and settings.supabase_service_role_key
+    ):
+        return LibraryRepository(settings.supabase_url, settings.supabase_service_role_key)
+    return None
+
+
+library_dependency = get_library_repository
+
+
+def require_library(repository: LibraryRepository | None) -> LibraryRepository:
+    if repository is None:
+        raise HTTPException(status_code=503, detail={"code": "LIBRARY_STORE_REQUIRED"})
+    return repository
+
+
+@router.get("/preferences", response_model=MeetingIntelligencePreferences)
+def get_meeting_intelligence_preferences(
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[LibraryRepository | None, Depends(library_dependency)],
+) -> MeetingIntelligencePreferences:
+    row = require_library(repository).get_preferences(account.user_id)
+    return MeetingIntelligencePreferences(**row)
+
+
+@router.patch("/preferences", response_model=MeetingIntelligencePreferences)
+def update_meeting_intelligence_preferences(
+    payload: MeetingIntelligencePreferencesUpdate,
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[LibraryRepository | None, Depends(library_dependency)],
+) -> MeetingIntelligencePreferences:
+    row = require_library(repository).update_preferences(
+        account.user_id,
+        payload.auto_generate_notes,
+        str(payload.default_template_id) if payload.default_template_id else None,
+    )
+    return MeetingIntelligencePreferences(**row)
+
+
+@router.get("/folders", response_model=list[MeetingFolder])
+def list_folders(
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[LibraryRepository | None, Depends(library_dependency)],
+) -> list[MeetingFolder]:
+    rows = require_library(repository).list_folders(account.user_id)
+    return [MeetingFolder(**row) for row in rows]
+
+
+@router.post("/folders", response_model=MeetingFolder, status_code=status.HTTP_201_CREATED)
+def create_folder(
+    payload: FolderCreate,
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[LibraryRepository | None, Depends(library_dependency)],
+) -> MeetingFolder:
+    row = require_library(repository).create_folder(account.user_id, payload.name)
+    return MeetingFolder(**row)
+
+
+@router.delete("/folders/{folder_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_folder(
+    folder_id: UUID,
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[LibraryRepository | None, Depends(library_dependency)],
+) -> None:
+    if not require_library(repository).delete_folder(account.user_id, str(folder_id)):
+        raise HTTPException(status_code=404, detail={"code": "MEETING_FOLDER_NOT_FOUND"})
+
+
+@router.get("/meetings/{meeting_id}/folder")
+def get_meeting_folder(
+    meeting_id: UUID,
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[LibraryRepository | None, Depends(library_dependency)],
+) -> dict[str, str | None]:
+    folder_id = require_library(repository).get_meeting_folder(account.user_id, str(meeting_id))
+    return {"folder_id": folder_id}
+
+
+@router.put("/meetings/{meeting_id}/folder")
+def set_meeting_folder(
+    meeting_id: UUID,
+    payload: FolderAssignmentUpdate,
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[LibraryRepository | None, Depends(library_dependency)],
+) -> dict[str, str | None]:
+    changed = require_library(repository).set_meeting_folder(
+        account.user_id,
+        str(meeting_id),
+        str(payload.folder_id) if payload.folder_id else None,
+    )
+    if payload.folder_id and not changed:
+        raise HTTPException(status_code=404, detail={"code": "MEETING_FOLDER_NOT_FOUND"})
+    return {"folder_id": str(payload.folder_id) if payload.folder_id else None}
+
+
+@router.get("/tags", response_model=list[MeetingTag])
+def list_tags(
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[LibraryRepository | None, Depends(library_dependency)],
+) -> list[MeetingTag]:
+    rows = require_library(repository).list_tags(account.user_id)
+    return [MeetingTag(**row) for row in rows]
+
+
+@router.post("/tags", response_model=MeetingTag, status_code=status.HTTP_201_CREATED)
+def create_tag(
+    payload: TagCreate,
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[LibraryRepository | None, Depends(library_dependency)],
+) -> MeetingTag:
+    row = require_library(repository).create_tag(account.user_id, payload.name, payload.color)
+    return MeetingTag(**row)
+
+
+@router.delete("/tags/{tag_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_tag(
+    tag_id: UUID,
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[LibraryRepository | None, Depends(library_dependency)],
+) -> None:
+    if not require_library(repository).delete_tag(account.user_id, str(tag_id)):
+        raise HTTPException(status_code=404, detail={"code": "MEETING_TAG_NOT_FOUND"})
+
+
+@router.get("/meetings/{meeting_id}/tags", response_model=list[MeetingTag])
+def list_meeting_tags(
+    meeting_id: UUID,
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[LibraryRepository | None, Depends(library_dependency)],
+) -> list[MeetingTag]:
+    rows = require_library(repository).list_meeting_tags(account.user_id, str(meeting_id))
+    return [MeetingTag(**row["tag"]) for row in rows if row.get("tag")]
+
+
+@router.post("/meetings/{meeting_id}/tags/{tag_id}", status_code=status.HTTP_204_NO_CONTENT)
+def assign_meeting_tag(
+    meeting_id: UUID,
+    tag_id: UUID,
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[LibraryRepository | None, Depends(library_dependency)],
+) -> None:
+    require_library(repository).assign_tag(account.user_id, str(meeting_id), str(tag_id))
+
+
+@router.delete("/meetings/{meeting_id}/tags/{tag_id}", status_code=status.HTTP_204_NO_CONTENT)
+def unassign_meeting_tag(
+    meeting_id: UUID,
+    tag_id: UUID,
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[LibraryRepository | None, Depends(library_dependency)],
+) -> None:
+    require_library(repository).unassign_tag(account.user_id, str(meeting_id), str(tag_id))
+
+
+@router.patch(
+    "/meetings/{meeting_id}/transcript",
+    response_model=TranscriptUpdateResponse,
+)
+def update_meeting_transcript(
+    meeting_id: UUID,
+    payload: TranscriptUpdate,
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[LibraryRepository | None, Depends(library_dependency)],
+) -> TranscriptUpdateResponse:
+    row = require_library(repository).update_transcript(
+        account.user_id, str(meeting_id), payload.content
+    )
+    if row is None:
+        raise HTTPException(status_code=404, detail={"code": "MEETING_TRANSCRIPT_NOT_FOUND"})
+    return TranscriptUpdateResponse(
+        transcript_id=row["id"],
+        updated_at=row["updated_at"],
+    )
+
+
+@router.get("/search", response_model=list[MeetingSearchResult])
+def search_meetings(
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[LibraryRepository | None, Depends(library_dependency)],
+    query: str = Query(min_length=2, max_length=200),
+    limit: int = Query(default=50, ge=1, le=100),
+    from_date: date | None = None,
+    to_date: date | None = None,
+    meeting_id: UUID | None = None,
+    speaker_id: str | None = Query(default=None, min_length=1, max_length=120),
+) -> list[MeetingSearchResult]:
+    if from_date and to_date and from_date > to_date:
+        raise HTTPException(status_code=422, detail={"code": "INVALID_DATE_RANGE"})
+    rows = require_library(repository).search(
+        account.user_id,
+        query,
+        limit,
+        from_date.isoformat() if from_date else None,
+        to_date.isoformat() if to_date else None,
+        str(meeting_id) if meeting_id else None,
+        speaker_id,
+    )
+    return [MeetingSearchResult(**row) for row in rows]
+
+
+@router.get(
+    "/meetings/{meeting_id}/audio",
+    response_model=MeetingAudioDownload,
+)
+def get_meeting_audio_download(
+    meeting_id: UUID,
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[LibraryRepository | None, Depends(library_dependency)],
+) -> MeetingAudioDownload:
+    library = require_library(repository)
+    object_path = library.get_audio_object_path(account.user_id, str(meeting_id))
+    if not object_path:
+        raise HTTPException(status_code=404, detail={"code": "MEETING_AUDIO_NOT_FOUND"})
+    settings = get_settings()
+    storage = SupabaseStorage(
+        settings.supabase_url,
+        settings.supabase_service_role_key,
+        settings.audio_storage_bucket,
+    )
+    try:
+        result = storage.create_signed_download_url(object_path, expires_in_seconds=900)
+    finally:
+        storage.close()
+    return MeetingAudioDownload(
+        url=result["signed_url"],
+        expires_in_seconds=result["expires_in_seconds"],
+    )
+
+
+@router.get("/meetings/{meeting_id}/marks", response_model=list[MeetingMark])
+def list_meeting_marks(
+    meeting_id: UUID,
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[LibraryRepository | None, Depends(library_dependency)],
+) -> list[MeetingMark]:
+    rows = require_library(repository).list_marks(account.user_id, str(meeting_id))
+    return [MeetingMark(**row) for row in rows]
+
+
+@router.post(
+    "/meetings/{meeting_id}/marks",
+    response_model=MeetingMark,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_meeting_mark(
+    meeting_id: UUID,
+    payload: MeetingMarkCreate,
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[LibraryRepository | None, Depends(library_dependency)],
+) -> MeetingMark:
+    row = require_library(repository).create_mark(
+        account.user_id, str(meeting_id), payload.model_dump()
+    )
+    return MeetingMark(**row)
+
+
+@router.delete(
+    "/meetings/{meeting_id}/marks/{mark_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def delete_meeting_mark(
+    meeting_id: UUID,
+    mark_id: UUID,
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[LibraryRepository | None, Depends(library_dependency)],
+) -> None:
+    deleted = require_library(repository).delete_mark(
+        account.user_id, str(meeting_id), str(mark_id)
+    )
+    if not deleted:
+        raise HTTPException(status_code=404, detail={"code": "MEETING_MARK_NOT_FOUND"})
+
+
+@router.get("/meetings/{meeting_id}/human-notes", response_model=list[HumanNote])
+def list_human_notes(
+    meeting_id: UUID,
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[LibraryRepository | None, Depends(library_dependency)],
+) -> list[HumanNote]:
+    rows = require_library(repository).list_human_notes(account.user_id, str(meeting_id))
+    return [HumanNote(**row) for row in rows]
+
+
+@router.post(
+    "/meetings/{meeting_id}/human-notes",
+    response_model=HumanNote,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_human_note(
+    meeting_id: UUID,
+    payload: HumanNoteCreate,
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[LibraryRepository | None, Depends(library_dependency)],
+) -> HumanNote:
+    row = require_library(repository).create_human_note(
+        account.user_id, str(meeting_id), payload.model_dump()
+    )
+    return HumanNote(**row)
+
+
+@router.delete(
+    "/meetings/{meeting_id}/human-notes/{note_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def delete_human_note(
+    meeting_id: UUID,
+    note_id: UUID,
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[LibraryRepository | None, Depends(library_dependency)],
+) -> None:
+    deleted = require_library(repository).delete_human_note(
+        account.user_id, str(meeting_id), str(note_id)
+    )
+    if not deleted:
+        raise HTTPException(status_code=404, detail={"code": "HUMAN_NOTE_NOT_FOUND"})
+
+
+@router.get("/actions", response_model=list[ActionItem])
+def list_actions(
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[LibraryRepository | None, Depends(library_dependency)],
+    status_filter: str | None = Query(
+        default=None, alias="status", pattern="^(open|done|dropped)$"
+    ),
+) -> list[ActionItem]:
+    rows = require_library(repository).list_actions(account.user_id, status_filter)
+    return [ActionItem(**row) for row in rows]
+
+
+@router.post("/actions", response_model=ActionItem, status_code=status.HTTP_201_CREATED)
+def create_action(
+    payload: ActionItemCreate,
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[LibraryRepository | None, Depends(library_dependency)],
+) -> ActionItem:
+    row = require_library(repository).create_action(
+        account.user_id, payload.model_dump(mode="json")
+    )
+    return ActionItem(**row)
+
+
+@router.patch("/actions/{action_id}", response_model=ActionItem)
+def update_action(
+    action_id: UUID,
+    payload: ActionItemUpdate,
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[LibraryRepository | None, Depends(library_dependency)],
+) -> ActionItem:
+    row = require_library(repository).update_action(
+        account.user_id,
+        str(action_id),
+        payload.model_dump(mode="json", exclude_unset=True),
+    )
+    if row is None:
+        raise HTTPException(status_code=404, detail={"code": "ACTION_ITEM_NOT_FOUND"})
+    return ActionItem(**row)
+
+
+@router.delete("/actions/{action_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_action(
+    action_id: UUID,
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[LibraryRepository | None, Depends(library_dependency)],
+) -> None:
+    if not require_library(repository).delete_action(account.user_id, str(action_id)):
+        raise HTTPException(status_code=404, detail={"code": "ACTION_ITEM_NOT_FOUND"})

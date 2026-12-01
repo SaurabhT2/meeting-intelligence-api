@@ -1,0 +1,153 @@
+import json
+
+import httpx
+
+from app.jobs.commitment_repository import CommitmentRepository
+
+
+def _repository(responder):
+    client = httpx.Client(
+        base_url="https://example.supabase.co/rest/v1",
+        transport=httpx.MockTransport(responder),
+    )
+    return CommitmentRepository("https://example.supabase.co", "service-role-test", client)
+
+
+def test_ingest_action_items_uses_existing_action_items_table_and_owner_scoped_rpc():
+    calls = []
+
+    def responder(request):
+        calls.append(request)
+        return httpx.Response(
+            200,
+            json={"created": True, "action_item": {"id": "action-1"}},
+            request=request,
+        )
+
+    repository = _repository(responder)
+    result = repository.ingest_action_items(
+        owner_id="owner-1",
+        meeting_id="meeting-1",
+        transcript_id="transcript-1",
+        artifact_id="artifact-1",
+        notes={
+            "action_items": [
+                {
+                    "text": "Send the revised proposal",
+                    "owner": "Alex",
+                    "due_date": "2026-12-05",
+                    "start_seconds": 12.5,
+                }
+            ]
+        },
+    )
+
+    assert result == {"action_items_considered": 1, "commitments_created": 1}
+    assert len(calls) == 1
+    assert calls[0].url.path.endswith("/rpc/ingest_action_item_commitment")
+    payload = json.loads(calls[0].content)
+    assert payload["p_owner_id"] == "owner-1"
+    assert payload["p_meeting_id"] == "meeting-1"
+    assert payload["p_due_date"] == "2026-12-05"
+    assert payload["p_assignee"] == "Alex"
+    assert payload["p_evidence_start_seconds"] == 12.5
+    assert len(payload["p_source_key"]) == 64
+
+
+def test_ingest_action_items_counts_existing_source_key_as_duplicate():
+    calls = []
+
+    def responder(request):
+        calls.append(request)
+        return httpx.Response(
+            200,
+            json={"created": False, "action_item": {"id": "action-1"}},
+            request=request,
+        )
+
+    repository = _repository(responder)
+    result = repository.ingest_action_items(
+        owner_id="owner-1",
+        meeting_id="meeting-1",
+        transcript_id=None,
+        artifact_id=None,
+        notes={"action_items": [{"text": "Prepare the weekly report"}]},
+    )
+
+    assert result == {"action_items_considered": 1, "commitments_created": 0}
+    assert len(calls) == 1
+
+
+def test_carry_forward_preserves_due_date_unless_explicitly_changed():
+    captured = {}
+
+    def responder(request):
+        captured["url"] = str(request.url)
+        captured["payload"] = json.loads(request.content)
+        return httpx.Response(
+            200,
+            json={"id": "action-2", "owner_id": "owner-1", "due_date": "2026-12-05"},
+            request=request,
+        )
+
+    repository = _repository(responder)
+    result = repository.carry_forward(
+        owner_id="owner-1",
+        commitment_id="action-1",
+        meeting_id="meeting-2",
+        due_date=None,
+        update_due_date=False,
+    )
+
+    assert result["id"] == "action-2"
+    assert captured["url"].endswith("/rpc/carry_forward_action_item_commitment")
+    assert captured["payload"]["p_owner_id"] == "owner-1"
+    assert captured["payload"]["p_action_item_id"] == "action-1"
+    assert captured["payload"]["p_to_meeting_id"] == "meeting-2"
+    assert captured["payload"]["p_set_due_date"] is False
+
+
+def test_list_commitments_for_meeting_context_is_owner_scoped() -> None:
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(200, json=[])
+
+    repository = _repository(handler)
+    try:
+        result = repository.list_for_meetings(
+            "owner-a",
+            ["00000000-0000-0000-0000-000000000001"],
+            12,
+        )
+    finally:
+        repository._client.close()
+
+    assert result == []
+    assert requests[0].url.params["owner_id"] == "eq.owner-a"
+    assert requests[0].url.params["meeting_id"] == ("in.(00000000-0000-0000-0000-000000000001)")
+    assert requests[0].url.params["review_state"] == "eq.confirmed"
+
+
+def test_search_commitments_is_owner_scoped_and_only_returns_confirmed_open_items() -> None:
+    requests: list[httpx.Request] = []
+
+    def responder(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(200, json=[])
+
+    repository = _repository(responder)
+    try:
+        assert repository.search_commitments("owner-a", "proposal launch", 9) == []
+    finally:
+        repository._client.close()
+
+    assert len(requests) == 1
+    assert requests[0].url.path.endswith("/action_items")
+    assert requests[0].url.params["owner_id"] == "eq.owner-a"
+    assert requests[0].url.params["text"] == "ilike.*proposal launch*"
+    assert requests[0].url.params["review_state"] == "eq.confirmed"
+    assert requests[0].url.params["status"] == "eq.open"
+    assert requests[0].url.params["carried_to"] == "is.null"
+    assert requests[0].url.params["limit"] == "9"

@@ -1,0 +1,175 @@
+name: CI
+
+on:
+  push:
+    branches: [main, "feature/**"]
+  pull_request:
+    branches: [main, "feature/**"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: api-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    name: Quality and tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install project and development dependencies
+        run: python -m pip install -e ".[dev]"
+
+      - name: Ruff lint
+        run: ruff check .
+
+      - name: Ruff format
+        run: ruff format --check .
+
+      - name: Pytest
+        run: pytest
+
+      - name: Package Git-free Windows GPU worker
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/feature/m2-unified-local-agent' || github.ref == 'refs/heads/feature/phase3-conversational-intelligence' || github.ref == 'refs/heads/feature/phase4-5-executive-memory-agents')
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist/whisper-gpu-worker
+          cp -R app src pyproject.toml README.md dist/whisper-gpu-worker/
+          cp scripts/start-worker.ps1 dist/whisper-gpu-worker/Start-MeetingWorkspace.ps1
+          cp scripts/start-worker-wsl.sh scripts/ollama-wsl-relay.py dist/whisper-gpu-worker/
+          find dist/whisper-gpu-worker -type d -name '__pycache__' -prune -exec rm -rf {} +
+          find dist/whisper-gpu-worker -type f -name '*.pyc' -delete
+          cd dist/whisper-gpu-worker
+          zip -qr ../../meeting-workspace-local-agent.zip .
+
+      - name: Upload Git-free Windows GPU worker
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/feature/m2-unified-local-agent' || github.ref == 'refs/heads/feature/phase3-conversational-intelligence' || github.ref == 'refs/heads/feature/phase4-5-executive-memory-agents')
+        uses: actions/upload-artifact@v4
+        with:
+          name: meeting-workspace-local-agent
+          path: meeting-workspace-local-agent.zip
+          if-no-files-found: error
+          retention-days: 7
+
+
+  browser-acceptance:
+    name: Web browser functional acceptance
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out public Web application
+        run: git clone --depth 1 --branch feature/phase6-location-intelligence https://github.com/SaurabhT2/whisper-platform-web.git web
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Web dependencies
+        run: npm install --prefix web
+      - name: Install Chromium
+        run: npx --prefix web playwright install --with-deps chromium
+      - name: Run browser functional acceptance
+        run: npm --prefix web run test:e2e
+
+  supabase-location-acceptance:
+    name: Supabase local location acceptance (P6)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: 3.4.0
+      - name: Start local Supabase
+        run: supabase start
+      - name: Apply migrations and seed synthetic identities
+        run: supabase db reset
+      - name: Install PostgreSQL client
+        run: |
+          if ! command -v psql >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y postgresql-client
+          fi
+      - name: Run transactional Phase 6 location acceptance
+        run: psql "$SUPABASE_DB_URL" -X -v ON_ERROR_STOP=1 -v owner_id="$SUPABASE_TEST_OWNER_ID" -v other_owner_id="$SUPABASE_TEST_OTHER_OWNER_ID" -f tests/acceptance/phase6_location.sql
+        env:
+          SUPABASE_DB_URL: 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+          SUPABASE_TEST_OWNER_ID: '11111111-1111-4111-8111-111111111111'
+          SUPABASE_TEST_OTHER_OWNER_ID: '22222222-2222-4222-8222-222222222222'
+      - name: Run transactional Phase 6 venue and event acceptance
+        run: psql "$SUPABASE_DB_URL" -X -v ON_ERROR_STOP=1 -v owner_id="$SUPABASE_TEST_OWNER_ID" -v other_owner_id="$SUPABASE_TEST_OTHER_OWNER_ID" -f tests/acceptance/phase6_venues_events.sql
+        env:
+          SUPABASE_DB_URL: 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+          SUPABASE_TEST_OWNER_ID: '11111111-1111-4111-8111-111111111111'
+          SUPABASE_TEST_OTHER_OWNER_ID: '22222222-2222-4222-8222-222222222222'
+      - name: Stop local Supabase
+        if: always()
+        run: supabase stop --no-backup || true
+
+  supabase-phase0-security:
+    name: Supabase local Phase 0 security acceptance
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install Python acceptance dependency
+        run: python -m pip install "httpx>=0.27,<1.0"
+      - name: Set up Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: 3.4.0
+      - name: Validate migration version uniqueness
+        run: python scripts/acceptance/check_migration_versions.py
+      - name: Start local Supabase
+        run: supabase start
+      - name: Apply migrations and seed synthetic identities
+        run: supabase db reset
+      - name: Install PostgreSQL client
+        run: |
+          if ! command -v psql >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y postgresql-client
+          fi
+      - name: Provision private local audio bucket
+        run: |
+          eval "$(supabase status -o env)"
+          export API_URL SERVICE_ROLE_KEY SUPABASE_URL SUPABASE_SERVICE_ROLE_KEY SECRET_KEY
+          python scripts/provision_local_audio_bucket.py
+      - name: Run Phase 0 live-transcription security acceptance
+        run: psql "$SUPABASE_DB_URL" -X -v ON_ERROR_STOP=1 -v owner_id="$SUPABASE_TEST_OWNER_ID" -v other_owner_id="$SUPABASE_TEST_OTHER_OWNER_ID" -f tests/acceptance/phase0_live_transcription_security.sql
+        env:
+          SUPABASE_DB_URL: 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+          SUPABASE_TEST_OWNER_ID: '11111111-1111-4111-8111-111111111111'
+          SUPABASE_TEST_OTHER_OWNER_ID: '22222222-2222-4222-8222-222222222222'
+      - name: Verify signed upload URL contract
+        run: |
+          eval "$(supabase status -o env)"
+          SUPABASE_URL="${API_URL:-${SUPABASE_URL:-}}"
+          SUPABASE_SERVICE_ROLE_KEY="${SERVICE_ROLE_KEY:-${SUPABASE_SERVICE_ROLE_KEY:-${SECRET_KEY:-}}}"
+          export SUPABASE_URL SUPABASE_SERVICE_ROLE_KEY
+          python scripts/accept_signed_upload_expiry.py
+      - name: Run Phase 5 workflow control-plane acceptance
+        run: psql "$SUPABASE_DB_URL" -X -v ON_ERROR_STOP=1 -v owner_id="$SUPABASE_TEST_OWNER_ID" -v other_owner_id="$SUPABASE_TEST_OTHER_OWNER_ID" -f tests/acceptance/phase5_workflow_control_plane.sql
+        env:
+          SUPABASE_DB_URL: 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+          SUPABASE_TEST_OWNER_ID: '11111111-1111-4111-8111-111111111111'
+          SUPABASE_TEST_OTHER_OWNER_ID: '22222222-2222-4222-8222-222222222222'
+      - name: Stop local Supabase
+        if: always()
+        run: timeout 90s supabase stop --no-backup || true

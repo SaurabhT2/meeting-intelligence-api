@@ -1,0 +1,290 @@
+import json
+
+import httpx
+
+from app.services.meeting_qa import MeetingQAService, build_evidence, rank_evidence
+
+
+def test_build_evidence_preserves_segment_timestamps_and_meeting_identity():
+    evidence = build_evidence(
+        {
+            "meeting_id": "meeting-1",
+            "title": "Pilot planning",
+            "segments": [{"start": 12.5, "end": 18.0, "text": "We agreed to ship the pilot."}],
+            "transcript": "ignored when timestamped segments exist",
+        }
+    )
+    assert evidence == [
+        {
+            "evidence_id": "E1",
+            "meeting_id": "meeting-1",
+            "title": "Pilot planning",
+            "start_seconds": 12.5,
+            "end_seconds": 18.0,
+            "text": "We agreed to ship the pilot.",
+        }
+    ]
+
+
+def test_build_evidence_falls_back_to_bounded_transcript_chunks():
+    evidence = build_evidence(
+        {
+            "meeting_id": "meeting-2",
+            "title": "Discovery",
+            "segments": [],
+            "transcript": "A" * 2500,
+        }
+    )
+    assert len(evidence) == 3
+    assert [len(item["text"]) for item in evidence] == [1200, 1200, 100]
+
+
+def test_answer_accepts_only_exact_quotes_from_supplied_evidence():
+    evidence = [
+        {
+            "evidence_id": "E1",
+            "meeting_id": "meeting-1",
+            "title": "Pilot planning",
+            "start_seconds": 12.5,
+            "end_seconds": 18.0,
+            "text": "We agreed to ship the pilot by Friday.",
+        }
+    ]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        payload = json.loads(request.content)
+        assert payload["model"] == "qwen2.5:7b"
+        return httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {
+                        "message": {
+                            "content": json.dumps(
+                                {
+                                    "answer": "The team agreed to ship by Friday.",
+                                    "citations": [
+                                        {
+                                            "evidence_id": "E1",
+                                            "quote": "ship the pilot by Friday",
+                                        },
+                                        {
+                                            "evidence_id": "E99",
+                                            "quote": "invented evidence",
+                                        },
+                                    ],
+                                    "confidence": "high",
+                                }
+                            )
+                        }
+                    }
+                ]
+            },
+        )
+
+    client = httpx.Client(
+        base_url="http://local/v1",
+        transport=httpx.MockTransport(handler),
+    )
+    service = MeetingQAService("http://local/v1", "qwen2.5:7b", client=client)
+    result = service.answer("When is the pilot shipping?", evidence)
+
+    assert result["abstained"] is False
+    assert result["confidence"] == "high"
+    assert len(result["citations"]) == 1
+    assert result["citations"][0]["start_seconds"] == 12.5
+
+
+def test_answer_abstains_when_model_returns_no_valid_citations():
+    evidence = [
+        {
+            "evidence_id": "E1",
+            "meeting_id": "meeting-1",
+            "title": "Pilot planning",
+            "start_seconds": None,
+            "end_seconds": None,
+            "text": "The team discussed launch readiness.",
+        }
+    ]
+
+    def handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {
+                        "message": {
+                            "content": json.dumps(
+                                {
+                                    "answer": "The launch is next month.",
+                                    "citations": [],
+                                    "confidence": "high",
+                                }
+                            )
+                        }
+                    }
+                ]
+            },
+        )
+
+    client = httpx.Client(
+        base_url="http://local/v1",
+        transport=httpx.MockTransport(handler),
+    )
+    service = MeetingQAService("http://local/v1", "qwen2.5:7b", client=client)
+    result = service.answer("When is launch?", evidence)
+
+    assert result["abstained"] is True
+    assert result["citations"] == []
+    assert "couldn't verify" in result["answer"]
+
+
+def test_rank_evidence_prioritizes_relevant_late_transcript_segments():
+    evidence = [
+        {
+            "evidence_id": f"E{index}",
+            "meeting_id": "meeting-1",
+            "title": "Planning",
+            "start_seconds": float(index),
+            "end_seconds": float(index + 1),
+            "text": f"Unrelated discussion item {index}.",
+        }
+        for index in range(1, 200)
+    ]
+    evidence.append(
+        {
+            "evidence_id": "E200",
+            "meeting_id": "meeting-1",
+            "title": "Planning",
+            "start_seconds": 200.0,
+            "end_seconds": 204.0,
+            "text": "The launch date is Friday, 12 December.",
+        }
+    )
+
+    selected = rank_evidence("What is the launch date?", evidence, limit=5)
+
+    assert selected[0]["evidence_id"] == "E200"
+    assert len(selected) == 1
+
+
+def test_rank_evidence_returns_no_evidence_when_no_terms_match():
+    evidence = [
+        {"evidence_id": "E1", "text": "First segment"},
+        {"evidence_id": "E2", "text": "Second segment"},
+    ]
+
+    assert rank_evidence("What is the launch date?", evidence) == []
+    assert rank_evidence("and or to", evidence) == []
+
+
+def test_qa_prompt_caps_evidence_to_sixty_chunks():
+    import json
+
+    import httpx
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        payload = json.loads(request.content)
+        user_prompt = payload["messages"][1]["content"]
+        assert "[E59]" in user_prompt
+        assert "[E60]" not in user_prompt
+        response_content = json.dumps(
+            {
+                "answer": "Fact 0 is recorded.",
+                "citations": [{"evidence_id": "E0", "quote": "Fact 0"}],
+                "confidence": "high",
+            }
+        )
+        return httpx.Response(
+            200,
+            json={"choices": [{"message": {"content": response_content}}]},
+        )
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    service = MeetingQAService(
+        "http://ollama.local:11434/v1",
+        "qwen2.5:7b",
+        client=client,
+    )
+    evidence = [
+        {
+            "evidence_id": f"E{index}",
+            "meeting_id": "meeting-1",
+            "title": "Planning",
+            "start_seconds": float(index),
+            "end_seconds": float(index + 1),
+            "text": f"Fact {index}",
+        }
+        for index in range(70)
+    ]
+
+    result = service.answer("What is recorded?", evidence)
+
+    assert result["answer"] == "Fact 0 is recorded."
+    assert len(result["citations"]) == 1
+
+
+def test_executive_memory_evidence_keeps_source_and_evidence_identifiers() -> None:
+    from app.api.meeting_assistant import _executive_memory_evidence
+
+    results = {
+        "entities": [{"id": "entity-1", "entity_type": "account", "canonical_name": "Acme"}],
+        "aliases": [
+            {
+                "id": "alias-1",
+                "alias": "ACME",
+                "entity": {"canonical_name": "Acme", "entity_type": "account"},
+            }
+        ],
+        "observations": [
+            {
+                "id": "observation-1",
+                "source_meeting_id": "meeting-1",
+                "observation_type": "key_point",
+                "content": "Acme approved the pilot.",
+                "evidence_start_seconds": 12.5,
+            }
+        ],
+        "decisions": [
+            {
+                "id": "decision-1",
+                "source_meeting_id": "meeting-1",
+                "title": "Pilot",
+                "status": "accepted",
+                "decision_text": "Proceed with the pilot.",
+                "evidence_start_seconds": 20.0,
+            }
+        ],
+        "timeline": [
+            {
+                "id": "timeline-1",
+                "meeting_id": "meeting-1",
+                "summary": "Discussed the pilot.",
+            }
+        ],
+    }
+    commitments = [
+        {
+            "id": "commitment-1",
+            "meeting_id": "meeting-1",
+            "text": "Send the pilot plan.",
+            "due_date": "2026-12-05",
+            "evidence_start_seconds": 30.0,
+        }
+    ]
+
+    evidence = _executive_memory_evidence(results, commitments)
+
+    assert [item["evidence_id"] for item in evidence] == [
+        "P4-entity-entity-1",
+        "P4-alias-alias-1",
+        "P4-observation-observation-1",
+        "P4-decision-decision-1",
+        "P4-timeline-timeline-1",
+        "P4-commitment-commitment-1",
+    ]
+    assert evidence[2]["meeting_id"] == "meeting-1"
+    assert evidence[2]["start_seconds"] == 12.5
+    assert evidence[2]["source_type"] == "memory_observation"
+    assert evidence[3]["title"].endswith("accepted")
+    assert evidence[5]["title"].endswith("2026-12-05")

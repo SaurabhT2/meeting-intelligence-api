@@ -1,0 +1,440 @@
+import hashlib
+import json
+from typing import Any
+
+import httpx
+
+
+class WorkflowRepository:
+    """Owner-scoped workflow proposals and approval state backed by Supabase."""
+
+    def __init__(
+        self,
+        supabase_url: str,
+        service_role_key: str,
+        client: httpx.Client | None = None,
+    ) -> None:
+        if not supabase_url or not service_role_key:
+            raise ValueError("Supabase URL and service-role key are required.")
+        headers = {
+            "apikey": service_role_key,
+            "Authorization": f"Bearer {service_role_key}",
+            "Content-Type": "application/json",
+        }
+        self._client = client or httpx.Client(
+            base_url=f"{supabase_url.rstrip('/')}/rest/v1",
+            headers=headers,
+            timeout=30.0,
+        )
+        if client is not None:
+            self._client.headers.update(headers)
+
+    def _request(self, method: str, path: str, **kwargs: Any) -> Any:
+        response = self._client.request(method, path.lstrip("/"), **kwargs)
+        response.raise_for_status()
+        if not response.content:
+            return None
+        return response.json()
+
+    @staticmethod
+    def _rpc_row(result: Any) -> dict[str, Any]:
+        if isinstance(result, list):
+            result = result[0] if result else None
+        if not isinstance(result, dict):
+            raise RuntimeError("Workflow operation returned an invalid response.")
+        return result
+
+    def create_action(self, owner_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+        canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), default=str)
+        request_hash = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+        result = self._request(
+            "POST",
+            "/rpc/create_workflow_action",
+            json={
+                "p_owner_id": owner_id,
+                "p_workflow_type": payload["workflow_type"],
+                "p_trigger_type": payload["trigger_type"],
+                "p_action_type": payload["action_type"],
+                "p_destination": payload["destination"],
+                "p_payload": payload["payload"],
+                "p_evidence": payload["evidence"],
+                "p_source_meeting_id": payload.get("source_meeting_id"),
+                "p_source_commitment_id": payload.get("source_commitment_id"),
+                "p_source_decision_id": payload.get("source_decision_id"),
+                "p_idempotency_key": payload["idempotency_key"],
+                "p_request_hash": request_hash,
+            },
+        )
+        return self._rpc_row(result)
+
+    def list_actions(
+        self, owner_id: str, status: str | None = None, limit: int = 50
+    ) -> list[dict[str, Any]]:
+        params: dict[str, str] = {
+            "select": "*",
+            "owner_id": f"eq.{owner_id}",
+            "order": "created_at.desc",
+            "limit": str(min(max(limit, 1), 100)),
+        }
+        if status:
+            params["status"] = f"eq.{status}"
+        return self._request("GET", "/workflow_actions", params=params) or []
+
+    def list_approvals(
+        self, owner_id: str, status: str = "pending", limit: int = 50
+    ) -> list[dict[str, Any]]:
+        return (
+            self._request(
+                "GET",
+                "/workflow_approvals",
+                params={
+                    "select": "*,action:workflow_actions(*)",
+                    "owner_id": f"eq.{owner_id}",
+                    "status": f"eq.{status}",
+                    "order": "requested_at.desc",
+                    "limit": str(min(max(limit, 1), 100)),
+                },
+            )
+            or []
+        )
+
+    def decide_approval(
+        self, owner_id: str, approval_id: str, decision: str, reason: str | None
+    ) -> dict[str, Any]:
+        result = self._request(
+            "POST",
+            "/rpc/decide_workflow_approval",
+            json={
+                "p_owner_id": owner_id,
+                "p_approval_id": approval_id,
+                "p_decision": decision,
+                "p_reason": reason,
+            },
+        )
+        return self._rpc_row(result)
+
+    def list_audit_events(
+        self, owner_id: str, action_id: str | None = None, limit: int = 100
+    ) -> list[dict[str, Any]]:
+        params: dict[str, str] = {
+            "select": "*",
+            "owner_id": f"eq.{owner_id}",
+            "order": "created_at.desc",
+            "limit": str(min(max(limit, 1), 200)),
+        }
+        if action_id:
+            params["action_id"] = f"eq.{action_id}"
+        return self._request("GET", "/workflow_audit_events", params=params) or []
+
+    def claim_action(self, worker_id: str) -> dict[str, Any] | None:
+        result = self._request(
+            "POST", "/rpc/claim_workflow_action", json={"p_worker_id": worker_id}
+        )
+        if isinstance(result, list):
+            result = result[0] if result else None
+        return result if isinstance(result, dict) else None
+
+    def complete_action(
+        self, action_id: str, worker_id: str, result: dict[str, Any]
+    ) -> dict[str, Any]:
+        response = self._request(
+            "POST",
+            "/rpc/complete_workflow_action",
+            json={"p_action_id": action_id, "p_worker_id": worker_id, "p_result": result},
+        )
+        return self._rpc_row(response)
+
+    def fail_action(
+        self,
+        action_id: str,
+        worker_id: str,
+        error_code: str,
+        error_message: str,
+        retry: bool = True,
+    ) -> dict[str, Any]:
+        response = self._request(
+            "POST",
+            "/rpc/fail_workflow_action",
+            json={
+                "p_action_id": action_id,
+                "p_worker_id": worker_id,
+                "p_error_code": error_code,
+                "p_error_message": error_message,
+                "p_retry": retry,
+            },
+        )
+        return self._rpc_row(response)
+
+    def list_my_actions(self, owner_id: str, limit: int = 100) -> list[dict[str, Any]]:
+        return (
+            self._request(
+                "GET",
+                "/action_items",
+                params={
+                    "select": "*,meeting:meetings(id,title,started_at)",
+                    "owner_id": f"eq.{owner_id}",
+                    "status": "eq.open",
+                    "review_state": "eq.confirmed",
+                    "carried_to": "is.null",
+                    "order": "due_date.asc.nullslast,created_at.desc",
+                    "limit": str(min(max(limit, 1), 200)),
+                },
+            )
+            or []
+        )
+
+    def list_notifications(
+        self, owner_id: str, status: str | None = "unread", limit: int = 50
+    ) -> list[dict[str, Any]]:
+        params: dict[str, str] = {
+            "select": "*",
+            "owner_id": f"eq.{owner_id}",
+            "order": "created_at.desc",
+            "limit": str(min(max(limit, 1), 100)),
+        }
+        if status:
+            params["status"] = f"eq.{status}"
+        return self._request("GET", "/notifications", params=params) or []
+
+    def update_notification(
+        self, owner_id: str, notification_id: str, status: str
+    ) -> dict[str, Any] | None:
+        from datetime import UTC, datetime
+
+        rows = self._request(
+            "PATCH",
+            "/notifications",
+            params={"id": f"eq.{notification_id}", "owner_id": f"eq.{owner_id}"},
+            json={
+                "status": status,
+                "read_at": datetime.now(UTC).isoformat() if status == "read" else None,
+            },
+            headers={"Prefer": "return=representation"},
+        )
+        return rows[0] if rows else None
+
+    def get_notification_preferences(self, owner_id: str) -> dict[str, Any]:
+        rows = self._request(
+            "GET",
+            "/notification_preferences",
+            params={"select": "*", "owner_id": f"eq.{owner_id}", "limit": "1"},
+        )
+        return (
+            rows[0]
+            if rows
+            else {
+                "owner_id": owner_id,
+                "timezone": "UTC",
+                "reminders_enabled": True,
+                "push_enabled": False,
+                "reminder_lead_days": [1, 0],
+            }
+        )
+
+    def save_notification_preferences(
+        self, owner_id: str, payload: dict[str, Any]
+    ) -> dict[str, Any]:
+        from datetime import UTC, datetime
+
+        rows = self._request(
+            "POST",
+            "/notification_preferences",
+            params={"on_conflict": "owner_id"},
+            json={"owner_id": owner_id, **payload, "updated_at": datetime.now(UTC).isoformat()},
+            headers={"Prefer": "resolution=merge-duplicates,return=representation"},
+        )
+        if not rows:
+            raise RuntimeError("Notification preferences were not saved.")
+        return rows[0]
+
+    def upsert_push_subscription(self, owner_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+        from datetime import UTC, datetime
+
+        rows = self._request(
+            "POST",
+            "/push_subscriptions",
+            params={"on_conflict": "owner_id,endpoint"},
+            json={"owner_id": owner_id, **payload, "last_seen_at": datetime.now(UTC).isoformat()},
+            headers={"Prefer": "resolution=merge-duplicates,return=representation"},
+        )
+        if not rows:
+            raise RuntimeError("Push subscription was not saved.")
+        return rows[0]
+
+    def delete_push_subscription(self, owner_id: str, subscription_id: str) -> bool:
+        rows = self._request(
+            "DELETE",
+            "/push_subscriptions",
+            params={"id": f"eq.{subscription_id}", "owner_id": f"eq.{owner_id}"},
+            headers={"Prefer": "return=representation"},
+        )
+        return bool(rows)
+
+    def list_integrations(self, owner_id: str) -> list[dict[str, Any]]:
+        return (
+            self._request(
+                "GET",
+                "/integration_connections",
+                params={
+                    "select": (
+                        "id,provider,status,granted_scopes,external_account_id,"
+                        "metadata,connected_at,updated_at"
+                    ),
+                    "owner_id": f"eq.{owner_id}",
+                    "order": "updated_at.desc",
+                },
+            )
+            or []
+        )
+
+    def list_webhooks(self, owner_id: str) -> list[dict[str, Any]]:
+        return (
+            self._request(
+                "GET",
+                "/webhook_subscriptions",
+                params={
+                    "select": "id,name,target_url,event_types,enabled,created_at,updated_at",
+                    "owner_id": f"eq.{owner_id}",
+                    "order": "created_at.desc",
+                },
+            )
+            or []
+        )
+
+    def delete_webhook(self, owner_id: str, webhook_id: str) -> bool:
+        rows = self._request(
+            "DELETE",
+            "/webhook_subscriptions",
+            params={"id": f"eq.{webhook_id}", "owner_id": f"eq.{owner_id}"},
+            headers={"Prefer": "return=representation"},
+        )
+        return bool(rows)
+
+    def create_webhook(self, owner_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+        import secrets
+
+        signing_secret = secrets.token_urlsafe(48)
+        response = self._request(
+            "POST",
+            "/rpc/create_webhook_subscription",
+            json={
+                "p_owner_id": owner_id,
+                "p_name": payload["name"],
+                "p_target_url": payload["target_url"],
+                "p_event_types": payload["event_types"],
+                "p_secret": signing_secret,
+            },
+        )
+        result = self._rpc_row(response)
+        result["secret"] = signing_secret
+        return result
+
+    def claim_webhook_delivery(self, worker_id: str) -> dict[str, Any] | None:
+        result = self._request(
+            "POST", "/rpc/claim_webhook_delivery", json={"p_worker_id": worker_id}
+        )
+        if isinstance(result, list):
+            result = result[0] if result else None
+        return result if isinstance(result, dict) else None
+
+    def complete_webhook_delivery(self, delivery_id: str, worker_id: str, status_code: int) -> None:
+        self._request(
+            "POST",
+            "/rpc/complete_webhook_delivery",
+            json={
+                "p_delivery_id": delivery_id,
+                "p_worker_id": worker_id,
+                "p_status_code": status_code,
+            },
+        )
+
+    def fail_webhook_delivery(
+        self,
+        delivery_id: str,
+        worker_id: str,
+        status_code: int | None,
+        error: str,
+        retry: bool = True,
+    ) -> None:
+        self._request(
+            "POST",
+            "/rpc/fail_webhook_delivery",
+            json={
+                "p_delivery_id": delivery_id,
+                "p_worker_id": worker_id,
+                "p_status_code": status_code,
+                "p_error": error[:2000],
+                "p_retry": retry,
+            },
+        )
+
+    def get_action(self, owner_id: str, action_id: str) -> dict[str, Any] | None:
+        rows = self._request(
+            "GET",
+            "/workflow_actions",
+            params={
+                "select": "*",
+                "id": f"eq.{action_id}",
+                "owner_id": f"eq.{owner_id}",
+                "limit": "1",
+            },
+        )
+        return rows[0] if rows else None
+
+    def list_action_attempts(self, owner_id: str, action_id: str) -> list[dict[str, Any]]:
+        return (
+            self._request(
+                "GET",
+                "/workflow_action_attempts",
+                params={
+                    "select": "*",
+                    "owner_id": f"eq.{owner_id}",
+                    "action_id": f"eq.{action_id}",
+                    "order": "started_at.asc",
+                    "limit": "100",
+                },
+            )
+            or []
+        )
+
+    def propose_compensation(
+        self, owner_id: str, action_id: str, payload: dict[str, Any]
+    ) -> dict[str, Any]:
+        import hashlib
+        import json
+
+        original = self.get_action(owner_id, action_id)
+        if original is None:
+            raise LookupError("Workflow action not found.")
+        action_type = f"compensate_{original['action_type']}"[:120]
+        request_body = {
+            "owner_id": owner_id,
+            "action_id": action_id,
+            "action_type": action_type,
+            "destination": original["destination"],
+            "payload": payload["payload"],
+            "evidence": original.get("evidence") or [],
+            "idempotency_key": payload["idempotency_key"],
+            "reason": payload["reason"],
+        }
+        canonical = json.dumps(request_body, sort_keys=True, separators=(",", ":"), default=str)
+        request_hash = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+        result = self._request(
+            "POST",
+            "/rpc/propose_workflow_compensation",
+            json={
+                "p_owner_id": owner_id,
+                "p_action_id": action_id,
+                "p_action_type": action_type,
+                "p_destination": original["destination"],
+                "p_payload": {
+                    **payload["payload"],
+                    "compensates_action_id": action_id,
+                    "reason": payload["reason"],
+                },
+                "p_evidence": original.get("evidence") or [],
+                "p_idempotency_key": payload["idempotency_key"],
+                "p_request_hash": request_hash,
+            },
+        )
+        return self._rpc_row(result)

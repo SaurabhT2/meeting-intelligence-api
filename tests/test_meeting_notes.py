@@ -1,0 +1,331 @@
+import json
+
+import httpx
+import pytest
+
+from app.schemas.meeting_notes import MeetingNotes
+from app.services.meeting_notes import MeetingNotesService
+
+
+def _response(title: str, summary: str, point: str) -> httpx.Response:
+    return httpx.Response(
+        200,
+        json={
+            "choices": [
+                {
+                    "message": {
+                        "content": (
+                            '{"title":"' + title + '","executive_summary":"' + summary + '",'
+                            '"key_points":[{"text":"' + point + '","start_seconds":12}],'
+                            '"decisions":[],"action_items":[],"open_questions":[],'
+                            '"participants":["Speaker 1"]}'
+                        )
+                    }
+                }
+            ]
+        },
+    )
+
+
+def test_meeting_notes_client_parses_structured_json() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/v1/chat/completions"
+        assert request.headers["Authorization"] == "Bearer local-key"
+        payload = json.loads(request.content)
+        assert payload["model"] == "qwen2.5:7b-instruct"
+        assert "transcript" in payload["messages"][1]["content"].lower()
+        assert "Use [] for every empty collection" in payload["messages"][1]["content"]
+        return _response("Planning", "Agreed plan", "Ship pilot")
+
+    client = httpx.Client(
+        base_url="http://local/v1",
+        transport=httpx.MockTransport(handler),
+    )
+    service = MeetingNotesService(
+        "http://local/v1",
+        "qwen2.5:7b-instruct",
+        api_key="local-key",
+        client=client,
+    )
+
+    notes, model = service.generate(
+        "We agreed to ship the pilot.",
+        speakers=[{"label": "Speaker 1"}],
+    )
+
+    assert isinstance(notes, MeetingNotes)
+    assert notes.title == "Planning"
+    assert notes.key_points[0].start_seconds == 12
+    assert model == "qwen2.5:7b-instruct"
+
+
+def test_meeting_notes_normalises_qwen_null_and_wrapped_collections() -> None:
+    content = {
+        "title": "Pilot planning",
+        "summary": "The team reviewed the pilot.",
+        "key_points": "Reviewed readiness",
+        "decisions": None,
+        "action_items": {
+            "items": [
+                {
+                    "action": "Share the test report",
+                    "owner": "Speaker 1",
+                    "due_date": "next Friday",
+                    "status": "open",
+                }
+            ]
+        },
+        "open_questions": "none",
+        "participants": "Speaker 1",
+    }
+
+    def handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={"choices": [{"message": {"content": json.dumps(content)}}]},
+        )
+
+    client = httpx.Client(
+        base_url="http://local/v1",
+        transport=httpx.MockTransport(handler),
+    )
+    service = MeetingNotesService("http://local/v1", "qwen2.5:7b", client=client)
+
+    notes, _ = service.generate("We reviewed readiness and agreed to share a report.")
+
+    assert notes.executive_summary == "The team reviewed the pilot."
+    assert [point.text for point in notes.key_points] == ["Reviewed readiness"]
+    assert notes.decisions == []
+    assert len(notes.action_items) == 1
+    assert notes.action_items[0].text == "Share the test report"
+    assert notes.action_items[0].owner == "Speaker 1"
+    assert notes.action_items[0].due_date is None
+    assert notes.open_questions == []
+    assert notes.participants == ["Speaker 1"]
+
+
+def test_meeting_notes_normalises_string_entries_and_explicit_dates() -> None:
+    content = {
+        "title": "Planning",
+        "executive_summary": "A plan was discussed.",
+        "key_points": ["The pilot has two phases."],
+        "decisions": [{"decision": "Proceed with discovery", "rationale": "Scope is clear"}],
+        "action_items": [
+            {
+                "task": "Send the proposal",
+                "due_date": "2026-12-01",
+                "status": "open",
+            }
+        ],
+        "open_questions": [{"question": "Who owns rollout?"}],
+        "participants": ["Speaker 1"],
+    }
+
+    def handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={"choices": [{"message": {"content": json.dumps(content)}}]},
+        )
+
+    client = httpx.Client(
+        base_url="http://local/v1",
+        transport=httpx.MockTransport(handler),
+    )
+    service = MeetingNotesService("http://local/v1", "qwen2.5:7b", client=client)
+
+    notes, _ = service.generate("Discussed phases and ownership.")
+
+    assert notes.key_points[0].text == "The pilot has two phases."
+    assert notes.decisions[0].text == "Proceed with discovery"
+    assert notes.decisions[0].rationale == "Scope is clear"
+    assert notes.action_items[0].text == "Send the proposal"
+    assert notes.action_items[0].due_date.isoformat() == "2026-12-01"
+    assert notes.open_questions[0].text == "Who owns rollout?"
+
+
+def test_meeting_notes_rejects_empty_transcript() -> None:
+    service = MeetingNotesService("http://local/v1", "model")
+    with pytest.raises(ValueError, match="non-empty transcript"):
+        service.generate("   ")
+
+
+def test_long_meeting_is_chunked_and_merged_without_duplicate_evidence() -> None:
+    calls = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        return _response(
+            "Planning",
+            f"Summary {calls}",
+            "Shared key point" if calls == 1 else f"Point {calls}",
+        )
+
+    client = httpx.Client(
+        base_url="http://local/v1",
+        transport=httpx.MockTransport(handler),
+    )
+    service = MeetingNotesService("http://local/v1", "test-model", client=client)
+    transcript = "First section " * 100 + " Second section " * 100
+
+    notes, model = service.generate_chunked(
+        transcript,
+        chunk_chars=1000,
+        max_chunks=10,
+    )
+
+    assert calls > 1
+    assert model == "test-model"
+    assert notes.title == "Planning"
+    assert len(notes.key_points) == calls
+    assert notes.participants == ["Speaker 1"]
+
+
+def test_long_meeting_preserves_timestamps_and_speaker_segments() -> None:
+    captured = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        payload = json.loads(request.content)
+        captured.append(payload["messages"][1]["content"])
+        return _response("Meeting", "Summary", f"Point {len(captured)}")
+
+    client = httpx.Client(
+        base_url="http://local/v1",
+        transport=httpx.MockTransport(handler),
+    )
+    service = MeetingNotesService("http://local/v1", "test-model", client=client)
+    segments = [
+        {
+            "start": float(index * 10),
+            "end": float(index * 10 + 5),
+            "text": "Discussion " * 30,
+            "speaker_id": "speaker_1",
+        }
+        for index in range(8)
+    ]
+
+    service.generate_chunked(
+        "Discussion " * 240,
+        segments=segments,
+        speakers=[{"speaker_id": "speaker_1", "label": "Speaker 1"}],
+        chunk_chars=1000,
+        max_chunks=10,
+    )
+
+    assert len(captured) > 1
+    assert all("speaker_1" in prompt for prompt in captured)
+    assert all("Timestamped segments" in prompt for prompt in captured)
+
+
+def test_chunk_limit_fails_closed() -> None:
+    service = MeetingNotesService("http://local/v1", "model")
+    with pytest.raises(ValueError, match="chunk limit"):
+        service.generate_chunked("word " * 10000, chunk_chars=1000, max_chunks=1)
+
+
+def test_template_generation_preserves_requested_sections_and_prompt() -> None:
+    captured = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        payload = json.loads(request.content)
+        captured["system"] = payload["messages"][0]["content"]
+        captured["user"] = payload["messages"][1]["content"]
+        return httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {
+                        "message": {
+                            "content": json.dumps(
+                                {
+                                    "title": "Project review",
+                                    "executive_summary": "The release is on track.",
+                                    "participants": ["Speaker 1"],
+                                    "sections": [
+                                        {
+                                            "key": "risks",
+                                            "heading": "Risks",
+                                            "items": [
+                                                {
+                                                    "text": "Test lab capacity is constrained.",
+                                                    "start_seconds": 31,
+                                                    "owner": "Speaker 1",
+                                                }
+                                            ],
+                                        }
+                                    ],
+                                }
+                            )
+                        }
+                    }
+                ]
+            },
+        )
+
+    client = httpx.Client(
+        base_url="http://local/v1",
+        transport=httpx.MockTransport(handler),
+    )
+    service = MeetingNotesService("http://local/v1", "test-model", client=client)
+    notes, _ = service.generate(
+        "The release is on track but test lab capacity is constrained.",
+        template={
+            "name": "Project review",
+            "prompt": "Focus on delivery risks and owners.",
+            "sections": [
+                {"key": "risks", "heading": "Risks"},
+                {"key": "actions", "heading": "Actions"},
+            ],
+        },
+    )
+
+    assert "Project review" in captured["system"]
+    assert "delivery risks and owners" in captured["system"]
+    assert '"key": "risks"' in captured["user"]
+    assert notes.sections[0].key == "risks"
+    assert notes.sections[0].items[0].text == "Test lab capacity is constrained."
+    assert notes.sections[0].items[0].owner == "Speaker 1"
+
+
+def test_template_sections_merge_across_long_meeting_chunks() -> None:
+    calls = 0
+
+    def handler(_: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        payload = {
+            "title": "Review",
+            "executive_summary": f"Part {calls}",
+            "participants": [],
+            "sections": [
+                {
+                    "key": "risks",
+                    "heading": "Risks",
+                    "items": [{"text": "Shared risk"} if calls == 1 else {"text": f"Risk {calls}"}],
+                }
+            ],
+        }
+        return httpx.Response(
+            200,
+            json={"choices": [{"message": {"content": json.dumps(payload)}}]},
+        )
+
+    client = httpx.Client(
+        base_url="http://local/v1",
+        transport=httpx.MockTransport(handler),
+    )
+    service = MeetingNotesService("http://local/v1", "test-model", client=client)
+    notes, _ = service.generate_chunked(
+        "Some discussion " * 200,
+        template={
+            "name": "Review",
+            "prompt": "Group risks.",
+            "sections": [{"key": "risks", "heading": "Risks"}],
+        },
+        chunk_chars=1000,
+        max_chunks=10,
+    )
+
+    assert calls > 1
+    assert notes.sections[0].key == "risks"
+    assert len(notes.sections[0].items) == calls
