@@ -74,7 +74,7 @@ Live capture is an Android beta path that is separate from the final full-record
 
 The local worker scheduler checks queues in strict priority order: live chunks, interactive meeting Q&A, meeting notes, then batch transcription. Model work is serialized through a single GPU semaphore in this process; it does not preempt an active inference task.
 
-**Retention caveat:** P0-19 now has an opt-in server-side cleanup worker. It is disabled by default. When enabled, it deletes chunk audio for closed sessions whose chunks are all terminal after LIVE_CHUNK_RETENTION_HOURS, and removes old objects under the live Storage prefix that have no matching chunk row after LIVE_CHUNK_ORPHAN_RETENTION_HOURS. Proposed defaults are 24 hours, pending owner approval. No live-audio objects have been deleted by this implementation. The current schema does not link a session to the final full-transcript record; eligibility is closed session + terminal chunks + grace period.
+**Retention caveat:** P0-19 has an opt-in server-side cleanup path and final-transcript marker schema/RPC applied to the hosted Whisper project. Cleanup remains disabled. Eligibility is fail-closed: the session must be closed, `final_transcript_id` and `final_transcript_marked_at` must be present, the marker must be older than `LIVE_CHUNK_RETENTION_HOURS`, and every chunk must be terminal. The marker RPC is not yet wired into final-transcript completion, so no session currently becomes eligible through the complete producer-to-cleanup path. Orphan-object cleanup is separately gated. No live-audio objects have been deleted.
 
 ## P0-09 — structured API errors
 
@@ -120,7 +120,7 @@ Android can continue transcribing locally. It sends final transcript text with a
 - `DIARIZATION_ENABLED=false` by default.
 - `MEETING_NOTES_BASE_URL` is configured privately by the local worker launcher; the hosted API only enqueues notes jobs.
 - Keep Supabase service-role keys and Hugging Face tokens in worker-only secrets. Never include them in Android/browser builds.
-- The M2.0 notes-queue migration is included in this branch and has been applied to the dedicated Whisper Supabase project for validation. The API and web changes remain on feature branches pending review and deployment.
+- The notes-job schema and API implementation are merged to API main. The hosted Whisper project has the required migrations applied and catalog-verified. This does not imply an application deployment: the local Windows/WSL2 worker must be running and configured with the approved `MEETING_NOTES_BASE_URL`, model and owner ID. No Vercel deployment is implied.
 
 
 ## Phase 6 — contextual and location intelligence (V2.3)
