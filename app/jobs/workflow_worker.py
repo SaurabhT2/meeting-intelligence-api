@@ -16,20 +16,51 @@ from app.jobs.workflow_repository import WorkflowRepository
 logger = logging.getLogger("workflow-worker")
 
 
-def _validate_webhook_target(url: str) -> None:
+def _validate_webhook_target(url: str) -> tuple[str, ...]:
     parsed = urlsplit(url)
     if parsed.scheme != "https" or not parsed.hostname:
         raise ValueError("Webhook target must be an HTTPS URL.")
+    if parsed.username or parsed.password or parsed.fragment:
+        raise ValueError("Webhook target must not contain credentials or a fragment.")
     host = parsed.hostname
     if host.lower() in {"localhost", "localhost.localdomain"} or host.lower().endswith(".local"):
         raise ValueError("Webhook target resolves to a local hostname.")
+    try:
+        port = parsed.port or 443
+        host_ascii = host.encode("idna").decode("ascii")
+    except (UnicodeError, ValueError) as exc:
+        raise ValueError("Webhook target host or port is invalid.") from exc
     addresses = {
-        item[4][0] for item in socket.getaddrinfo(host, parsed.port or 443, type=socket.SOCK_STREAM)
+        ip_address(item[4][0]).compressed
+        for item in socket.getaddrinfo(host_ascii, port, type=socket.SOCK_STREAM)
     }
     if not addresses:
         raise ValueError("Webhook target has no DNS address.")
     if any(not ip_address(address).is_global for address in addresses):
         raise ValueError("Webhook target resolves to a non-public IP address.")
+    return tuple(sorted(addresses))
+
+
+def _pinned_webhook_destination(url: str, address: str) -> tuple[str, str, str]:
+    """Pin the TCP destination to the validated IP while preserving Host and TLS SNI."""
+    parsed = urlsplit(url)
+    host = parsed.hostname
+    if host is None:
+        raise ValueError("Webhook target must include a hostname.")
+    host_ascii = host.encode("idna").decode("ascii")
+    target_ip = ip_address(address)
+    pinned_host = f"[{target_ip.compressed}]" if target_ip.version == 6 else target_ip.compressed
+    port = parsed.port
+    pinned_netloc = f"{pinned_host}:{port}" if port is not None else pinned_host
+    host_header = f"[{host_ascii}]" if ":" in host_ascii else host_ascii
+    if port is not None:
+        host_header = f"{host_header}:{port}"
+    pinned_url = parsed._replace(
+        netloc=pinned_netloc,
+        path=parsed.path or "/",
+        fragment="",
+    ).geturl()
+    return pinned_url, host_header, host_ascii
 
 
 class WorkflowWorker:
@@ -43,7 +74,11 @@ class WorkflowWorker:
     ) -> None:
         self.repository = repository
         self.worker_id = worker_id
-        self.client = client or httpx.Client(timeout=12.0, follow_redirects=False)
+        self.client = client or httpx.Client(
+            timeout=12.0,
+            follow_redirects=False,
+            trust_env=False,
+        )
 
     def process_action(self) -> bool:
         claimed = self.repository.claim_action(self.worker_id)
@@ -84,7 +119,7 @@ class WorkflowWorker:
         target_url = str(subscription.get("target_url") or "")
         secret = str(claimed.get("secret") or "")
         try:
-            _validate_webhook_target(target_url)
+            validated_addresses = _validate_webhook_target(target_url)
             body = json.dumps(
                 {
                     "id": event.get("id"),
@@ -101,16 +136,33 @@ class WorkflowWorker:
                 sort_keys=True,
             ).encode("utf-8")
             signature = hmac.new(secret.encode("utf-8"), body, hashlib.sha256).hexdigest()
-            response = self.client.post(
-                target_url,
-                content=body,
-                headers={
-                    "Content-Type": "application/json",
-                    "X-Meeting-Intelligence-Event": str(event.get("event_type") or ""),
-                    "X-Meeting-Intelligence-Signature": f"sha256={signature}",
-                    "Idempotency-Key": delivery_id,
-                },
-            )
+            response = None
+            last_connect_error: httpx.TransportError | None = None
+            for address in validated_addresses:
+                pinned_url, host_header, sni_hostname = _pinned_webhook_destination(
+                    target_url, address
+                )
+                try:
+                    response = self.client.post(
+                        pinned_url,
+                        content=body,
+                        headers={
+                            "Content-Type": "application/json",
+                            "Host": host_header,
+                            "Connection": "close",
+                            "X-Meeting-Intelligence-Event": str(event.get("event_type") or ""),
+                            "X-Meeting-Intelligence-Signature": f"sha256={signature}",
+                            "Idempotency-Key": delivery_id,
+                        },
+                        extensions={"sni_hostname": sni_hostname},
+                    )
+                    break
+                except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
+                    last_connect_error = exc
+            if response is None:
+                if last_connect_error is not None:
+                    raise last_connect_error
+                raise RuntimeError("Webhook target has no usable validated IP address.")
             if 200 <= response.status_code < 300:
                 self.repository.complete_webhook_delivery(
                     delivery_id, self.worker_id, response.status_code
