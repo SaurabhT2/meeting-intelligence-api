@@ -131,9 +131,36 @@ class SupabaseStorage:
                 for chunk in response.iter_bytes():
                     output.write(chunk)
 
+    def list_objects(
+        self,
+        prefix: str,
+        limit: int = 1000,
+        cursor: str | None = None,
+        with_delimiter: bool = False,
+    ) -> dict[str, Any]:
+        payload: dict[str, Any] = {
+            "prefix": f"{prefix.strip('/')}/" if prefix.strip("/") else "",
+            "limit": limit,
+            "with_delimiter": with_delimiter,
+        }
+        if cursor:
+            payload["cursor"] = cursor
+        response = self._client.post(
+            f"/object/list-v2/{quote(self.bucket, safe='')}",
+            json=payload,
+        )
+        response.raise_for_status()
+        result: Any = response.json()
+        if not isinstance(result, dict) or not isinstance(result.get("objects"), list):
+            raise RuntimeError("Supabase Storage returned an invalid cursor-list response.")
+        return result
+
     def delete(self, object_path: str) -> None:
-        response = self._client.delete(
+        response = self._client.request(
+            "DELETE",
             f"/object/{quote(self.bucket, safe='')}",
             json={"prefixes": [object_path]},
         )
+        if response.status_code == 404:
+            return
         response.raise_for_status()

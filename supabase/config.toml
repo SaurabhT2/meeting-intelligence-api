@@ -1,0 +1,21 @@
+project_id = "whisper-platform-api"
+
+# Local Supabase mirrors the existing Whisper test project's private audio bucket.
+# The bucket is provisioned by the local Storage service; no hosted bucket is changed.
+[storage.buckets.meeting-audio]
+public = false
+file_size_limit = "50MiB"
+allowed_mime_types = [
+  "audio/mpeg",
+  "audio/mp4",
+  "audio/m4a",
+  "audio/x-m4a",
+  "audio/wav",
+  "audio/x-wav",
+  "audio/webm",
+  "audio/ogg",
+  "audio/flac",
+  "audio/aac",
+  "audio/3gpp",
+  "video/mp4",
+]

@@ -75,7 +75,7 @@ class FasterWhisperProcessor(TranscriptionProcessor):
         suffix = Path(claimed.audio_object_path).suffix.lower()
         if not suffix:
             raise ProcessingError("AUDIO_FILE_EXTENSION_MISSING")
-        if suffix not in {".mp3", ".wav", ".m4a", ".mp4", ".mkv", ".mov"}:
+        if suffix not in {".mp3", ".wav", ".m4a", ".aac", ".mp4", ".mkv", ".mov"}:
             raise ProcessingError("UNSUPPORTED_AUDIO_FILE")
 
         with TemporaryDirectory(prefix="whisper-job-") as temporary_directory:

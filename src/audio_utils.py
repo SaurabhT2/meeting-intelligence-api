@@ -15,7 +15,7 @@ from pathlib import Path
 
 logger = logging.getLogger("transcribe")
 
-SUPPORTED_EXTENSIONS = {".mp3", ".wav", ".m4a", ".mp4", ".mkv", ".mov"}
+SUPPORTED_EXTENSIONS = {".mp3", ".wav", ".m4a", ".aac", ".mp4", ".mkv", ".mov"}
 
 
 class UnsupportedFileError(Exception):
