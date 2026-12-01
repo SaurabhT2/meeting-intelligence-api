@@ -80,11 +80,6 @@ jobs:
         run: npx --prefix web playwright install --with-deps chromium
       - name: Run browser functional acceptance
         run: npm --prefix web run test:e2e
-        env:
-          NEXT_PUBLIC_SUPABASE_URL: https://nxkooahxizfbqgrsnvjd.supabase.co
-          NEXT_PUBLIC_SUPABASE_ANON_KEY: placeholder-anon-key
-          NEXT_PUBLIC_API_BASE_URL: https://api.example.test
-          NEXT_PUBLIC_AUDIO_BUCKET: meeting-audio
 
   supabase-location-acceptance:
     name: Supabase local location acceptance (P6)
