@@ -1,3 +1,5 @@
+from typing import Literal
+
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jwt import InvalidTokenError
@@ -7,6 +9,7 @@ from app.core.auth import (
     PyJWKClientError,
     verify_access_token,
 )
+from app.core.config import get_settings
 from app.schemas.account import AuthenticatedAccount
 
 bearer_scheme = HTTPBearer(auto_error=False)
@@ -42,3 +45,30 @@ def get_current_account(
         role=str(claims.get("role", "authenticated")),
         email=claims.get("email"),
     )
+
+
+def require_feature_enabled(
+    feature: Literal["shared_gpu_transcription", "meeting_notes", "meeting_assistant"],
+) -> None:
+    """Enforce optional capabilities at the API boundary, not only in client UI."""
+    settings = get_settings()
+    enabled = {
+        "shared_gpu_transcription": settings.feature_shared_gpu_transcription_enabled,
+        "meeting_notes": (
+            settings.feature_meeting_notes_enabled and bool(settings.meeting_notes_base_url)
+        ),
+        "meeting_assistant": (
+            settings.feature_meeting_assistant_enabled
+            and bool(settings.meeting_notes_base_url)
+            and bool(settings.meeting_assistant_owner_id)
+        ),
+    }[feature]
+    if not enabled:
+        label = feature.replace("_", " ")
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={
+                "code": "FEATURE_DISABLED",
+                "message": f"The {label} capability is disabled by release configuration.",
+            },
+        )
