@@ -1,7 +1,9 @@
 import pytest
 from fastapi.testclient import TestClient
 
+import app.api.dependencies as api_dependencies
 from app.api.dependencies import get_current_account
+from app.core.config import Settings
 from app.api.transcriptions import get_job_repository
 from app.jobs.repository import InMemoryJobRepository
 from app.main import app
@@ -12,7 +14,9 @@ repository = InMemoryJobRepository()
 
 
 @pytest.fixture(autouse=True)
-def configure_dependencies():
+def configure_dependencies(monkeypatch: pytest.MonkeyPatch):
+    settings = Settings(_env_file=None, feature_shared_gpu_transcription_enabled=True)
+    monkeypatch.setattr(api_dependencies, "get_settings", lambda: settings)
     repository._jobs.clear()
     repository._idempotency.clear()
     app.dependency_overrides[get_current_account] = lambda: AuthenticatedAccount(
