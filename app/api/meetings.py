@@ -2,7 +2,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
-from app.api.dependencies import get_current_account
+from app.api.dependencies import get_current_account, require_feature_enabled
 from app.api.transcriptions import get_job_repository, require_repository
 from app.core.config import get_settings
 from app.jobs.meeting_notes_repository import MeetingNotesJobRepository
@@ -66,6 +66,7 @@ def generate_meeting_notes(
     repository: JobRepository | None = repository_dependency,
     notes_queue: MeetingNotesJobRepository | None = notes_queue_dependency,
 ) -> MeetingNotesJobResponse:
+    require_feature_enabled("meeting_notes")
     durable_repository = require_repository(repository)
     if not isinstance(durable_repository, SupabaseJobRepository) or notes_queue is None:
         raise HTTPException(status_code=503, detail={"code": "DURABLE_NOTES_QUEUE_REQUIRED"})
