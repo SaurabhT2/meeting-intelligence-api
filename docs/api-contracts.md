@@ -107,7 +107,7 @@ GET /api/v1/features returns the current release switches:
 - meeting_assistant
 - cloud_inference
 
-Flags are controlled by environment variables. Notes and assistant are reported unavailable when the configured local inference endpoint is absent; assistant additionally requires an explicit owner ID. Cloud inference defaults to disabled. Clients should fail closed when a flag cannot be loaded and should not infer availability from a local UI toggle alone.
+Flags are controlled by environment variables and all five optional capabilities default to disabled when their environment variables are absent: `FEATURE_LIVE_TRANSCRIPTION_ENABLED`, `FEATURE_SHARED_GPU_TRANSCRIPTION_ENABLED`, `FEATURE_MEETING_NOTES_ENABLED`, `FEATURE_MEETING_ASSISTANT_ENABLED`, and `FEATURE_CLOUD_INFERENCE_ENABLED`. Notes and assistant are reported unavailable when the configured local inference endpoint is absent; assistant additionally requires an explicit owner ID. Enable a capability only in an environment whose release configuration and dependencies have been reviewed. Clients must fail closed when this endpoint cannot be loaded and must not infer availability from a local UI toggle alone.
 
 ## W0.6 — Android offline sync
 
