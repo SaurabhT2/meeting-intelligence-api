@@ -43,8 +43,6 @@ def test_feature_flags_require_explicit_cloud_enablement_and_assistant_owner(mon
     assert response.meeting_assistant is True
     assert response.cloud_inference is False
 
-
-
 def test_feature_flags_default_to_disabled(monkeypatch):
     for name in (
         "FEATURE_LIVE_TRANSCRIPTION_ENABLED",
