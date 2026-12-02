@@ -1,6 +1,6 @@
 from datetime import date
 from typing import Annotated
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
@@ -12,6 +12,9 @@ from app.schemas.library import (
     ActionItem,
     ActionItemCreate,
     ActionItemUpdate,
+    AudioClip,
+    AudioClipCreate,
+    AudioClipUploadSession,
     FolderAssignmentUpdate,
     FolderCreate,
     HumanNote,
@@ -29,6 +32,23 @@ from app.schemas.library import (
     TranscriptUpdateResponse,
 )
 from app.storage.supabase import SupabaseStorage
+
+
+def audio_clip_response(row: dict) -> AudioClip:
+    # Storage object paths are internal implementation details; never expose them in API payloads.
+    return AudioClip(**{key: value for key, value in row.items() if key != "object_path"})
+
+
+def get_audio_storage() -> SupabaseStorage:
+    settings = get_settings()
+    if not settings.supabase_url or not settings.supabase_service_role_key:
+        raise HTTPException(status_code=503, detail={"code": "AUDIO_STORAGE_NOT_CONFIGURED"})
+    return SupabaseStorage(
+        settings.supabase_url,
+        settings.supabase_service_role_key,
+        settings.audio_storage_bucket,
+    )
+
 
 router = APIRouter(tags=["library"])
 
@@ -286,6 +306,131 @@ def get_meeting_audio_download(
         url=result["signed_url"],
         expires_in_seconds=result["expires_in_seconds"],
     )
+
+
+@router.post(
+    "/meetings/{meeting_id}/clips",
+    response_model=AudioClipUploadSession,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_meeting_audio_clip(
+    meeting_id: UUID,
+    payload: AudioClipCreate,
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[LibraryRepository | None, Depends(library_dependency)],
+) -> AudioClipUploadSession:
+    if payload.end_ms <= payload.start_ms:
+        raise HTTPException(status_code=422, detail={"code": "INVALID_CLIP_RANGE"})
+    library = require_library(repository)
+    clip_id = payload.id or uuid4()
+    extension = "m4a" if payload.content_type == "audio/mp4" else "wav"
+    object_path = f"{account.user_id}/{meeting_id}/clips/{clip_id}.{extension}"
+    row = library.create_audio_clip(
+        account.user_id,
+        str(meeting_id),
+        {
+            "id": str(clip_id),
+            "label": payload.label.strip(),
+            "start_ms": payload.start_ms,
+            "end_ms": payload.end_ms,
+            "content_type": payload.content_type,
+            "object_path": object_path,
+            "status": "upload_pending",
+        },
+    )
+    storage = get_audio_storage()
+    try:
+        signed = storage.create_upload_url(object_path)
+    except Exception:
+        library.delete_audio_clip(account.user_id, str(meeting_id), str(clip_id))
+        raise
+    finally:
+        storage.close()
+    return AudioClipUploadSession(
+        clip=audio_clip_response(row),
+        upload_url=signed["signed_url"],
+        upload_token=signed["token"],
+        object_path=object_path,
+    )
+
+
+@router.get("/meetings/{meeting_id}/clips", response_model=list[AudioClip])
+def list_meeting_audio_clips(
+    meeting_id: UUID,
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[LibraryRepository | None, Depends(library_dependency)],
+) -> list[AudioClip]:
+    library = require_library(repository)
+    storage = get_audio_storage()
+    try:
+        result = []
+        for row in library.list_audio_clips(account.user_id, str(meeting_id)):
+            clip = audio_clip_response(row)
+            if clip.status == "ready":
+                signed = storage.create_signed_download_url(
+                    row["object_path"], expires_in_seconds=900
+                )
+                clip = clip.model_copy(
+                    update={
+                        "download_url": signed["signed_url"],
+                        "expires_in_seconds": signed["expires_in_seconds"],
+                    }
+                )
+            result.append(clip)
+        return result
+    finally:
+        storage.close()
+
+
+@router.post(
+    "/meetings/{meeting_id}/clips/{clip_id}/complete",
+    response_model=AudioClip,
+)
+def complete_meeting_audio_clip_upload(
+    meeting_id: UUID,
+    clip_id: UUID,
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[LibraryRepository | None, Depends(library_dependency)],
+) -> AudioClip:
+    library = require_library(repository)
+    row = library.get_audio_clip(account.user_id, str(meeting_id), str(clip_id))
+    if row is None:
+        raise HTTPException(status_code=404, detail={"code": "AUDIO_CLIP_NOT_FOUND"})
+    if row["status"] == "ready":
+        return audio_clip_response(row)
+    storage = get_audio_storage()
+    try:
+        if not storage.object_exists(row["object_path"]):
+            raise HTTPException(status_code=409, detail={"code": "AUDIO_CLIP_UPLOAD_INCOMPLETE"})
+    finally:
+        storage.close()
+    completed = library.complete_audio_clip(account.user_id, str(meeting_id), str(clip_id))
+    if completed is None or completed["status"] != "ready":
+        raise HTTPException(status_code=409, detail={"code": "AUDIO_CLIP_COMPLETION_FAILED"})
+    return audio_clip_response(completed)
+
+
+@router.delete(
+    "/meetings/{meeting_id}/clips/{clip_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def delete_meeting_audio_clip(
+    meeting_id: UUID,
+    clip_id: UUID,
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[LibraryRepository | None, Depends(library_dependency)],
+) -> None:
+    library = require_library(repository)
+    row = library.get_audio_clip(account.user_id, str(meeting_id), str(clip_id))
+    if row is None:
+        raise HTTPException(status_code=404, detail={"code": "AUDIO_CLIP_NOT_FOUND"})
+    storage = get_audio_storage()
+    try:
+        storage.delete(row["object_path"])
+    finally:
+        storage.close()
+    if library.delete_audio_clip(account.user_id, str(meeting_id), str(clip_id)) is None:
+        raise HTTPException(status_code=409, detail={"code": "AUDIO_CLIP_DELETE_CONFLICT"})
 
 
 @router.get("/meetings/{meeting_id}/marks", response_model=list[MeetingMark])

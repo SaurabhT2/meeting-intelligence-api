@@ -130,3 +130,35 @@ class MeetingIntelligencePreferencesUpdate(APIModel):
 class MeetingAudioDownload(APIModel):
     url: str
     expires_in_seconds: int
+
+
+class AudioClipCreate(APIModel):
+    id: UUID | None = None
+    label: str = Field(min_length=1, max_length=160)
+    start_ms: int = Field(ge=0)
+    end_ms: int = Field(gt=0)
+    content_type: Literal["audio/wav", "audio/mp4"] = "audio/wav"
+
+
+class AudioClip(APIModel):
+    id: UUID
+    owner_id: UUID
+    meeting_id: UUID
+    label: str
+    start_ms: int
+    end_ms: int
+    content_type: str
+    status: Literal["upload_pending", "ready"]
+    created_at: datetime
+    updated_at: datetime
+    download_url: str | None = None
+    expires_in_seconds: int | None = None
+
+
+class AudioClipUploadSession(APIModel):
+    clip: AudioClip
+    upload_url: str
+    upload_token: str
+    object_path: str
+    method: str = "PUT"
+    expires_in_seconds: int = 7200

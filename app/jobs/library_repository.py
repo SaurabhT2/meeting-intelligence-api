@@ -247,6 +247,80 @@ class LibraryRepository:
         )
         return rows[0].get("audio_object_path") if rows else None
 
+    def create_audio_clip(
+        self, owner_id: str, meeting_id: str, payload: dict[str, Any]
+    ) -> dict[str, Any]:
+        rows = self._request(
+            "POST",
+            "/meeting_audio_clips",
+            json={"owner_id": owner_id, "meeting_id": meeting_id, **payload},
+            headers={"Prefer": "return=representation"},
+        )
+        if not rows:
+            raise RuntimeError("The audio clip was not saved.")
+        return rows[0]
+
+    def list_audio_clips(self, owner_id: str, meeting_id: str) -> list[dict[str, Any]]:
+        return (
+            self._request(
+                "GET",
+                "/meeting_audio_clips",
+                params={
+                    "select": "*",
+                    "owner_id": f"eq.{owner_id}",
+                    "meeting_id": f"eq.{meeting_id}",
+                    "order": "start_ms.asc,created_at.asc",
+                },
+            )
+            or []
+        )
+
+    def get_audio_clip(self, owner_id: str, meeting_id: str, clip_id: str) -> dict[str, Any] | None:
+        rows = self._request(
+            "GET",
+            "/meeting_audio_clips",
+            params={
+                "select": "*",
+                "id": f"eq.{clip_id}",
+                "owner_id": f"eq.{owner_id}",
+                "meeting_id": f"eq.{meeting_id}",
+                "limit": "1",
+            },
+        )
+        return rows[0] if rows else None
+
+    def complete_audio_clip(
+        self, owner_id: str, meeting_id: str, clip_id: str
+    ) -> dict[str, Any] | None:
+        rows = self._request(
+            "PATCH",
+            "/meeting_audio_clips",
+            params={
+                "id": f"eq.{clip_id}",
+                "owner_id": f"eq.{owner_id}",
+                "meeting_id": f"eq.{meeting_id}",
+                "status": "eq.upload_pending",
+            },
+            json={"status": "ready", "updated_at": datetime.now(UTC).isoformat()},
+            headers={"Prefer": "return=representation"},
+        )
+        return rows[0] if rows else self.get_audio_clip(owner_id, meeting_id, clip_id)
+
+    def delete_audio_clip(
+        self, owner_id: str, meeting_id: str, clip_id: str
+    ) -> dict[str, Any] | None:
+        rows = self._request(
+            "DELETE",
+            "/meeting_audio_clips",
+            params={
+                "id": f"eq.{clip_id}",
+                "owner_id": f"eq.{owner_id}",
+                "meeting_id": f"eq.{meeting_id}",
+            },
+            headers={"Prefer": "return=representation"},
+        )
+        return rows[0] if rows else None
+
     def search(
         self,
         owner_id: str,
