@@ -203,7 +203,9 @@ def test_risk_review_upsert_is_idempotent_on_owner_and_source_key() -> None:
 
     repository, client = make_insights(handler)
     try:
-        row = repository.upsert_risk_review("owner-a", "k", "overdue_commitment", "dismissed", "reviewed")
+        row = repository.upsert_risk_review(
+            "owner-a", "k", "overdue_commitment", "dismissed", "reviewed"
+        )
     finally:
         client.close()
     assert row["state"] == "dismissed"
