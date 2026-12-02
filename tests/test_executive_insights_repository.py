@@ -217,6 +217,7 @@ def test_risk_review_upsert_is_idempotent_on_owner_and_source_key() -> None:
     assert payload["owner_id"] == "owner-a"
     assert payload["source_key"] == "k"
 
+
 def test_escalation_storage_never_overwrites_existing_rows() -> None:
     seen: list[httpx.Request] = []
 
