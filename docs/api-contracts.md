@@ -185,7 +185,7 @@ The database migrations are `20261129171303_p6_location_intelligence.sql`, `2026
 
 ## Wave 2 — P2-06 / P2-08 named audio clips
 
-- `POST /api/v1/library/meetings/{meeting_id}/clips` creates an owner-scoped clip record and returns a short-lived signed upload URL for a WAV object. Request body: `label` (1–160 chars), `start_ms` (>= 0), `end_ms` (> start_ms), optional `content_type` fixed to `audio/wav`. Clients upload the exported range directly to the private Storage URL using the returned upload token.
+- `POST /api/v1/library/meetings/{meeting_id}/clips` creates an owner-scoped clip record and returns a short-lived signed upload URL for a WAV object. Request body: optional stable `id`, `label` (1–160 chars), `start_ms` (>= 0), `end_ms` (> start_ms), and `content_type` (`audio/wav` or `audio/mp4`). Clients upload the exported range directly to the private Storage URL using the returned upload token.
 - `POST /api/v1/library/meetings/{meeting_id}/clips/{clip_id}/complete` verifies the private object exists before marking the clip ready. A missing upload returns HTTP 409.
 - `GET /api/v1/library/meetings/{meeting_id}/clips` returns owner-scoped clip metadata. Ready clips include a 15-minute signed download URL; pending clips do not expose a download URL.
 - `DELETE /api/v1/library/meetings/{meeting_id}/clips/{clip_id}` deletes only the authenticated owner's metadata and corresponding private Storage object.
