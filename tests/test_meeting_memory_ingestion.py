@@ -80,3 +80,18 @@ def test_timeline_summary_uses_executive_summary() -> None:
         )
         == "The pilot is approved."
     )
+
+
+def test_prompt_version_metadata_exposes_active_and_legacy_versions():
+    metadata = MeetingMemoryIngestionService.prompt_version_metadata()
+    assert metadata["active"] == "structured-notes-v2"
+    assert "structured-notes-v1" in metadata["supported"]
+    assert metadata["versioned_at"] == "2026-12-02"
+
+
+def test_new_observations_carry_active_prompt_version():
+    service = MeetingMemoryIngestionService()
+    rows = service.build_observations(
+        "m1", "t1", {"decisions": [{"text": "Approve the launch"}]}, "model"
+    )
+    assert rows[0]["prompt_version"] == "structured-notes-v2"
