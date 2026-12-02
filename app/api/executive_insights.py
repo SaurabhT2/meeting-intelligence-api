@@ -26,6 +26,8 @@ from app.schemas.executive_insights import (
     PriorityCreate,
     PriorityEvent,
     PriorityTransition,
+    RiskReview,
+    RiskReviewCreate,
 )
 from app.services.executive_insights import (
     build_decision_dashboard,
