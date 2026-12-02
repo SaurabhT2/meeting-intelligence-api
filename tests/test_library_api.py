@@ -402,7 +402,7 @@ def test_audio_clip_create_complete_list_and_delete_are_owner_scoped(monkeypatch
     try:
         created = client.post(
             f"/api/v1/library/meetings/{MEETING}/clips",
-            json={"label": "Decision", "start_ms": 1000, "end_ms": 5000},
+            json={"id": ACTION, "label": "Decision", "start_ms": 1000, "end_ms": 5000},
             headers={"Authorization": "Bearer test-token"},
         )
         assert created.status_code == 201
