@@ -362,6 +362,7 @@ def test_meeting_search_facets_are_owner_scoped(monkeypatch):
 def test_audio_clip_create_complete_list_and_delete_are_owner_scoped(monkeypatch):
     _auth(monkeypatch)
     repository = FakeLibraryRepository()
+    repository.audio_clips.clear()
     storage_objects = set()
 
     class FakeStorage:
