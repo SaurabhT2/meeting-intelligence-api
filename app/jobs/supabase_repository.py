@@ -433,9 +433,7 @@ class SupabaseJobRepository(JobRepository):
             raise RuntimeError("Speaker label update did not return a persisted row.")
         return rows[0]
 
-    def delete_speaker_label(
-        self, owner_id: str, meeting_id: str, speaker_id: str
-    ) -> bool:
+    def delete_speaker_label(self, owner_id: str, meeting_id: str, speaker_id: str) -> bool:
         rows = self._request(
             "DELETE",
             "/meeting_speaker_labels",
