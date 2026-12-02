@@ -425,6 +425,7 @@ class SupabaseJobRepository(JobRepository):
                 "meeting_id": meeting_id,
                 "speaker_id": speaker_id,
                 "display_name": display_name,
+                "updated_at": datetime.now(UTC).isoformat(),
             },
             headers={"Prefer": "resolution=merge-duplicates,return=representation"},
         )
