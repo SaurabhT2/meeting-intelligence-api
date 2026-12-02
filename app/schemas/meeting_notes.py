@@ -95,6 +95,13 @@ class MeetingNotesTemplateCreate(APIModel):
     sections: list[NotesTemplateSection] = Field(min_length=1, max_length=20)
 
 
+class MeetingNotesTemplateUpdate(APIModel):
+    name: str = Field(min_length=1, max_length=120)
+    description: str = Field(default="", max_length=500)
+    prompt: str = Field(min_length=1, max_length=12000)
+    sections: list[NotesTemplateSection] = Field(min_length=1, max_length=20)
+
+
 class Speaker(APIModel):
     speaker_id: str
     label: str
