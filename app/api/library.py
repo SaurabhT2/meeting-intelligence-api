@@ -321,7 +321,7 @@ def create_meeting_audio_clip(
     if payload.end_ms <= payload.start_ms:
         raise HTTPException(status_code=422, detail={"code": "INVALID_CLIP_RANGE"})
     library = require_library(repository)
-    clip_id = uuid4()
+    clip_id = payload.id or uuid4()
     object_path = f"{account.user_id}/{meeting_id}/clips/{clip_id}.wav"
     row = library.create_audio_clip(
         account.user_id,
