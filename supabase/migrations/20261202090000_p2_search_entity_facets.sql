@@ -92,13 +92,12 @@ begin
     ) folder_data on true
     left join lateral (
         select string_agg(distinct me.canonical_name, ' ') as entity_names
-          from public.interaction_timeline tl
-          join public.interaction_timeline_entities tle
-            on tle.timeline_id = tl.id and tle.owner_id = tl.owner_id
+          from public.memory_observations mo
           join public.memory_entities me
-            on me.id = tle.entity_id and me.owner_id = tle.owner_id
-         where tl.meeting_id = m.id
-           and tl.owner_id = m.owner_id
+            on me.id = mo.entity_id and me.owner_id = mo.owner_id
+         where mo.source_meeting_id = m.id
+           and mo.owner_id = m.owner_id
+           and mo.review_state in ('confirmed', 'corrected')
            and me.lifecycle_state = 'active'
     ) entity_data on true
     where m.owner_id = p_owner_id
@@ -118,12 +117,11 @@ begin
           p_participant is null
           or exists (
               select 1
-                from public.interaction_timeline tl
-                join public.interaction_timeline_entities tle
-                  on tle.timeline_id = tl.id and tle.owner_id = tl.owner_id
+                from public.memory_observations mo
                 join public.memory_entities me
-                  on me.id = tle.entity_id and me.owner_id = tle.owner_id
-               where tl.meeting_id = m.id and tl.owner_id = m.owner_id
+                  on me.id = mo.entity_id and me.owner_id = mo.owner_id
+               where mo.source_meeting_id = m.id and mo.owner_id = m.owner_id
+                 and mo.review_state in ('confirmed', 'corrected')
                  and me.entity_type = 'person' and me.lifecycle_state = 'active'
                  and (
                      lower(me.canonical_name) = lower(btrim(p_participant))
@@ -139,12 +137,11 @@ begin
           p_customer is null
           or exists (
               select 1
-                from public.interaction_timeline tl
-                join public.interaction_timeline_entities tle
-                  on tle.timeline_id = tl.id and tle.owner_id = tl.owner_id
+                from public.memory_observations mo
                 join public.memory_entities me
-                  on me.id = tle.entity_id and me.owner_id = tle.owner_id
-               where tl.meeting_id = m.id and tl.owner_id = m.owner_id
+                  on me.id = mo.entity_id and me.owner_id = mo.owner_id
+               where mo.source_meeting_id = m.id and mo.owner_id = m.owner_id
+                 and mo.review_state in ('confirmed', 'corrected')
                  and me.entity_type = 'account' and me.lifecycle_state = 'active'
                  and (
                      lower(me.canonical_name) = lower(btrim(p_customer))
@@ -160,12 +157,11 @@ begin
           p_project is null
           or exists (
               select 1
-                from public.interaction_timeline tl
-                join public.interaction_timeline_entities tle
-                  on tle.timeline_id = tl.id and tle.owner_id = tl.owner_id
+                from public.memory_observations mo
                 join public.memory_entities me
-                  on me.id = tle.entity_id and me.owner_id = tle.owner_id
-               where tl.meeting_id = m.id and tl.owner_id = m.owner_id
+                  on me.id = mo.entity_id and me.owner_id = mo.owner_id
+               where mo.source_meeting_id = m.id and mo.owner_id = m.owner_id
+                 and mo.review_state in ('confirmed', 'corrected')
                  and me.entity_type = 'project' and me.lifecycle_state = 'active'
                  and (
                      lower(me.canonical_name) = lower(btrim(p_project))
@@ -181,12 +177,11 @@ begin
           p_topic is null
           or exists (
               select 1
-                from public.interaction_timeline tl
-                join public.interaction_timeline_entities tle
-                  on tle.timeline_id = tl.id and tle.owner_id = tl.owner_id
+                from public.memory_observations mo
                 join public.memory_entities me
-                  on me.id = tle.entity_id and me.owner_id = tle.owner_id
-               where tl.meeting_id = m.id and tl.owner_id = m.owner_id
+                  on me.id = mo.entity_id and me.owner_id = mo.owner_id
+               where mo.source_meeting_id = m.id and mo.owner_id = m.owner_id
+                 and mo.review_state in ('confirmed', 'corrected')
                  and me.entity_type = 'topic' and me.lifecycle_state = 'active'
                  and (
                      lower(me.canonical_name) = lower(btrim(p_topic))
@@ -248,18 +243,17 @@ begin
 
     return query
     select distinct
-        tl.meeting_id,
+        mo.source_meeting_id,
         me.entity_type,
         me.canonical_name
-    from public.interaction_timeline tl
-    join public.interaction_timeline_entities tle
-      on tle.timeline_id = tl.id and tle.owner_id = tl.owner_id
+    from public.memory_observations mo
     join public.memory_entities me
-      on me.id = tle.entity_id and me.owner_id = tle.owner_id
-    where tl.owner_id = p_owner_id
-      and tl.meeting_id = any(p_meeting_ids)
+      on me.id = mo.entity_id and me.owner_id = mo.owner_id
+    where mo.owner_id = p_owner_id
+      and mo.source_meeting_id = any(p_meeting_ids)
+      and mo.review_state in ('confirmed', 'corrected')
       and me.lifecycle_state = 'active'
-    order by tl.meeting_id, me.entity_type, me.canonical_name;
+    order by mo.source_meeting_id, me.entity_type, me.canonical_name;
 end;
 $$;
 
