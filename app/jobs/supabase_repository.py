@@ -370,6 +370,15 @@ class SupabaseJobRepository(JobRepository):
         )
         meeting = meetings[0]
         transcript = transcripts[0] if transcripts else {}
+        speaker_rows = transcript.get("speakers") or []
+        overrides = self.get_speaker_label_overrides(owner_id, meeting_id)
+        speakers = []
+        for speaker in speaker_rows:
+            row = dict(speaker)
+            speaker_id = str(row.get("speaker_id") or "")
+            if speaker_id in overrides:
+                row["display_name"] = overrides[speaker_id]
+            speakers.append(row)
         return {
             "meeting_id": meeting["id"],
             "title": meeting["title"],
@@ -382,10 +391,61 @@ class SupabaseJobRepository(JobRepository):
             "language": transcript.get("language"),
             "model": transcript.get("model"),
             "segments": transcript.get("segments") or [],
-            "speakers": transcript.get("speakers") or [],
+            "speakers": speakers,
             "diarization_provider": transcript.get("diarization_provider"),
             "diarization_model": transcript.get("diarization_model"),
         }
+
+    def get_speaker_label_overrides(self, owner_id: str, meeting_id: str) -> dict[str, str]:
+        rows = self._request(
+            "GET",
+            "/meeting_speaker_labels",
+            params={
+                "select": "speaker_id,display_name",
+                "meeting_id": f"eq.{meeting_id}",
+                "owner_id": f"eq.{owner_id}",
+                "limit": "100",
+            },
+        )
+        return {
+            str(row["speaker_id"]): str(row["display_name"])
+            for row in rows or []
+            if row.get("speaker_id") and row.get("display_name")
+        }
+
+    def set_speaker_label(
+        self, owner_id: str, meeting_id: str, speaker_id: str, display_name: str
+    ) -> dict[str, Any]:
+        rows = self._request(
+            "POST",
+            "/meeting_speaker_labels",
+            params={"on_conflict": "meeting_id,owner_id,speaker_id"},
+            json={
+                "owner_id": owner_id,
+                "meeting_id": meeting_id,
+                "speaker_id": speaker_id,
+                "display_name": display_name,
+            },
+            headers={"Prefer": "resolution=merge-duplicates,return=representation"},
+        )
+        if not rows:
+            raise RuntimeError("Speaker label update did not return a persisted row.")
+        return rows[0]
+
+    def delete_speaker_label(
+        self, owner_id: str, meeting_id: str, speaker_id: str
+    ) -> bool:
+        rows = self._request(
+            "DELETE",
+            "/meeting_speaker_labels",
+            params={
+                "meeting_id": f"eq.{meeting_id}",
+                "owner_id": f"eq.{owner_id}",
+                "speaker_id": f"eq.{speaker_id}",
+            },
+            headers={"Prefer": "return=representation"},
+        )
+        return bool(rows)
 
     def list_meeting_ids(self, owner_id: str, limit: int = 20) -> list[str]:
         rows = self._request(
