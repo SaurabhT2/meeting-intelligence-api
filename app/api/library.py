@@ -34,6 +34,11 @@ from app.schemas.library import (
 from app.storage.supabase import SupabaseStorage
 
 
+def audio_clip_response(row: dict) -> AudioClip:
+    # Storage object paths are internal implementation details; never expose them in API payloads.
+    return AudioClip(**{key: value for key, value in row.items() if key != "object_path"})
+
+
 def get_audio_storage() -> SupabaseStorage:
     settings = get_settings()
     if not settings.supabase_url or not settings.supabase_service_role_key:
@@ -337,7 +342,7 @@ def create_meeting_audio_clip(
     finally:
         storage.close()
     return AudioClipUploadSession(
-        clip=AudioClip(**row),
+        clip=audio_clip_response(row),
         upload_url=signed["signed_url"],
         upload_token=signed["token"],
         object_path=object_path,
@@ -355,7 +360,7 @@ def list_meeting_audio_clips(
     try:
         result = []
         for row in library.list_audio_clips(account.user_id, str(meeting_id)):
-            clip = AudioClip(**row)
+            clip = audio_clip_response(row)
             if clip.status == "ready":
                 signed = storage.create_signed_download_url(row["object_path"], expires_in_seconds=900)
                 clip = clip.model_copy(
@@ -385,7 +390,7 @@ def complete_meeting_audio_clip_upload(
     if row is None:
         raise HTTPException(status_code=404, detail={"code": "AUDIO_CLIP_NOT_FOUND"})
     if row["status"] == "ready":
-        return AudioClip(**row)
+        return audio_clip_response(row)
     storage = get_audio_storage()
     try:
         if not storage.object_exists(row["object_path"]):
@@ -395,7 +400,7 @@ def complete_meeting_audio_clip_upload(
     completed = library.complete_audio_clip(account.user_id, str(meeting_id), str(clip_id))
     if completed is None or completed["status"] != "ready":
         raise HTTPException(status_code=409, detail={"code": "AUDIO_CLIP_COMPLETION_FAILED"})
-    return AudioClip(**completed)
+    return audio_clip_response(completed)
 
 
 @router.delete(
