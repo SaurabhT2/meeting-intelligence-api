@@ -10,7 +10,7 @@ def test_speaker_label_overrides_are_owner_scoped_and_merged_into_meeting_detail
 
     def handler(request: httpx.Request) -> httpx.Response:
         calls.append(request)
-        if request.url.path == "/meetings":
+        if request.url.path.endswith("/meetings"):
             return httpx.Response(
                 200,
                 json=[
@@ -22,7 +22,7 @@ def test_speaker_label_overrides_are_owner_scoped_and_merged_into_meeting_detail
                     }
                 ],
             )
-        if request.url.path == "/transcripts":
+        if request.url.path.endswith("/transcripts"):
             return httpx.Response(
                 200,
                 json=[
@@ -37,7 +37,7 @@ def test_speaker_label_overrides_are_owner_scoped_and_merged_into_meeting_detail
                     }
                 ],
             )
-        if request.url.path == "/meeting_speaker_labels":
+        if request.url.path.endswith("/meeting_speaker_labels"):
             assert request.url.params["owner_id"] == "eq.owner-1"
             assert request.url.params["meeting_id"] == "eq.meeting-1"
             return httpx.Response(
