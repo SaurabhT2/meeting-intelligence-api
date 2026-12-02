@@ -451,10 +451,13 @@ def test_audio_clip_rejects_invalid_range_and_other_owner_cannot_read_clip(monke
             headers={"Authorization": "Bearer test-token"},
         )
         assert invalid.status_code == 422
-        assert client.get(
-            f"/api/v1/library/meetings/{MEETING}/clips",
-            headers={"Authorization": "Bearer test-token"},
-        ).status_code == 200
+        assert (
+            client.get(
+                f"/api/v1/library/meetings/{MEETING}/clips",
+                headers={"Authorization": "Bearer test-token"},
+            ).status_code
+            == 200
+        )
         assert repository.get_audio_clip("different-owner", MEETING, ACTION) is None
     finally:
         app.dependency_overrides.clear()
