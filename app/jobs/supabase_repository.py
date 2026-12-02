@@ -341,6 +341,61 @@ class SupabaseJobRepository(JobRepository):
             "replayed": row["replayed"],
         }
 
+    def mark_live_session_final_transcript(
+        self,
+        owner_id: str,
+        meeting_id: str,
+        session_id: str,
+        transcript_id: str,
+    ) -> str:
+        """Mark a closed live session only against this owner's final meeting transcript."""
+        sessions = self._request(
+            "GET",
+            "/live_sessions",
+            params={
+                "select": "id,owner_id,status,final_transcript_id",
+                "id": f"eq.{session_id}",
+                "owner_id": f"eq.{owner_id}",
+                "limit": "1",
+            },
+        )
+        if not sessions:
+            return "not_found"
+
+        transcripts = self._request(
+            "GET",
+            "/transcripts",
+            params={
+                "select": "id,owner_id,meeting_id,is_final",
+                "id": f"eq.{transcript_id}",
+                "owner_id": f"eq.{owner_id}",
+                "meeting_id": f"eq.{meeting_id}",
+                "is_final": "eq.true",
+                "limit": "1",
+            },
+        )
+        if not transcripts:
+            return "not_found"
+
+        session = sessions[0]
+        existing = session.get("final_transcript_id")
+        if existing is not None:
+            return "marked" if str(existing) == transcript_id else "conflict"
+        if session.get("status") != "closed":
+            return "not_closed"
+
+        rows = self._request(
+            "POST",
+            "/rpc/mark_live_session_final_transcript",
+            json={
+                "p_session_id": session_id,
+                "p_transcript_id": transcript_id,
+            },
+        )
+        if not rows:
+            raise RuntimeError("Final transcript marker was not persisted.")
+        return "marked"
+
     def get_meeting(self, owner_id: str, meeting_id: str) -> dict[str, Any] | None:
         meetings = self._request(
             "GET",
