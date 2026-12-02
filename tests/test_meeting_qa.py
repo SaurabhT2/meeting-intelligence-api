@@ -240,7 +240,10 @@ def test_qa_prompt_version_is_returned_with_verified_response():
             "citations": [{"evidence_id": "E1", "quote": "pilot starts Friday"}],
             "confidence": "high",
         }
-        return httpx.Response(200, json={"choices": [{"message": {"content": json.dumps(payload)}}]})
+        return httpx.Response(
+            200,
+            json={"choices": [{"message": {"content": json.dumps(payload)}}]},
+        )
 
     client = httpx.Client(transport=httpx.MockTransport(handler))
     result = MeetingQAService("http://local/v1", "qwen2.5:7b", client=client).answer(
@@ -265,7 +268,10 @@ def test_qa_prompt_rejects_unknown_or_mismatched_citations_and_abstains():
             ],
             "confidence": "high",
         }
-        return httpx.Response(200, json={"choices": [{"message": {"content": json.dumps(payload)}}]})
+        return httpx.Response(
+            200,
+            json={"choices": [{"message": {"content": json.dumps(payload)}}]},
+        )
 
     client = httpx.Client(transport=httpx.MockTransport(handler))
     result = MeetingQAService("http://local/v1", "qwen2.5:7b", client=client).answer(
