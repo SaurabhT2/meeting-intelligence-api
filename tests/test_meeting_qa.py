@@ -224,6 +224,56 @@ def test_qa_prompt_caps_evidence_to_sixty_chunks():
     assert len(result["citations"]) == 1
 
 
+
+
+def test_qa_prompt_version_is_returned_with_verified_response():
+    from app.services.meeting_qa import PROMPT_VERSION
+
+    evidence = [{
+        "evidence_id": "E1", "meeting_id": "meeting-1", "title": "Planning",
+        "start_seconds": 1.0, "end_seconds": 2.0, "text": "The pilot starts Friday."
+    }]
+
+    def handler(_: httpx.Request) -> httpx.Response:
+        payload = {
+            "answer": "The pilot starts Friday.",
+            "citations": [{"evidence_id": "E1", "quote": "pilot starts Friday"}],
+            "confidence": "high",
+        }
+        return httpx.Response(200, json={"choices": [{"message": {"content": json.dumps(payload)}}]})
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    result = MeetingQAService("http://local/v1", "qwen2.5:7b", client=client).answer(
+        "When does the pilot start?", evidence
+    )
+    assert result["prompt_version"] == PROMPT_VERSION
+    assert result["prompt_version"] == "phase3-grounded-qa-v2"
+
+
+def test_qa_prompt_rejects_unknown_or_mismatched_citations_and_abstains():
+    evidence = [{
+        "evidence_id": "E1", "meeting_id": "meeting-1", "title": "Planning",
+        "start_seconds": None, "end_seconds": None, "text": "The pilot starts Friday."
+    }]
+
+    def handler(_: httpx.Request) -> httpx.Response:
+        payload = {
+            "answer": "The pilot launches Monday.",
+            "citations": [
+                {"evidence_id": "E1", "quote": "The pilot launches Monday."},
+                {"evidence_id": "E404", "quote": "The pilot starts Friday."}
+            ],
+            "confidence": "high",
+        }
+        return httpx.Response(200, json={"choices": [{"message": {"content": json.dumps(payload)}}]})
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    result = MeetingQAService("http://local/v1", "qwen2.5:7b", client=client).answer(
+        "When does the pilot launch?", evidence
+    )
+    assert result["abstained"] is True
+    assert result["citations"] == []
+
 def test_executive_memory_evidence_keeps_source_and_evidence_identifiers() -> None:
     from app.api.meeting_assistant import _executive_memory_evidence
 
