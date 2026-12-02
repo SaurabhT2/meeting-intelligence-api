@@ -46,3 +46,26 @@ def test_saved_answers_are_always_scoped_to_the_authenticated_owner():
     assert repository.list_saved("owner-1") == []
     assert repository.delete("owner-1", "answer-1") is True
     assert [request.method for request in calls] == ["POST", "GET", "DELETE"]
+
+
+def test_foreign_owner_cannot_list_or_delete_a_saved_answer():
+    calls = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request)
+        assert request.url.params["owner_id"] == "eq.owner-2"
+        if request.method == "GET":
+            return httpx.Response(200, json=[])
+        if request.method == "DELETE":
+            return httpx.Response(200, json=[])
+        return httpx.Response(405)
+
+    client = httpx.Client(
+        base_url="https://supabase.local/rest/v1",
+        transport=httpx.MockTransport(handler),
+    )
+    repository = AssistantRepository("https://supabase.local", "service-role", client=client)
+
+    assert repository.list_saved("owner-2") == []
+    assert repository.delete("owner-2", "answer-owned-by-owner-1") is False
+    assert [request.method for request in calls] == ["GET", "DELETE"]
