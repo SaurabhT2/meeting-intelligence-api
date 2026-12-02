@@ -302,7 +302,11 @@ def reset_speaker_label(
     meeting = durable_repository.get_meeting(account.user_id, str(meeting_id))
     if meeting is None:
         raise HTTPException(status_code=404, detail={"code": "MEETING_NOT_FOUND"})
-    valid_ids = {str(row.get("speaker_id")) for row in meeting.get("speakers", []) if row.get("speaker_id")}
+    valid_ids = {
+        str(row.get("speaker_id"))
+        for row in meeting.get("speakers", [])
+        if row.get("speaker_id")
+    }
     if speaker_id not in valid_ids:
         raise HTTPException(status_code=404, detail={"code": "SPEAKER_NOT_FOUND"})
     durable_repository.delete_speaker_label(account.user_id, str(meeting_id), speaker_id)
