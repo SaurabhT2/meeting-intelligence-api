@@ -355,3 +355,104 @@ def test_executive_memory_evidence_keeps_source_and_evidence_identifiers() -> No
     assert evidence[2]["source_type"] == "memory_observation"
     assert evidence[3]["title"].endswith("accepted")
     assert evidence[5]["title"].endswith("2026-12-05")
+
+
+def test_per_meeting_qa_never_retrieves_a_foreign_owners_meeting():
+    import pytest
+    from fastapi import HTTPException
+
+    from app.api.meeting_assistant import ask_about_meeting
+    from app.jobs.supabase_repository import SupabaseJobRepository
+    from app.schemas.account import AuthenticatedAccount
+    from app.schemas.meeting_qa import MeetingQuestionRequest
+
+    requests = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        if request.url.path == "/rest/v1/meetings":
+            assert request.url.params["id"] == "eq.00000000-0000-0000-0000-000000000001"
+            owner = request.url.params["owner_id"]
+            if owner == "eq.owner-1":
+                return httpx.Response(
+                    200,
+                    json=[
+                        {
+                            "id": "00000000-0000-0000-0000-000000000001",
+                            "title": "Private planning",
+                            "source": "android",
+                            "created_at": "2026-12-02T00:00:00Z",
+                        }
+                    ],
+                )
+            return httpx.Response(200, json=[])
+        if request.url.path == "/rest/v1/transcripts":
+            assert request.url.params["owner_id"] == "eq.owner-1"
+            return httpx.Response(
+                200,
+                json=[
+                    {
+                        "id": "transcript-1",
+                        "content": "Owner one confidential launch plan.",
+                        "segments": [
+                            {
+                                "start": 10.0,
+                                "end": 14.0,
+                                "text": "Owner one confidential launch plan.",
+                            }
+                        ],
+                        "speakers": [],
+                    }
+                ],
+            )
+        if request.url.path == "/rest/v1/meeting_speaker_labels":
+            assert request.url.params["owner_id"] == "eq.owner-1"
+            return httpx.Response(200, json=[])
+        return httpx.Response(404)
+
+    client = httpx.Client(
+        base_url="https://supabase.local/rest/v1",
+        transport=httpx.MockTransport(handler),
+    )
+    repository = SupabaseJobRepository(
+        "https://supabase.local",
+        "service-role-test-key",
+        client=client,
+    )
+
+    class QAService:
+        def __init__(self):
+            self.evidence = None
+
+        def answer(self, question, evidence, model_override=None):
+            self.evidence = evidence
+            return {"answer": "Private answer", "citations": [], "confidence": "high"}
+
+    service = QAService()
+    payload = MeetingQuestionRequest(question="What is the launch plan?")
+    meeting_id = "00000000-0000-0000-0000-000000000001"
+
+    result = ask_about_meeting(
+        meeting_id=meeting_id,
+        payload=payload,
+        account=AuthenticatedAccount(user_id="owner-1", role="authenticated"),
+        repository=repository,
+        service=service,
+    )
+
+    assert result["answer"] == "Private answer"
+    assert service.evidence[0]["text"] == "Owner one confidential launch plan."
+    assert all(request.url.params.get("owner_id") == "eq.owner-1" for request in requests)
+
+    service.evidence = None
+    with pytest.raises(HTTPException) as error:
+        ask_about_meeting(
+            meeting_id=meeting_id,
+            payload=payload,
+            account=AuthenticatedAccount(user_id="owner-2", role="authenticated"),
+            repository=repository,
+            service=service,
+        )
+
+    assert error.value.status_code == 404
+    assert service.evidence is None
