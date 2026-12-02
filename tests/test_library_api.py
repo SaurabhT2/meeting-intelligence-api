@@ -28,11 +28,17 @@ class FakeLibraryRepository:
     audio_clips = {}
 
     def list_audio_clips(self, owner_id, meeting_id):
-        return [row for row in self.audio_clips.values() if row["owner_id"] == owner_id and row["meeting_id"] == meeting_id]
+        return [
+            row
+            for row in self.audio_clips.values()
+            if row["owner_id"] == owner_id and row["meeting_id"] == meeting_id
+        ]
 
     def get_audio_clip(self, owner_id, meeting_id, clip_id):
         row = self.audio_clips.get(clip_id)
-        return row if row and row["owner_id"] == owner_id and row["meeting_id"] == meeting_id else None
+        if row and row["owner_id"] == owner_id and row["meeting_id"] == meeting_id:
+            return row
+        return None
 
     def complete_audio_clip(self, owner_id, meeting_id, clip_id):
         row = self.get_audio_clip(owner_id, meeting_id, clip_id)
@@ -381,7 +387,10 @@ def test_audio_clip_create_complete_list_and_delete_are_owner_scoped(monkeypatch
 
         def create_signed_download_url(self, object_path, expires_in_seconds):
             assert expires_in_seconds == 900
-            return {"signed_url": "https://storage.example/download/clip", "expires_in_seconds": 900}
+            return {
+                "signed_url": "https://storage.example/download/clip",
+                "expires_in_seconds": 900,
+            }
 
         def delete(self, object_path):
             storage_objects.discard(object_path)
