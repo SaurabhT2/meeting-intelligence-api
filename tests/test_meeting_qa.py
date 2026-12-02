@@ -223,9 +223,6 @@ def test_qa_prompt_caps_evidence_to_sixty_chunks():
     assert result["answer"] == "Fact 0 is recorded."
     assert len(result["citations"]) == 1
 
-
-
-
 def test_qa_prompt_version_is_returned_with_verified_response():
     from app.services.meeting_qa import PROMPT_VERSION
 
@@ -291,6 +288,7 @@ def test_qa_prompt_rejects_unknown_or_mismatched_citations_and_abstains():
     )
     assert result["abstained"] is True
     assert result["citations"] == []
+
 
 def test_executive_memory_evidence_keeps_source_and_evidence_identifiers() -> None:
     from app.api.meeting_assistant import _executive_memory_evidence
