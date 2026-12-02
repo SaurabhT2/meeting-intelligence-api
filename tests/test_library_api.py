@@ -372,8 +372,8 @@ def test_audio_clip_create_complete_list_and_delete_are_owner_scoped(monkeypatch
     storage_objects = set()
 
     class FakeStorage:
-        def __init__(self, supabase_url, service_role_key, bucket):
-            assert bucket == "meeting-audio"
+        def __init__(self):
+            pass
 
         def close(self):
             return None
@@ -449,6 +449,12 @@ def test_audio_clip_create_complete_list_and_delete_are_owner_scoped(monkeypatch
 def test_audio_clip_rejects_invalid_range_and_other_owner_cannot_read_clip(monkeypatch):
     _auth(monkeypatch)
     repository = FakeLibraryRepository()
+
+    class FakeStorage:
+        def close(self):
+            return None
+
+    monkeypatch.setattr(library, "get_audio_storage", FakeStorage)
     app.dependency_overrides[library.library_dependency] = lambda: repository
     try:
         invalid = client.post(
