@@ -76,8 +76,7 @@ def test_speaker_label_upsert_and_reset_use_meeting_and_owner_keys() -> None:
         if request.method == "POST":
             body = json.loads(request.content)
             assert {
-                key: body[key]
-                for key in ("owner_id", "meeting_id", "speaker_id", "display_name")
+                key: body[key] for key in ("owner_id", "meeting_id", "speaker_id", "display_name")
             } == {
                 "owner_id": "owner-1",
                 "meeting_id": "meeting-1",
