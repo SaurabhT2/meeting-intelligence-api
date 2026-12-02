@@ -229,10 +229,16 @@ def test_qa_prompt_caps_evidence_to_sixty_chunks():
 def test_qa_prompt_version_is_returned_with_verified_response():
     from app.services.meeting_qa import PROMPT_VERSION
 
-    evidence = [{
-        "evidence_id": "E1", "meeting_id": "meeting-1", "title": "Planning",
-        "start_seconds": 1.0, "end_seconds": 2.0, "text": "The pilot starts Friday."
-    }]
+    evidence = [
+        {
+            "evidence_id": "E1",
+            "meeting_id": "meeting-1",
+            "title": "Planning",
+            "start_seconds": 1.0,
+            "end_seconds": 2.0,
+            "text": "The pilot starts Friday.",
+        }
+    ]
 
     def handler(_: httpx.Request) -> httpx.Response:
         payload = {
@@ -254,17 +260,23 @@ def test_qa_prompt_version_is_returned_with_verified_response():
 
 
 def test_qa_prompt_rejects_unknown_or_mismatched_citations_and_abstains():
-    evidence = [{
-        "evidence_id": "E1", "meeting_id": "meeting-1", "title": "Planning",
-        "start_seconds": None, "end_seconds": None, "text": "The pilot starts Friday."
-    }]
+    evidence = [
+        {
+            "evidence_id": "E1",
+            "meeting_id": "meeting-1",
+            "title": "Planning",
+            "start_seconds": None,
+            "end_seconds": None,
+            "text": "The pilot starts Friday.",
+        }
+    ]
 
     def handler(_: httpx.Request) -> httpx.Response:
         payload = {
             "answer": "The pilot launches Monday.",
             "citations": [
                 {"evidence_id": "E1", "quote": "The pilot launches Monday."},
-                {"evidence_id": "E404", "quote": "The pilot starts Friday."}
+                {"evidence_id": "E404", "quote": "The pilot starts Friday."},
             ],
             "confidence": "high",
         }
