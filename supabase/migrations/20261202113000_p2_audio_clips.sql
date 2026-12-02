@@ -8,7 +8,8 @@ create table if not exists public.meeting_audio_clips (
     label text not null check (char_length(btrim(label)) between 1 and 160),
     start_ms bigint not null check (start_ms >= 0),
     end_ms bigint not null check (end_ms > start_ms),
-    content_type text not null default 'audio/wav' check (content_type = 'audio/wav'),
+    content_type text not null default 'audio/wav'
+        check (content_type in ('audio/wav', 'audio/mp4')),
     object_path text not null unique,
     status text not null default 'upload_pending'
         check (status in ('upload_pending', 'ready')),
