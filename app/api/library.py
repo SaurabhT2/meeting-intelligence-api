@@ -10,11 +10,11 @@ from app.jobs.library_repository import LibraryRepository
 from app.schemas.account import AuthenticatedAccount
 from app.schemas.library import (
     ActionItem,
+    ActionItemCreate,
+    ActionItemUpdate,
     AudioClip,
     AudioClipCreate,
     AudioClipUploadSession,
-    ActionItemCreate,
-    ActionItemUpdate,
     FolderAssignmentUpdate,
     FolderCreate,
     HumanNote,
@@ -365,7 +365,9 @@ def list_meeting_audio_clips(
         for row in library.list_audio_clips(account.user_id, str(meeting_id)):
             clip = audio_clip_response(row)
             if clip.status == "ready":
-                signed = storage.create_signed_download_url(row["object_path"], expires_in_seconds=900)
+                signed = storage.create_signed_download_url(
+                    row["object_path"], expires_in_seconds=900
+                )
                 clip = clip.model_copy(
                     update={
                         "download_url": signed["signed_url"],
