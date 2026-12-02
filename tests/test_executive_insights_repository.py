@@ -36,9 +36,10 @@ def test_every_read_is_owner_scoped() -> None:
         repository.list_priority_events("owner-a", "p1")
         repository.list_escalations("owner-a", "suggested", 5)
         repository.list_risk_observations("owner-a")
+        repository.list_risk_reviews("owner-a", 5)
     finally:
         client.close()
-    assert len(requests) == 6
+    assert len(requests) == 7
     assert all(r.url.params["owner_id"] == "eq.owner-a" for r in requests)
     assert all(r.headers["apikey"] == "service-key" for r in requests)
 
