@@ -502,7 +502,7 @@ def test_risk_review_list_is_owner_scoped_and_bounded(client, doubles) -> None:
     response = client.get("/api/v1/memory/risk-reviews?limit=25", headers=HEADERS)
     assert response.status_code == 200
     assert len(response.json()) == 1
-    assert ("risk_reviews", OWNER, 25) in doubles.calls
+    assert ("risk_reviews", OWNER, 25) in insights.calls
 
 
 def test_risk_review_upsert_is_owner_scoped_and_source_only(client, doubles) -> None:
