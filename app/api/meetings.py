@@ -12,6 +12,7 @@ from app.schemas.account import AuthenticatedAccount
 from app.schemas.meeting import (
     MeetingDetail,
     MeetingSyncResponse,
+    LiveSessionFinalTranscriptRequest,
     OfflineMeetingSyncRequest,
     SpeakerLabelUpdate,
 )
@@ -57,6 +58,40 @@ def sync_offline_meeting(
         raise HTTPException(status_code=503, detail={"code": "DURABLE_SYNC_STORE_REQUIRED"})
     result = durable_repository.sync_offline_meeting(account.user_id, payload)
     return MeetingSyncResponse(**result)
+
+
+
+
+@router.post("/{meeting_id}/live-sessions/{session_id}/final-transcript")
+def mark_live_session_final_transcript(
+    meeting_id: UUID,
+    session_id: UUID,
+    payload: LiveSessionFinalTranscriptRequest,
+    account: AuthenticatedAccount = account_dependency,
+    repository: JobRepository | None = repository_dependency,
+) -> dict[str, str]:
+    durable_repository = require_repository(repository)
+    if not isinstance(durable_repository, SupabaseJobRepository):
+        raise HTTPException(status_code=503, detail={"code": "DURABLE_SYNC_STORE_REQUIRED"})
+
+    result = durable_repository.mark_live_session_final_transcript(
+        owner_id=account.user_id,
+        meeting_id=str(meeting_id),
+        session_id=str(session_id),
+        transcript_id=str(payload.transcript_id),
+    )
+    if result == "not_found":
+        raise HTTPException(status_code=404, detail={"code": "LIVE_SESSION_OR_FINAL_TRANSCRIPT_NOT_FOUND"})
+    if result == "not_closed":
+        raise HTTPException(status_code=409, detail={"code": "LIVE_SESSION_NOT_CLOSED"})
+    if result == "conflict":
+        raise HTTPException(status_code=409, detail={"code": "FINAL_TRANSCRIPT_ALREADY_MARKED"})
+    return {
+        "meeting_id": str(meeting_id),
+        "session_id": str(session_id),
+        "transcript_id": str(payload.transcript_id),
+        "status": "marked",
+    }
 
 
 @router.post(
