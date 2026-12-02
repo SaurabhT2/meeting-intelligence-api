@@ -10,9 +10,9 @@ from app.jobs.repository import JobRepository
 from app.jobs.supabase_repository import SupabaseJobRepository
 from app.schemas.account import AuthenticatedAccount
 from app.schemas.meeting import (
+    LiveSessionFinalTranscriptRequest,
     MeetingDetail,
     MeetingSyncResponse,
-    LiveSessionFinalTranscriptRequest,
     OfflineMeetingSyncRequest,
     SpeakerLabelUpdate,
 )
