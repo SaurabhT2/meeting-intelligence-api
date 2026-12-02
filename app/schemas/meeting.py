@@ -38,3 +38,7 @@ class MeetingDetail(APIModel):
     diarization_provider: str | None = None
     diarization_model: str | None = None
     created_at: datetime
+
+
+class SpeakerLabelUpdate(APIModel):
+    display_name: str = Field(min_length=1, max_length=60)
