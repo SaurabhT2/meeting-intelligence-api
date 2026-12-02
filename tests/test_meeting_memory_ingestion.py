@@ -23,7 +23,7 @@ def test_build_observations_preserves_evidence_and_marks_as_suggested() -> None:
     assert rows[0]["source_transcript_id"] == "transcript-1"
     assert rows[0]["review_state"] == "suggested"
     assert rows[0]["extraction_model"] == "qwen2.5:7b"
-    assert rows[0]["prompt_version"] == "structured-notes-v1"
+    assert rows[0]["prompt_version"] == "structured-notes-v2"
 
 
 def test_source_keys_are_stable_and_change_with_evidence() -> None:
