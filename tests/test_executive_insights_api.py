@@ -167,6 +167,7 @@ class InsightsDouble:
 
     def list_risk_observations(self, owner_id, limit):
         return []
+
     def list_risk_reviews(self, owner_id, limit):
         self.calls.append(("risk_reviews", owner_id, limit))
         return self.risk_reviews
