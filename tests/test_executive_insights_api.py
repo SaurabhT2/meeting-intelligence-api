@@ -187,7 +187,6 @@ class InsightsDouble:
         self.risk_reviews.insert(0, record)
         return record
 
-
     def list_escalations(self, owner_id, state, limit):
         self.calls.append(("escalations", owner_id, state, limit))
         return self.escalations
