@@ -122,6 +122,37 @@ class ExecutiveInsightsRepository:
             or []
         )
 
+    # ------------------------------------------------------------ cross-meeting risk reviews (P4-23)
+
+    def list_risk_reviews(self, owner_id: str, limit: int = 500) -> list[dict[str, Any]]:
+        params = {
+            "select": "*",
+            "owner_id": f"eq.{owner_id}",
+            "order": "updated_at.desc",
+            "limit": str(min(max(limit, 1), 500)),
+        }
+        return self._request("GET", "/memory_risk_reviews", params=params) or []
+
+    def upsert_risk_review(
+        self, owner_id: str, source_key: str, risk_type: str, state: str, note: str | None
+    ) -> dict[str, Any] | None:
+        now = datetime.now(UTC).isoformat()
+        rows = self._request(
+            "POST",
+            "/memory_risk_reviews",
+            params={"on_conflict": "owner_id,source_key"},
+            json={
+                "owner_id": owner_id,
+                "source_key": source_key,
+                "risk_type": risk_type,
+                "state": state,
+                "note": note,
+                "updated_at": now,
+            },
+            headers={"Prefer": "resolution=merge-duplicates,return=representation"},
+        )
+        return rows[0] if rows else None
+
     # ------------------------------------------------------------ priorities (P4-21)
 
     def create_priority(self, owner_id: str, payload: dict[str, Any]) -> dict[str, Any]:
