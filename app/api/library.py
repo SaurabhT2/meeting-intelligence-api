@@ -249,7 +249,7 @@ def search_meetings(
 def list_meeting_search_facets(
     account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
     repository: Annotated[LibraryRepository | None, Depends(library_dependency)],
-    meeting_ids: list[UUID] = Query(...),
+    meeting_ids: Annotated[list[UUID], Query()],
 ) -> list[dict[str, str]]:
     if not meeting_ids or len(meeting_ids) > 100:
         raise HTTPException(status_code=422, detail={"code": "INVALID_MEETING_IDS"})
