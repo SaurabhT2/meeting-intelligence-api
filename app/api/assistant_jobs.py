@@ -3,7 +3,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
-from app.api.dependencies import get_current_account
+from app.api.dependencies import get_current_account, require_feature_enabled
 from app.api.library import get_library_repository, require_library
 from app.api.transcriptions import get_job_repository, require_repository
 from app.core.config import get_settings
@@ -44,6 +44,7 @@ def enqueue_meeting_assistant_job(
     ],
     library_repository: Annotated[LibraryRepository | None, Depends(get_library_repository)],
 ) -> dict:
+    require_feature_enabled("meeting_assistant")
     if assistant_repository is None:
         raise HTTPException(status_code=503, detail={"code": "ASSISTANT_JOB_STORE_REQUIRED"})
 

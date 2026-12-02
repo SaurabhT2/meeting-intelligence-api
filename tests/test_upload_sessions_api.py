@@ -1,15 +1,24 @@
 from datetime import UTC, datetime
 
+import pytest
 from fastapi.testclient import TestClient
 
+import app.api.dependencies as api_dependencies
 from app.api.dependencies import get_current_account
 from app.api.transcriptions import get_job_repository, get_storage
+from app.core.config import Settings
 from app.jobs.supabase_repository import SupabaseJobRepository
 from app.main import app
 from app.schemas.account import AuthenticatedAccount
 from app.schemas.transcription import TranscriptionJob, TranscriptionStatus
 
 client = TestClient(app)
+
+
+@pytest.fixture(autouse=True)
+def enable_shared_gpu_for_upload_tests(monkeypatch: pytest.MonkeyPatch):
+    settings = Settings(_env_file=None, feature_shared_gpu_transcription_enabled=True)
+    monkeypatch.setattr(api_dependencies, "get_settings", lambda: settings)
 
 
 class FakeSupabaseJobRepository(SupabaseJobRepository):

@@ -6,7 +6,7 @@ from uuid import uuid4
 
 from fastapi import APIRouter, Depends, Header, HTTPException, status
 
-from app.api.dependencies import get_current_account
+from app.api.dependencies import get_current_account, require_feature_enabled
 from app.core.config import get_settings
 from app.jobs.repository import InMemoryJobRepository, JobRepository
 from app.jobs.supabase_repository import SupabaseJobRepository
@@ -110,6 +110,7 @@ def create_upload_session(
                 "message": "Android offline transcripts sync as transcript data, not audio jobs.",
             },
         )
+    require_feature_enabled("shared_gpu_transcription")
     durable_repository = require_repository(repository)
     private_storage = require_storage(storage)
     if not isinstance(durable_repository, SupabaseJobRepository):
@@ -228,6 +229,7 @@ def create_transcription(
                 ),
             },
         )
+    require_feature_enabled("shared_gpu_transcription")
     return require_repository(repository).create(
         account.user_id,
         payload,
