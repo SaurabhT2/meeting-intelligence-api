@@ -150,7 +150,10 @@ class FakeLibraryRepository:
         ]
 
     def list_marks(self, owner_id, meeting_id):
-        return [row for row in self.marks.values() if row["owner_id"] == owner_id and row["meeting_id"] == meeting_id]
+        return [
+            row for row in self.marks.values()
+            if row["owner_id"] == owner_id and row["meeting_id"] == meeting_id
+        ]
 
     def create_mark(self, owner_id, meeting_id, payload):
         row = {
@@ -174,7 +177,10 @@ class FakeLibraryRepository:
         return False
 
     def list_human_notes(self, owner_id, meeting_id):
-        return [row for row in self.human_notes.values() if row["owner_id"] == owner_id and row["meeting_id"] == meeting_id]
+        return [
+            row for row in self.human_notes.values()
+            if row["owner_id"] == owner_id and row["meeting_id"] == meeting_id
+        ]
 
     def create_human_note(self, owner_id, meeting_id, payload):
         row = {
@@ -247,7 +253,9 @@ def test_meeting_bookmarks_create_list_and_delete_are_owner_scoped(monkeypatch):
         assert listed.status_code == 200
         assert [row["id"] for row in listed.json()] == [ACTION]
 
-        deleted = client.delete(f"/api/v1/library/meetings/{MEETING}/marks/{ACTION}", headers=headers)
+        deleted = client.delete(
+            f"/api/v1/library/meetings/{MEETING}/marks/{ACTION}", headers=headers
+        )
         assert deleted.status_code == 204
         assert client.get(f"/api/v1/library/meetings/{MEETING}/marks", headers=headers).json() == []
     finally:
@@ -277,7 +285,10 @@ def test_human_notes_create_list_and_delete_preserve_timestamps_and_owner(monkey
             headers=headers,
         )
         assert deleted.status_code == 204
-        assert client.get(f"/api/v1/library/meetings/{MEETING}/human-notes", headers=headers).json() == []
+        remaining = client.get(
+            f"/api/v1/library/meetings/{MEETING}/human-notes", headers=headers
+        )
+        assert remaining.json() == []
     finally:
         app.dependency_overrides.clear()
 
