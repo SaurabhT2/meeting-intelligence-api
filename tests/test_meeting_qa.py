@@ -362,9 +362,9 @@ def test_per_meeting_qa_never_retrieves_a_foreign_owners_meeting():
     from fastapi import HTTPException
 
     from app.api.meeting_assistant import ask_about_meeting
+    from app.jobs.supabase_repository import SupabaseJobRepository
     from app.schemas.account import AuthenticatedAccount
     from app.schemas.meeting_qa import MeetingQuestionRequest
-    from app.jobs.supabase_repository import SupabaseJobRepository
 
     requests = []
 
@@ -386,8 +386,14 @@ def test_per_meeting_qa_never_retrieves_a_foreign_owners_meeting():
             return httpx.Response(200, json=[{
                 "id": "transcript-1",
                 "content": "Owner one confidential launch plan.",
-                "segments": [{"start": 10.0, "end": 14.0, "text": "Owner one confidential launch plan."}],
-                "speakers": []
+                "segments": [
+                    {
+                        "start": 10.0,
+                        "end": 14.0,
+                        "text": "Owner one confidential launch plan.",
+                    }
+                ],
+                "speakers": [],
             }])
         if request.url.path == "/rest/v1/meeting_speaker_labels":
             assert request.url.params["owner_id"] == "eq.owner-1"
