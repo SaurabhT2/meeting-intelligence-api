@@ -374,27 +374,37 @@ def test_per_meeting_qa_never_retrieves_a_foreign_owners_meeting():
             assert request.url.params["id"] == "eq.00000000-0000-0000-0000-000000000001"
             owner = request.url.params["owner_id"]
             if owner == "eq.owner-1":
-                return httpx.Response(200, json=[{
-                    "id": "00000000-0000-0000-0000-000000000001",
-                    "title": "Private planning",
-                    "source": "android",
-                    "created_at": "2026-12-02T00:00:00Z"
-                }])
+                return httpx.Response(
+                    200,
+                    json=[
+                        {
+                            "id": "00000000-0000-0000-0000-000000000001",
+                            "title": "Private planning",
+                            "source": "android",
+                            "created_at": "2026-12-02T00:00:00Z",
+                        }
+                    ],
+                )
             return httpx.Response(200, json=[])
         if request.url.path == "/rest/v1/transcripts":
             assert request.url.params["owner_id"] == "eq.owner-1"
-            return httpx.Response(200, json=[{
-                "id": "transcript-1",
-                "content": "Owner one confidential launch plan.",
-                "segments": [
+            return httpx.Response(
+                200,
+                json=[
                     {
-                        "start": 10.0,
-                        "end": 14.0,
-                        "text": "Owner one confidential launch plan.",
+                        "id": "transcript-1",
+                        "content": "Owner one confidential launch plan.",
+                        "segments": [
+                            {
+                                "start": 10.0,
+                                "end": 14.0,
+                                "text": "Owner one confidential launch plan.",
+                            }
+                        ],
+                        "speakers": [],
                     }
                 ],
-                "speakers": [],
-            }])
+            )
         if request.url.path == "/rest/v1/meeting_speaker_labels":
             assert request.url.params["owner_id"] == "eq.owner-1"
             return httpx.Response(200, json=[])
