@@ -115,7 +115,8 @@ def main() -> int:
                 f"(HTTP {response.status_code})."
             )
         finally:
-            cleanup = client.delete(
+            cleanup = client.request(
+                "DELETE",
                 f"/storage/v1/object/{quote(bucket, safe='')}",
                 json={"prefixes": [object_path]},
             )
