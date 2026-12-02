@@ -256,6 +256,10 @@ class LibraryRepository:
         to_date: str | None = None,
         meeting_id: str | None = None,
         speaker_id: str | None = None,
+        participant: str | None = None,
+        customer: str | None = None,
+        project: str | None = None,
+        topic: str | None = None,
     ) -> list[dict[str, Any]]:
         return (
             self._request(
@@ -269,7 +273,25 @@ class LibraryRepository:
                     "p_to_date": to_date,
                     "p_meeting_id": meeting_id,
                     "p_speaker_id": speaker_id,
+                    "p_participant": participant,
+                    "p_customer": customer,
+                    "p_project": project,
+                    "p_topic": topic,
                 },
+            )
+            or []
+        )
+
+    def list_search_facets(
+        self, owner_id: str, meeting_ids: list[str]
+    ) -> list[dict[str, Any]]:
+        if not meeting_ids:
+            return []
+        return (
+            self._request(
+                "POST",
+                "/rpc/get_meeting_search_facets",
+                json={"p_owner_id": owner_id, "p_meeting_ids": meeting_ids},
             )
             or []
         )
