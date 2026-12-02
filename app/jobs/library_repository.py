@@ -282,9 +282,7 @@ class LibraryRepository:
             or []
         )
 
-    def list_search_facets(
-        self, owner_id: str, meeting_ids: list[str]
-    ) -> list[dict[str, Any]]:
+    def list_search_facets(self, owner_id: str, meeting_ids: list[str]) -> list[dict[str, Any]]:
         if not meeting_ids:
             return []
         return (
