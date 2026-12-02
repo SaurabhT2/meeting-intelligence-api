@@ -81,7 +81,10 @@ def mark_live_session_final_transcript(
         transcript_id=str(payload.transcript_id),
     )
     if result == "not_found":
-        raise HTTPException(status_code=404, detail={"code": "LIVE_SESSION_OR_FINAL_TRANSCRIPT_NOT_FOUND"})
+        raise HTTPException(
+            status_code=404,
+            detail={"code": "LIVE_SESSION_OR_FINAL_TRANSCRIPT_NOT_FOUND"},
+        )
     if result == "not_closed":
         raise HTTPException(status_code=409, detail={"code": "LIVE_SESSION_NOT_CLOSED"})
     if result == "conflict":
