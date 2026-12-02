@@ -11,29 +11,44 @@ def test_speaker_label_overrides_are_owner_scoped_and_merged_into_meeting_detail
     def handler(request: httpx.Request) -> httpx.Response:
         calls.append(request)
         if request.url.path == "/meetings":
-            return httpx.Response(200, json=[{
-                "id": "meeting-1",
-                "title": "Planning",
-                "source": "android",
-                "created_at": "2026-12-02T00:00:00Z",
-            }])
-        if request.url.path == "/transcripts":
-            return httpx.Response(200, json=[{
-                "id": "transcript-1",
-                "content": "Hello",
-                "segments": [{"speaker_id": "speaker_1", "text": "Hello"}],
-                "speakers": [
-                    {"speaker_id": "speaker_1", "label": "Speaker 1"},
-                    {"speaker_id": "speaker_2", "label": "Speaker 2"},
+            return httpx.Response(
+                200,
+                json=[
+                    {
+                        "id": "meeting-1",
+                        "title": "Planning",
+                        "source": "android",
+                        "created_at": "2026-12-02T00:00:00Z",
+                    }
                 ],
-            }])
+            )
+        if request.url.path == "/transcripts":
+            return httpx.Response(
+                200,
+                json=[
+                    {
+                        "id": "transcript-1",
+                        "content": "Hello",
+                        "segments": [{"speaker_id": "speaker_1", "text": "Hello"}],
+                        "speakers": [
+                            {"speaker_id": "speaker_1", "label": "Speaker 1"},
+                            {"speaker_id": "speaker_2", "label": "Speaker 2"},
+                        ],
+                    }
+                ],
+            )
         if request.url.path == "/meeting_speaker_labels":
             assert request.url.params["owner_id"] == "eq.owner-1"
             assert request.url.params["meeting_id"] == "eq.meeting-1"
-            return httpx.Response(200, json=[{
-                "speaker_id": "speaker_1",
-                "display_name": "Asha",
-            }])
+            return httpx.Response(
+                200,
+                json=[
+                    {
+                        "speaker_id": "speaker_1",
+                        "display_name": "Asha",
+                    }
+                ],
+            )
         raise AssertionError(f"Unexpected request: {request.method} {request.url}")
 
     client = httpx.Client(
@@ -60,12 +75,16 @@ def test_speaker_label_upsert_and_reset_use_meeting_and_owner_keys() -> None:
         calls.append(request)
         if request.method == "POST":
             body = json.loads(request.content)
-            assert body == {
+            assert {
+                key: body[key]
+                for key in ("owner_id", "meeting_id", "speaker_id", "display_name")
+            } == {
                 "owner_id": "owner-1",
                 "meeting_id": "meeting-1",
                 "speaker_id": "speaker_1",
                 "display_name": "Asha",
             }
+            assert body["updated_at"]
             assert request.url.params["on_conflict"] == "meeting_id,owner_id,speaker_id"
             assert "resolution=merge-duplicates" in request.headers["Prefer"]
             return httpx.Response(201, json=[body])
