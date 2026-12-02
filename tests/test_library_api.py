@@ -12,6 +12,40 @@ ACTION = "00000000-0000-0000-0000-000000000003"
 
 
 class FakeLibraryRepository:
+    def create_audio_clip(self, owner_id, meeting_id, payload):
+        assert owner_id == OWNER
+        assert meeting_id == MEETING
+        self.audio_clips[payload["id"]] = {
+            "id": payload["id"],
+            "owner_id": owner_id,
+            "meeting_id": meeting_id,
+            **payload,
+            "created_at": "2026-12-02T00:00:00Z",
+            "updated_at": "2026-12-02T00:00:00Z",
+        }
+        return self.audio_clips[payload["id"]]
+
+    audio_clips = {}
+
+    def list_audio_clips(self, owner_id, meeting_id):
+        return [row for row in self.audio_clips.values() if row["owner_id"] == owner_id and row["meeting_id"] == meeting_id]
+
+    def get_audio_clip(self, owner_id, meeting_id, clip_id):
+        row = self.audio_clips.get(clip_id)
+        return row if row and row["owner_id"] == owner_id and row["meeting_id"] == meeting_id else None
+
+    def complete_audio_clip(self, owner_id, meeting_id, clip_id):
+        row = self.get_audio_clip(owner_id, meeting_id, clip_id)
+        if row:
+            row["status"] = "ready"
+        return row
+
+    def delete_audio_clip(self, owner_id, meeting_id, clip_id):
+        row = self.get_audio_clip(owner_id, meeting_id, clip_id)
+        if row:
+            self.audio_clips.pop(clip_id)
+        return row
+
     def list_search_facets(self, owner_id, meeting_ids):
         assert owner_id == OWNER
         assert meeting_ids == [MEETING]
@@ -325,8 +359,10 @@ def test_meeting_search_facets_are_owner_scoped(monkeypatch):
         app.dependency_overrides.clear()
 
 
-def test_meeting_audio_download_uses_short_lived_signed_url(monkeypatch):
+def test_audio_clip_create_complete_list_and_delete_are_owner_scoped(monkeypatch):
     _auth(monkeypatch)
+    repository = FakeLibraryRepository()
+    storage_objects = set()
 
     class FakeStorage:
         def __init__(self, supabase_url, service_role_key, bucket):
@@ -334,6 +370,107 @@ def test_meeting_audio_download_uses_short_lived_signed_url(monkeypatch):
 
         def close(self):
             return None
+
+        def create_upload_url(self, object_path):
+            storage_objects.add(object_path)
+            return {"signed_url": "https://storage.example/upload?token=clip", "token": "clip"}
+
+        def object_exists(self, object_path):
+            return object_path in storage_objects
+
+        def create_signed_download_url(self, object_path, expires_in_seconds):
+            assert expires_in_seconds == 900
+            return {"signed_url": "https://storage.example/download/clip", "expires_in_seconds": 900}
+
+        def delete(self, object_path):
+            storage_objects.discard(object_path)
+
+    monkeypatch.setattr(library, "get_audio_storage", FakeStorage)
+    monkeypatch.setattr(library, "uuid4", lambda: __import__("uuid").UUID(ACTION))
+    monkeypatch.setattr(library, "get_library_repository", lambda: repository)
+    app.dependency_overrides[library.library_dependency] = lambda: repository
+    try:
+        created = client.post(
+            f"/api/v1/library/meetings/{MEETING}/clips",
+            json={"label": "Decision", "start_ms": 1000, "end_ms": 5000},
+            headers={"Authorization": "Bearer test-token"},
+        )
+        assert created.status_code == 201
+        assert created.json()["clip"]["status"] == "upload_pending"
+        assert created.json()["object_path"] == f"{OWNER}/{MEETING}/clips/{ACTION}.wav"
+
+        missing = client.post(
+            f"/api/v1/library/meetings/{MEETING}/clips/{ACTION}/complete",
+            headers={"Authorization": "Bearer test-token"},
+        )
+        assert missing.status_code == 409
+
+        storage_objects.add(created.json()["object_path"])
+        completed = client.post(
+            f"/api/v1/library/meetings/{MEETING}/clips/{ACTION}/complete",
+            headers={"Authorization": "Bearer test-token"},
+        )
+        assert completed.status_code == 200
+        assert completed.json()["status"] == "ready"
+
+        listed = client.get(
+            f"/api/v1/library/meetings/{MEETING}/clips",
+            headers={"Authorization": "Bearer test-token"},
+        )
+        assert listed.status_code == 200
+        assert listed.json()[0]["download_url"] == "https://storage.example/download/clip"
+
+        deleted = client.delete(
+            f"/api/v1/library/meetings/{MEETING}/clips/{ACTION}",
+            headers={"Authorization": "Bearer test-token"},
+        )
+        assert deleted.status_code == 204
+        assert not storage_objects
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_audio_clip_rejects_invalid_range_and_other_owner_cannot_read_clip(monkeypatch):
+    _auth(monkeypatch)
+    repository = FakeLibraryRepository()
+    app.dependency_overrides[library.library_dependency] = lambda: repository
+    try:
+        invalid = client.post(
+            f"/api/v1/library/meetings/{MEETING}/clips",
+            json={"label": "Invalid", "start_ms": 5000, "end_ms": 5000},
+            headers={"Authorization": "Bearer test-token"},
+        )
+        assert invalid.status_code == 422
+        assert client.get(
+            f"/api/v1/library/meetings/{MEETING}/clips",
+            headers={"Authorization": "Bearer test-token"},
+        ).status_code == 200
+        assert repository.get_audio_clip("different-owner", MEETING, ACTION) is None
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_meeting_audio_download_uses_short_lived_signed_url(monkeypatch):
+    _auth(monkeypatch)
+
+    class FakeStorage:
+        objects = set()
+
+        def __init__(self, supabase_url, service_role_key, bucket):
+            assert bucket == "meeting-audio"
+
+        def close(self):
+            return None
+
+        def create_upload_url(self, object_path):
+            self.objects.add(object_path)
+            return {"signed_url": "https://storage.example/upload?token=clip", "token": "clip"}
+
+        def object_exists(self, object_path):
+            return object_path in self.objects
+
+        def delete(self, object_path):
+            self.objects.discard(object_path)
 
         def create_signed_download_url(self, object_path, expires_in_seconds):
             assert object_path == "owner/audio.mp4"
