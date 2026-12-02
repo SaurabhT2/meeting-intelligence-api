@@ -171,6 +171,33 @@ class MeetingNotesJobRepository:
             raise RuntimeError("The meeting-notes template was not saved.")
         return rows[0]
 
+    def update_template(
+        self,
+        owner_id: str,
+        template_id: str,
+        name: str,
+        description: str,
+        prompt: str,
+        sections: list[dict[str, Any]],
+    ) -> dict[str, Any] | None:
+        rows = self._request(
+            "PATCH",
+            "/notes_templates",
+            params={
+                "id": f"eq.{template_id}",
+                "owner_id": f"eq.{owner_id}",
+                "is_builtin": "eq.false",
+            },
+            json={
+                "name": name.strip(),
+                "description": description.strip(),
+                "prompt": prompt.strip(),
+                "sections": sections,
+            },
+            headers={"Prefer": "return=representation"},
+        )
+        return rows[0] if rows else None
+
     def delete_template(self, owner_id: str, template_id: str) -> bool:
         rows = self._request(
             "DELETE",
