@@ -133,6 +133,7 @@ class MeetingAudioDownload(APIModel):
 
 
 class AudioClipCreate(APIModel):
+    id: UUID | None = None
     label: str = Field(min_length=1, max_length=160)
     start_ms: int = Field(ge=0)
     end_ms: int = Field(gt=0)
