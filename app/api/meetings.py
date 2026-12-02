@@ -9,7 +9,7 @@ from app.jobs.meeting_notes_repository import MeetingNotesJobRepository
 from app.jobs.repository import JobRepository
 from app.jobs.supabase_repository import SupabaseJobRepository
 from app.schemas.account import AuthenticatedAccount
-from app.schemas.meeting import MeetingDetail, MeetingSyncResponse, OfflineMeetingSyncRequest
+from app.schemas.meeting import MeetingDetail, MeetingSyncResponse, OfflineMeetingSyncRequest, SpeakerLabelUpdate
 from app.schemas.meeting_notes import (
     MeetingNotes,
     MeetingNotesJobResponse,
@@ -236,3 +236,60 @@ def get_meeting(
             detail={"code": "MEETING_NOT_FOUND", "message": "The meeting was not found."},
         )
     return MeetingDetail(**result)
+
+@router.get("/{meeting_id}/speakers/labels")
+def get_speaker_labels(
+    meeting_id: UUID,
+    account: AuthenticatedAccount = account_dependency,
+    repository: JobRepository | None = repository_dependency,
+) -> dict[str, dict[str, str]]:
+    durable_repository = require_repository(repository)
+    if not isinstance(durable_repository, SupabaseJobRepository):
+        raise HTTPException(status_code=503, detail={"code": "DURABLE_SYNC_STORE_REQUIRED"})
+    meeting = durable_repository.get_meeting(account.user_id, str(meeting_id))
+    if meeting is None:
+        raise HTTPException(status_code=404, detail={"code": "MEETING_NOT_FOUND"})
+    return {"labels": durable_repository.get_speaker_label_overrides(account.user_id, str(meeting_id))}
+
+
+@router.put("/{meeting_id}/speakers/labels/{speaker_id}")
+def update_speaker_label(
+    meeting_id: UUID,
+    speaker_id: str,
+    payload: SpeakerLabelUpdate,
+    account: AuthenticatedAccount = account_dependency,
+    repository: JobRepository | None = repository_dependency,
+) -> dict[str, str]:
+    durable_repository = require_repository(repository)
+    if not isinstance(durable_repository, SupabaseJobRepository):
+        raise HTTPException(status_code=503, detail={"code": "DURABLE_SYNC_STORE_REQUIRED"})
+    meeting = durable_repository.get_meeting(account.user_id, str(meeting_id))
+    if meeting is None:
+        raise HTTPException(status_code=404, detail={"code": "MEETING_NOT_FOUND"})
+    valid_ids = {str(row.get("speaker_id")) for row in meeting.get("speakers", []) if row.get("speaker_id")}
+    if speaker_id not in valid_ids:
+        raise HTTPException(status_code=404, detail={"code": "SPEAKER_NOT_FOUND"})
+    name = payload.display_name.strip()
+    if not name:
+        raise HTTPException(status_code=422, detail={"code": "SPEAKER_LABEL_EMPTY"})
+    row = durable_repository.set_speaker_label(account.user_id, str(meeting_id), speaker_id, name)
+    return {"speaker_id": speaker_id, "display_name": row["display_name"]}
+
+
+@router.delete("/{meeting_id}/speakers/labels/{speaker_id}", status_code=status.HTTP_204_NO_CONTENT)
+def reset_speaker_label(
+    meeting_id: UUID,
+    speaker_id: str,
+    account: AuthenticatedAccount = account_dependency,
+    repository: JobRepository | None = repository_dependency,
+) -> None:
+    durable_repository = require_repository(repository)
+    if not isinstance(durable_repository, SupabaseJobRepository):
+        raise HTTPException(status_code=503, detail={"code": "DURABLE_SYNC_STORE_REQUIRED"})
+    meeting = durable_repository.get_meeting(account.user_id, str(meeting_id))
+    if meeting is None:
+        raise HTTPException(status_code=404, detail={"code": "MEETING_NOT_FOUND"})
+    valid_ids = {str(row.get("speaker_id")) for row in meeting.get("speakers", []) if row.get("speaker_id")}
+    if speaker_id not in valid_ids:
+        raise HTTPException(status_code=404, detail={"code": "SPEAKER_NOT_FOUND"})
+    durable_repository.delete_speaker_label(account.user_id, str(meeting_id), speaker_id)
