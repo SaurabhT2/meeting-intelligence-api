@@ -52,7 +52,10 @@ def test_final_transcript_marker_validates_owner_meeting_and_final_transcript():
                     }
                 ],
             )
-        if request.method == "POST" and request.url.path == "/rest/v1/rpc/mark_live_session_final_transcript":
+        if (
+            request.method == "POST"
+            and request.url.path == "/rest/v1/rpc/mark_live_session_final_transcript"
+        ):
             assert request.headers["apikey"] == "service-role-secret"
             assert json.loads(request.content) == {
                 "p_session_id": "session-1",
