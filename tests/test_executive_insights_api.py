@@ -489,7 +489,8 @@ def test_escalation_state_workflow_errors(client, doubles) -> None:
 
 
 def test_risk_review_list_is_owner_scoped_and_bounded(client, doubles) -> None:
-    doubles.risk_reviews = [
+    _, _, insights = doubles
+    insights.risk_reviews = [
         row(
             id="00000000-0000-0000-0000-0000000000d1",
             source_key="overdue_commitment:commitment:c1",
@@ -505,6 +506,7 @@ def test_risk_review_list_is_owner_scoped_and_bounded(client, doubles) -> None:
 
 
 def test_risk_review_upsert_is_owner_scoped_and_source_only(client, doubles) -> None:
+    _, _, insights = doubles
     payload = {
         "source_key": "overdue_commitment:commitment:c1",
         "risk_type": "overdue_commitment",
@@ -523,7 +525,7 @@ def test_risk_review_upsert_is_owner_scoped_and_source_only(client, doubles) -> 
         "overdue_commitment",
         "dismissed",
         payload["note"],
-    ) in doubles.calls
+    ) in insights.calls
 
 
 def test_risk_review_validates_state_and_source_key(client, doubles) -> None:
