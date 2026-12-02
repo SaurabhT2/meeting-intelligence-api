@@ -144,3 +144,40 @@ def test_claim_next_is_scoped_to_configured_owner():
     assert claimed is not None
     assert claimed.owner_id == "owner-5"
     assert claimed.meeting_ids == ["meeting-5"]
+
+
+def test_foreign_owner_cannot_retrieve_an_assistant_job():
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.method == "GET"
+        assert request.url.path.endswith("/meeting_assistant_jobs")
+        assert request.url.params["id"] == "eq.job-owned-by-owner-1"
+        assert request.url.params["owner_id"] == "eq.owner-2"
+        return httpx.Response(200, json=[])
+
+    client = httpx.Client(
+        base_url="https://supabase.local/rest/v1",
+        transport=httpx.MockTransport(handler),
+    )
+    repository = MeetingAssistantJobRepository("https://supabase.local", "service-role", client)
+
+    assert repository.get("owner-2", "job-owned-by-owner-1") is None
+
+
+def test_foreign_owner_vector_search_returns_no_chunks():
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.method == "POST"
+        assert request.url.path.endswith("/rpc/search_meeting_assistant_chunks")
+        payload = json.loads(request.content)
+        assert payload["p_owner_id"] == "owner-2"
+        assert payload["p_meeting_ids"] == ["meeting-owned-by-owner-1"]
+        return httpx.Response(200, json=[])
+
+    client = httpx.Client(
+        base_url="https://supabase.local/rest/v1",
+        transport=httpx.MockTransport(handler),
+    )
+    repository = MeetingAssistantJobRepository("https://supabase.local", "service-role", client)
+
+    assert repository.search_chunks(
+        "owner-2", [0.1] * 768, "nomic-embed-text", ["meeting-owned-by-owner-1"]
+    ) == []
