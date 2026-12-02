@@ -122,7 +122,7 @@ class ExecutiveInsightsRepository:
             or []
         )
 
-    # ------------------------------------------------------------ cross-meeting risk reviews (P4-23)
+    # ------------------------------------------------------- cross-meeting risk reviews
 
     def list_risk_reviews(self, owner_id: str, limit: int = 500) -> list[dict[str, Any]]:
         params = {
