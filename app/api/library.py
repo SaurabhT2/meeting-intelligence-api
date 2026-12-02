@@ -339,6 +339,9 @@ def create_meeting_audio_clip(
     storage = get_audio_storage()
     try:
         signed = storage.create_upload_url(object_path)
+    except Exception:
+        library.delete_audio_clip(account.user_id, str(meeting_id), str(clip_id))
+        raise
     finally:
         storage.close()
     return AudioClipUploadSession(
@@ -414,7 +417,7 @@ def delete_meeting_audio_clip(
     repository: Annotated[LibraryRepository | None, Depends(library_dependency)],
 ) -> None:
     library = require_library(repository)
-    row = library.delete_audio_clip(account.user_id, str(meeting_id), str(clip_id))
+    row = library.get_audio_clip(account.user_id, str(meeting_id), str(clip_id))
     if row is None:
         raise HTTPException(status_code=404, detail={"code": "AUDIO_CLIP_NOT_FOUND"})
     storage = get_audio_storage()
@@ -422,6 +425,8 @@ def delete_meeting_audio_clip(
         storage.delete(row["object_path"])
     finally:
         storage.close()
+    if library.delete_audio_clip(account.user_id, str(meeting_id), str(clip_id)) is None:
+        raise HTTPException(status_code=409, detail={"code": "AUDIO_CLIP_DELETE_CONFLICT"})
 
 
 @router.get("/meetings/{meeting_id}/marks", response_model=list[MeetingMark])
