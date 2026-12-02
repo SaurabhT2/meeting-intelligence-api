@@ -289,7 +289,9 @@ class LibraryRepository:
         )
         return rows[0] if rows else None
 
-    def complete_audio_clip(self, owner_id: str, meeting_id: str, clip_id: str) -> dict[str, Any] | None:
+    def complete_audio_clip(
+        self, owner_id: str, meeting_id: str, clip_id: str
+    ) -> dict[str, Any] | None:
         rows = self._request(
             "PATCH",
             "/meeting_audio_clips",
@@ -304,7 +306,9 @@ class LibraryRepository:
         )
         return rows[0] if rows else self.get_audio_clip(owner_id, meeting_id, clip_id)
 
-    def delete_audio_clip(self, owner_id: str, meeting_id: str, clip_id: str) -> dict[str, Any] | None:
+    def delete_audio_clip(
+        self, owner_id: str, meeting_id: str, clip_id: str
+    ) -> dict[str, Any] | None:
         rows = self._request(
             "DELETE",
             "/meeting_audio_clips",
