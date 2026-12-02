@@ -242,6 +242,7 @@ def get_meeting(
         )
     return MeetingDetail(**result)
 
+
 @router.get("/{meeting_id}/speakers/labels")
 def get_speaker_labels(
     meeting_id: UUID,
