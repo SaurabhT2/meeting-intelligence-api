@@ -223,6 +223,7 @@ def test_qa_prompt_caps_evidence_to_sixty_chunks():
     assert result["answer"] == "Fact 0 is recorded."
     assert len(result["citations"]) == 1
 
+
 def test_qa_prompt_version_is_returned_with_verified_response():
     from app.services.meeting_qa import PROMPT_VERSION
 
