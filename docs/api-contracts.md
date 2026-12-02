@@ -176,3 +176,10 @@ All routes require a verified Supabase bearer token. The API derives `owner_id` 
 - No exact GPS permission is requested by the API; mobile clients must request foreground location only after explicit user action.
 
 The database migrations are `20261129171303_p6_location_intelligence.sql`, `20261129172306_p6_location_integrity_guards.sql`, `20261129172327_p6_location_fk_indexes.sql`, and `20261129172352_p6_location_consent_guard.sql`. The location search RPC is SECURITY INVOKER and executable only by the server-side service role.
+
+## Wave 2 — P2-02 / P2-03 meeting search facets
+
+`GET /api/v1/library/search` accepts optional `from_date`, `to_date`, `meeting_id`, `speaker_id`, `participant`, `customer`, `project`, and `topic` filters in addition to the required text query. Participant, customer, project and topic filters match active owner-scoped memory entities linked to the meeting through an observation the owner has explicitly reviewed as `confirmed` or `corrected`. The entity types are `person`, `account`, `project`, and `topic` respectively; canonical names and exact aliases are accepted. Suggested or rejected observations are not search facets.
+
+`GET /api/v1/library/facets?meeting_ids=<uuid>&meeting_ids=<uuid>` returns the confirmed entity names and types for up to 100 owner-scoped meetings. The API derives the owner from the verified access token. The search RPC is `SECURITY INVOKER`, enforces the owner boundary, and is executable only by `authenticated` and `service_role`.
+
