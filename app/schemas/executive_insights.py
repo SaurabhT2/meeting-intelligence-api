@@ -104,6 +104,38 @@ class Escalation(APIModel):
     created_at: datetime
 
 
+class RiskReview(APIModel):
+    id: UUID
+    owner_id: UUID
+    source_key: str
+    risk_type: Literal[
+        "overdue_commitment",
+        "repeated_carry_forward",
+        "stale_decision",
+        "decision_conflict",
+        "priority_at_risk",
+        "recurring_risk",
+    ]
+    state: Literal["dismissed", "resolved"]
+    note: str | None = None
+    created_at: datetime
+    updated_at: datetime
+
+
+class RiskReviewCreate(APIModel):
+    source_key: str = Field(min_length=1, max_length=500)
+    risk_type: Literal[
+        "overdue_commitment",
+        "repeated_carry_forward",
+        "stale_decision",
+        "decision_conflict",
+        "priority_at_risk",
+        "recurring_risk",
+    ]
+    state: Literal["dismissed", "resolved"]
+    note: str | None = Field(default=None, max_length=2000)
+
+
 class EscalationStateUpdate(APIModel):
     state: Literal["accepted", "dismissed", "resolved"]
     note: str | None = Field(default=None, max_length=2000)
