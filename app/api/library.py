@@ -222,6 +222,10 @@ def search_meetings(
     to_date: date | None = None,
     meeting_id: UUID | None = None,
     speaker_id: str | None = Query(default=None, min_length=1, max_length=120),
+    participant: str | None = Query(default=None, min_length=1, max_length=120),
+    customer: str | None = Query(default=None, min_length=1, max_length=120),
+    project: str | None = Query(default=None, min_length=1, max_length=120),
+    topic: str | None = Query(default=None, min_length=1, max_length=120),
 ) -> list[MeetingSearchResult]:
     if from_date and to_date and from_date > to_date:
         raise HTTPException(status_code=422, detail={"code": "INVALID_DATE_RANGE"})
@@ -233,8 +237,26 @@ def search_meetings(
         to_date.isoformat() if to_date else None,
         str(meeting_id) if meeting_id else None,
         speaker_id,
+        participant,
+        customer,
+        project,
+        topic,
     )
     return [MeetingSearchResult(**row) for row in rows]
+
+
+@router.get("/facets")
+def list_meeting_search_facets(
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[LibraryRepository | None, Depends(library_dependency)],
+    meeting_ids: Annotated[list[UUID], Query()],
+) -> list[dict[str, str]]:
+    if not meeting_ids or len(meeting_ids) > 100:
+        raise HTTPException(status_code=422, detail={"code": "INVALID_MEETING_IDS"})
+    rows = require_library(repository).list_search_facets(
+        account.user_id, [str(meeting_id) for meeting_id in meeting_ids]
+    )
+    return rows
 
 
 @router.get(

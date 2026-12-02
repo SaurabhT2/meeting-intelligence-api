@@ -12,6 +12,11 @@ ACTION = "00000000-0000-0000-0000-000000000003"
 
 
 class FakeLibraryRepository:
+    def list_search_facets(self, owner_id, meeting_ids):
+        assert owner_id == OWNER
+        assert meeting_ids == [MEETING]
+        return []
+
     def list_folders(self, owner_id):
         return []
 
@@ -64,6 +69,8 @@ class FakeLibraryRepository:
         assert meeting_id == MEETING
         return "owner/audio.mp4"
 
+    search_arguments = None
+
     def search(
         self,
         owner_id,
@@ -73,8 +80,22 @@ class FakeLibraryRepository:
         to_date=None,
         meeting_id=None,
         speaker_id=None,
+        participant=None,
+        customer=None,
+        project=None,
+        topic=None,
     ):
         assert owner_id == OWNER
+        FakeLibraryRepository.search_arguments = {
+            "from_date": from_date,
+            "to_date": to_date,
+            "meeting_id": meeting_id,
+            "speaker_id": speaker_id,
+            "participant": participant,
+            "customer": customer,
+            "project": project,
+            "topic": topic,
+        }
         return [
             {
                 "meeting_id": MEETING,
@@ -257,7 +278,7 @@ def test_assign_meeting_tag_requires_authentication():
     assert response.status_code == 401
 
 
-def test_library_search_accepts_date_meeting_and_speaker_filters(monkeypatch):
+def test_library_search_accepts_all_search_and_entity_filters(monkeypatch):
     _auth(monkeypatch)
     try:
         response = client.get(
@@ -268,10 +289,38 @@ def test_library_search_accepts_date_meeting_and_speaker_filters(monkeypatch):
                 "to_date": "2026-11-30",
                 "meeting_id": MEETING,
                 "speaker_id": "speaker_1",
+                "participant": "Alex Chen",
+                "customer": "Acme Corp",
+                "project": "Atlas",
+                "topic": "Launch",
             },
             headers={"Authorization": "Bearer test-token"},
         )
         assert response.status_code == 200
+        assert FakeLibraryRepository.search_arguments == {
+            "from_date": "2026-11-01",
+            "to_date": "2026-11-30",
+            "meeting_id": MEETING,
+            "speaker_id": "speaker_1",
+            "participant": "Alex Chen",
+            "customer": "Acme Corp",
+            "project": "Atlas",
+            "topic": "Launch",
+        }
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_meeting_search_facets_are_owner_scoped(monkeypatch):
+    _auth(monkeypatch)
+    try:
+        response = client.get(
+            "/api/v1/library/facets",
+            params=[("meeting_ids", MEETING)],
+            headers={"Authorization": "Bearer test-token"},
+        )
+        assert response.status_code == 200
+        assert response.json() == []
     finally:
         app.dependency_overrides.clear()
 
