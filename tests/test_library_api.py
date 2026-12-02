@@ -379,7 +379,6 @@ def test_audio_clip_create_complete_list_and_delete_are_owner_scoped(monkeypatch
             return None
 
         def create_upload_url(self, object_path):
-            storage_objects.add(object_path)
             return {"signed_url": "https://storage.example/upload?token=clip", "token": "clip"}
 
         def object_exists(self, object_path):
@@ -453,6 +452,12 @@ def test_audio_clip_rejects_invalid_range_and_other_owner_cannot_read_clip(monke
     class FakeStorage:
         def close(self):
             return None
+
+        def create_signed_download_url(self, object_path, expires_in_seconds):
+            return {
+                "signed_url": "https://storage.example/download/clip",
+                "expires_in_seconds": expires_in_seconds,
+            }
 
     monkeypatch.setattr(library, "get_audio_storage", FakeStorage)
     app.dependency_overrides[library.library_dependency] = lambda: repository
