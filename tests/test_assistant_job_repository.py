@@ -178,6 +178,9 @@ def test_foreign_owner_vector_search_returns_no_chunks():
     )
     repository = MeetingAssistantJobRepository("https://supabase.local", "service-role", client)
 
-    assert repository.search_chunks(
-        "owner-2", [0.1] * 768, "nomic-embed-text", ["meeting-owned-by-owner-1"]
-    ) == []
+    assert (
+        repository.search_chunks(
+            "owner-2", [0.1] * 768, "nomic-embed-text", ["meeting-owned-by-owner-1"]
+        )
+        == []
+    )
