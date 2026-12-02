@@ -42,3 +42,7 @@ class MeetingDetail(APIModel):
 
 class SpeakerLabelUpdate(APIModel):
     display_name: str = Field(min_length=1, max_length=60)
+
+
+class LiveSessionFinalTranscriptRequest(APIModel):
+    transcript_id: UUID
