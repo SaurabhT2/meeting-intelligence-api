@@ -395,7 +395,7 @@ def test_per_meeting_qa_never_retrieves_a_foreign_owners_meeting():
         return httpx.Response(404)
 
     client = httpx.Client(
-        base_url="https://supabase.local",
+        base_url="https://supabase.local/rest/v1",
         transport=httpx.MockTransport(handler),
     )
     repository = SupabaseJobRepository(
