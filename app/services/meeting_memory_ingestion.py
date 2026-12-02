@@ -10,7 +10,16 @@ class MeetingMemoryIngestionService:
     require a separate entity-resolution step and should not be guessed here.
     """
 
-    PROMPT_VERSION = "structured-notes-v1"
+    PROMPT_VERSION = "structured-notes-v2"
+    SUPPORTED_PROMPT_VERSIONS = ("structured-notes-v1", "structured-notes-v2")
+
+    @classmethod
+    def prompt_version_metadata(cls) -> dict[str, Any]:
+        return {
+            "active": cls.PROMPT_VERSION,
+            "supported": list(cls.SUPPORTED_PROMPT_VERSIONS),
+            "versioned_at": "2026-12-02",
+        }
 
     @staticmethod
     def _source_key(

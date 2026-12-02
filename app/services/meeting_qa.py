@@ -5,7 +5,7 @@ from typing import Any
 
 import httpx
 
-PROMPT_VERSION = "phase3-grounded-qa-v1"
+PROMPT_VERSION = "phase3-grounded-qa-v2"
 
 _STOPWORDS = {
     "a",
