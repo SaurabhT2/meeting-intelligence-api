@@ -181,7 +181,7 @@ class InsightsDouble:
             risk_type=risk_type,
             state=state,
             note=note,
-            _no_updated_at=True,
+            updated_at=NOW.isoformat(),
         )
         self.risk_reviews = [item for item in self.risk_reviews if item["source_key"] != source_key]
         self.risk_reviews.insert(0, record)
@@ -501,7 +501,7 @@ def test_risk_review_list_is_owner_scoped_and_bounded(client, doubles) -> None:
     response = client.get("/api/v1/memory/risk-reviews?limit=25", headers=HEADERS)
     assert response.status_code == 200
     assert len(response.json()) == 1
-    assert ("risk_reviews", OWNER, 25) in doubles.calls
+    assert ("risk_reviews", OWNER, 25) in insights.calls
 
 
 def test_risk_review_upsert_is_owner_scoped_and_source_only(client, doubles) -> None:
