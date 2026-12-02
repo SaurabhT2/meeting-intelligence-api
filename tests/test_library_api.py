@@ -12,6 +12,11 @@ ACTION = "00000000-0000-0000-0000-000000000003"
 
 
 class FakeLibraryRepository:
+    def __init__(self):
+        self.audio_clips = {}
+        self.marks = {}
+        self.human_notes = {}
+
     def create_audio_clip(self, owner_id, meeting_id, payload):
         assert owner_id == OWNER
         assert meeting_id == MEETING
@@ -24,8 +29,6 @@ class FakeLibraryRepository:
             "updated_at": "2026-12-02T00:00:00Z",
         }
         return self.audio_clips[payload["id"]]
-
-    audio_clips = {}
 
     def list_audio_clips(self, owner_id, meeting_id):
         return [
@@ -147,10 +150,10 @@ class FakeLibraryRepository:
         ]
 
     def list_marks(self, owner_id, meeting_id):
-        return []
+        return [row for row in self.marks.values() if row["owner_id"] == owner_id and row["meeting_id"] == meeting_id]
 
     def create_mark(self, owner_id, meeting_id, payload):
-        return {
+        row = {
             "id": ACTION,
             "owner_id": owner_id,
             "meeting_id": meeting_id,
@@ -160,15 +163,21 @@ class FakeLibraryRepository:
             "note": payload.get("note"),
             "created_at": "2026-11-29T00:00:00Z",
         }
+        self.marks[row["id"]] = row
+        return row
 
     def delete_mark(self, owner_id, meeting_id, mark_id):
+        row = self.marks.get(mark_id)
+        if row and row["owner_id"] == owner_id and row["meeting_id"] == meeting_id:
+            self.marks.pop(mark_id)
+            return True
         return False
 
     def list_human_notes(self, owner_id, meeting_id):
-        return []
+        return [row for row in self.human_notes.values() if row["owner_id"] == owner_id and row["meeting_id"] == meeting_id]
 
     def create_human_note(self, owner_id, meeting_id, payload):
-        return {
+        row = {
             "id": ACTION,
             "owner_id": owner_id,
             "meeting_id": meeting_id,
@@ -177,8 +186,14 @@ class FakeLibraryRepository:
             "created_at": "2026-11-29T00:00:00Z",
             "updated_at": "2026-11-29T00:00:00Z",
         }
+        self.human_notes[row["id"]] = row
+        return row
 
     def delete_human_note(self, owner_id, meeting_id, note_id):
+        row = self.human_notes.get(note_id)
+        if row and row["owner_id"] == owner_id and row["meeting_id"] == meeting_id:
+            self.human_notes.pop(note_id)
+            return True
         return False
 
     def list_actions(self, owner_id, status=None):
@@ -211,7 +226,80 @@ def _auth(monkeypatch):
         "verify_access_token",
         lambda token: {"sub": OWNER, "role": "authenticated"},
     )
-    app.dependency_overrides[library.get_library_repository] = lambda: FakeLibraryRepository()
+    repository = FakeLibraryRepository()
+    app.dependency_overrides[library.get_library_repository] = lambda: repository
+
+
+def test_meeting_bookmarks_create_list_and_delete_are_owner_scoped(monkeypatch):
+    _auth(monkeypatch)
+    try:
+        headers = {"Authorization": "Bearer test-token"}
+        created = client.post(
+            f"/api/v1/library/meetings/{MEETING}/marks",
+            json={"start_seconds": 42.5, "kind": "bookmark", "label": "Decision"},
+            headers=headers,
+        )
+        assert created.status_code == 201
+        assert created.json()["owner_id"] == OWNER
+        assert created.json()["start_seconds"] == 42.5
+
+        listed = client.get(f"/api/v1/library/meetings/{MEETING}/marks", headers=headers)
+        assert listed.status_code == 200
+        assert [row["id"] for row in listed.json()] == [ACTION]
+
+        deleted = client.delete(f"/api/v1/library/meetings/{MEETING}/marks/{ACTION}", headers=headers)
+        assert deleted.status_code == 204
+        assert client.get(f"/api/v1/library/meetings/{MEETING}/marks", headers=headers).json() == []
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_human_notes_create_list_and_delete_preserve_timestamps_and_owner(monkeypatch):
+    _auth(monkeypatch)
+    try:
+        headers = {"Authorization": "Bearer test-token"}
+        created = client.post(
+            f"/api/v1/library/meetings/{MEETING}/human-notes",
+            json={"body": "Confirm the revised launch date", "start_seconds": 61.25},
+            headers=headers,
+        )
+        assert created.status_code == 201
+        assert created.json()["owner_id"] == OWNER
+        assert created.json()["start_seconds"] == 61.25
+        assert created.json()["body"] == "Confirm the revised launch date"
+
+        listed = client.get(f"/api/v1/library/meetings/{MEETING}/human-notes", headers=headers)
+        assert listed.status_code == 200
+        assert listed.json()[0]["start_seconds"] == 61.25
+
+        deleted = client.delete(
+            f"/api/v1/library/meetings/{MEETING}/human-notes/{ACTION}",
+            headers=headers,
+        )
+        assert deleted.status_code == 204
+        assert client.get(f"/api/v1/library/meetings/{MEETING}/human-notes", headers=headers).json() == []
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_annotation_timestamps_must_be_non_negative(monkeypatch):
+    _auth(monkeypatch)
+    try:
+        headers = {"Authorization": "Bearer test-token"}
+        mark = client.post(
+            f"/api/v1/library/meetings/{MEETING}/marks",
+            json={"start_seconds": -0.1, "kind": "bookmark"},
+            headers=headers,
+        )
+        note = client.post(
+            f"/api/v1/library/meetings/{MEETING}/human-notes",
+            json={"body": "Invalid timestamp", "start_seconds": -0.1},
+            headers=headers,
+        )
+        assert mark.status_code == 422
+        assert note.status_code == 422
+    finally:
+        app.dependency_overrides.clear()
 
 
 def test_library_search_requires_authentication():
