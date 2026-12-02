@@ -402,12 +402,18 @@ def test_audio_clip_create_complete_list_and_delete_are_owner_scoped(monkeypatch
     try:
         created = client.post(
             f"/api/v1/library/meetings/{MEETING}/clips",
-            json={"id": ACTION, "label": "Decision", "start_ms": 1000, "end_ms": 5000},
+            json={
+                "id": ACTION,
+                "label": "Decision",
+                "start_ms": 1000,
+                "end_ms": 5000,
+                "content_type": "audio/mp4",
+            },
             headers={"Authorization": "Bearer test-token"},
         )
         assert created.status_code == 201
         assert created.json()["clip"]["status"] == "upload_pending"
-        assert created.json()["object_path"] == f"{OWNER}/{MEETING}/clips/{ACTION}.wav"
+        assert created.json()["object_path"] == f"{OWNER}/{MEETING}/clips/{ACTION}.m4a"
 
         missing = client.post(
             f"/api/v1/library/meetings/{MEETING}/clips/{ACTION}/complete",
