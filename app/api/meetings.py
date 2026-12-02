@@ -60,8 +60,6 @@ def sync_offline_meeting(
     return MeetingSyncResponse(**result)
 
 
-
-
 @router.post("/{meeting_id}/live-sessions/{session_id}/final-transcript")
 def mark_live_session_final_transcript(
     meeting_id: UUID,
@@ -88,7 +86,10 @@ def mark_live_session_final_transcript(
     if result == "not_closed":
         raise HTTPException(status_code=409, detail={"code": "LIVE_SESSION_NOT_CLOSED"})
     if result == "conflict":
-        raise HTTPException(status_code=409, detail={"code": "FINAL_TRANSCRIPT_ALREADY_MARKED"})
+        raise HTTPException(
+            status_code=409,
+            detail={"code": "FINAL_TRANSCRIPT_ALREADY_MARKED"},
+        )
     return {
         "meeting_id": str(meeting_id),
         "session_id": str(session_id),
