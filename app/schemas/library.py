@@ -137,7 +137,7 @@ class AudioClipCreate(APIModel):
     label: str = Field(min_length=1, max_length=160)
     start_ms: int = Field(ge=0)
     end_ms: int = Field(gt=0)
-    content_type: Literal["audio/wav"] = "audio/wav"
+    content_type: Literal["audio/wav", "audio/mp4"] = "audio/wav"
 
 
 class AudioClip(APIModel):
