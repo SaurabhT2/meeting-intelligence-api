@@ -151,7 +151,8 @@ class FakeLibraryRepository:
 
     def list_marks(self, owner_id, meeting_id):
         return [
-            row for row in self.marks.values()
+            row
+            for row in self.marks.values()
             if row["owner_id"] == owner_id and row["meeting_id"] == meeting_id
         ]
 
@@ -178,7 +179,8 @@ class FakeLibraryRepository:
 
     def list_human_notes(self, owner_id, meeting_id):
         return [
-            row for row in self.human_notes.values()
+            row
+            for row in self.human_notes.values()
             if row["owner_id"] == owner_id and row["meeting_id"] == meeting_id
         ]
 
@@ -285,9 +287,7 @@ def test_human_notes_create_list_and_delete_preserve_timestamps_and_owner(monkey
             headers=headers,
         )
         assert deleted.status_code == 204
-        remaining = client.get(
-            f"/api/v1/library/meetings/{MEETING}/human-notes", headers=headers
-        )
+        remaining = client.get(f"/api/v1/library/meetings/{MEETING}/human-notes", headers=headers)
         assert remaining.json() == []
     finally:
         app.dependency_overrides.clear()
