@@ -26,6 +26,8 @@ from app.schemas.executive_insights import (
     PriorityCreate,
     PriorityEvent,
     PriorityTransition,
+    RiskReview,
+    RiskReviewCreate,
 )
 from app.services.executive_insights import (
     build_decision_dashboard,
@@ -262,6 +264,34 @@ def cross_meeting_risks(
 
 
 # ------------------------------------------------------------------ P4-24 escalations
+
+
+@router.get("/risk-reviews", response_model=list[RiskReview])
+def list_risk_reviews(
+    account: AccountDep,
+    insights: InsightsRepoDep,
+    limit: int = Query(default=500, ge=1, le=500),
+) -> list[RiskReview]:
+    rows = insights.list_risk_reviews(account.user_id, limit)
+    return [RiskReview(**row) for row in rows]
+
+
+@router.post("/risk-reviews", response_model=RiskReview, status_code=status.HTTP_200_OK)
+def upsert_risk_review(
+    payload: RiskReviewCreate,
+    account: AccountDep,
+    insights: InsightsRepoDep,
+) -> RiskReview:
+    row = insights.upsert_risk_review(
+        account.user_id,
+        payload.source_key,
+        payload.risk_type,
+        payload.state,
+        payload.note,
+    )
+    if row is None:
+        raise HTTPException(status_code=503, detail={"code": "MEMORY_RISK_REVIEW_NOT_SAVED"})
+    return RiskReview(**row)
 
 
 @router.get("/escalations", response_model=list[Escalation])

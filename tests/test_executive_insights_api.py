@@ -34,6 +34,8 @@ UNAUTHENTICATED = [
     ("delete", f"/api/v1/memory/priorities/{OTHER_ID}"),
     ("get", "/api/v1/memory/promise-delivery"),
     ("get", "/api/v1/memory/risks"),
+    ("get", "/api/v1/memory/risk-reviews"),
+    ("post", "/api/v1/memory/risk-reviews"),
     ("get", "/api/v1/memory/escalations"),
     ("post", "/api/v1/memory/escalations/generate"),
     ("patch", f"/api/v1/memory/escalations/{OTHER_ID}"),
@@ -98,6 +100,7 @@ class InsightsDouble:
         self.conflicts = []
         self.priorities = []
         self.escalations = []
+        self.risk_reviews = []
         self.raise_on_transition = None
         self.raise_on_escalation = None
         self.existing_priority = True
@@ -164,6 +167,25 @@ class InsightsDouble:
 
     def list_risk_observations(self, owner_id, limit):
         return []
+
+    def list_risk_reviews(self, owner_id, limit):
+        self.calls.append(("risk_reviews", owner_id, limit))
+        return self.risk_reviews
+
+    def upsert_risk_review(self, owner_id, source_key, risk_type, state, note):
+        self.calls.append(("upsert_risk_review", owner_id, source_key, risk_type, state, note))
+        record = row(
+            owner_id=owner_id,
+            id="00000000-0000-0000-0000-0000000000d1",
+            source_key=source_key,
+            risk_type=risk_type,
+            state=state,
+            note=note,
+            updated_at=NOW.isoformat(),
+        )
+        self.risk_reviews = [item for item in self.risk_reviews if item["source_key"] != source_key]
+        self.risk_reviews.insert(0, record)
+        return record
 
     def list_escalations(self, owner_id, state, limit):
         self.calls.append(("escalations", owner_id, state, limit))
@@ -464,6 +486,61 @@ def test_escalation_state_workflow_errors(client, doubles) -> None:
     )
     assert conflict.status_code == 409
     assert conflict.json()["detail"]["code"] == "MEMORY_ESCALATION_STATE_CONFLICT"
+
+
+def test_risk_review_list_is_owner_scoped_and_bounded(client, doubles) -> None:
+    _, _, insights = doubles
+    insights.risk_reviews = [
+        row(
+            id="00000000-0000-0000-0000-0000000000d1",
+            source_key="overdue_commitment:commitment:c1",
+            risk_type="overdue_commitment",
+            state="dismissed",
+            note=None,
+        )
+    ]
+    response = client.get("/api/v1/memory/risk-reviews?limit=25", headers=HEADERS)
+    assert response.status_code == 200
+    assert len(response.json()) == 1
+    assert ("risk_reviews", OWNER, 25) in insights.calls
+
+
+def test_risk_review_upsert_is_owner_scoped_and_source_only(client, doubles) -> None:
+    _, _, insights = doubles
+    payload = {
+        "source_key": "overdue_commitment:commitment:c1",
+        "risk_type": "overdue_commitment",
+        "state": "dismissed",
+        "note": "Reviewed; source remains unchanged.",
+    }
+    response = client.post("/api/v1/memory/risk-reviews", json=payload, headers=HEADERS)
+    assert response.status_code == 200
+    assert response.json()["owner_id"] == OWNER
+    assert response.json()["source_key"] == payload["source_key"]
+    assert response.json()["state"] == "dismissed"
+    assert (
+        "upsert_risk_review",
+        OWNER,
+        payload["source_key"],
+        "overdue_commitment",
+        "dismissed",
+        payload["note"],
+    ) in insights.calls
+
+
+def test_risk_review_validates_state_and_source_key(client, doubles) -> None:
+    invalid_state = client.post(
+        "/api/v1/memory/risk-reviews",
+        json={"source_key": "k", "risk_type": "overdue_commitment", "state": "open"},
+        headers=HEADERS,
+    )
+    blank_source = client.post(
+        "/api/v1/memory/risk-reviews",
+        json={"source_key": "  ", "risk_type": "overdue_commitment", "state": "dismissed"},
+        headers=HEADERS,
+    )
+    assert invalid_state.status_code == 422
+    assert blank_source.status_code == 422
 
 
 def test_list_escalations_passes_filters(client, doubles) -> None:

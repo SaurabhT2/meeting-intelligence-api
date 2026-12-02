@@ -36,9 +36,10 @@ def test_every_read_is_owner_scoped() -> None:
         repository.list_priority_events("owner-a", "p1")
         repository.list_escalations("owner-a", "suggested", 5)
         repository.list_risk_observations("owner-a")
+        repository.list_risk_reviews("owner-a", 5)
     finally:
         client.close()
-    assert len(requests) == 6
+    assert len(requests) == 7
     assert all(r.url.params["owner_id"] == "eq.owner-a" for r in requests)
     assert all(r.headers["apikey"] == "service-key" for r in requests)
 
@@ -173,6 +174,48 @@ def test_priority_transition_returns_none_for_unknown_priority() -> None:
         assert repository.transition_priority("owner-a", "p1", "active", "paused", None) is None
     finally:
         client.close()
+
+
+def test_risk_review_list_is_owner_scoped_and_bounded() -> None:
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, json=[{"source_key": "k", "state": "dismissed"}])
+
+    repository, client = make_insights(handler)
+    try:
+        rows = repository.list_risk_reviews("owner-a", 600)
+    finally:
+        client.close()
+    assert rows[0]["state"] == "dismissed"
+    assert seen[0].url.path.endswith("/memory_risk_reviews")
+    assert seen[0].url.params["owner_id"] == "eq.owner-a"
+    assert seen[0].url.params["limit"] == "500"
+
+
+def test_risk_review_upsert_is_idempotent_on_owner_and_source_key() -> None:
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, json=[{"source_key": "k", "state": "dismissed"}])
+
+    repository, client = make_insights(handler)
+    try:
+        row = repository.upsert_risk_review(
+            "owner-a", "k", "overdue_commitment", "dismissed", "reviewed"
+        )
+    finally:
+        client.close()
+    assert row["state"] == "dismissed"
+    request = seen[0]
+    assert request.method == "POST"
+    assert request.url.params["on_conflict"] == "owner_id,source_key"
+    assert "merge-duplicates" in request.headers["Prefer"]
+    payload = json.loads(request.content)
+    assert payload["owner_id"] == "owner-a"
+    assert payload["source_key"] == "k"
 
 
 def test_escalation_storage_never_overwrites_existing_rows() -> None:
