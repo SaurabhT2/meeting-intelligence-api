@@ -217,7 +217,6 @@ def test_worker_enqueues_notes_after_transcription_when_opted_in(monkeypatch: An
     ]
 
 
-
 def test_run_forever_publishes_startup_periodic_and_shutdown_status(monkeypatch: Any) -> None:
     """Worker liveness must be independent of inference and close cleanly."""
     from types import SimpleNamespace
