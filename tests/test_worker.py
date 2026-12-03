@@ -215,3 +215,96 @@ def test_worker_enqueues_notes_after_transcription_when_opted_in(monkeypatch: An
             "template_id": "00000000-0000-0000-0000-000000000001",
         }
     ]
+
+
+def test_run_forever_publishes_startup_periodic_and_shutdown_status(monkeypatch: Any) -> None:
+    """Worker liveness must be independent of inference and close cleanly."""
+    from types import SimpleNamespace
+
+    statuses: list[tuple[str, str]] = []
+
+    class FakeHeartbeatRepository:
+        def __init__(self, *_args: Any, **_kwargs: Any) -> None:
+            pass
+
+        def set_status(self, worker_id: str, status: str) -> None:
+            statuses.append((worker_id, status))
+
+    class FakeEvent:
+        def __init__(self) -> None:
+            self.wait_count = 0
+            self.stopped = False
+
+        def wait(self, _timeout: float | None = None) -> bool:
+            self.wait_count += 1
+            return self.stopped or self.wait_count > 1
+
+        def set(self) -> None:
+            self.stopped = True
+
+    class FakeThread:
+        def __init__(self, target: Any, daemon: bool = False) -> None:
+            self.target = target
+
+        def start(self) -> None:
+            self.target()
+
+        def join(self, timeout: float | None = None) -> None:
+            return None
+
+    class FakeLiveWorker:
+        worker_id = "live-worker-test"
+
+        def __init__(self, *_args: Any, **_kwargs: Any) -> None:
+            pass
+
+    class FakeScheduler:
+        def __init__(self, _workers: list[Any]) -> None:
+            pass
+
+        def run_once(self) -> bool:
+            return False
+
+    settings = SimpleNamespace(
+        supabase_url="https://whisper.example.supabase.co",
+        supabase_service_role_key="service-role-test-key",
+        worker_status_heartbeat_seconds=15,
+        live_chunk_retention_enabled=False,
+        diarization_enabled=False,
+        audio_storage_bucket="meeting-audio",
+        whisper_model_size="medium",
+        whisper_device="cpu",
+        whisper_compute_type="int8",
+        whisper_default_language=None,
+        meeting_notes_base_url=None,
+        worker_poll_interval_seconds=1,
+    )
+    monkeypatch.setattr(runner, "get_settings", lambda: settings)
+    monkeypatch.setattr(runner, "SupabaseStorage", lambda *_args, **_kwargs: object())
+    monkeypatch.setattr(runner, "SupabaseJobRepository", lambda *_args, **_kwargs: object())
+    monkeypatch.setattr(runner, "FasterWhisperProcessor", lambda **_kwargs: object())
+    monkeypatch.setattr(runner, "LiveChunkRepository", lambda *_args, **_kwargs: object())
+    monkeypatch.setattr(runner, "LiveChunkWorker", FakeLiveWorker)
+    monkeypatch.setattr(runner, "WorkerHeartbeatRepository", FakeHeartbeatRepository)
+    monkeypatch.setattr(runner, "PriorityWorkerScheduler", FakeScheduler)
+    monkeypatch.setattr(runner, "Event", FakeEvent)
+    monkeypatch.setattr(runner, "Thread", FakeThread)
+
+    def stop_main_loop(_seconds: float) -> None:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(runner.time, "sleep", stop_main_loop)
+
+    import pytest
+
+    with pytest.raises(KeyboardInterrupt):
+        runner.run_forever()
+
+    assert len(statuses) == 3
+    worker_id = statuses[0][0]
+    assert worker_id
+    assert statuses == [
+        (worker_id, "online"),
+        (worker_id, "online"),
+        (worker_id, "offline"),
+    ]
