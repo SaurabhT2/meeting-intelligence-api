@@ -4,7 +4,7 @@
 
 The Faster-Whisper worker already supports automatic language identification when the transcription job has no explicit language. The worker passes `language=None` to the engine and persists the detected language and confidence.
 
-Run a repeatable local benchmark with consent-cleared audio and human-reviewed reference transcripts:
+Install the CPU evaluation dependencies with `pip install .[dev,asr]` (or use the existing `gpu` extra for CUDA), then run a repeatable local benchmark with consent-cleared audio and human-reviewed reference transcripts:
 
 ```csv
 audio_path,expected_language,reference_text
