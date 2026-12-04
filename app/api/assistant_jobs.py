@@ -58,6 +58,8 @@ def enqueue_meeting_assistant_job(
 
     if not meeting_ids:
         raise HTTPException(status_code=422, detail={"code": "NO_RELEVANT_MEETINGS"})
+    if full_library and len(meeting_ids) > 1000:
+        raise HTTPException(status_code=422, detail={"code": "FULL_LIBRARY_LIMIT_EXCEEDED"})
     if not full_library:
         for meeting_id in meeting_ids:
             _require_meeting(job_repository, account.user_id, meeting_id)
