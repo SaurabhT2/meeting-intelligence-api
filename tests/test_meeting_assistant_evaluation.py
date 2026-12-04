@@ -17,9 +17,7 @@ def test_score_items_counts_false_positives_and_false_negatives():
 
 
 def test_citation_provenance_requires_quote_from_the_cited_segment():
-    meeting = {
-        "segments": [{"id": "S1", "text": "Cloud inference remains disabled for beta."}]
-    }
+    meeting = {"segments": [{"id": "S1", "text": "Cloud inference remains disabled for beta."}]}
     result = citation_metrics(
         meeting,
         [
