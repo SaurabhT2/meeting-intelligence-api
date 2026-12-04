@@ -1,7 +1,9 @@
 from datetime import UTC, datetime
+from types import SimpleNamespace
 
 import httpx
 
+from app.jobs import supabase_repository as repository_module
 from app.jobs.supabase_repository import ClaimedJob, SupabaseJobRepository
 from app.schemas.transcription import (
     TranscriptionCreate,
@@ -223,3 +225,58 @@ def test_notification_insert_failure_does_not_fail_completed_transcription() -> 
     repository = SupabaseJobRepository("https://project.supabase.co", "secret", client)
     repository.complete(make_claimed_job(), "worker-1", "faster-whisper-local", {"text": "done"})
     assert calls == 2
+
+def test_opted_in_owner_receives_fcm_push_for_new_terminal_notification(monkeypatch) -> None:
+    sent: list[tuple[str, dict[str, str]]] = []
+
+    class FakeNotifier:
+        @classmethod
+        def from_service_account_json(cls, project_id, service_account_json):
+            assert project_id == "firebase-project"
+            assert service_account_json == "{\\"private_key\\":\\"test\\"}"
+            return cls()
+
+        def send(self, token, data):
+            sent.append((token, data))
+
+        def close(self):
+            return None
+
+    monkeypatch.setattr(
+        repository_module,
+        "get_settings",
+        lambda: SimpleNamespace(
+            fcm_project_id="firebase-project",
+            fcm_service_account_json="{\\"private_key\\":\\"test\\"}",
+        ),
+    )
+    monkeypatch.setattr(repository_module, "FCMNotifier", FakeNotifier)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/rpc/complete_transcription_job"):
+            return httpx.Response(200, json=[{"id": "job-terminal"}])
+        if request.url.path.endswith("/notifications"):
+            return httpx.Response(201, json=[{"id": "notification-1"}])
+        if request.url.path.endswith("/notification_preferences"):
+            assert request.url.params["owner_id"] == "eq.owner-1"
+            return httpx.Response(200, json=[{"push_enabled": True}])
+        if request.url.path.endswith("/push_subscriptions"):
+            assert request.url.params["owner_id"] == "eq.owner-1"
+            assert request.url.params["platform"] == "eq.android"
+            return httpx.Response(
+                200,
+                json=[{"endpoint": "https://fcm.googleapis.com/fcm/send/device-token"}],
+            )
+        raise AssertionError(f"Unexpected request: {request.url}")
+
+    client = httpx.Client(
+        base_url="https://project.supabase.co/rest/v1",
+        transport=httpx.MockTransport(handler),
+    )
+    repository = SupabaseJobRepository("https://project.supabase.co", "secret", client)
+    repository.complete(make_claimed_job(), "worker-1", "faster-whisper-local", {"text": "done"})
+
+    assert len(sent) == 1
+    assert sent[0][0] == "device-token"
+    assert sent[0][1]["notification_id"] == "notification-1"
+    assert sent[0][1]["notification_type"] == "transcription.succeeded"
