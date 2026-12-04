@@ -1,4 +1,5 @@
 import json
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -6,7 +7,11 @@ import pytest
 from app.providers import whisper_cpp
 from app.providers.registry import ProviderRegistry
 from app.providers.whisper_cpp import WhisperCppProvider
+from app.schemas.transcription import TranscriptionJob, TranscriptionSource, TranscriptionStatus
+from app.jobs.supabase_repository import ClaimedJob
+from app.worker import whisper_cpp as worker_whisper_cpp
 from app.worker.processor import ProcessingError
+from app.worker.whisper_cpp import WhisperCppProcessor
 
 
 def test_whisper_cpp_provider_runs_locally_and_normalizes_json(monkeypatch, tmp_path):
@@ -91,3 +96,55 @@ def test_whisper_cpp_provider_rejects_missing_model(monkeypatch, tmp_path):
 
     with pytest.raises(ProcessingError, match="WHISPER_CPP_MODEL_NOT_FOUND"):
         provider.transcribe(audio)
+
+def test_whisper_cpp_processor_downloads_and_normalizes_job_result(monkeypatch, tmp_path):
+    binary = tmp_path / "whisper-cli"
+    model = tmp_path / "ggml-base.bin"
+    model.write_bytes(b"model")
+    monkeypatch.setattr(whisper_cpp.shutil, "which", lambda _name: str(binary))
+    monkeypatch.setattr(worker_whisper_cpp, "validate_input_file", lambda _path: None)
+    monkeypatch.setattr(worker_whisper_cpp, "probe_duration_seconds", lambda _path: 3.0)
+
+    class FakeStorage:
+        def download(self, object_path, destination):
+            assert object_path == "owner-1/meeting.wav"
+            destination.write_bytes(b"audio")
+
+    provider = WhisperCppProvider(str(binary), str(model))
+    provider.transcribe = lambda *_args, **_kwargs: {
+        "text": "hello",
+        "language": "en",
+        "language_probability": 0.9,
+        "duration_seconds": 2.0,
+        "segments": [{"start": 0.0, "end": 2.0, "text": "hello", "words": []}],
+        "model": "ggml-base.bin",
+        "device": "cpu",
+        "compute_type": "local",
+        "gpu_name": None,
+        "speakers": [],
+        "diarization_provider": None,
+        "diarization_model": None,
+    }
+    processor = WhisperCppProcessor(FakeStorage(), provider)
+    now = datetime.now(UTC)
+    claimed = ClaimedJob(
+        job=TranscriptionJob(
+            job_id="job-1",
+            status=TranscriptionStatus.PROCESSING,
+            source=TranscriptionSource.WEB_UPLOAD,
+            created_at=now,
+            updated_at=now,
+            meeting_id="meeting-1",
+            language=None,
+        ),
+        owner_id="owner-1",
+        audio_object_path="owner-1/meeting.wav",
+        attempt_count=1,
+        max_attempts=3,
+    )
+
+    result = processor.process(claimed)
+
+    assert processor.registry.get(provider.provider_id) is provider
+    assert result["text"] == "hello"
+    assert result["duration_seconds"] == 3.0
