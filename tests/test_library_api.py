@@ -207,7 +207,7 @@ class FakeLibraryRepository:
     def get_meeting_audio_paths(self, owner_id, meeting_id):
         assert owner_id == OWNER
         assert meeting_id == MEETING
-        return ["owner/audio.mp4"]
+        return [f"{OWNER}/audio.mp4"]
 
     def delete_meeting(self, owner_id, meeting_id):
         assert owner_id == OWNER
@@ -704,7 +704,7 @@ def test_meeting_delete_removes_audio_before_owner_scoped_rows(monkeypatch):
             headers={"Authorization": "Bearer test-token"},
         )
         assert response.status_code == 204
-        assert storage.deleted == ["owner/audio.mp4"]
+        assert storage.deleted == [f"{OWNER}/audio.mp4"]
         assert storage.closed is True
     finally:
         app.dependency_overrides.clear()
@@ -728,5 +728,36 @@ def test_meeting_delete_retains_rows_when_audio_cleanup_fails(monkeypatch):
         )
         assert response.status_code == 503
         assert not getattr(repository, "meeting_deleted", False)
+    finally:
+        app.dependency_overrides.clear()
+
+
+
+def test_meeting_delete_rejects_audio_paths_outside_owner_namespace(monkeypatch):
+    repository = _auth(monkeypatch)
+    paths = [
+        "another-owner/private.wav",
+        f"{OWNER}/../another-owner/private.wav",
+        f"{OWNER}//private.wav",
+        f"{OWNER}/./private.wav",
+        f"{OWNER}\\private.wav",
+        f"/{OWNER}/private.wav",
+    ]
+
+    class UnexpectedStorage:
+        def __init__(self):
+            raise AssertionError("Storage must not be touched for an unsafe object path")
+
+    monkeypatch.setattr(library, "get_audio_storage", UnexpectedStorage)
+    try:
+        for path in paths:
+            repository.get_meeting_audio_paths = lambda owner_id, meeting_id, path=path: [path]
+            response = client.delete(
+                f"/api/v1/library/meetings/{MEETING}",
+                headers={"Authorization": "Bearer test-token"},
+            )
+            assert response.status_code == 409
+            assert response.json()["detail"]["code"] == "MEETING_AUDIO_PATH_INVALID"
+            assert not getattr(repository, "meeting_deleted", False)
     finally:
         app.dependency_overrides.clear()
