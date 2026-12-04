@@ -183,8 +183,7 @@ def main() -> int:
         args.output.write_text(rendered, encoding="utf-8")
     print(rendered, end="")
     scores = [
-        row["f1"] for row in report["categories"].values()
-        if row["expected"] or row["predicted"]
+        row["f1"] for row in report["categories"].values() if row["expected"] or row["predicted"]
     ]
     if min(scores, default=1.0) < args.min_category_f1:
         return 1
