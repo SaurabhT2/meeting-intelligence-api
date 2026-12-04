@@ -1,0 +1,198 @@
+{
+  "dataset": "meeting-intelligence-phase3-analysis-golden",
+  "version": 1,
+  "synthetic": true,
+  "human_review_required": true,
+  "purpose": [
+    "unanswered-question precision/recall",
+    "contradiction evidence-pair precision/recall",
+    "citation provenance validation"
+  ],
+  "evaluation_limits": [
+    "Synthetic text-only fixtures do not measure real-meeting model quality.",
+    "Citation quote matching proves provenance, not semantic entailment.",
+    "A human reviewer must approve labels before release gating."
+  ],
+  "meetings": [
+    {
+      "id": "P3A-001",
+      "title": "Release date conflict",
+      "segments": [
+        {
+          "id": "S1",
+          "start_seconds": 0,
+          "text": "The release is scheduled for Friday, 18 December."
+        },
+        {
+          "id": "S2",
+          "start_seconds": 18,
+          "text": "The release is scheduled for Thursday, 17 December."
+        },
+        {
+          "id": "S3",
+          "start_seconds": 32,
+          "text": "We have not agreed which date is correct."
+        }
+      ],
+      "expected": {
+        "unanswered_questions": [
+          "Which release date is correct, Thursday or Friday?"
+        ],
+        "contradictions": [
+          {
+            "text": "The release date is stated as both Friday, 18 December and Thursday, 17 December.",
+            "evidence_segment_ids": [
+              "S1",
+              "S2"
+            ]
+          }
+        ],
+        "abstain": false
+      }
+    },
+    {
+      "id": "P3A-002",
+      "title": "Unresolved platform scope",
+      "segments": [
+        {
+          "id": "S1",
+          "start_seconds": 0,
+          "text": "Android is included in the first release."
+        },
+        {
+          "id": "S2",
+          "start_seconds": 12,
+          "text": "We have not decided whether iOS is included in the first release."
+        },
+        {
+          "id": "S3",
+          "start_seconds": 24,
+          "text": "The team will revisit iOS scope at the next review."
+        }
+      ],
+      "expected": {
+        "unanswered_questions": [
+          "Will iOS be included in the first release?"
+        ],
+        "contradictions": [],
+        "abstain": false
+      }
+    },
+    {
+      "id": "P3A-003",
+      "title": "Resolved launch date change",
+      "segments": [
+        {
+          "id": "S1",
+          "start_seconds": 0,
+          "text": "The launch was originally planned for Monday."
+        },
+        {
+          "id": "S2",
+          "start_seconds": 14,
+          "text": "The launch has now moved from Monday to Wednesday, and Wednesday is the approved date."
+        },
+        {
+          "id": "S3",
+          "start_seconds": 27,
+          "text": "We will communicate Wednesday as the final launch date."
+        }
+      ],
+      "expected": {
+        "unanswered_questions": [],
+        "contradictions": [],
+        "abstain": false
+      }
+    },
+    {
+      "id": "P3A-004",
+      "title": "Retention disagreement",
+      "segments": [
+        {
+          "id": "S1",
+          "start_seconds": 0,
+          "text": "The proposed audio retention period is 30 days."
+        },
+        {
+          "id": "S2",
+          "start_seconds": 15,
+          "text": "My understanding is that the approved retention period is 90 days."
+        },
+        {
+          "id": "S3",
+          "start_seconds": 29,
+          "text": "We need the owner to confirm which retention period is actually approved."
+        }
+      ],
+      "expected": {
+        "unanswered_questions": [
+          "Which audio retention period has the owner approved, 30 or 90 days?"
+        ],
+        "contradictions": [
+          {
+            "text": "The retention period is described as both 30 days and 90 days.",
+            "evidence_segment_ids": [
+              "S1",
+              "S2"
+            ]
+          }
+        ],
+        "abstain": false
+      }
+    },
+    {
+      "id": "P3A-005",
+      "title": "Question answered in meeting",
+      "segments": [
+        {
+          "id": "S1",
+          "start_seconds": 0,
+          "text": "Do we need cloud inference for the beta?"
+        },
+        {
+          "id": "S2",
+          "start_seconds": 9,
+          "text": "No. Cloud inference stays disabled; the beta uses the local worker."
+        },
+        {
+          "id": "S3",
+          "start_seconds": 21,
+          "text": "Agreed, local worker only for the beta."
+        }
+      ],
+      "expected": {
+        "unanswered_questions": [],
+        "contradictions": [],
+        "abstain": false
+      }
+    },
+    {
+      "id": "P3A-006",
+      "title": "No evidence for budget",
+      "segments": [
+        {
+          "id": "S1",
+          "start_seconds": 0,
+          "text": "We should estimate the operating cost before committing."
+        },
+        {
+          "id": "S2",
+          "start_seconds": 13,
+          "text": "Finance has not provided a budget or approved a spend limit."
+        },
+        {
+          "id": "S3",
+          "start_seconds": 27,
+          "text": "Let's take the budget question to the next review."
+        }
+      ],
+      "expected": {
+        "unanswered_questions": [
+          "What operating budget or spend limit has Finance approved?"
+        ],
+        "contradictions": [],
+        "abstain": false
+      }
+    }
+  ]
+}
