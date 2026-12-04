@@ -22,7 +22,7 @@ The script reports language identification accuracy, mean language confidence an
 
 ## P1-08 — speaker diarisation
 
-The optional pyannote adapter and cross-client speaker label correction/display paths are present. Diarization remains disabled by default and requires an owner-provided Hugging Face token with access to the configured gated model. Do not enable it by default or place a token in source control. Run `scripts/evaluate_diarization.py` with an `audio_path,reference_rttm,uri` manifest and a locally configured `HF_TOKEN` to calculate DER against human-annotated RTTM references. Acceptance still requires reviewed multi-speaker audio covering overlap, language variation and noisy conditions, plus speaker-attribution error review.
+The optional pyannote adapter and cross-client speaker label correction/display paths are present. Diarization remains disabled by default and requires an owner-provided Hugging Face token with access to the configured gated model. Do not enable it by default or place a token in source control. Install the optional model dependencies with `pip install .[diarization]`, configure `HF_TOKEN` in the local environment, then run `scripts/evaluate_diarization.py` with an `audio_path,reference_rttm,uri` manifest to calculate DER against human-annotated RTTM references. Acceptance still requires reviewed multi-speaker audio covering overlap, language variation and noisy conditions, plus speaker-attribution error review.
 
 ## P2-13 — alternative ASR adapter
 
