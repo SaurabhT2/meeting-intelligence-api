@@ -27,6 +27,7 @@ from app.schemas.library import (
     MeetingMarkCreate,
     MeetingSearchResult,
     MeetingTag,
+    MeetingTitleUpdate,
     TagCreate,
     TranscriptUpdate,
     TranscriptUpdateResponse,
@@ -277,6 +278,44 @@ def list_meeting_search_facets(
         account.user_id, [str(meeting_id) for meeting_id in meeting_ids]
     )
     return rows
+
+
+@router.patch("/meetings/{meeting_id}", status_code=status.HTTP_200_OK)
+def rename_meeting(
+    meeting_id: UUID,
+    payload: MeetingTitleUpdate,
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[LibraryRepository | None, Depends(library_dependency)],
+) -> dict[str, str]:
+    row = require_library(repository).update_meeting_title(
+        account.user_id, str(meeting_id), payload.title
+    )
+    if row is None:
+        raise HTTPException(status_code=404, detail={"code": "MEETING_NOT_FOUND"})
+    return {"meeting_id": str(meeting_id), "title": row["title"]}
+
+
+@router.delete("/meetings/{meeting_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_meeting(
+    meeting_id: UUID,
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[LibraryRepository | None, Depends(library_dependency)],
+) -> None:
+    library = require_library(repository)
+    object_paths = library.get_meeting_audio_paths(account.user_id, str(meeting_id))
+    if object_paths is None:
+        raise HTTPException(status_code=404, detail={"code": "MEETING_NOT_FOUND"})
+    storage = get_audio_storage()
+    try:
+        # If cleanup fails, retain the database rows so the owner can safely retry.
+        for object_path in object_paths:
+            storage.delete(object_path)
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail={"code": "MEETING_AUDIO_CLEANUP_FAILED"}) from exc
+    finally:
+        storage.close()
+    if not library.delete_meeting(account.user_id, str(meeting_id)):
+        raise HTTPException(status_code=409, detail={"code": "MEETING_DELETE_CONFLICT"})
 
 
 @router.get(
