@@ -111,6 +111,7 @@ begin
         raise exception 'AT-P1-SEC-019: Storage object was moved outside owner path';
     end if;
 
+    v_denied := false;
     begin
         update public.meetings
            set owner_id = current_setting('app.test_other_owner_id')::uuid
