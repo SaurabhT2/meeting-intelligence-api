@@ -19,7 +19,7 @@ def test_fcm_notifier_sends_data_message_with_oauth_bearer():
     requests: list[httpx.Request] = []
     client = httpx.Client(
         transport=httpx.MockTransport(
-            lambda request: (requests.append(request) or httpx.Response(200, json={"name": "sent"}))
+            lambda request: requests.append(request) or httpx.Response(200, json={"name": "sent"})
         )
     )
     credentials = FakeCredentials()
