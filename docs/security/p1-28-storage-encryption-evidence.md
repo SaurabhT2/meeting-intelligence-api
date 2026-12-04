@@ -5,9 +5,8 @@ This document separates repository-verifiable controls from provider-level evide
 ## Repository-verifiable controls
 
 - The `meeting-audio` bucket is expected to be private.
-- Authenticated object access is scoped to the first path segment matching the authenticated owner ID.
-- The local Phase 0 security acceptance verifies the bucket is private.
-- The P1-28 owner-isolation acceptance now seeds synthetic Storage objects for two owners and checks owner-path visibility, foreign-path denial, and rejection of moving an object outside its owner namespace.
+- Direct authenticated Storage object reads/writes are intentionally unavailable. Clients obtain short-lived signed URLs through owner-authenticated API endpoints; the API verifies the owner and meeting before using its service-role Storage client.
+- The P1-28 local acceptance seeds synthetic objects for two owners and verifies that neither authenticated identity can directly read either object's path, that authenticated object-path moves are denied, and that the service role retains the Storage privileges required by the API.
 - P1-21 meeting deletion validates every service-role deletion path against the authenticated owner namespace and rejects absolute, backslash, empty-segment, dot-segment and parent-traversal paths.
 - API clients use HTTPS endpoints; runtime TLS verification and certificate behavior still need environment-level evidence.
 
