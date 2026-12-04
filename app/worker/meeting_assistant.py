@@ -76,7 +76,8 @@ class MeetingAssistantWorker:
                     raise ValueError("MEETING_NOT_FOUND")
                 chunks = build_meeting_chunks(meeting)
                 total_chunk_count += len(chunks)
-                evidence.extend(chunks)
+                if claimed.operation != "index":
+                    evidence.extend(chunks)
                 if semantic_available:
                     try:
                         indexed = self.queue.get_chunk_hashes(
