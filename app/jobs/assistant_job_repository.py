@@ -14,6 +14,7 @@ class ClaimedMeetingAssistantJob:
     requested_model: str | None
     attempt_count: int
     max_attempts: int
+    operation: str = "ask"
 
 
 class MeetingAssistantJobRepository:
@@ -59,6 +60,16 @@ class MeetingAssistantJobRepository:
         )
         if not rows:
             raise RuntimeError("Meeting assistant queue did not return the created job.")
+        return rows[0]
+
+    def enqueue_index(self, owner_id: str, meeting_ids: list[str]) -> dict[str, Any]:
+        rows = self._request(
+            "POST",
+            "/rpc/enqueue_meeting_assistant_index_job",
+            json={"p_owner_id": owner_id, "p_meeting_ids": meeting_ids},
+        )
+        if not rows:
+            raise RuntimeError("Meeting assistant index queue did not return the created job.")
         return rows[0]
 
     def get(self, owner_id: str, job_id: str) -> dict[str, Any] | None:
@@ -164,6 +175,7 @@ class MeetingAssistantJobRepository:
             requested_model=row.get("requested_model"),
             attempt_count=row["attempt_count"],
             max_attempts=row["max_attempts"],
+            operation=row.get("operation", "ask"),
         )
 
     def renew_lease(self, job_id: str, worker_id: str, lease_seconds: int) -> None:

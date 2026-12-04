@@ -117,3 +117,29 @@ def test_renew_lease_requires_current_worker_ownership() -> None:
     repository = SupabaseJobRepository("https://project.supabase.co", "secret", client)
 
     repository.renew_lease("job-1", "worker-1", 300)
+
+
+
+def test_list_all_meeting_ids_uses_owner_scoped_bounded_pages():
+    requested_offsets = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.method == "GET"
+        assert request.url.path == "/rest/v1/meetings"
+        assert request.url.params["owner_id"] == "eq.owner-1"
+        assert request.url.params["limit"] == "2"
+        requested_offsets.append(request.url.params["offset"])
+        if request.url.params["offset"] == "0":
+            return httpx.Response(200, json=[{"id": "meeting-1"}, {"id": "meeting-2"}])
+        return httpx.Response(200, json=[{"id": "meeting-3"}])
+
+    client = httpx.Client(
+        base_url="https://project.supabase.co/rest/v1",
+        transport=httpx.MockTransport(handler),
+    )
+    repository = SupabaseJobRepository("https://project.supabase.co", "secret", client)
+
+    assert repository.list_all_meeting_ids("owner-1", page_size=2) == [
+        "meeting-1", "meeting-2", "meeting-3"
+    ]
+    assert requested_offsets == ["0", "2"]
