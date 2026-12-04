@@ -158,7 +158,6 @@ def test_assistant_worker_runs_index_only_job_without_model_inference(monkeypatc
     assert result["new_or_updated_chunk_count"] == 1
 
 
-
 class AlreadyIndexedQueue(IndexQueue):
     def __init__(self):
         super().__init__()
