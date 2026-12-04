@@ -1,8 +1,8 @@
 from datetime import date, datetime
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import Field
+from pydantic import Field, StringConstraints
 
 from app.schemas.common import APIModel
 
@@ -162,3 +162,7 @@ class AudioClipUploadSession(APIModel):
     object_path: str
     method: str = "PUT"
     expires_in_seconds: int = 7200
+
+
+class MeetingTitleUpdate(APIModel):
+    title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]

@@ -204,6 +204,22 @@ class FakeLibraryRepository:
             return True
         return False
 
+    def get_meeting_audio_paths(self, owner_id, meeting_id):
+        assert owner_id == OWNER
+        assert meeting_id == MEETING
+        return [f"{OWNER}/audio.mp4"]
+
+    def delete_meeting(self, owner_id, meeting_id):
+        assert owner_id == OWNER
+        assert meeting_id == MEETING
+        self.meeting_deleted = True
+        return True
+
+    def update_meeting_title(self, owner_id, meeting_id, title):
+        assert owner_id == OWNER
+        assert meeting_id == MEETING
+        return {"id": meeting_id, "title": title.strip()}
+
     def list_actions(self, owner_id, status=None):
         return []
 
@@ -236,6 +252,7 @@ def _auth(monkeypatch):
     )
     repository = FakeLibraryRepository()
     app.dependency_overrides[library.get_library_repository] = lambda: repository
+    return repository
 
 
 def test_meeting_bookmarks_create_list_and_delete_are_owner_scoped(monkeypatch):
@@ -631,5 +648,115 @@ def test_meeting_audio_download_uses_short_lived_signed_url(monkeypatch):
         assert response.status_code == 200
         assert response.json()["expires_in_seconds"] == 900
         assert response.json()["url"] == "https://storage.example/signed/audio.mp4"
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_meeting_rename_is_owner_scoped(monkeypatch):
+    _auth(monkeypatch)
+    try:
+        response = client.patch(
+            f"/api/v1/library/meetings/{MEETING}",
+            json={"title": "  Customer strategy review  "},
+            headers={"Authorization": "Bearer test-token"},
+        )
+        assert response.status_code == 200
+        assert response.json() == {
+            "meeting_id": MEETING,
+            "title": "Customer strategy review",
+        }
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_meeting_rename_rejects_whitespace_only_title(monkeypatch):
+    _auth(monkeypatch)
+    try:
+        response = client.patch(
+            f"/api/v1/library/meetings/{MEETING}",
+            json={"title": "   "},
+            headers={"Authorization": "Bearer test-token"},
+        )
+        assert response.status_code == 422
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_meeting_delete_removes_audio_before_owner_scoped_rows(monkeypatch):
+    _auth(monkeypatch)
+
+    class FakeStorage:
+        def __init__(self):
+            self.deleted = []
+            self.closed = False
+
+        def delete(self, path):
+            self.deleted.append(path)
+
+        def close(self):
+            self.closed = True
+
+    storage = FakeStorage()
+    monkeypatch.setattr(library, "get_audio_storage", lambda: storage)
+    try:
+        response = client.delete(
+            f"/api/v1/library/meetings/{MEETING}",
+            headers={"Authorization": "Bearer test-token"},
+        )
+        assert response.status_code == 204
+        assert storage.deleted == [f"{OWNER}/audio.mp4"]
+        assert storage.closed is True
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_meeting_delete_retains_rows_when_audio_cleanup_fails(monkeypatch):
+    repository = _auth(monkeypatch)
+
+    class FailingStorage:
+        def delete(self, path):
+            raise RuntimeError("storage unavailable")
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(library, "get_audio_storage", lambda: FailingStorage())
+    try:
+        response = client.delete(
+            f"/api/v1/library/meetings/{MEETING}",
+            headers={"Authorization": "Bearer test-token"},
+        )
+        assert response.status_code == 503
+        assert not getattr(repository, "meeting_deleted", False)
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_meeting_delete_rejects_audio_paths_outside_owner_namespace(monkeypatch):
+    repository = _auth(monkeypatch)
+    paths = [
+        "another-owner/private.wav",
+        f"{OWNER}/../another-owner/private.wav",
+        f"{OWNER}//private.wav",
+        f"{OWNER}/./private.wav",
+        f"{OWNER}\\private.wav",
+        f"/{OWNER}/private.wav",
+    ]
+
+    class UnexpectedStorage:
+        def __init__(self):
+            raise AssertionError("Storage must not be touched for an unsafe object path")
+
+    monkeypatch.setattr(library, "get_audio_storage", UnexpectedStorage)
+    try:
+        for path in paths:
+            repository.get_meeting_audio_paths = lambda owner_id, meeting_id, path=path: [path]
+            response = client.delete(
+                f"/api/v1/library/meetings/{MEETING}",
+                headers={"Authorization": "Bearer test-token"},
+            )
+            assert response.status_code == 409
+            assert response.json()["detail"]["code"] == "MEETING_AUDIO_PATH_INVALID"
+            assert not getattr(repository, "meeting_deleted", False)
     finally:
         app.dependency_overrides.clear()
