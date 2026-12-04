@@ -16,8 +16,8 @@ from app.jobs.supabase_repository import SupabaseJobRepository
 from app.jobs.worker_heartbeat_repository import WorkerHeartbeatRepository
 from app.services.meeting_embeddings import OllamaEmbeddingService
 from app.services.meeting_notes import MeetingNotesService
-from app.services.meeting_qa import MeetingQAService
 from app.providers.whisper_cpp import WhisperCppProvider
+from app.services.meeting_qa import MeetingQAService
 from app.storage.supabase import SupabaseStorage
 from app.worker.diarization import PyannoteDiarizer
 from app.worker.faster_whisper import FasterWhisperProcessor
