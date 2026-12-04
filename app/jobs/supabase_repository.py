@@ -280,9 +280,12 @@ class SupabaseJobRepository(JobRepository):
                     "body": body,
                 }
                 for subscription in subscriptions:
-                    token = subscription.get("endpoint")
+                    token = str(subscription.get("endpoint") or "")
+                    legacy_prefix = "https://fcm.googleapis.com/fcm/send/"
+                    if token.startswith(legacy_prefix):
+                        token = token.removeprefix(legacy_prefix)
                     if token:
-                        notifier.send(str(token), data)
+                        notifier.send(token, data)
             finally:
                 notifier.close()
         except Exception:
