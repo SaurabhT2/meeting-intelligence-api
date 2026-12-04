@@ -42,6 +42,6 @@ Run provider conformance tests with `pytest tests/test_whisper_cpp_provider.py`.
 
 ## P2-27 — completion and failure notifications
 
-Terminal transcription success and final failure now enqueue owner-scoped, deduplicated inbox notifications. Retryable failures do not generate terminal notifications. The existing Android and Web inbox surfaces can read and dismiss them.
+Terminal transcription success and final failure now enqueue owner-scoped, deduplicated inbox notifications. Retryable failures do not generate terminal notifications. The Android, iOS and Web inbox surfaces can read and dismiss them.
 
 An optional Firebase HTTP v1 sender is implemented. It only runs when the owner has enabled push in notification preferences, configured an FCM project and service-account JSON as worker secrets, installed the optional `push` extra, and registered an Android device token. Example worker setup: `pip install .[push]`, `FCM_PROJECT_ID=...`, and `FCM_SERVICE_ACCOUNT_JSON=...`. No credentials are committed. Live delivery still requires owner-provided credentials and a non-production device for acceptance; no production deployment is included.
