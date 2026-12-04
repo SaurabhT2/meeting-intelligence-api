@@ -98,6 +98,7 @@ begin
        and name like current_setting('app.test_other_owner_id') || '/%';
     if v_count <> 0 then raise exception 'AT-P1-SEC-018: owner can read a foreign Storage path'; end if;
 
+    v_denied := false;
     begin
         update storage.objects
            set name = current_setting('app.test_other_owner_id') || '/p1-28-moved.wav'
