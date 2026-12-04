@@ -308,8 +308,10 @@ class SupabaseJobRepository(JobRepository):
     ) -> None:
         succeeded = status == TranscriptionStatus.SUCCEEDED.value
         payload = {
-            "job_id": claimed.job.job_id,
-            "meeting_id": claimed.job.meeting_id,
+            "job_id": str(claimed.job.job_id),
+            "meeting_id": (
+                str(claimed.job.meeting_id) if claimed.job.meeting_id is not None else None
+            ),
             "status": status,
         }
         if error_code:
