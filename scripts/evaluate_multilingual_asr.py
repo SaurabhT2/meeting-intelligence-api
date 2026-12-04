@@ -109,7 +109,8 @@ def main() -> None:
     args = parser.parse_args()
     result = evaluate_manifest(args.manifest, args.model_size, args.device, args.compute_type)
     args.output.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(json.dumps({key: value for key, value in result.items() if key != "per_sample"}, indent=2))
+    summary = {key: value for key, value in result.items() if key != "per_sample"}
+    print(json.dumps(summary, indent=2))
 
 
 if __name__ == "__main__":
