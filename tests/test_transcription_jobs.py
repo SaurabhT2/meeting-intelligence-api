@@ -155,3 +155,27 @@ def test_invalid_request_is_rejected() -> None:
     )
 
     assert response.status_code == 422
+
+
+def test_job_response_exposes_stable_progress_contract() -> None:
+    response = client.post("/api/v1/transcriptions", json=request_payload())
+
+    assert response.status_code == 202
+    body = response.json()
+    assert body["progress"]["stage"] == "queued"
+    assert body["progress"]["percent"] == 0
+    assert body["progress"]["heartbeat_at"] == body["updated_at"]
+    assert body["progress"]["terminal"] is False
+
+
+def test_terminal_job_progress_contract_marks_completion() -> None:
+    created = client.post("/api/v1/transcriptions", json=request_payload())
+    job_id = created.json()["job_id"]
+    repository._jobs[job_id].status = "succeeded"
+
+    response = client.get(f"/api/v1/transcriptions/{job_id}")
+
+    assert response.status_code == 200
+    assert response.json()["progress"]["stage"] == "completed"
+    assert response.json()["progress"]["percent"] == 100
+    assert response.json()["progress"]["terminal"] is True
