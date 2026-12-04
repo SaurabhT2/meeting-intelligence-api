@@ -1,4 +1,4 @@
-\\set ON_ERROR_STOP on
+\set ON_ERROR_STOP on
 
 -- P1-28 owner-isolation acceptance. Synthetic identities only; transaction rolls back.
 begin;
