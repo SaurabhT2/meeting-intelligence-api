@@ -59,9 +59,7 @@ def evaluate_manifest(
             if not audio_path.is_file():
                 raise FileNotFoundError(f"Manifest row {index}: {audio_path}")
             expected_languages = {
-                item.strip().lower()
-                for item in row["expected_language"].split("|")
-                if item.strip()
+                item.strip().lower() for item in row["expected_language"].split("|") if item.strip()
             }
             segments, info = engine.transcribe_stream(
                 audio_path,
