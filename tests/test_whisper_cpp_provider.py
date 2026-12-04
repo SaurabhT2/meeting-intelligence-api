@@ -3,7 +3,6 @@ from pathlib import Path
 
 import pytest
 
-from app.providers import registry as registry_module
 from app.providers import whisper_cpp
 from app.providers.whisper_cpp import WhisperCppProvider
 from app.providers.registry import ProviderRegistry
@@ -63,7 +62,10 @@ def test_whisper_cpp_provider_passes_explicit_language_and_prompt(monkeypatch, t
     audio.write_bytes(b"audio")
     monkeypatch.setattr(whisper_cpp.shutil, "which", lambda _name: str(binary))
 
+    calls = {}
+
     def fake_run(command, **kwargs):
+        calls["command"] = command
         output_prefix = Path(command[command.index("-of") + 1])
         output_prefix.with_suffix(".json").write_text(
             json.dumps({"transcription": [], "result": {"language": "mr"}}),
@@ -75,6 +77,8 @@ def test_whisper_cpp_provider_passes_explicit_language_and_prompt(monkeypatch, t
     provider.transcribe(audio, language="mr", initial_prompt="मराठी")
 
     # The command is passed as an argument vector; shell interpolation is never used.
+    assert calls["command"][calls["command"].index("-l") + 1] == "mr"
+    assert calls["command"][calls["command"].index("-p") + 1] == "मराठी"
     assert provider.capabilities.supports_transcription is True
 
 
