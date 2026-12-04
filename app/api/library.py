@@ -311,7 +311,10 @@ def delete_meeting(
         for object_path in object_paths:
             storage.delete(object_path)
     except Exception as exc:
-        raise HTTPException(status_code=503, detail={"code": "MEETING_AUDIO_CLEANUP_FAILED"}) from exc
+        raise HTTPException(
+            status_code=503,
+            detail={"code": "MEETING_AUDIO_CLEANUP_FAILED"},
+        ) from exc
     finally:
         storage.close()
     if not library.delete_meeting(account.user_id, str(meeting_id)):
