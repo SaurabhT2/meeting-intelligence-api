@@ -70,3 +70,16 @@ def test_missing_prediction_is_reported():
     )
     assert result["missing_prediction_meetings"] == ["M1"]
     assert result["categories"]["contradictions"]["f1"] == 1.0
+
+
+
+def test_citation_provenance_requires_token_boundaries():
+    meeting = {"segments": [{"id": "S1", "text": "The shipment is scheduled."}]}
+    result = citation_metrics(
+        meeting,
+        [
+            {"segment_id": "S1", "quote": "ship"},
+            {"segment_id": "S1", "quote": "shipment is scheduled"},
+        ],
+    )
+    assert result == {"valid": 1, "total": 2, "precision": 0.5}
