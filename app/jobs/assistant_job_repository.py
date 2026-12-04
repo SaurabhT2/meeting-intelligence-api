@@ -80,7 +80,9 @@ class MeetingAssistantJobRepository:
             },
         )
         if not rows:
-            raise RuntimeError("Meeting assistant full-library queue did not return the created job.")
+            raise RuntimeError(
+                "Meeting assistant full-library queue did not return the created job."
+            )
         return rows[0]
 
     def enqueue_index(self, owner_id: str, meeting_ids: list[str]) -> dict[str, Any]:
