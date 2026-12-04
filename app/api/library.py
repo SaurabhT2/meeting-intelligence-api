@@ -300,10 +300,7 @@ def _is_owner_audio_object_path(owner_id: str, object_path: str) -> bool:
     if not object_path or "\\" in object_path or object_path.startswith("/"):
         return False
     segments = object_path.split("/")
-    return (
-        segments[0] == owner_id
-        and all(segment not in {"", ".", ".."} for segment in segments)
-    )
+    return segments[0] == owner_id and all(segment not in {"", ".", ".."} for segment in segments)
 
 
 @router.delete("/meetings/{meeting_id}", status_code=status.HTTP_204_NO_CONTENT)
