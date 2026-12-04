@@ -669,6 +669,20 @@ def test_meeting_rename_is_owner_scoped(monkeypatch):
         app.dependency_overrides.clear()
 
 
+
+def test_meeting_rename_rejects_whitespace_only_title(monkeypatch):
+    _auth(monkeypatch)
+    try:
+        response = client.patch(
+            f"/api/v1/library/meetings/{MEETING}",
+            json={"title": "   "},
+            headers={"Authorization": "Bearer test-token"},
+        )
+        assert response.status_code == 422
+    finally:
+        app.dependency_overrides.clear()
+
+
 def test_meeting_delete_removes_audio_before_owner_scoped_rows(monkeypatch):
     _auth(monkeypatch)
 
