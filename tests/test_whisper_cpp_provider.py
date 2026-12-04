@@ -4,8 +4,8 @@ from pathlib import Path
 import pytest
 
 from app.providers import whisper_cpp
-from app.providers.whisper_cpp import WhisperCppProvider
 from app.providers.registry import ProviderRegistry
+from app.providers.whisper_cpp import WhisperCppProvider
 from app.worker.processor import ProcessingError
 
 
