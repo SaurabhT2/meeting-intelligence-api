@@ -144,3 +144,31 @@ def test_list_all_meeting_ids_uses_owner_scoped_bounded_pages():
         "meeting-3",
     ]
     assert requested_offsets == ["0", "2"]
+
+
+
+def test_list_all_meeting_ids_caps_page_size_at_postgrest_maximum():
+    requested_offsets = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.method == "GET"
+        assert request.url.params["owner_id"] == "eq.owner-2"
+        assert request.url.params["limit"] == "1000"
+        requested_offsets.append(request.url.params["offset"])
+        if request.url.params["offset"] == "0":
+            return httpx.Response(
+                200,
+                json=[{"id": f"meeting-{index}"} for index in range(1000)],
+            )
+        return httpx.Response(200, json=[])
+
+    client = httpx.Client(
+        base_url="https://project.supabase.co/rest/v1",
+        transport=httpx.MockTransport(handler),
+    )
+    repository = SupabaseJobRepository("https://project.supabase.co", "secret", client)
+
+    meeting_ids = repository.list_all_meeting_ids("owner-2", page_size=5000)
+
+    assert len(meeting_ids) == 1000
+    assert requested_offsets == ["0", "1000"]
