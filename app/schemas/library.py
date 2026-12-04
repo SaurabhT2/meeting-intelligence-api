@@ -1,8 +1,8 @@
 from datetime import date, datetime
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import Field
+from pydantic import Field, StringConstraints
 
 from app.schemas.common import APIModel
 
@@ -165,4 +165,6 @@ class AudioClipUploadSession(APIModel):
 
 
 class MeetingTitleUpdate(APIModel):
-    title: str = Field(min_length=1, max_length=500)
+    title: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)
+    ]
