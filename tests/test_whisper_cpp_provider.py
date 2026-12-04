@@ -4,8 +4,8 @@ from pathlib import Path
 
 import pytest
 
-from app.providers import whisper_cpp
 from app.jobs.supabase_repository import ClaimedJob
+from app.providers import whisper_cpp
 from app.providers.registry import ProviderRegistry
 from app.providers.whisper_cpp import WhisperCppProvider
 from app.schemas.transcription import TranscriptionJob, TranscriptionSource, TranscriptionStatus
@@ -55,7 +55,14 @@ def test_whisper_cpp_provider_runs_locally_and_normalizes_json(monkeypatch, tmp_
     assert "-l" not in calls["command"]
     assert result["language"] == "hi"
     assert result["language_probability"] == 0.91
-    assert result["segments"] == [{"start": 0.25, "end": 1.75, "text": "नमस्ते दुनिया", "words": []}]
+    assert result["segments"] == [
+        {
+            "start": 0.25,
+            "end": 1.75,
+            "text": "नमस्ते दुनिया",
+            "words": [],
+        }
+    ]
     assert result["text"] == "नमस्ते दुनिया"
 
 
@@ -96,6 +103,7 @@ def test_whisper_cpp_provider_rejects_missing_model(monkeypatch, tmp_path):
 
     with pytest.raises(ProcessingError, match="WHISPER_CPP_MODEL_NOT_FOUND"):
         provider.transcribe(audio)
+
 
 def test_whisper_cpp_processor_downloads_and_normalizes_job_result(monkeypatch, tmp_path):
     binary = tmp_path / "whisper-cli"
