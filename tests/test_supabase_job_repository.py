@@ -146,7 +146,6 @@ def test_list_all_meeting_ids_uses_owner_scoped_bounded_pages():
     assert requested_offsets == ["0", "2"]
 
 
-
 def test_list_all_meeting_ids_caps_page_size_at_postgrest_maximum():
     requested_offsets = []
 
