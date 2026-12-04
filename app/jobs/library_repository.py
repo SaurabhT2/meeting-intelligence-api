@@ -231,6 +231,45 @@ class LibraryRepository:
         )
         return rows[0] if rows else None
 
+    def get_meeting_audio_paths(self, owner_id: str, meeting_id: str) -> list[str] | None:
+        meetings = self._request(
+            "GET", "/meetings",
+            params={"select": "id", "id": f"eq.{meeting_id}", "owner_id": f"eq.{owner_id}", "limit": "1"},
+        )
+        if not meetings:
+            return None
+        jobs = self._request(
+            "GET", "/transcription_jobs",
+            params={
+                "select": "audio_object_path", "owner_id": f"eq.{owner_id}",
+                "meeting_id": f"eq.{meeting_id}", "audio_object_path": "not.is.null",
+            },
+        ) or []
+        clips = self._request(
+            "GET", "/meeting_audio_clips",
+            params={"select": "object_path", "owner_id": f"eq.{owner_id}", "meeting_id": f"eq.{meeting_id}"},
+        ) or []
+        paths = [row.get("audio_object_path") for row in jobs]
+        paths.extend(row.get("object_path") for row in clips)
+        return list(dict.fromkeys(path for path in paths if isinstance(path, str) and path))
+
+    def delete_meeting(self, owner_id: str, meeting_id: str) -> bool:
+        rows = self._request(
+            "DELETE", "/meetings",
+            params={"id": f"eq.{meeting_id}", "owner_id": f"eq.{owner_id}"},
+            headers={"Prefer": "return=representation"},
+        )
+        return bool(rows)
+
+    def update_meeting_title(self, owner_id: str, meeting_id: str, title: str) -> dict[str, Any] | None:
+        rows = self._request(
+            "PATCH", "/meetings",
+            params={"id": f"eq.{meeting_id}", "owner_id": f"eq.{owner_id}"},
+            json={"title": title.strip(), "updated_at": datetime.now(UTC).isoformat()},
+            headers={"Prefer": "return=representation"},
+        )
+        return rows[0] if rows else None
+
     def get_audio_object_path(self, owner_id: str, meeting_id: str) -> str | None:
         rows = self._request(
             "GET",
