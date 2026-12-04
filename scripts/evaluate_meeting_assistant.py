@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Offline scorer for Meeting Intelligence golden-meeting predictions."""
+
 from __future__ import annotations
 
 import argparse
@@ -68,10 +69,14 @@ def score_items(expected: list[Any], predicted: list[Any]) -> dict[str, Any]:
         for gi, ai in matched
     )
     return {
-        "expected": len(expected), "predicted": len(predicted), "matched": tp,
-        "precision": round(precision, 4), "recall": round(recall, 4),
+        "expected": len(expected),
+        "predicted": len(predicted),
+        "matched": tp,
+        "precision": round(precision, 4),
+        "recall": round(recall, 4),
         "f1": round(2 * precision * recall / (precision + recall), 4)
-        if precision + recall else 0.0,
+        if precision + recall
+        else 0.0,
         "exact_match_count": exact,
     }
 
@@ -83,10 +88,14 @@ def aggregate_scores(items: list[dict[str, Any]]) -> dict[str, Any]:
     precision = matched / predicted if predicted else (1.0 if expected == 0 else 0.0)
     recall = matched / expected if expected else (1.0 if predicted == 0 else 0.0)
     return {
-        "expected": expected, "predicted": predicted, "matched": matched,
-        "precision": round(precision, 4), "recall": round(recall, 4),
+        "expected": expected,
+        "predicted": predicted,
+        "matched": matched,
+        "precision": round(precision, 4),
+        "recall": round(recall, 4),
         "f1": round(2 * precision * recall / (precision + recall), 4)
-        if precision + recall else 0.0,
+        if precision + recall
+        else 0.0,
         "exact_match_count": sum(x["exact_match_count"] for x in items),
     }
 
@@ -105,7 +114,8 @@ def citation_metrics(meeting: dict[str, Any], citations: list[Any]) -> dict[str,
         if source and quote and quote in source:
             valid += 1
     return {
-        "valid": valid, "total": len(citations),
+        "valid": valid,
+        "total": len(citations),
         "precision": round(valid / len(citations), 4) if citations else 1.0,
     }
 
@@ -146,20 +156,24 @@ def evaluate(dataset: dict[str, Any], predictions: dict[str, Any]) -> dict[str, 
             latencies.append(float(actual["latency_ms"]))
     citation_precision = citation_valid / citation_total if citation_total else 1.0
     return {
-        "dataset": dataset.get("dataset"), "version": dataset.get("version"),
-        "offline": True, "matching_threshold": MATCH_THRESHOLD,
+        "dataset": dataset.get("dataset"),
+        "version": dataset.get("version"),
+        "offline": True,
+        "matching_threshold": MATCH_THRESHOLD,
         "categories": {name: aggregate_scores(rows) for name, rows in category_scores.items()},
         "citation_provenance": {
-            "valid": citation_valid, "total": citation_total,
+            "valid": citation_valid,
+            "total": citation_total,
             "precision": round(citation_precision, 4),
         },
         "abstention": {
-            "expected": abstain_expected, "correct": abstain_correct,
-            "accuracy": round(abstain_correct / abstain_expected, 4)
-            if abstain_expected else None,
+            "expected": abstain_expected,
+            "correct": abstain_correct,
+            "accuracy": round(abstain_correct / abstain_expected, 4) if abstain_expected else None,
         },
         "latency_ms": {
-            "count": len(latencies), "p50": percentile(latencies, 0.50),
+            "count": len(latencies),
+            "p50": percentile(latencies, 0.50),
             "p95": percentile(latencies, 0.95),
         },
         "missing_prediction_meetings": missing,
