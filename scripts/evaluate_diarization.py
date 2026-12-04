@@ -28,9 +28,7 @@ def read_rttm(path: Path) -> list[tuple[str, float, float, str]]:
 def evaluate_manifest(manifest: Path, model_name: str) -> dict[str, Any]:
     token = os.environ.get("HF_TOKEN")
     if not token:
-        raise RuntimeError(
-            "Set HF_TOKEN in the local environment; do not commit or share it."
-        )
+        raise RuntimeError("Set HF_TOKEN in the local environment; do not commit or share it.")
     from pyannote.audio import Pipeline
     from pyannote.core import Annotation, Segment
     from pyannote.metrics.diarization import DiarizationErrorRate
@@ -55,14 +53,10 @@ def evaluate_manifest(manifest: Path, model_name: str) -> dict[str, Any]:
             for turn_index, (_, start, end, speaker) in enumerate(matching_turns):
                 reference[Segment(start, end), f"reference-{turn_index}"] = speaker
             if not matching_turns:
-                raise ValueError(
-                    f"Manifest row {index}: no RTTM turns found for URI {uri}."
-                )
+                raise ValueError(f"Manifest row {index}: no RTTM turns found for URI {uri}.")
             hypothesis = pipeline(str(audio_path))
             der = float(
-                DiarizationErrorRate(collar=0.25, skip_overlap=False)(
-                    reference, hypothesis
-                )
+                DiarizationErrorRate(collar=0.25, skip_overlap=False)(reference, hypothesis)
             )
             results.append(
                 {
