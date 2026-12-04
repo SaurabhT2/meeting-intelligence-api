@@ -2,7 +2,7 @@ from datetime import datetime
 from enum import StrEnum
 from uuid import UUID
 
-from pydantic import Field
+from pydantic import Field, computed_field
 
 from app.schemas.common import APIModel
 
@@ -34,6 +34,15 @@ class TranscriptionCreate(APIModel):
     initial_prompt: str | None = Field(default=None, max_length=2000)
 
 
+class TranscriptionProgress(APIModel):
+    """Stable cross-client lifecycle contract for a transcription job."""
+
+    stage: str
+    percent: int | None = None
+    heartbeat_at: datetime
+    terminal: bool
+
+
 class TranscriptionJob(APIModel):
     job_id: str
     status: TranscriptionStatus
@@ -47,6 +56,36 @@ class TranscriptionJob(APIModel):
     language: str | None = None
     requested_model: str | None = None
     initial_prompt: str | None = None
+
+    @computed_field
+    @property
+    def progress(self) -> TranscriptionProgress:
+        stage_by_status = {
+            TranscriptionStatus.UPLOAD_PENDING: "uploading",
+            TranscriptionStatus.QUEUED: "queued",
+            TranscriptionStatus.PROCESSING: "processing",
+            TranscriptionStatus.SUCCEEDED: "completed",
+            TranscriptionStatus.FAILED: "failed",
+            TranscriptionStatus.CANCELLED: "cancelled",
+        }
+        terminal = self.status in {
+            TranscriptionStatus.SUCCEEDED,
+            TranscriptionStatus.FAILED,
+            TranscriptionStatus.CANCELLED,
+        }
+        percent = (
+            100
+            if self.status == TranscriptionStatus.SUCCEEDED
+            else 0
+            if self.status == TranscriptionStatus.QUEUED
+            else None
+        )
+        return TranscriptionProgress(
+            stage=stage_by_status[self.status],
+            percent=percent,
+            heartbeat_at=self.updated_at,
+            terminal=terminal,
+        )
 
 
 class UploadSession(APIModel):
