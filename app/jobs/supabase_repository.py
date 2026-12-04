@@ -7,8 +7,8 @@ import httpx
 
 from app.core.config import get_settings
 from app.jobs.repository import JobRepository
-from app.schemas.meeting import OfflineMeetingSyncRequest
 from app.notifications.fcm import FCMNotifier
+from app.schemas.meeting import OfflineMeetingSyncRequest
 from app.schemas.transcription import (
     TranscriptionCreate,
     TranscriptionJob,
