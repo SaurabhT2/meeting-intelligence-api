@@ -5,10 +5,10 @@ from pathlib import Path
 import pytest
 
 from app.providers import whisper_cpp
+from app.jobs.supabase_repository import ClaimedJob
 from app.providers.registry import ProviderRegistry
 from app.providers.whisper_cpp import WhisperCppProvider
 from app.schemas.transcription import TranscriptionJob, TranscriptionSource, TranscriptionStatus
-from app.jobs.supabase_repository import ClaimedJob
 from app.worker import whisper_cpp as worker_whisper_cpp
 from app.worker.processor import ProcessingError
 from app.worker.whisper_cpp import WhisperCppProcessor
@@ -111,20 +111,23 @@ def test_whisper_cpp_processor_downloads_and_normalizes_job_result(monkeypatch, 
             destination.write_bytes(b"audio")
 
     provider = WhisperCppProvider(str(binary), str(model))
-    provider.transcribe = lambda *_args, **_kwargs: {
-        "text": "hello",
-        "language": "en",
-        "language_probability": 0.9,
-        "duration_seconds": 2.0,
-        "segments": [{"start": 0.0, "end": 2.0, "text": "hello", "words": []}],
-        "model": "ggml-base.bin",
-        "device": "cpu",
-        "compute_type": "local",
-        "gpu_name": None,
-        "speakers": [],
-        "diarization_provider": None,
-        "diarization_model": None,
-    }
+    def fake_transcribe(*_args, **_kwargs):
+        return {
+            "text": "hello",
+            "language": "en",
+            "language_probability": 0.9,
+            "duration_seconds": 2.0,
+            "segments": [{"start": 0.0, "end": 2.0, "text": "hello", "words": []}],
+            "model": "ggml-base.bin",
+            "device": "cpu",
+            "compute_type": "local",
+            "gpu_name": None,
+            "speakers": [],
+            "diarization_provider": None,
+            "diarization_model": None,
+        }
+
+    monkeypatch.setattr(provider, "transcribe", fake_transcribe)
     processor = WhisperCppProcessor(FakeStorage(), provider)
     now = datetime.now(UTC)
     claimed = ClaimedJob(
