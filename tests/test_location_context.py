@@ -876,3 +876,53 @@ def test_map_route_returns_the_contract_shape(api: Any) -> None:
     assert body["status"] == "no_location" and body["basemap"] == "none"
     assert body["meeting_id"] == meeting_id
     assert "sends these coordinates" in body["handoff_disclosure"]
+
+
+def test_event_briefing_groups_meetings_across_spring_forward_dst_transition() -> None:
+    meetings = [
+        {"id": "before", "title": "Late evening", "started_at": "2026-03-08T04:30:00+00:00"},
+        {"id": "after", "title": "Early morning", "started_at": "2026-03-08T07:30:00+00:00"},
+    ]
+    briefing = build_event_briefing(
+        _event(
+            starts_on="2026-03-07",
+            ends_on="2026-03-09",
+            timezone="America/New_York",
+        ),
+        meetings,
+        [],
+    )
+    by_date = {day["date"]: day for day in briefing["days"]}
+    assert [item["meeting_id"] for item in by_date["2026-03-07"]["meetings"]] == ["before"]
+    assert [item["meeting_id"] for item in by_date["2026-03-08"]["meetings"]] == ["after"]
+
+
+def test_event_briefing_keeps_both_fall_back_repeated_hour_meetings() -> None:
+    # Both instants are 01:30 in New York, once before and once after the DST offset change.
+    meetings = [
+        {"id": "first", "title": "First 01:30", "started_at": "2026-11-01T05:30:00+00:00"},
+        {"id": "second", "title": "Second 01:30", "started_at": "2026-11-01T06:30:00+00:00"},
+    ]
+    briefing = build_event_briefing(
+        _event(
+            starts_on="2026-11-01",
+            ends_on="2026-11-02",
+            timezone="America/New_York",
+        ),
+        meetings,
+        [],
+    )
+    day = next(item for item in briefing["days"] if item["date"] == "2026-11-01")
+    assert [item["meeting_id"] for item in day["meetings"]] == ["first", "second"]
+
+
+def test_event_briefing_interprets_naive_meeting_timestamps_as_utc() -> None:
+    meetings = [{"id": "m1", "title": "Naive timestamp", "started_at": "2026-12-02T03:00:00"}]
+    briefing = build_event_briefing(
+        _event(timezone="America/Los_Angeles"),
+        meetings,
+        [],
+    )
+    day = next(item for item in briefing["days"] if item["meetings"])
+    assert day["date"] == "2026-12-01"
+    assert day["meetings"][0]["meeting_id"] == "m1"
