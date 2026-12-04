@@ -252,6 +252,7 @@ def _auth(monkeypatch):
     )
     repository = FakeLibraryRepository()
     app.dependency_overrides[library.get_library_repository] = lambda: repository
+    return repository
 
 
 def test_meeting_bookmarks_create_list_and_delete_are_owner_scoped(monkeypatch):
@@ -697,7 +698,7 @@ def test_meeting_delete_removes_audio_before_owner_scoped_rows(monkeypatch):
 
 
 def test_meeting_delete_retains_rows_when_audio_cleanup_fails(monkeypatch):
-    _auth(monkeypatch)
+    repository = _auth(monkeypatch)
 
     class FailingStorage:
         def delete(self, path):
@@ -707,7 +708,6 @@ def test_meeting_delete_retains_rows_when_audio_cleanup_fails(monkeypatch):
             pass
 
     monkeypatch.setattr(library, "get_audio_storage", lambda: FailingStorage())
-    repository = app.dependency_overrides[library.get_library_repository]()
     try:
         response = client.delete(
             f"/api/v1/library/meetings/{MEETING}",
