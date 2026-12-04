@@ -520,17 +520,20 @@ class SupabaseJobRepository(JobRepository):
         meeting_ids: list[str] = []
         offset = 0
         while True:
-            rows = self._request(
-                "GET",
-                "/meetings",
-                params={
-                    "select": "id",
-                    "owner_id": f"eq.{owner_id}",
-                    "order": "id.asc",
-                    "limit": str(size),
-                    "offset": str(offset),
-                },
-            ) or []
+            rows = (
+                self._request(
+                    "GET",
+                    "/meetings",
+                    params={
+                        "select": "id",
+                        "owner_id": f"eq.{owner_id}",
+                        "order": "id.asc",
+                        "limit": str(size),
+                        "offset": str(offset),
+                    },
+                )
+                or []
+            )
             meeting_ids.extend(str(row["id"]) for row in rows)
             if len(rows) < size:
                 break
