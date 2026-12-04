@@ -42,6 +42,7 @@ def test_diarization_aligns_whisper_segments_to_speaker_turns() -> None:
     assert result.segments[0].text == "Good morning"
     assert result.provider == "pyannote-audio"
 
+
 class OverlappingAnnotation:
     def itertracks(self, yield_label: bool = False):
         assert yield_label
