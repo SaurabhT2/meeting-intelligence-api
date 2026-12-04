@@ -13,5 +13,8 @@ class ProviderRegistry:
             raise ValueError(f"Provider already registered: {provider_id}")
         self._providers[provider_id] = provider
 
+    def get(self, provider_id: str) -> InferenceProvider | None:
+        return self._providers.get(provider_id)
+
     def capabilities(self) -> list[ProviderCapabilities]:
         return [provider.capabilities for provider in self._providers.values()]
