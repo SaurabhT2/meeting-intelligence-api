@@ -267,7 +267,10 @@ class SupabaseJobRepository(JobRepository):
             )
         except Exception:
             # A notification failure must not reverse a completed transcription.
-            logger.exception("Unable to enqueue terminal notification for job %s", claimed.job.job_id)
+            logger.exception(
+                "Unable to enqueue terminal notification for job %s",
+                claimed.job.job_id,
+            )
 
     def complete(
         self,
