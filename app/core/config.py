@@ -42,6 +42,8 @@ class Settings(BaseSettings):
     whisper_device: Literal["cuda", "cpu"] = "cuda"
     whisper_compute_type: str = "int8_float16"
     whisper_default_language: str | None = None
+    fcm_project_id: str | None = None
+    fcm_service_account_json: str | None = None
     diarization_enabled: bool = False
     diarization_model: str = "pyannote/speaker-diarization-3.1"
     diarization_hf_token: str | None = None
