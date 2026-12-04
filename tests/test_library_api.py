@@ -732,7 +732,6 @@ def test_meeting_delete_retains_rows_when_audio_cleanup_fails(monkeypatch):
         app.dependency_overrides.clear()
 
 
-
 def test_meeting_delete_rejects_audio_paths_outside_owner_namespace(monkeypatch):
     repository = _auth(monkeypatch)
     paths = [
