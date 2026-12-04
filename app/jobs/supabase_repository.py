@@ -1,3 +1,4 @@
+import logging
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -12,6 +13,9 @@ from app.schemas.transcription import (
     TranscriptionSource,
     TranscriptionStatus,
 )
+
+
+logger = logging.getLogger(__name__)
 
 
 class JobLeaseLost(RuntimeError):
@@ -228,6 +232,43 @@ class SupabaseJobRepository(JobRepository):
             max_attempts=row["max_attempts"],
         )
 
+    def _enqueue_terminal_notification(
+        self,
+        claimed: ClaimedJob,
+        status: str,
+        error_code: str | None = None,
+    ) -> None:
+        succeeded = status == TranscriptionStatus.SUCCEEDED.value
+        payload = {
+            "job_id": claimed.job.job_id,
+            "meeting_id": claimed.job.meeting_id,
+            "status": status,
+        }
+        if error_code:
+            payload["error_code"] = error_code[:100]
+        try:
+            self._request(
+                "POST",
+                "/notifications",
+                params={"on_conflict": "owner_id,dedupe_key"},
+                json={
+                    "owner_id": claimed.owner_id,
+                    "notification_type": f"transcription.{status}",
+                    "title": "Transcription complete" if succeeded else "Transcription failed",
+                    "body": (
+                        "Your meeting transcript is ready."
+                        if succeeded
+                        else "Your recording could not be transcribed. Review the error and retry."
+                    ),
+                    "payload": payload,
+                    "dedupe_key": f"transcription:{claimed.job.job_id}:{status}",
+                },
+                headers={"Prefer": "resolution=ignore-duplicates,return=minimal"},
+            )
+        except Exception:
+            # A notification failure must not reverse a completed transcription.
+            logger.exception("Unable to enqueue terminal notification for job %s", claimed.job.job_id)
+
     def complete(
         self,
         claimed: ClaimedJob,
@@ -251,6 +292,7 @@ class SupabaseJobRepository(JobRepository):
         )
         if not rows:
             raise JobLeaseLost(f"Worker {worker_id} no longer owns job {claimed.job.job_id}.")
+        self._enqueue_terminal_notification(claimed, TranscriptionStatus.SUCCEEDED.value)
 
     def fail(
         self,
@@ -291,6 +333,12 @@ class SupabaseJobRepository(JobRepository):
         )
         if not rows:
             raise JobLeaseLost(f"Worker {worker_id} no longer owns job {claimed.job.job_id}.")
+        if not should_retry:
+            self._enqueue_terminal_notification(
+                claimed,
+                TranscriptionStatus.FAILED.value,
+                error_code=error_code,
+            )
 
     def renew_lease(self, job_id: str, worker_id: str, lease_seconds: int) -> None:
         now = datetime.now(UTC)
