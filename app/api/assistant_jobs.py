@@ -84,6 +84,44 @@ def enqueue_meeting_assistant_job(
     }
 
 
+
+
+@router.post("/index", status_code=status.HTTP_202_ACCEPTED)
+def enqueue_full_library_index(
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    job_repository: Annotated[JobRepository | None, Depends(get_job_repository)],
+    assistant_repository: Annotated[
+        MeetingAssistantJobRepository | None, Depends(get_assistant_job_repository)
+    ],
+) -> dict:
+    """Queue an owner-scoped, resumable index operation for the complete meeting library."""
+    require_feature_enabled("meeting_assistant")
+    if assistant_repository is None:
+        raise HTTPException(status_code=503, detail={"code": "ASSISTANT_JOB_STORE_REQUIRED"})
+    durable = require_repository(job_repository)
+    if not isinstance(durable, SupabaseJobRepository):
+        raise HTTPException(status_code=503, detail={"code": "DURABLE_SYNC_STORE_REQUIRED"})
+
+    meeting_ids = durable.list_all_meeting_ids(account.user_id)
+    if not meeting_ids:
+        raise HTTPException(status_code=422, detail={"code": "NO_RELEVANT_MEETINGS"})
+    if len(meeting_ids) > 1000:
+        raise HTTPException(status_code=422, detail={"code": "FULL_LIBRARY_INDEX_LIMIT_EXCEEDED"})
+
+    try:
+        job = assistant_repository.enqueue_index(account.user_id, meeting_ids)
+    except Exception as exc:
+        raise HTTPException(
+            status_code=502, detail={"code": "ASSISTANT_INDEX_ENQUEUE_FAILED"}
+        ) from exc
+    return {
+        "job_id": job["id"],
+        "status": job["status"],
+        "created_at": job["created_at"],
+        "meeting_count": len(meeting_ids),
+        "operation": "index",
+    }
+
 @router.get("/jobs/{job_id}")
 def get_meeting_assistant_job(
     job_id: UUID,
