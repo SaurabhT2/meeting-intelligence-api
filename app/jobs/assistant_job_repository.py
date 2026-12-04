@@ -62,6 +62,27 @@ class MeetingAssistantJobRepository:
             raise RuntimeError("Meeting assistant queue did not return the created job.")
         return rows[0]
 
+    def enqueue_full_library(
+        self,
+        owner_id: str,
+        meeting_ids: list[str],
+        question: str,
+        requested_model: str | None = None,
+    ) -> dict[str, Any]:
+        rows = self._request(
+            "POST",
+            "/rpc/enqueue_meeting_assistant_full_library_job",
+            json={
+                "p_owner_id": owner_id,
+                "p_meeting_ids": meeting_ids,
+                "p_question": question,
+                "p_requested_model": requested_model,
+            },
+        )
+        if not rows:
+            raise RuntimeError("Meeting assistant full-library queue did not return the created job.")
+        return rows[0]
+
     def enqueue_index(self, owner_id: str, meeting_ids: list[str]) -> dict[str, Any]:
         rows = self._request(
             "POST",
