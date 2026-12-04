@@ -147,9 +147,7 @@ class WhisperCppProvider(InferenceProvider):
             "text": text,
             "language": str(detected_language),
             "language_probability": float(
-                result.get("language_probability")
-                or payload.get("language_probability")
-                or 0.0
+                result.get("language_probability") or payload.get("language_probability") or 0.0
             ),
             "duration_seconds": max((segment["end"] for segment in segments), default=0.0),
             "segments": segments,
