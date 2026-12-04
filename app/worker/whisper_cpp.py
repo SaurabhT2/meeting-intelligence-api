@@ -55,9 +55,7 @@ class WhisperCppProcessor(TranscriptionProcessor):
                 initial_prompt=claimed.job.initial_prompt,
             )
             diarization = (
-                self.diarizer.diarize(audio_path, result["segments"])
-                if self.diarizer
-                else None
+                self.diarizer.diarize(audio_path, result["segments"]) if self.diarizer else None
             )
             if diarization:
                 result["segments"] = [segment.model_dump() for segment in diarization.segments]
