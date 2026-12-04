@@ -162,3 +162,7 @@ class AudioClipUploadSession(APIModel):
     object_path: str
     method: str = "PUT"
     expires_in_seconds: int = 7200
+
+
+class MeetingTitleUpdate(APIModel):
+    title: str = Field(min_length=1, max_length=500)
