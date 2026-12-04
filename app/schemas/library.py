@@ -165,6 +165,4 @@ class AudioClipUploadSession(APIModel):
 
 
 class MeetingTitleUpdate(APIModel):
-    title: Annotated[
-        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)
-    ]
+    title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
