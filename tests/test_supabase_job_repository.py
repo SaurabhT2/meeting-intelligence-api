@@ -233,7 +233,7 @@ def test_opted_in_owner_receives_fcm_push_for_new_terminal_notification(monkeypa
         @classmethod
         def from_service_account_json(cls, project_id, service_account_json):
             assert project_id == "firebase-project"
-            assert service_account_json == "{\\"private_key\\":\\"test\\"}"
+            assert service_account_json == "test-service-account-json"
             return cls()
 
         def send(self, token, data):
@@ -247,7 +247,7 @@ def test_opted_in_owner_receives_fcm_push_for_new_terminal_notification(monkeypa
         "get_settings",
         lambda: SimpleNamespace(
             fcm_project_id="firebase-project",
-            fcm_service_account_json="{\\"private_key\\":\\"test\\"}",
+            fcm_service_account_json="test-service-account-json",
         ),
     )
     monkeypatch.setattr(repository_module, "FCMNotifier", FakeNotifier)
