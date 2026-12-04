@@ -295,6 +295,17 @@ def rename_meeting(
     return {"meeting_id": str(meeting_id), "title": row["title"]}
 
 
+def _is_owner_audio_object_path(owner_id: str, object_path: str) -> bool:
+    """Fail closed before service-role deletion if a DB path escapes its owner namespace."""
+    if not object_path or "\\" in object_path or object_path.startswith("/"):
+        return False
+    segments = object_path.split("/")
+    return (
+        segments[0] == owner_id
+        and all(segment not in {"", ".", ".."} for segment in segments)
+    )
+
+
 @router.delete("/meetings/{meeting_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_meeting(
     meeting_id: UUID,
@@ -305,6 +316,10 @@ def delete_meeting(
     object_paths = library.get_meeting_audio_paths(account.user_id, str(meeting_id))
     if object_paths is None:
         raise HTTPException(status_code=404, detail={"code": "MEETING_NOT_FOUND"})
+    if any(not _is_owner_audio_object_path(account.user_id, path) for path in object_paths):
+        # The storage client uses a service-role key and bypasses Storage RLS.
+        # Never let a corrupt or malicious DB path delete another owner's object.
+        raise HTTPException(status_code=409, detail={"code": "MEETING_AUDIO_PATH_INVALID"})
     storage = get_audio_storage()
     try:
         # If cleanup fails, retain the database rows so the owner can safely retry.
