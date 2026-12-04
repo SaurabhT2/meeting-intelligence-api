@@ -14,7 +14,6 @@ from app.schemas.transcription import (
     TranscriptionStatus,
 )
 
-
 logger = logging.getLogger(__name__)
 
 
