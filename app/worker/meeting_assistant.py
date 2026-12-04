@@ -66,12 +66,18 @@ class MeetingAssistantWorker:
         try:
             evidence = []
             semantic_available = self.embedding_service is not None
+            indexed_chunk_count = 0
+            total_chunk_count = 0
+            if claimed.operation == "index" and not semantic_available:
+                raise RuntimeError("EMBEDDING_SERVICE_REQUIRED")
             for meeting_id in claimed.meeting_ids:
                 meeting = self.meetings.get_meeting(claimed.owner_id, meeting_id)
                 if meeting is None:
                     raise ValueError("MEETING_NOT_FOUND")
                 chunks = build_meeting_chunks(meeting)
-                evidence.extend(chunks)
+                total_chunk_count += len(chunks)
+                if claimed.operation != "index":
+                    evidence.extend(chunks)
                 if semantic_available:
                     try:
                         indexed = self.queue.get_chunk_hashes(
@@ -97,7 +103,10 @@ class MeetingAssistantWorker:
                             changed,
                             len(chunks),
                         )
+                        indexed_chunk_count += len(changed)
                     except Exception:
+                        if claimed.operation == "index":
+                            raise
                         semantic_available = False
                         logger.warning(
                             "Embedding/indexing unavailable for assistant job %s; "
@@ -106,9 +115,18 @@ class MeetingAssistantWorker:
                             exc_info=True,
                         )
 
-            selected = rank_evidence(claimed.question, evidence, limit=60)
-            retrieval_mode = "lexical"
-            if semantic_available:
+            if claimed.operation == "index":
+                result = {
+                    "operation": "index",
+                    "meeting_count": len(claimed.meeting_ids),
+                    "chunk_count": total_chunk_count,
+                    "new_or_updated_chunk_count": indexed_chunk_count,
+                    "embedding_model": self.embedding_model,
+                }
+            else:
+                selected = rank_evidence(claimed.question, evidence, limit=60)
+                retrieval_mode = "lexical"
+            if claimed.operation != "index" and semantic_available:
                 try:
                     query_embedding = self.embedding_service.embed([claimed.question])[0]
                     semantic_rows = self.queue.search_chunks(
@@ -134,8 +152,9 @@ class MeetingAssistantWorker:
                         claimed.job_id,
                         exc_info=True,
                     )
-            result = self.service.answer(claimed.question, selected, claimed.requested_model)
-            result["retrieval_mode"] = retrieval_mode
+            if claimed.operation != "index":
+                result = self.service.answer(claimed.question, selected, claimed.requested_model)
+                result["retrieval_mode"] = retrieval_mode
         except Exception as exc:
             processing_error = exc
         finally:

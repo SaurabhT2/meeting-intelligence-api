@@ -103,3 +103,107 @@ def test_assistant_worker_indexes_and_uses_hybrid_retrieval(monkeypatch):
     assert len(queue.indexed) == 1
     assert queue.indexed[0]["embedding"] == [0.1] * 768
     assert queue.completed[0][2]["retrieval_mode"] == "hybrid"
+
+
+class IndexQueue(HybridQueue):
+    def claim_next(self, owner_id: str, worker_id: str, lease_seconds: int):
+        from app.jobs.assistant_job_repository import ClaimedMeetingAssistantJob
+
+        return ClaimedMeetingAssistantJob(
+            job_id="index-job",
+            owner_id="owner-1",
+            meeting_ids=["meeting-1"],
+            question="Index selected meetings",
+            requested_model=None,
+            attempt_count=1,
+            max_attempts=3,
+            operation="index",
+        )
+
+
+class UnexpectedQAService:
+    def answer(self, *args, **kwargs):
+        raise AssertionError("Index-only jobs must not invoke the answer model")
+
+
+def test_assistant_worker_runs_index_only_job_without_model_inference(monkeypatch):
+    from app.worker import meeting_assistant
+
+    monkeypatch.setattr(
+        meeting_assistant,
+        "get_settings",
+        lambda: SimpleNamespace(
+            worker_lease_seconds=300,
+            worker_heartbeat_seconds=60,
+            worker_retry_delay_seconds=30,
+            meeting_embedding_batch_size=16,
+        ),
+    )
+    queue = IndexQueue()
+    worker = MeetingAssistantWorker(
+        queue,
+        HybridMeetings(),
+        UnexpectedQAService(),
+        owner_id="owner-1",
+        worker_id="index-worker",
+        embedding_service=FakeEmbeddings(),
+        embedding_model="nomic-embed-text",
+    )
+
+    assert worker.run_once() is True
+    result = queue.completed[0][2]
+    assert result["operation"] == "index"
+    assert result["meeting_count"] == 1
+    assert result["chunk_count"] == 1
+    assert result["new_or_updated_chunk_count"] == 1
+
+
+class AlreadyIndexedQueue(IndexQueue):
+    def __init__(self):
+        super().__init__()
+        self.upsert_calls = []
+
+    def get_chunk_hashes(self, owner_id: str, meeting_id: str, embedding_model: str):
+        from app.services.meeting_embeddings import build_meeting_chunks
+
+        chunks = build_meeting_chunks(HybridMeetings().get_meeting(owner_id, meeting_id))
+        return {chunk["chunk_index"]: chunk["content_hash"] for chunk in chunks}
+
+    def upsert_chunks(self, owner_id, meeting_id, embedding_model, chunks, chunk_count):
+        self.upsert_calls.append((chunks, chunk_count))
+
+
+class UnexpectedEmbeddings:
+    def embed(self, texts):
+        raise AssertionError("Unchanged semantic chunks must not be embedded again")
+
+
+def test_index_only_job_is_idempotent_for_unchanged_transcript(monkeypatch):
+    from app.worker import meeting_assistant
+
+    monkeypatch.setattr(
+        meeting_assistant,
+        "get_settings",
+        lambda: SimpleNamespace(
+            worker_lease_seconds=300,
+            worker_heartbeat_seconds=60,
+            worker_retry_delay_seconds=30,
+            meeting_embedding_batch_size=16,
+        ),
+    )
+    queue = AlreadyIndexedQueue()
+    worker = MeetingAssistantWorker(
+        queue,
+        HybridMeetings(),
+        UnexpectedQAService(),
+        owner_id="owner-1",
+        worker_id="index-worker",
+        embedding_service=UnexpectedEmbeddings(),
+        embedding_model="nomic-embed-text",
+    )
+
+    assert worker.run_once() is True
+    assert queue.upsert_calls == [([], 1)]
+    result = queue.completed[0][2]
+    assert result["operation"] == "index"
+    assert result["new_or_updated_chunk_count"] == 0

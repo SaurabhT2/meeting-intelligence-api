@@ -27,6 +27,29 @@ def test_enqueue_persists_owner_scope_and_meeting_ids():
     assert len(calls) == 1
 
 
+def test_enqueue_full_library_uses_owner_validated_rpc():
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.method == "POST"
+        assert request.url.path.endswith("/rpc/enqueue_meeting_assistant_full_library_job")
+        payload = json.loads(request.content)
+        assert payload["p_owner_id"] == "owner-6"
+        assert payload["p_meeting_ids"] == [f"meeting-{index}" for index in range(1, 251)]
+        assert payload["p_question"] == "Find the latest release decision"
+        return httpx.Response(200, json=[{"id": "full-library-job", "status": "queued"}])
+
+    client = httpx.Client(
+        base_url="https://supabase.local/rest/v1",
+        transport=httpx.MockTransport(handler),
+    )
+    repository = MeetingAssistantJobRepository("https://supabase.local", "service-role", client)
+    result = repository.enqueue_full_library(
+        "owner-6",
+        [f"meeting-{index}" for index in range(1, 251)],
+        "Find the latest release decision",
+    )
+    assert result["id"] == "full-library-job"
+
+
 def test_job_status_is_scoped_to_owner():
     def handler(request: httpx.Request) -> httpx.Response:
         assert request.method == "GET"

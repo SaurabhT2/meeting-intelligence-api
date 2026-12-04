@@ -645,6 +645,32 @@ class SupabaseJobRepository(JobRepository):
         )
         return [str(row["id"]) for row in rows or []]
 
+    def list_all_meeting_ids(self, owner_id: str, page_size: int = 500) -> list[str]:
+        """Return every meeting ID visible to this owner, using bounded PostgREST pages."""
+        size = min(max(page_size, 1), 1000)
+        meeting_ids: list[str] = []
+        offset = 0
+        while True:
+            rows = (
+                self._request(
+                    "GET",
+                    "/meetings",
+                    params={
+                        "select": "id",
+                        "owner_id": f"eq.{owner_id}",
+                        "order": "id.asc",
+                        "limit": str(size),
+                        "offset": str(offset),
+                    },
+                )
+                or []
+            )
+            meeting_ids.extend(str(row["id"]) for row in rows)
+            if len(rows) < size:
+                break
+            offset += len(rows)
+        return meeting_ids
+
     def save_meeting_notes(
         self,
         owner_id: str,
