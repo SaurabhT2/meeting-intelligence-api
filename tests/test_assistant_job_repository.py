@@ -27,7 +27,6 @@ def test_enqueue_persists_owner_scope_and_meeting_ids():
     assert len(calls) == 1
 
 
-
 def test_enqueue_full_library_uses_owner_validated_rpc():
     def handler(request: httpx.Request) -> httpx.Response:
         assert request.method == "POST"
