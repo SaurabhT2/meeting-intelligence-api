@@ -5,8 +5,10 @@ from typing import Any
 
 import httpx
 
+from app.core.config import get_settings
 from app.jobs.repository import JobRepository
 from app.schemas.meeting import OfflineMeetingSyncRequest
+from app.notifications.fcm import FCMNotifier
 from app.schemas.transcription import (
     TranscriptionCreate,
     TranscriptionJob,
@@ -231,6 +233,64 @@ class SupabaseJobRepository(JobRepository):
             max_attempts=row["max_attempts"],
         )
 
+    def _deliver_push_notification(
+        self,
+        claimed: ClaimedJob,
+        notification_id: str,
+        notification_type: str,
+        title: str,
+        body: str,
+    ) -> None:
+        settings = get_settings()
+        if not settings.fcm_project_id or not settings.fcm_service_account_json:
+            return
+        try:
+            preferences = self._request(
+                "GET",
+                "/notification_preferences",
+                params={
+                    "select": "push_enabled",
+                    "owner_id": f"eq.{claimed.owner_id}",
+                    "limit": "1",
+                },
+            ) or []
+            if not preferences or not preferences[0].get("push_enabled"):
+                return
+            subscriptions = self._request(
+                "GET",
+                "/push_subscriptions",
+                params={
+                    "select": "endpoint",
+                    "owner_id": f"eq.{claimed.owner_id}",
+                    "platform": "eq.android",
+                    "enabled": "eq.true",
+                },
+            ) or []
+            if not subscriptions:
+                return
+            notifier = FCMNotifier.from_service_account_json(
+                settings.fcm_project_id,
+                settings.fcm_service_account_json,
+            )
+            try:
+                data = {
+                    "notification_id": notification_id,
+                    "notification_type": notification_type,
+                    "title": title,
+                    "body": body,
+                }
+                for subscription in subscriptions:
+                    token = subscription.get("endpoint")
+                    if token:
+                        notifier.send(str(token), data)
+            finally:
+                notifier.close()
+        except Exception:
+            logger.exception(
+                "Push delivery failed for transcription job %s",
+                claimed.job.job_id,
+            )
+
     def _enqueue_terminal_notification(
         self,
         claimed: ClaimedJob,
@@ -245,25 +305,35 @@ class SupabaseJobRepository(JobRepository):
         }
         if error_code:
             payload["error_code"] = error_code[:100]
+        title = "Transcription complete" if succeeded else "Transcription failed"
+        body = (
+            "Your meeting transcript is ready."
+            if succeeded
+            else "Your recording could not be transcribed. Review the error and retry."
+        )
         try:
-            self._request(
+            rows = self._request(
                 "POST",
                 "/notifications",
                 params={"on_conflict": "owner_id,dedupe_key"},
                 json={
                     "owner_id": claimed.owner_id,
                     "notification_type": f"transcription.{status}",
-                    "title": "Transcription complete" if succeeded else "Transcription failed",
-                    "body": (
-                        "Your meeting transcript is ready."
-                        if succeeded
-                        else "Your recording could not be transcribed. Review the error and retry."
-                    ),
+                    "title": title,
+                    "body": body,
                     "payload": payload,
                     "dedupe_key": f"transcription:{claimed.job.job_id}:{status}",
                 },
-                headers={"Prefer": "resolution=ignore-duplicates,return=minimal"},
+                headers={"Prefer": "resolution=ignore-duplicates,return=representation"},
             )
+            if rows and rows[0].get("id"):
+                self._deliver_push_notification(
+                    claimed,
+                    str(rows[0]["id"]),
+                    f"transcription.{status}",
+                    title,
+                    body,
+                )
         except Exception:
             # A notification failure must not reverse a completed transcription.
             logger.exception(
