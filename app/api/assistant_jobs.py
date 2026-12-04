@@ -86,8 +86,6 @@ def enqueue_meeting_assistant_job(
     }
 
 
-
-
 @router.post("/index", status_code=status.HTTP_202_ACCEPTED)
 def enqueue_full_library_index(
     account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
