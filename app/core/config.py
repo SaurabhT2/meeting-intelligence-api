@@ -33,6 +33,11 @@ class Settings(BaseSettings):
     feature_meeting_notes_enabled: bool = False
     feature_meeting_assistant_enabled: bool = False
     feature_cloud_inference_enabled: bool = False
+    whisper_provider: Literal["faster-whisper", "whisper.cpp"] = "faster-whisper"
+    whisper_cpp_binary: str = "whisper-cli"
+    whisper_cpp_model_path: str | None = None
+    whisper_cpp_threads: int = 4
+    whisper_cpp_timeout_seconds: int = 1800
     whisper_model_size: str = "medium"
     whisper_device: Literal["cuda", "cpu"] = "cuda"
     whisper_compute_type: str = "int8_float16"
