@@ -22,6 +22,9 @@ dev = [
   "pytest>=8.3,<9.0",
   "ruff>=0.8,<1.0",
 ]
+asr = [
+  "faster-whisper>=1.1,<2.0",
+]
 gpu = [
   "faster-whisper>=1.1,<2.0",
   "nvidia-cublas-cu12>=12.0",
