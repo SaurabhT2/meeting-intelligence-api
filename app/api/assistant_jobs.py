@@ -4,11 +4,9 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.api.dependencies import get_current_account, require_feature_enabled
-from app.api.library import get_library_repository, require_library
 from app.api.transcriptions import get_job_repository, require_repository
 from app.core.config import get_settings
 from app.jobs.assistant_job_repository import MeetingAssistantJobRepository
-from app.jobs.library_repository import LibraryRepository
 from app.jobs.repository import JobRepository
 from app.jobs.supabase_repository import SupabaseJobRepository
 from app.schemas.account import AuthenticatedAccount
@@ -42,36 +40,37 @@ def enqueue_meeting_assistant_job(
     assistant_repository: Annotated[
         MeetingAssistantJobRepository | None, Depends(get_assistant_job_repository)
     ],
-    library_repository: Annotated[LibraryRepository | None, Depends(get_library_repository)],
 ) -> dict:
     require_feature_enabled("meeting_assistant")
     if assistant_repository is None:
         raise HTTPException(status_code=503, detail={"code": "ASSISTANT_JOB_STORE_REQUIRED"})
 
+    full_library = not payload.meeting_id and not payload.meeting_ids
     if payload.meeting_id:
         meeting_ids = [str(payload.meeting_id)]
     elif payload.meeting_ids:
         meeting_ids = list(dict.fromkeys(str(value) for value in payload.meeting_ids))
     else:
-        library = require_library(library_repository)
-        matches = library.search(account.user_id, payload.question, limit=20)
         durable = require_repository(job_repository)
         if not isinstance(durable, SupabaseJobRepository):
             raise HTTPException(status_code=503, detail={"code": "DURABLE_SYNC_STORE_REQUIRED"})
-        lexical_ids = list(dict.fromkeys(str(row["meeting_id"]) for row in matches))
-        recent_ids = durable.list_meeting_ids(account.user_id, limit=20)
-        candidates = lexical_ids[:10] + recent_ids[:10] + lexical_ids[10:] + recent_ids[10:]
-        meeting_ids = list(dict.fromkeys(candidates))[:20]
+        meeting_ids = durable.list_all_meeting_ids(account.user_id)
 
     if not meeting_ids:
         raise HTTPException(status_code=422, detail={"code": "NO_RELEVANT_MEETINGS"})
-    for meeting_id in meeting_ids:
-        _require_meeting(job_repository, account.user_id, meeting_id)
+    if not full_library:
+        for meeting_id in meeting_ids:
+            _require_meeting(job_repository, account.user_id, meeting_id)
 
     try:
-        job = assistant_repository.enqueue(
-            account.user_id, meeting_ids, payload.question, payload.model
-        )
+        if full_library:
+            job = assistant_repository.enqueue_full_library(
+                account.user_id, meeting_ids, payload.question, payload.model
+            )
+        else:
+            job = assistant_repository.enqueue(
+                account.user_id, meeting_ids, payload.question, payload.model
+            )
     except Exception as exc:
         raise HTTPException(
             status_code=502, detail={"code": "ASSISTANT_JOB_ENQUEUE_FAILED"}
@@ -81,46 +80,7 @@ def enqueue_meeting_assistant_job(
         "status": job["status"],
         "created_at": job["created_at"],
         "meeting_count": len(meeting_ids),
-    }
-
-
-@router.post("/index", status_code=status.HTTP_202_ACCEPTED)
-def enqueue_full_library_index(
-    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
-    job_repository: Annotated[JobRepository | None, Depends(get_job_repository)],
-    assistant_repository: Annotated[
-        MeetingAssistantJobRepository | None, Depends(get_assistant_job_repository)
-    ],
-) -> dict:
-    """Queue owner-scoped semantic indexing for every meeting in bounded batches."""
-    require_feature_enabled("meeting_assistant")
-    if assistant_repository is None:
-        raise HTTPException(status_code=503, detail={"code": "ASSISTANT_JOB_STORE_REQUIRED"})
-    durable = require_repository(job_repository)
-    if not isinstance(durable, SupabaseJobRepository):
-        raise HTTPException(status_code=503, detail={"code": "DURABLE_SYNC_STORE_REQUIRED"})
-    meeting_ids = durable.list_all_meeting_ids(account.user_id)
-    if not meeting_ids:
-        return {"status": "completed", "meeting_count": 0, "jobs": []}
-    jobs = []
-    try:
-        for offset in range(0, len(meeting_ids), 20):
-            batch = meeting_ids[offset : offset + 20]
-            job = assistant_repository.enqueue_index(account.user_id, batch)
-            jobs.append({"job_id": job["id"], "meeting_count": len(batch)})
-    except Exception as exc:
-        raise HTTPException(
-            status_code=502,
-            detail={
-                "code": "ASSISTANT_INDEX_ENQUEUE_FAILED",
-                "queued_batch_count": len(jobs),
-            },
-        ) from exc
-    return {
-        "status": "queued",
-        "meeting_count": len(meeting_ids),
-        "batch_size": 20,
-        "jobs": jobs,
+        "retrieval_scope": "full_library" if full_library else "selected_meetings",
     }
 
 
