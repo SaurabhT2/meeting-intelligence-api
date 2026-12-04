@@ -1,3 +1,5 @@
+import json
+
 import httpx
 
 from app.notifications.fcm import FCMNotifier
@@ -36,8 +38,13 @@ def test_fcm_notifier_sends_data_message_with_oauth_bearer():
     assert credentials.refreshed is True
     assert requests[0].url.path.endswith("/projects/firebase-project/messages:send")
     assert requests[0].headers["authorization"] == "Bearer oauth-access-token"
-    assert requests[0].read().decode("utf-8") == (
-        '{"message":{"token":"device-token","data":'
-        '{"notification_id":"n-1","title":"Transcription complete"}}}'
-    )
+    assert json.loads(requests[0].content) == {
+        "message": {
+            "token": "device-token",
+            "data": {
+                "notification_id": "n-1",
+                "title": "Transcription complete",
+            },
+        }
+    }
     client.close()
