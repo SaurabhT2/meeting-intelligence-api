@@ -133,7 +133,7 @@ def make_claimed_job(attempt_count: int = 1, max_attempts: int = 3) -> ClaimedJo
             source=TranscriptionSource.WEB_UPLOAD,
             created_at=now,
             updated_at=now,
-            meeting_id="meeting-1",
+            meeting_id="00000000-0000-4000-8000-000000000001",
         ),
         owner_id="owner-1",
         audio_object_path="owner-1/job-terminal.wav",
@@ -156,7 +156,7 @@ def test_successful_transcription_enqueues_owner_scoped_deduplicated_notificatio
         assert body["owner_id"] == "owner-1"
         assert body["notification_type"] == "transcription.succeeded"
         assert body["dedupe_key"] == "transcription:job-terminal:succeeded"
-        assert body["payload"]["meeting_id"] == "meeting-1"
+        assert body["payload"]["meeting_id"] == "00000000-0000-4000-8000-000000000001"
         return httpx.Response(201)
 
     client = httpx.Client(
