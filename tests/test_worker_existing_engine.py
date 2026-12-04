@@ -155,7 +155,11 @@ def test_unset_language_uses_engine_auto_detection(monkeypatch, detected_languag
                 SimpleNamespace(detected_language=detected_language, language_confidence=0.93)
             )
 
-    monkeypatch.setattr(faster_whisper, "run_environment_check", lambda _device: SimpleNamespace(is_fatal=False, cuda_detected=True))
+    monkeypatch.setattr(
+        faster_whisper,
+        "run_environment_check",
+        lambda _device: SimpleNamespace(is_fatal=False, cuda_detected=True),
+    )
     monkeypatch.setattr(faster_whisper, "resolve_device", lambda *_args: FakeEngine.device_info)
     monkeypatch.setattr(faster_whisper, "TranscriptionEngine", lambda *_args: AutoDetectEngine())
     monkeypatch.setattr(faster_whisper, "probe_duration_seconds", lambda _path: 1.0)
