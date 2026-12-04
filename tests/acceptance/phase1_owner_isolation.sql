@@ -19,6 +19,29 @@ begin
 end
 $p1_fixture$;
 
+-- Seed Storage objects as the local database owner so RLS can be tested from both JWT identities.
+-- The third fixture deliberately has the first owner's metadata but the second owner's path.
+insert into storage.objects (bucket_id, name, owner_id, metadata)
+values
+    (
+        'meeting-audio',
+        current_setting('app.test_owner_id') || '/p1-28-owner.wav',
+        current_setting('app.test_owner_id'),
+        '{}'::jsonb
+    ),
+    (
+        'meeting-audio',
+        current_setting('app.test_other_owner_id') || '/p1-28-other.wav',
+        current_setting('app.test_other_owner_id'),
+        '{}'::jsonb
+    ),
+    (
+        'meeting-audio',
+        current_setting('app.test_other_owner_id') || '/p1-28-misowned.wav',
+        current_setting('app.test_owner_id'),
+        '{}'::jsonb
+    );
+
 set local role authenticated;
 select set_config('request.jwt.claim.sub', current_setting('app.test_owner_id'), true);
 select set_config(
@@ -65,6 +88,28 @@ begin
     select count(*) into v_count from public.transcription_jobs where id = v_job_id;
     if v_count <> 1 then raise exception 'AT-P1-SEC-006: owner cannot read own transcription job'; end if;
 
+    select count(*) into v_count from storage.objects
+     where bucket_id = 'meeting-audio'
+       and name = current_setting('app.test_owner_id') || '/p1-28-owner.wav';
+    if v_count <> 1 then raise exception 'AT-P1-SEC-017: owner cannot read own Storage object'; end if;
+
+    select count(*) into v_count from storage.objects
+     where bucket_id = 'meeting-audio'
+       and name like current_setting('app.test_other_owner_id') || '/%';
+    if v_count <> 0 then raise exception 'AT-P1-SEC-018: owner can read a foreign Storage path'; end if;
+
+    begin
+        update storage.objects
+           set name = current_setting('app.test_other_owner_id') || '/p1-28-moved.wav'
+         where bucket_id = 'meeting-audio'
+           and name = current_setting('app.test_owner_id') || '/p1-28-owner.wav';
+    exception when insufficient_privilege then
+        v_denied := true;
+    end;
+    if not v_denied then
+        raise exception 'AT-P1-SEC-019: Storage object was moved outside owner path';
+    end if;
+
     begin
         update public.meetings
            set owner_id = current_setting('app.test_other_owner_id')::uuid
@@ -105,6 +150,16 @@ begin
     select count(*) into v_count from public.transcription_jobs
      where id = current_setting('app.test_job_id')::uuid;
     if v_count <> 0 then raise exception 'AT-P1-SEC-011: foreign transcription job is visible'; end if;
+
+    select count(*) into v_count from storage.objects
+     where bucket_id = 'meeting-audio'
+       and name = current_setting('app.test_owner_id') || '/p1-28-owner.wav';
+    if v_count <> 0 then raise exception 'AT-P1-SEC-020: foreign Storage object is visible'; end if;
+
+    select count(*) into v_count from storage.objects
+     where bucket_id = 'meeting-audio'
+       and name = current_setting('app.test_other_owner_id') || '/p1-28-other.wav';
+    if v_count <> 1 then raise exception 'AT-P1-SEC-021: owner cannot read own Storage object'; end if;
 
     update public.meetings set title = 'unauthorized change'
      where id = current_setting('app.test_meeting_id')::uuid;
