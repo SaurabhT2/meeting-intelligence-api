@@ -111,7 +111,7 @@ def citation_metrics(meeting: dict[str, Any], citations: list[Any]) -> dict[str,
             continue
         source = sources.get(str(citation.get("segment_id") or ""), "")
         quote = normalize(str(citation.get("quote") or ""))
-        if source and quote and quote in source:
+        if source and quote and f" {quote} " in f" {source} ":
             valid += 1
     return {
         "valid": valid,
