@@ -123,6 +123,7 @@ def test_renew_lease_requires_current_worker_ownership() -> None:
 
     repository.renew_lease("job-1", "worker-1", 300)
 
+
 def make_claimed_job(attempt_count: int = 1, max_attempts: int = 3) -> ClaimedJob:
     now = datetime.now(UTC)
     return ClaimedJob(
@@ -225,6 +226,7 @@ def test_notification_insert_failure_does_not_fail_completed_transcription() -> 
     repository = SupabaseJobRepository("https://project.supabase.co", "secret", client)
     repository.complete(make_claimed_job(), "worker-1", "faster-whisper-local", {"text": "done"})
     assert calls == 2
+
 
 def test_opted_in_owner_receives_fcm_push_for_new_terminal_notification(monkeypatch) -> None:
     sent: list[tuple[str, dict[str, str]]] = []
