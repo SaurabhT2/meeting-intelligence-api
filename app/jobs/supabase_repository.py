@@ -245,27 +245,33 @@ class SupabaseJobRepository(JobRepository):
         if not settings.fcm_project_id or not settings.fcm_service_account_json:
             return
         try:
-            preferences = self._request(
-                "GET",
-                "/notification_preferences",
-                params={
-                    "select": "push_enabled",
-                    "owner_id": f"eq.{claimed.owner_id}",
-                    "limit": "1",
-                },
-            ) or []
+            preferences = (
+                self._request(
+                    "GET",
+                    "/notification_preferences",
+                    params={
+                        "select": "push_enabled",
+                        "owner_id": f"eq.{claimed.owner_id}",
+                        "limit": "1",
+                    },
+                )
+                or []
+            )
             if not preferences or not preferences[0].get("push_enabled"):
                 return
-            subscriptions = self._request(
-                "GET",
-                "/push_subscriptions",
-                params={
-                    "select": "endpoint",
-                    "owner_id": f"eq.{claimed.owner_id}",
-                    "platform": "eq.android",
-                    "enabled": "eq.true",
-                },
-            ) or []
+            subscriptions = (
+                self._request(
+                    "GET",
+                    "/push_subscriptions",
+                    params={
+                        "select": "endpoint",
+                        "owner_id": f"eq.{claimed.owner_id}",
+                        "platform": "eq.android",
+                        "enabled": "eq.true",
+                    },
+                )
+                or []
+            )
             if not subscriptions:
                 return
             notifier = FCMNotifier.from_service_account_json(
