@@ -1,10 +1,13 @@
+import logging
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx
 
+from app.core.config import get_settings
 from app.jobs.repository import JobRepository
+from app.notifications.fcm import FCMNotifier
 from app.schemas.meeting import OfflineMeetingSyncRequest
 from app.schemas.transcription import (
     TranscriptionCreate,
@@ -12,6 +15,8 @@ from app.schemas.transcription import (
     TranscriptionSource,
     TranscriptionStatus,
 )
+
+logger = logging.getLogger(__name__)
 
 
 class JobLeaseLost(RuntimeError):
@@ -228,6 +233,125 @@ class SupabaseJobRepository(JobRepository):
             max_attempts=row["max_attempts"],
         )
 
+    def _deliver_push_notification(
+        self,
+        claimed: ClaimedJob,
+        notification_id: str,
+        notification_type: str,
+        title: str,
+        body: str,
+    ) -> None:
+        settings = get_settings()
+        if not settings.fcm_project_id or not settings.fcm_service_account_json:
+            return
+        try:
+            preferences = (
+                self._request(
+                    "GET",
+                    "/notification_preferences",
+                    params={
+                        "select": "push_enabled",
+                        "owner_id": f"eq.{claimed.owner_id}",
+                        "limit": "1",
+                    },
+                )
+                or []
+            )
+            if not preferences or not preferences[0].get("push_enabled"):
+                return
+            subscriptions = (
+                self._request(
+                    "GET",
+                    "/push_subscriptions",
+                    params={
+                        "select": "endpoint",
+                        "owner_id": f"eq.{claimed.owner_id}",
+                        "platform": "eq.android",
+                        "enabled": "eq.true",
+                    },
+                )
+                or []
+            )
+            if not subscriptions:
+                return
+            notifier = FCMNotifier.from_service_account_json(
+                settings.fcm_project_id,
+                settings.fcm_service_account_json,
+            )
+            try:
+                data = {
+                    "notification_id": notification_id,
+                    "notification_type": notification_type,
+                    "title": title,
+                    "body": body,
+                }
+                for subscription in subscriptions:
+                    token = str(subscription.get("endpoint") or "")
+                    legacy_prefix = "https://fcm.googleapis.com/fcm/send/"
+                    if token.startswith(legacy_prefix):
+                        token = token.removeprefix(legacy_prefix)
+                    if token:
+                        notifier.send(token, data)
+            finally:
+                notifier.close()
+        except Exception:
+            logger.exception(
+                "Push delivery failed for transcription job %s",
+                claimed.job.job_id,
+            )
+
+    def _enqueue_terminal_notification(
+        self,
+        claimed: ClaimedJob,
+        status: str,
+        error_code: str | None = None,
+    ) -> None:
+        succeeded = status == TranscriptionStatus.SUCCEEDED.value
+        payload = {
+            "job_id": str(claimed.job.job_id),
+            "meeting_id": (
+                str(claimed.job.meeting_id) if claimed.job.meeting_id is not None else None
+            ),
+            "status": status,
+        }
+        if error_code:
+            payload["error_code"] = error_code[:100]
+        title = "Transcription complete" if succeeded else "Transcription failed"
+        body = (
+            "Your meeting transcript is ready."
+            if succeeded
+            else "Your recording could not be transcribed. Review the error and retry."
+        )
+        try:
+            rows = self._request(
+                "POST",
+                "/notifications",
+                params={"on_conflict": "owner_id,dedupe_key"},
+                json={
+                    "owner_id": claimed.owner_id,
+                    "notification_type": f"transcription.{status}",
+                    "title": title,
+                    "body": body,
+                    "payload": payload,
+                    "dedupe_key": f"transcription:{claimed.job.job_id}:{status}",
+                },
+                headers={"Prefer": "resolution=ignore-duplicates,return=representation"},
+            )
+            if rows and rows[0].get("id"):
+                self._deliver_push_notification(
+                    claimed,
+                    str(rows[0]["id"]),
+                    f"transcription.{status}",
+                    title,
+                    body,
+                )
+        except Exception:
+            # A notification failure must not reverse a completed transcription.
+            logger.exception(
+                "Unable to enqueue terminal notification for job %s",
+                claimed.job.job_id,
+            )
+
     def complete(
         self,
         claimed: ClaimedJob,
@@ -251,6 +375,7 @@ class SupabaseJobRepository(JobRepository):
         )
         if not rows:
             raise JobLeaseLost(f"Worker {worker_id} no longer owns job {claimed.job.job_id}.")
+        self._enqueue_terminal_notification(claimed, TranscriptionStatus.SUCCEEDED.value)
 
     def fail(
         self,
@@ -291,6 +416,12 @@ class SupabaseJobRepository(JobRepository):
         )
         if not rows:
             raise JobLeaseLost(f"Worker {worker_id} no longer owns job {claimed.job.job_id}.")
+        if not should_retry:
+            self._enqueue_terminal_notification(
+                claimed,
+                TranscriptionStatus.FAILED.value,
+                error_code=error_code,
+            )
 
     def renew_lease(self, job_id: str, worker_id: str, lease_seconds: int) -> None:
         now = datetime.now(UTC)

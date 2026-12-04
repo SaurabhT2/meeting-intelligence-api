@@ -14,6 +14,7 @@ from app.jobs.live_chunk_retention_repository import LiveChunkRetentionRepositor
 from app.jobs.meeting_notes_repository import MeetingNotesJobRepository
 from app.jobs.supabase_repository import SupabaseJobRepository
 from app.jobs.worker_heartbeat_repository import WorkerHeartbeatRepository
+from app.providers.whisper_cpp import WhisperCppProvider
 from app.services.meeting_embeddings import OllamaEmbeddingService
 from app.services.meeting_notes import MeetingNotesService
 from app.services.meeting_qa import MeetingQAService
@@ -26,6 +27,7 @@ from app.worker.meeting_assistant import MeetingAssistantWorker
 from app.worker.meeting_notes import MeetingNotesWorker
 from app.worker.processor import ProcessingError, TranscriptionProcessor
 from app.worker.scheduler import PriorityWorkerScheduler
+from app.worker.whisper_cpp import WhisperCppProcessor
 from src.logging_utils import setup_logging
 
 logger = logging.getLogger(__name__)
@@ -169,14 +171,33 @@ def run_forever(processor: TranscriptionProcessor | None = None) -> None:
             min_speakers=settings.diarization_min_speakers,
             max_speakers=settings.diarization_max_speakers,
         )
-    active_processor = processor or FasterWhisperProcessor(
-        storage=storage,
-        model_size=settings.whisper_model_size,
-        device=settings.whisper_device,
-        compute_type=settings.whisper_compute_type,
-        default_language=settings.whisper_default_language,
-        diarizer=diarizer,
-    )
+    if processor is not None:
+        active_processor = processor
+    elif getattr(settings, "whisper_provider", "faster-whisper") == "whisper.cpp":
+        if not settings.whisper_cpp_model_path:
+            raise RuntimeError(
+                "WHISPER_CPP_MODEL_PATH is required when WHISPER_PROVIDER=whisper.cpp."
+            )
+        provider = WhisperCppProvider(
+            binary=settings.whisper_cpp_binary,
+            model_path=settings.whisper_cpp_model_path,
+            threads=settings.whisper_cpp_threads,
+            timeout_seconds=settings.whisper_cpp_timeout_seconds,
+        )
+        active_processor = WhisperCppProcessor(
+            storage=storage,
+            provider=provider,
+            diarizer=diarizer,
+        )
+    else:
+        active_processor = FasterWhisperProcessor(
+            storage=storage,
+            model_size=settings.whisper_model_size,
+            device=settings.whisper_device,
+            compute_type=settings.whisper_compute_type,
+            default_language=settings.whisper_default_language,
+            diarizer=diarizer,
+        )
     repository = SupabaseJobRepository(
         settings.supabase_url,
         settings.supabase_service_role_key,
