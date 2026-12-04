@@ -119,7 +119,6 @@ def test_renew_lease_requires_current_worker_ownership() -> None:
     repository.renew_lease("job-1", "worker-1", 300)
 
 
-
 def test_list_all_meeting_ids_uses_owner_scoped_bounded_pages():
     requested_offsets = []
 
@@ -140,6 +139,8 @@ def test_list_all_meeting_ids_uses_owner_scoped_bounded_pages():
     repository = SupabaseJobRepository("https://project.supabase.co", "secret", client)
 
     assert repository.list_all_meeting_ids("owner-1", page_size=2) == [
-        "meeting-1", "meeting-2", "meeting-3"
+        "meeting-1",
+        "meeting-2",
+        "meeting-3",
     ]
     assert requested_offsets == ["0", "2"]
