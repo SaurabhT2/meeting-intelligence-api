@@ -119,6 +119,7 @@ def test_whisper_cpp_processor_downloads_and_normalizes_job_result(monkeypatch, 
             destination.write_bytes(b"audio")
 
     provider = WhisperCppProvider(str(binary), str(model))
+
     def fake_transcribe(*_args, **_kwargs):
         return {
             "text": "hello",
