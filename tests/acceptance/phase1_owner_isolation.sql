@@ -88,10 +88,14 @@ begin
     select count(*) into v_count from public.transcription_jobs where id = v_job_id;
     if v_count <> 1 then raise exception 'AT-P1-SEC-006: owner cannot read own transcription job'; end if;
 
+    -- Direct authenticated Storage reads are intentionally disabled. Clients obtain
+    -- short-lived, owner-scoped signed URLs from the API, which uses service_role.
     select count(*) into v_count from storage.objects
      where bucket_id = 'meeting-audio'
        and name = current_setting('app.test_owner_id') || '/p1-28-owner.wav';
-    if v_count <> 1 then raise exception 'AT-P1-SEC-017: owner cannot read own Storage object'; end if;
+    if v_count <> 0 then
+        raise exception 'AT-P1-SEC-017: authenticated can directly read private Storage objects';
+    end if;
 
     select count(*) into v_count from storage.objects
      where bucket_id = 'meeting-audio'
@@ -161,7 +165,9 @@ begin
     select count(*) into v_count from storage.objects
      where bucket_id = 'meeting-audio'
        and name = current_setting('app.test_other_owner_id') || '/p1-28-other.wav';
-    if v_count <> 1 then raise exception 'AT-P1-SEC-021: owner cannot read own Storage object'; end if;
+    if v_count <> 0 then
+        raise exception 'AT-P1-SEC-021: authenticated can directly read private Storage objects';
+    end if;
 
     update public.meetings set title = 'unauthorized change'
      where id = current_setting('app.test_meeting_id')::uuid;
@@ -186,6 +192,17 @@ end
 $p1_other_owner$;
 
 reset role;
+do $p1_service_role$
+begin
+    if not has_table_privilege('service_role', 'storage.objects', 'SELECT')
+       or not has_table_privilege('service_role', 'storage.objects', 'INSERT')
+       or not has_table_privilege('service_role', 'storage.objects', 'UPDATE')
+       or not has_table_privilege('service_role', 'storage.objects', 'DELETE') then
+        raise exception 'AT-P1-SEC-022: service_role Storage privileges are incomplete';
+    end if;
+end
+$p1_service_role$;
+
 set local role anon;
 do $p1_anon$
 declare
