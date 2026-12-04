@@ -6,7 +6,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
-import re
+import unicodedata
 from pathlib import Path
 from typing import Any
 
@@ -16,7 +16,18 @@ from src.transcription_engine import TranscriptionEngine
 
 
 def tokens(text: str) -> list[str]:
-    return re.findall(r"\w+", text.casefold(), flags=re.UNICODE)
+    words: list[str] = []
+    current: list[str] = []
+    for character in text.casefold():
+        category = unicodedata.category(character)
+        if character.isalnum() or category.startswith("M"):
+            current.append(character)
+        elif current:
+            words.append("".join(current))
+            current = []
+    if current:
+        words.append("".join(current))
+    return words
 
 
 def word_error_rate(reference: str, hypothesis: str) -> float:
