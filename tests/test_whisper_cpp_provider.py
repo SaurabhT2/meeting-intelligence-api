@@ -23,15 +23,17 @@ def test_whisper_cpp_provider_runs_locally_and_normalizes_json(monkeypatch, tmp_
         calls["kwargs"] = kwargs
         output_prefix = Path(command[command.index("-of") + 1])
         output_prefix.with_suffix(".json").write_text(
-            json.dumps({
-                "result": {"language": "hi", "language_probability": 0.91},
-                "transcription": [
-                    {
-                        "offsets": {"from": 250, "to": 1750},
-                        "text": " नमस्ते दुनिया ",
-                    }
-                ],
-            }),
+            json.dumps(
+                {
+                    "result": {"language": "hi", "language_probability": 0.91},
+                    "transcription": [
+                        {
+                            "offsets": {"from": 250, "to": 1750},
+                            "text": " नमस्ते दुनिया ",
+                        }
+                    ],
+                }
+            ),
             encoding="utf-8",
         )
 
@@ -48,9 +50,7 @@ def test_whisper_cpp_provider_runs_locally_and_normalizes_json(monkeypatch, tmp_
     assert "-l" not in calls["command"]
     assert result["language"] == "hi"
     assert result["language_probability"] == 0.91
-    assert result["segments"] == [
-        {"start": 0.25, "end": 1.75, "text": "नमस्ते दुनिया", "words": []}
-    ]
+    assert result["segments"] == [{"start": 0.25, "end": 1.75, "text": "नमस्ते दुनिया", "words": []}]
     assert result["text"] == "नमस्ते दुनिया"
 
 
