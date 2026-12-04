@@ -178,7 +178,7 @@ def main() -> int:
         json.loads(args.dataset.read_text(encoding="utf-8")),
         json.loads(args.predictions.read_text(encoding="utf-8")),
     )
-    rendered = json.dumps(report, ensure_ascii=False, indent=2) + "\\n"
+    rendered = json.dumps(report, ensure_ascii=False, indent=2) + "\n"
     if args.output:
         args.output.write_text(rendered, encoding="utf-8")
     print(rendered, end="")
