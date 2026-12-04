@@ -17,7 +17,7 @@ declare
     v_job public.meeting_assistant_jobs%rowtype;
 begin
     if p_owner_id is null or p_meeting_ids is null
-       or cardinality(p_meeting_ids) not between 1 and 20 then
+       or cardinality(p_meeting_ids) not between 1 and 1000 then
         raise exception 'Invalid meeting assistant index payload';
     end if;
 
