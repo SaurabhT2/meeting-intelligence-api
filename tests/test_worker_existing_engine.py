@@ -133,6 +133,7 @@ def test_queue_processor_rejects_unsupported_media_extension():
     with pytest.raises(ProcessingError, match="UNSUPPORTED_AUDIO_FILE"):
         processor.process(make_claimed("owner/audio.exe"))
 
+
 @pytest.mark.parametrize("detected_language", ["hi", "mr", "en"])
 def test_unset_language_uses_engine_auto_detection(monkeypatch, detected_language):
     calls = {}
