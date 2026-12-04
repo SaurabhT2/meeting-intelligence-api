@@ -72,7 +72,6 @@ def test_missing_prediction_is_reported():
     assert result["categories"]["contradictions"]["f1"] == 1.0
 
 
-
 def test_citation_provenance_requires_token_boundaries():
     meeting = {"segments": [{"id": "S1", "text": "The shipment is scheduled."}]}
     result = citation_metrics(
