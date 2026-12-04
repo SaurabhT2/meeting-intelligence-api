@@ -14,7 +14,7 @@ MATCH_THRESHOLD = 0.5
 
 
 def normalize(value: str) -> str:
-    return " ".join(re.findall(r"\\w+", value.casefold(), flags=re.UNICODE))
+    return " ".join(re.findall(r"\w+", value.casefold(), flags=re.UNICODE))
 
 
 def item_text(item: Any) -> str:
@@ -43,10 +43,13 @@ def token_f1(expected: str, predicted: str) -> float:
 
 def score_items(expected: list[Any], predicted: list[Any]) -> dict[str, Any]:
     pairs = sorted(
-        (token_f1(item_text(gold), item_text(actual)), gi, ai)
-        for gi, gold in enumerate(expected)
-        for ai, actual in enumerate(predicted)
-    , reverse=True)
+        [
+            (token_f1(item_text(gold), item_text(actual)), gi, ai)
+            for gi, gold in enumerate(expected)
+            for ai, actual in enumerate(predicted)
+        ],
+        reverse=True,
+    )
     used_gold: set[int] = set()
     used_actual: set[int] = set()
     matched: list[tuple[int, int]] = []
