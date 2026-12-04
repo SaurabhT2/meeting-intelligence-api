@@ -234,7 +234,12 @@ class LibraryRepository:
     def get_meeting_audio_paths(self, owner_id: str, meeting_id: str) -> list[str] | None:
         meetings = self._request(
             "GET", "/meetings",
-            params={"select": "id", "id": f"eq.{meeting_id}", "owner_id": f"eq.{owner_id}", "limit": "1"},
+            params={
+                "select": "id",
+                "id": f"eq.{meeting_id}",
+                "owner_id": f"eq.{owner_id}",
+                "limit": "1",
+            },
         )
         if not meetings:
             return None
@@ -247,7 +252,11 @@ class LibraryRepository:
         ) or []
         clips = self._request(
             "GET", "/meeting_audio_clips",
-            params={"select": "object_path", "owner_id": f"eq.{owner_id}", "meeting_id": f"eq.{meeting_id}"},
+            params={
+                "select": "object_path",
+                "owner_id": f"eq.{owner_id}",
+                "meeting_id": f"eq.{meeting_id}",
+            },
         ) or []
         paths = [row.get("audio_object_path") for row in jobs]
         paths.extend(row.get("object_path") for row in clips)
@@ -261,7 +270,9 @@ class LibraryRepository:
         )
         return bool(rows)
 
-    def update_meeting_title(self, owner_id: str, meeting_id: str, title: str) -> dict[str, Any] | None:
+    def update_meeting_title(
+        self, owner_id: str, meeting_id: str, title: str
+    ) -> dict[str, Any] | None:
         rows = self._request(
             "PATCH", "/meetings",
             params={"id": f"eq.{meeting_id}", "owner_id": f"eq.{owner_id}"},
