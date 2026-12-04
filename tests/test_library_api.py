@@ -669,7 +669,6 @@ def test_meeting_rename_is_owner_scoped(monkeypatch):
         app.dependency_overrides.clear()
 
 
-
 def test_meeting_rename_rejects_whitespace_only_title(monkeypatch):
     _auth(monkeypatch)
     try:
