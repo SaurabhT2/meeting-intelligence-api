@@ -87,3 +87,18 @@ def test_full_library_index_rejects_more_than_supported_limit(monkeypatch):
         assert queue.calls == []
     finally:
         app.dependency_overrides.clear()
+
+
+def test_full_library_ask_rejects_more_than_supported_limit(monkeypatch):
+    queue = setup_dependencies(monkeypatch, [f"meeting-{index}" for index in range(1001)])
+    try:
+        response = client.post(
+            "/api/v1/assistant/jobs",
+            json={"question": "What decisions are pending?"},
+            headers={"Authorization": "Bearer test-token"},
+        )
+        assert response.status_code == 422
+        assert response.json()["detail"]["code"] == "FULL_LIBRARY_LIMIT_EXCEEDED"
+        assert queue.calls == []
+    finally:
+        app.dependency_overrides.clear()
