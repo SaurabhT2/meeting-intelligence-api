@@ -41,3 +41,30 @@ def test_diarization_aligns_whisper_segments_to_speaker_turns() -> None:
     assert [segment.speaker_id for segment in result.segments] == ["speaker_1", "speaker_2"]
     assert result.segments[0].text == "Good morning"
     assert result.provider == "pyannote-audio"
+
+class OverlappingAnnotation:
+    def itertracks(self, yield_label: bool = False):
+        assert yield_label
+        yield FakeTurn(0.0, 2.0), "track-a", "SPEAKER_A"
+        yield FakeTurn(1.0, 3.0), "track-b", "SPEAKER_B"
+
+
+class OverlappingPipeline:
+    def __call__(self, audio_path: str, **kwargs):
+        return OverlappingAnnotation()
+
+
+def test_diarization_uses_maximum_temporal_overlap_for_each_segment():
+    diarizer = PyannoteDiarizer(model_name="test-model", hf_token="test-token")
+    diarizer._pipeline = OverlappingPipeline()
+
+    result = diarizer.diarize(
+        Path("/tmp/meeting.wav"),
+        [
+            {"start": 0.5, "end": 1.5, "text": "Speaker A"},
+            {"start": 1.5, "end": 2.5, "text": "Speaker B"},
+        ],
+    )
+
+    assert [segment.speaker_id for segment in result.segments] == ["speaker_1", "speaker_2"]
+    assert [speaker.speaker_id for speaker in result.speakers] == ["speaker_1", "speaker_2"]
