@@ -25,26 +25,26 @@ declare
 begin
     -- An expired final attempt is terminal. Preserve an explicit error marker
     -- so operators can distinguish lease exhaustion from a processing failure.
-    update public.live_chunks
+    update public.live_chunks as lc
        set status = 'failed',
-           error_code = coalesce(error_code, 'LEASE_EXPIRED_MAX_ATTEMPTS'),
+           error_code = coalesce(lc.error_code, 'LEASE_EXPIRED_MAX_ATTEMPTS'),
            locked_by = null,
            locked_until = null,
-           completed_at = coalesce(completed_at, now()),
+           completed_at = coalesce(lc.completed_at, now()),
            updated_at = now()
-     where status = 'processing'
-       and locked_until < now()
-       and attempt_count >= max_attempts;
+     where lc.status = 'processing'
+       and lc.locked_until < now()
+       and lc.attempt_count >= lc.max_attempts;
 
     -- Only chunks with attempts remaining may return to the claim queue.
-    update public.live_chunks
+    update public.live_chunks as lc
        set status = 'queued',
            locked_by = null,
            locked_until = null,
            updated_at = now()
-     where status = 'processing'
-       and locked_until < now()
-       and attempt_count < max_attempts;
+     where lc.status = 'processing'
+       and lc.locked_until < now()
+       and lc.attempt_count < lc.max_attempts;
 
     select lc.* into c
       from public.live_chunks lc
