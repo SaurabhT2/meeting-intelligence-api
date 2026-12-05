@@ -1,0 +1,156 @@
+from datetime import UTC, datetime
+from types import SimpleNamespace
+
+from fastapi.testclient import TestClient
+
+from app.api import local_worker
+from app.main import create_app
+
+
+TOKEN = "test-local-agent-token-with-more-than-32-chars"
+HEADERS = {"X-Local-Agent-Token": TOKEN}
+
+
+class FakeJobs:
+    def __init__(self, claimed=None):
+        self.claimed = claimed
+        self.completed = []
+        self.failed = []
+        self.renewed = []
+
+    def claim_next(self, worker_id, lease_seconds):
+        return self.claimed
+
+    def get_claimed_for_worker(self, job_id, worker_id):
+        return self.claimed
+
+    def renew_lease(self, job_id, worker_id, lease_seconds):
+        self.renewed.append((job_id, worker_id, lease_seconds))
+
+    def complete(self, claimed, worker_id, provider_id, result):
+        self.completed.append((claimed, worker_id, provider_id, result))
+
+    def fail(self, claimed, worker_id, error_code, retryable, retry_delay_seconds):
+        self.failed.append((claimed, worker_id, error_code, retryable, retry_delay_seconds))
+
+
+class FakeLiveChunks:
+    def __init__(self, claimed=None):
+        self.claimed = claimed
+        self.completed = []
+        self.failed = []
+        self.renewed = []
+
+    def claim_next(self, worker_id, lease_seconds):
+        return self.claimed
+
+    def renew_lease(self, claimed, worker_id, lease_seconds):
+        self.renewed.append((claimed.session_id, claimed.chunk_index, worker_id, lease_seconds))
+
+    def complete(self, claimed, worker_id, result, segments):
+        self.completed.append((claimed.session_id, claimed.chunk_index, result, segments))
+
+    def fail(self, claimed, worker_id, error_code, retryable, retry_delay_seconds):
+        self.failed.append((claimed.session_id, claimed.chunk_index, error_code, retryable))
+
+
+class FakeStorage:
+    def create_signed_download_url(self, path, expires_in_seconds):
+        return {"signed_url": f"https://storage.example/signed/{path}", "expires_in_seconds": expires_in_seconds}
+
+
+def configure(monkeypatch, jobs=None, live=None):
+    monkeypatch.setattr(
+        local_worker,
+        "get_settings",
+        lambda: SimpleNamespace(
+            local_agent_token=TOKEN,
+            supabase_url="https://project.supabase.co",
+            supabase_service_role_key="server-secret",
+            audio_storage_bucket="meeting-audio",
+        ),
+    )
+    fake_jobs = jobs or FakeJobs()
+    fake_live = live or FakeLiveChunks()
+    monkeypatch.setattr(local_worker, "_runtime", lambda: (fake_jobs, fake_live, FakeStorage()))
+    return fake_jobs, fake_live
+
+
+def test_local_agent_broker_fails_closed_without_token(monkeypatch):
+    configure(monkeypatch)
+    client = TestClient(create_app())
+    assert client.get("/api/v1/local-worker/health").status_code == 401
+    assert client.get("/api/v1/local-worker/health", headers=HEADERS).json() == {"status": "ready"}
+
+
+def test_claim_transcription_returns_short_lived_signed_url(monkeypatch):
+    now = datetime.now(UTC)
+    claimed = SimpleNamespace(
+        job=SimpleNamespace(
+            job_id="job-1", requested_model="medium", language="en", initial_prompt="Keep names"
+        ),
+        owner_id="owner-1",
+        audio_object_path="owner-1/audio.wav",
+        attempt_count=1,
+        max_attempts=3,
+    )
+    jobs, _ = configure(monkeypatch, jobs=FakeJobs(claimed))
+    client = TestClient(create_app())
+
+    response = client.post(
+        "/api/v1/local-worker/claim?queue=transcription",
+        headers=HEADERS,
+        json={"worker_id": "pc-worker", "lease_seconds": 300},
+    )
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["job_type"] == "transcription"
+    assert payload["job"]["audio_object_path"] == "https://storage.example/signed/owner-1/audio.wav"
+    assert payload["job"]["initial_prompt"] == "Keep names"
+    assert payload["job"]["attempt_count"] == 1
+    assert jobs.claimed is claimed
+
+
+def test_complete_requires_current_job_lease(monkeypatch):
+    claimed = object()
+    jobs, _ = configure(monkeypatch, jobs=FakeJobs(claimed))
+    client = TestClient(create_app())
+
+    response = client.post(
+        "/api/v1/local-worker/complete",
+        headers=HEADERS,
+        json={
+            "job_type": "transcription",
+            "worker_id": "pc-worker",
+            "job_id": "job-1",
+            "provider_id": "faster-whisper-local",
+            "result": {"segments": [], "speakers": []},
+        },
+    )
+    assert response.status_code == 200
+    assert jobs.completed[0][1:] == (
+        "pc-worker",
+        "faster-whisper-local",
+        {"segments": [], "speakers": []},
+    )
+
+
+def test_live_chunk_completion_is_brokered_by_api(monkeypatch):
+    live = FakeLiveChunks()
+    _, live = configure(monkeypatch, live=live)
+    client = TestClient(create_app())
+
+    response = client.post(
+        "/api/v1/local-worker/complete",
+        headers=HEADERS,
+        json={
+            "job_type": "live_chunk",
+            "worker_id": "pc-worker",
+            "session_id": "session-1",
+            "chunk_index": 4,
+            "result": {"text": "hello", "segments": [{"start": 1, "end": 2, "text": "hello"}]},
+        },
+    )
+    assert response.status_code == 200
+    assert live.completed[0][0:2] == ("session-1", 4)
+    assert live.completed[0][3][0]["text"] == "hello"
