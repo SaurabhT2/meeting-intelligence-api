@@ -40,7 +40,7 @@ The current browser client sends Supabase access tokens explicitly in the `Autho
 
 ## Local Agent task broker
 
-The Windows Local Agent no longer receives a Supabase service-role key. It authenticates to `/api/v1/local-worker` with `X-Local-Agent-Token`. The API owns task claiming, leases, retries, signed audio-download URLs, result persistence and worker status. The agent performs only local Faster-Whisper and optional pyannote inference. Configure the same high-entropy `LOCAL_AGENT_TOKEN` in the API environment and the agent private `worker.env`; do not commit or share it. The API must be deployed before switching the PC agent to this broker. No cloud inference is used as a fallback.
+The Windows Local Agent no longer receives a Supabase service-role key. It authenticates to `/api/v1/local-worker` with `X-Local-Agent-Token`. The API owns task claiming, leases, retries, signed audio-download URLs, result persistence and worker status. The agent performs only local Faster-Whisper and optional pyannote inference. Configure the same high-entropy `LOCAL_AGENT_TOKEN` in the API environment and the agent private `worker.env`; do not commit or share it. Also enable `FEATURE_SHARED_GPU_TRANSCRIPTION_ENABLED`; enable `FEATURE_LIVE_TRANSCRIPTION_ENABLED` only if live chunks should be processed. The API must be deployed before switching the PC agent to this broker. No cloud inference is used as a fallback.
 
 ## Worker responsibilities
 
