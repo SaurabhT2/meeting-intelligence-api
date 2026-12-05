@@ -217,7 +217,9 @@ def complete_task(payload: CompleteRequest) -> dict[str, bool]:
             )
         else:
             if not payload.job_id:
-                raise HTTPException(status_code=422, detail={"code": "TRANSCRIPTION_JOB_ID_REQUIRED"})
+                raise HTTPException(
+                    status_code=422, detail={"code": "TRANSCRIPTION_JOB_ID_REQUIRED"}
+                )
             claimed = jobs.get_claimed_for_worker(payload.job_id, payload.worker_id)
             if claimed is None:
                 raise HTTPException(status_code=409, detail={"code": "WORKER_LEASE_LOST"})
@@ -241,7 +243,9 @@ def fail_task(payload: FailRequest) -> dict[str, bool]:
             )
         else:
             if not payload.job_id:
-                raise HTTPException(status_code=422, detail={"code": "TRANSCRIPTION_JOB_ID_REQUIRED"})
+                raise HTTPException(
+                    status_code=422, detail={"code": "TRANSCRIPTION_JOB_ID_REQUIRED"}
+                )
             claimed = jobs.get_claimed_for_worker(payload.job_id, payload.worker_id)
             if claimed is None:
                 raise HTTPException(status_code=409, detail={"code": "WORKER_LEASE_LOST"})
