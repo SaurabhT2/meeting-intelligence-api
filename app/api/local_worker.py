@@ -114,7 +114,7 @@ def _live_identity(session_id: str | None, chunk_index: int | None) -> ClaimedLi
 
 
 @router.get("/health", dependencies=[Depends(require_local_agent)])
-def local_agent_health() -> dict[str, str]:
+def local_agent_health() -> dict[str, Any]:
     settings = get_settings()
     if not settings.supabase_url or not settings.supabase_service_role_key:
         raise HTTPException(
