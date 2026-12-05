@@ -5,7 +5,6 @@ from fastapi.testclient import TestClient
 from app.api import local_worker
 from app.main import create_app
 
-
 TOKEN = "test-local-agent-token-with-more-than-32-chars"
 HEADERS = {"X-Local-Agent-Token": TOKEN}
 
