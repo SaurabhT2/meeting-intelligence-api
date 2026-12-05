@@ -1,4 +1,3 @@
-from datetime import UTC, datetime
 from types import SimpleNamespace
 
 from fastapi.testclient import TestClient
@@ -84,7 +83,6 @@ def test_local_agent_broker_fails_closed_without_token(monkeypatch):
 
 
 def test_claim_transcription_returns_short_lived_signed_url(monkeypatch):
-    now = datetime.now(UTC)
     claimed = SimpleNamespace(
         job=SimpleNamespace(
             job_id="job-1", requested_model="medium", language="en", initial_prompt="Keep names"
