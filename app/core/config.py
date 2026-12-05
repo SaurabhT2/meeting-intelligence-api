@@ -18,6 +18,7 @@ class Settings(BaseSettings):
     supabase_service_role_key: str | None = None
     # Dedicated machine credential for the Windows Local Agent broker API.
     local_agent_token: str | None = None
+
     @field_validator("local_agent_token")
     @classmethod
     def _validate_local_agent_token(cls, value: str | None) -> str | None:
