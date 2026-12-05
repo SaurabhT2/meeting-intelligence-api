@@ -134,7 +134,6 @@ def claim_task(payload: ClaimRequest, queue: Literal["transcription", "live_chun
             "job": {
                 "session_id": claimed.session_id,
                 "chunk_index": claimed.chunk_index,
-                "job_id": claimed.job_id,
                 "owner_id": claimed.owner_id,
                 "audio_object_path": signed["signed_url"],
                 "start_seconds": claimed.start_seconds,
