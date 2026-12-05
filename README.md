@@ -42,22 +42,15 @@ The current browser client sends Supabase access tokens explicitly in the `Autho
 
 The Windows Local Agent no longer receives a Supabase service-role key. It authenticates to `/api/v1/local-worker` with `X-Local-Agent-Token`. The API owns task claiming, leases, retries, signed audio-download URLs, result persistence and worker status. The agent performs only local Faster-Whisper and optional pyannote inference. Configure the same high-entropy `LOCAL_AGENT_TOKEN` in the API environment and the agent private `worker.env`; do not commit or share it. The API must be deployed before switching the PC agent to this broker. No cloud inference is used as a fallback.
 
-## Worker
+## Worker responsibilities
 
-The Windows PC runs one persistent local agent for transcription, meeting-notes generation, and assistant Q&A. It reuses the transcription engine under `src/`, downloads audio from the private bucket, and persists transcripts to Supabase. It polls the durable `meeting_notes_jobs` and `meeting_assistant_jobs` queues, calls Ollama locally, and writes completed results to Supabase. A round-robin scheduler processes one inference job at a time to avoid competing for the RTX 3070.
+The Windows Local Agent in `meeting-intelligence-local-agent` is the only runtime for transcription and live-chunk inference. It uses the authenticated `/api/v1/local-worker` broker and short-lived signed audio URLs; it does not receive Supabase credentials or write database rows directly. The API owns task selection, lease validation, retry state, transcript persistence and worker liveness.
 
-For a Windows PC, download the `meeting-workspace-local-agent` artifact from the successful GitHub Actions run, extract the ZIP, and run one command from the extracted folder:
+The API repository's `python -m app.worker.runner` is a separate API-owned local-model service for meeting notes and assistant Q&A through Ollama. It does not claim transcription or live-chunk jobs. Its private server-side Supabase credential remains on the machine running that service.
 
-```powershell
-.\Start-MeetingWorkspace.ps1
-```
+To prepare the transcription Local Agent, follow the setup instructions in [meeting-intelligence-local-agent](https://github.com/SaurabhT2/meeting-intelligence-local-agent). Configure the same dedicated `LOCAL_AGENT_TOKEN` in the API environment and the agent's private `worker.env`. The API broker must be deployed and configured before the PC agent is switched to it. Do not deploy automatically as part of code changes.
 
-The launcher checks that Ollama and `qwen2.5:7b` are available, selects an installed Ubuntu WSL distribution, checks that the Windows NVIDIA driver exposes the GPU to WSL2, and starts a private Windows-to-WSL relay bound only to the WSL host-gateway interface. Ollama itself remains on Windows localhost; no public tunnel or Cloudflare account is used. The launcher then creates an isolated Linux virtual environment, installs the `[gpu]` extra (including CUDA 12 cuBLAS and cuDNN 9 runtime libraries), and runs CUDA, Supabase and Ollama preflight checks.
-
-The Supabase server-side key is requested once and stored with owner-only permissions under the WSL user's `~/.config/whisper-worker/worker.env`; it is never written to this repository or printed. Use a Supabase secret/service-role key, never a publishable/anon key.
-
-On an RTX 3070, the worker starts with `WHISPER_MODEL_SIZE=medium`, `WHISPER_DEVICE=cuda`, and `WHISPER_COMPUTE_TYPE=int8_float16`. The first run downloads the Whisper model. Keep the single PowerShell window open while your PC processes jobs; press Ctrl+C to stop the local agent. If the PC is off, server jobs remain queued until the agent starts again.
-
+On an RTX 3070, the Local Agent defaults to `WHISPER_MODEL_SIZE=medium`, `WHISPER_DEVICE=cuda`, and `WHISPER_COMPUTE_TYPE=int8_float16`. The first run downloads the Whisper model. If the PC is offline, transcription jobs remain queued until the Local Agent reconnects.
 ## Free-plan audio storage
 
 The current Whisper Supabase organization is on the Free plan. Supabase Free projects have a 50 MB global upload-size ceiling; bucket limits cannot exceed that global ceiling. The backend default `AUDIO_MAX_SIZE_BYTES` is therefore 52,428,800 bytes (50 MiB). Increase it only after changing the project's plan and global Storage file-size limit.
