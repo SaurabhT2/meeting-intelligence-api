@@ -83,7 +83,11 @@ def test_local_agent_broker_fails_closed_without_token(monkeypatch):
     configure(monkeypatch)
     client = TestClient(create_app())
     assert client.get("/api/v1/local-worker/health").status_code == 401
-    assert client.get("/api/v1/local-worker/health", headers=HEADERS).json() == {"status": "ready"}
+    assert client.get("/api/v1/local-worker/health", headers=HEADERS).json() == {
+        "status": "ready",
+        "transcription_enabled": True,
+        "live_transcription_enabled": True,
+    }
 
 
 def test_claim_transcription_returns_short_lived_signed_url(monkeypatch):
