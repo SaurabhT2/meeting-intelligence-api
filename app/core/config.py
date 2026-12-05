@@ -15,6 +15,8 @@ class Settings(BaseSettings):
     supabase_jwt_audience: str = "authenticated"
     job_store_backend: Literal["disabled", "memory", "supabase"] = "disabled"
     supabase_service_role_key: str | None = None
+    # Dedicated machine credential for the Windows Local Agent broker API.
+    local_agent_token: str | None = None
     audio_storage_bucket: str = "meeting-audio"
     # Supabase Free projects currently cap global upload size at 50 MB.
     audio_max_size_bytes: int = 52428800
