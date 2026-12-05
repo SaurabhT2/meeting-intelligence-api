@@ -25,6 +25,12 @@ declare
     v_approval_id uuid;
     v_request_hash text;
     v_count integer;
+    v_meeting_id uuid := gen_random_uuid();
+    v_delete_run_id uuid;
+    v_delete_action_id uuid;
+    v_delete_approval_id uuid;
+    v_delete_audit_count integer;
+    v_deleted_workflow jsonb;
     v_table text;
     v_rls_enabled boolean;
 begin
@@ -162,6 +168,47 @@ begin
     v_claim := public.claim_workflow_action('at-p5-worker-c');
     if v_claim is not null then
         raise exception 'AT-P5-010: pending/rejected/expired action was claimable';
+    end if;
+
+    -- Deleting a meeting must detach/cancel active workflow state without cascading audit history.
+    insert into public.meetings (id, owner_id, source)
+    values (v_meeting_id, v_owner, 'web');
+    v_deleted_workflow := public.create_workflow_action(
+        v_owner,'meeting_follow_up','meeting','prepare_follow_up_draft','internal',
+        v_payload,v_evidence,v_meeting_id,null,null,'at-p5-meeting-delete-0001',repeat('9',64)
+    );
+    v_delete_run_id := (v_deleted_workflow->'run'->>'id')::uuid;
+    v_delete_action_id := (v_deleted_workflow->'action'->>'id')::uuid;
+    v_delete_approval_id := (v_deleted_workflow->'approval'->>'id')::uuid;
+    select count(*) into v_delete_audit_count
+      from public.workflow_audit_events where workflow_run_id = v_delete_run_id;
+
+    delete from public.meetings where id = v_meeting_id and owner_id = v_owner;
+
+    if exists (select 1 from public.workflow_runs where id = v_delete_run_id) is not true
+       or exists (
+           select 1 from public.workflow_runs
+            where id = v_delete_run_id and source_meeting_id is null
+              and status = 'cancelled'
+       ) is not true then
+        raise exception 'AT-P5-014: meeting deletion did not preserve and detach the workflow run';
+    end if;
+    if exists (
+        select 1 from public.workflow_actions
+         where id = v_delete_action_id and status = 'cancelled'
+           and failure_code = 'SOURCE_MEETING_DELETED'
+    ) is not true then
+        raise exception 'AT-P5-014: meeting deletion did not cancel the outstanding action';
+    end if;
+    if exists (
+        select 1 from public.workflow_approvals
+         where id = v_delete_approval_id and status = 'revoked'
+    ) is not true then
+        raise exception 'AT-P5-014: meeting deletion did not revoke its pending approval';
+    end if;
+    if (select count(*) from public.workflow_audit_events where workflow_run_id = v_delete_run_id)
+       <> v_delete_audit_count then
+        raise exception 'AT-P5-014: meeting deletion removed workflow audit history';
     end if;
 
     if has_table_privilege('service_role','public.workflow_audit_events','UPDATE')
