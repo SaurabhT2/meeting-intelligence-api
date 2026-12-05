@@ -3,6 +3,7 @@
 The API owns queue state, leases, retries and persistence. The Local Agent receives
 short-lived audio URLs and performs only machine-local inference.
 """
+
 from __future__ import annotations
 
 import hmac
