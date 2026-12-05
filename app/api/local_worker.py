@@ -120,7 +120,11 @@ def local_agent_health() -> dict[str, str]:
         raise HTTPException(
             status_code=503, detail={"code": "LOCAL_AGENT_BROKER_STORAGE_NOT_CONFIGURED"}
         )
-    return {"status": "ready"}
+    return {
+        "status": "ready",
+        "transcription_enabled": settings.feature_shared_gpu_transcription_enabled,
+        "live_transcription_enabled": settings.feature_live_transcription_enabled,
+    }
 
 
 @router.post("/claim", dependencies=[Depends(require_local_agent)])
