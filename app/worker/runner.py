@@ -221,7 +221,7 @@ def run_forever(processor: TranscriptionProcessor | None = None) -> None:
                 "to the intended test/development account before enabling local Q&A."
             )
         logger.info(
-            "Local inference workers enabled (model=%s, notes=%s, assistant=%s)",
+            "API-owned local model services enabled (model=%s, notes=%s, assistant=%s)",
             settings.meeting_notes_model,
             notes_worker.worker_id,
             assistant_worker.worker_id if assistant_worker else "disabled",
@@ -256,7 +256,7 @@ def run_forever(processor: TranscriptionProcessor | None = None) -> None:
                 logger.exception("Unable to publish local worker heartbeat")
 
     try:
-        heartbeat_repository.set_status(worker.worker_id, "online")
+        heartbeat_repository.set_status(worker_id, "online")
     except Exception:
         logger.exception("Unable to publish initial local worker heartbeat")
     status_thread = Thread(target=publish_worker_status, daemon=True)
