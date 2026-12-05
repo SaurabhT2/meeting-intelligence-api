@@ -38,6 +38,10 @@ Never expose Supabase service-role keys or Hugging Face tokens to Android/browse
 
 The current browser client sends Supabase access tokens explicitly in the `Authorization` header and does not rely on cross-site cookies. Preview may therefore use `CORS_ALLOWED_ORIGINS=*` with `allow_credentials=False`; the API still authenticates and authorizes every protected request using the Supabase bearer token. If cookie-based authentication is introduced, switch to exact allowed origins and enable credentials only for those origins.
 
+## Local Agent task broker
+
+The Windows Local Agent no longer receives a Supabase service-role key. It authenticates to `/api/v1/local-worker` with `X-Local-Agent-Token`. The API owns task claiming, leases, retries, signed audio-download URLs, result persistence and worker status. The agent performs only local Faster-Whisper and optional pyannote inference. Configure the same high-entropy `LOCAL_AGENT_TOKEN` in the API environment and the agent private `worker.env`; do not commit or share it. The API must be deployed before switching the PC agent to this broker. No cloud inference is used as a fallback.
+
 ## Worker
 
 The Windows PC runs one persistent local agent for transcription, meeting-notes generation, and assistant Q&A. It reuses the transcription engine under `src/`, downloads audio from the private bucket, and persists transcripts to Supabase. It polls the durable `meeting_notes_jobs` and `meeting_assistant_jobs` queues, calls Ollama locally, and writes completed results to Supabase. A round-robin scheduler processes one inference job at a time to avoid competing for the RTX 3070.
