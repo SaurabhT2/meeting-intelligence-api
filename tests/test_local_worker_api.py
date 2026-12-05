@@ -1,8 +1,11 @@
 from types import SimpleNamespace
 
+import pytest
 from fastapi.testclient import TestClient
+from pydantic import ValidationError
 
 from app.api import local_worker
+from app.core.config import Settings
 from app.main import create_app
 
 TOKEN = "test-local-agent-token-with-more-than-32-chars"
@@ -160,3 +163,8 @@ def test_live_chunk_completion_is_brokered_by_api(monkeypatch):
     assert response.status_code == 200
     assert live.completed[0][0:2] == ("session-1", 4)
     assert live.completed[0][3][0]["text"] == "hello"
+
+
+def test_api_rejects_short_local_agent_token():
+    with pytest.raises(ValidationError, match="LOCAL_AGENT_TOKEN"):
+        Settings(_env_file=None, local_agent_token="too-short")
