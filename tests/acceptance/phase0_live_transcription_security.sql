@@ -267,6 +267,76 @@ $phase0_lease_recovery$;
 reset role;
 set local role service_role;
 
+do $phase0_lease_retry_exhaustion$
+declare
+    v_owner_id uuid := current_setting('app.test_owner_id')::uuid;
+    v_session_id uuid;
+    v_claim record;
+    v_status text;
+    v_error_code text;
+    v_attempt_count integer;
+    v_completed_at timestamptz;
+begin
+    insert into public.live_sessions(owner_id)
+    values (v_owner_id)
+    returning id into v_session_id;
+
+    insert into public.live_chunks(
+        session_id, chunk_index, owner_id, audio_object_path,
+        start_seconds, duration_seconds, max_attempts
+    )
+    values (
+        v_session_id, 0, v_owner_id,
+        'live/' || v_owner_id::text || '/' || v_session_id::text || '/0.aac',
+        0, 30, 2
+    );
+
+    select * into v_claim
+      from public.claim_live_chunk('retry-exhaustion-worker-1', 1);
+    if not found or v_claim.attempt_count <> 1 then
+        raise exception 'AT-P0-WORKER-007: first bounded-retry attempt was not claimed';
+    end if;
+
+    update public.live_chunks
+       set locked_until = now() - interval '1 second'
+     where session_id = v_session_id and chunk_index = 0;
+
+    select * into v_claim
+      from public.claim_live_chunk('retry-exhaustion-worker-2', 1);
+    if not found or v_claim.attempt_count <> 2 then
+        raise exception 'AT-P0-WORKER-008: final permitted attempt was not reclaimed';
+    end if;
+
+    update public.live_chunks
+       set locked_until = now() - interval '1 second'
+     where session_id = v_session_id and chunk_index = 0;
+
+    -- Claiming any work runs lease recovery first. The exhausted chunk must
+    -- become terminally failed and must never be returned for a third attempt.
+    select * into v_claim
+      from public.claim_live_chunk('retry-exhaustion-worker-3', 1);
+    if found then
+        raise exception 'AT-P0-WORKER-009: an exhausted chunk was claimed beyond max_attempts';
+    end if;
+
+    select status, error_code, attempt_count, completed_at
+      into v_status, v_error_code, v_attempt_count, v_completed_at
+      from public.live_chunks
+     where session_id = v_session_id and chunk_index = 0;
+
+    if v_status <> 'failed'
+       or v_error_code <> 'LEASE_EXPIRED_MAX_ATTEMPTS'
+       or v_attempt_count <> 2
+       or v_completed_at is null then
+        raise exception 'AT-P0-WORKER-010: expired final attempt was not recorded as terminal failure';
+    end if;
+end
+$phase0_lease_retry_exhaustion$;
+
+
+reset role;
+set local role service_role;
+
 do $phase0_retention_marker$
 declare
     v_owner_id uuid := current_setting('app.test_owner_id')::uuid;
