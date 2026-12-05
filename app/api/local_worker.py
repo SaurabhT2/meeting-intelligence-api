@@ -115,6 +115,11 @@ def _live_identity(session_id: str | None, chunk_index: int | None) -> ClaimedLi
 
 @router.get("/health", dependencies=[Depends(require_local_agent)])
 def local_agent_health() -> dict[str, str]:
+    settings = get_settings()
+    if not settings.supabase_url or not settings.supabase_service_role_key:
+        raise HTTPException(
+            status_code=503, detail={"code": "LOCAL_AGENT_BROKER_STORAGE_NOT_CONFIGURED"}
+        )
     return {"status": "ready"}
 
 
@@ -122,6 +127,11 @@ def local_agent_health() -> dict[str, str]:
 def claim_task(
     payload: ClaimRequest, queue: Literal["transcription", "live_chunk"]
 ) -> dict[str, Any]:
+    settings = get_settings()
+    if queue == "live_chunk" and not settings.feature_live_transcription_enabled:
+        return {"job_type": queue, "job": None}
+    if queue == "transcription" and not settings.feature_shared_gpu_transcription_enabled:
+        return {"job_type": queue, "job": None}
     jobs, live_chunks, storage = _runtime()
     if queue == "live_chunk":
         claimed = live_chunks.claim_next(payload.worker_id, payload.lease_seconds)
@@ -138,7 +148,7 @@ def claim_task(
             "job": {
                 "session_id": claimed.session_id,
                 "chunk_index": claimed.chunk_index,
-                "owner_id": claimed.owner_id,
+                "owner_id": "",
                 "audio_object_path": signed["signed_url"],
                 "start_seconds": claimed.start_seconds,
                 "duration_seconds": claimed.duration_seconds,
