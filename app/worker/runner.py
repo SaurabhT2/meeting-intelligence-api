@@ -9,25 +9,19 @@ from app.core.config import get_settings
 from app.jobs.assistant_job_repository import MeetingAssistantJobRepository
 from app.jobs.commitment_repository import CommitmentRepository
 from app.jobs.executive_memory_repository import ExecutiveMemoryRepository
-from app.jobs.live_chunk_repository import LiveChunkRepository
 from app.jobs.live_chunk_retention_repository import LiveChunkRetentionRepository
 from app.jobs.meeting_notes_repository import MeetingNotesJobRepository
 from app.jobs.supabase_repository import SupabaseJobRepository
 from app.jobs.worker_heartbeat_repository import WorkerHeartbeatRepository
-from app.providers.whisper_cpp import WhisperCppProvider
 from app.services.meeting_embeddings import OllamaEmbeddingService
 from app.services.meeting_notes import MeetingNotesService
 from app.services.meeting_qa import MeetingQAService
 from app.storage.supabase import SupabaseStorage
-from app.worker.diarization import PyannoteDiarizer
-from app.worker.faster_whisper import FasterWhisperProcessor
 from app.worker.live_chunk_retention import LiveChunkRetentionWorker
-from app.worker.live_chunks import LiveChunkWorker
 from app.worker.meeting_assistant import MeetingAssistantWorker
 from app.worker.meeting_notes import MeetingNotesWorker
 from app.worker.processor import ProcessingError, TranscriptionProcessor
 from app.worker.scheduler import PriorityWorkerScheduler
-from app.worker.whisper_cpp import WhisperCppProcessor
 from src.logging_utils import setup_logging
 
 logger = logging.getLogger(__name__)
@@ -160,44 +154,8 @@ def run_forever(processor: TranscriptionProcessor | None = None) -> None:
         settings.supabase_service_role_key,
         settings.audio_storage_bucket,
     )
-    diarizer = None
-    if settings.diarization_enabled:
-        if not settings.diarization_hf_token:
-            raise RuntimeError("DIARIZATION_HF_TOKEN is required when diarization is enabled.")
-        diarizer = PyannoteDiarizer(
-            model_name=settings.diarization_model,
-            hf_token=settings.diarization_hf_token,
-            device=settings.diarization_device,
-            min_speakers=settings.diarization_min_speakers,
-            max_speakers=settings.diarization_max_speakers,
-        )
-    if processor is not None:
-        active_processor = processor
-    elif getattr(settings, "whisper_provider", "faster-whisper") == "whisper.cpp":
-        if not settings.whisper_cpp_model_path:
-            raise RuntimeError(
-                "WHISPER_CPP_MODEL_PATH is required when WHISPER_PROVIDER=whisper.cpp."
-            )
-        provider = WhisperCppProvider(
-            binary=settings.whisper_cpp_binary,
-            model_path=settings.whisper_cpp_model_path,
-            threads=settings.whisper_cpp_threads,
-            timeout_seconds=settings.whisper_cpp_timeout_seconds,
-        )
-        active_processor = WhisperCppProcessor(
-            storage=storage,
-            provider=provider,
-            diarizer=diarizer,
-        )
-    else:
-        active_processor = FasterWhisperProcessor(
-            storage=storage,
-            model_size=settings.whisper_model_size,
-            device=settings.whisper_device,
-            compute_type=settings.whisper_compute_type,
-            default_language=settings.whisper_default_language,
-            diarizer=diarizer,
-        )
+    # Transcription and live-chunk inference are executed only by the Windows Local Agent.
+    # This API-side runner owns the non-ASR local-model workflows (notes and assistant Q&A).
     repository = SupabaseJobRepository(
         settings.supabase_url,
         settings.supabase_service_role_key,
@@ -274,16 +232,12 @@ def run_forever(processor: TranscriptionProcessor | None = None) -> None:
             "MEETING_NOTES_BASE_URL is not configured."
         )
 
-    worker = JobWorker(repository, active_processor, notes_queue=notes_queue)
-    live_chunk_repository = LiveChunkRepository(
-        settings.supabase_url,
-        settings.supabase_service_role_key,
-    )
-    live_worker = LiveChunkWorker(live_chunk_repository, active_processor)
-    logger.info(
-        "Starting workers: live=%s transcription=%s",
-        live_worker.worker_id,
-        worker.worker_id,
+    worker_id = (
+        assistant_worker.worker_id
+        if assistant_worker is not None
+        else notes_worker.worker_id
+        if notes_worker is not None
+        else f"api-local-orchestrator-{uuid4()}"
     )
 
     # Publish liveness independently of inference so long-running jobs do not
@@ -297,7 +251,7 @@ def run_forever(processor: TranscriptionProcessor | None = None) -> None:
     def publish_worker_status() -> None:
         while not stop_status_heartbeat.wait(settings.worker_status_heartbeat_seconds):
             try:
-                heartbeat_repository.set_status(worker.worker_id, "online")
+                heartbeat_repository.set_status(worker_id, "online")
             except Exception:
                 logger.exception("Unable to publish local worker heartbeat")
 
@@ -342,10 +296,8 @@ def run_forever(processor: TranscriptionProcessor | None = None) -> None:
     else:
         logger.info("Live chunk retention is disabled; no live audio objects will be deleted.")
 
-    # Strict queue priority: live chunks, interactive Q&A, meeting notes, then
-    # batch transcription. Only one inference task runs at a time in this process,
-    # so local Whisper/Ollama GPU allocations cannot overlap accidentally.
-    scheduler = PriorityWorkerScheduler([live_worker, assistant_worker, notes_worker, worker])
+    # API-owned local model tasks are serialized to avoid competing for the local Ollama runtime.
+    scheduler = PriorityWorkerScheduler([assistant_worker, notes_worker])
     try:
         while True:
             if not scheduler.run_once():
@@ -357,7 +309,7 @@ def run_forever(processor: TranscriptionProcessor | None = None) -> None:
         stop_status_heartbeat.set()
         status_thread.join(timeout=settings.worker_status_heartbeat_seconds + 1)
         try:
-            heartbeat_repository.set_status(worker.worker_id, "offline")
+            heartbeat_repository.set_status(worker_id, "offline")
         except Exception:
             logger.exception("Unable to publish local worker shutdown status")
 
