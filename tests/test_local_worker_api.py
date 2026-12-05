@@ -55,7 +55,10 @@ class FakeLiveChunks:
 
 class FakeStorage:
     def create_signed_download_url(self, path, expires_in_seconds):
-        return {"signed_url": f"https://storage.example/signed/{path}", "expires_in_seconds": expires_in_seconds}
+        return {
+            "signed_url": f"https://storage.example/signed/{path}",
+            "expires_in_seconds": expires_in_seconds,
+        }
 
 
 def configure(monkeypatch, jobs=None, live=None):
