@@ -233,6 +233,32 @@ class SupabaseJobRepository(JobRepository):
             max_attempts=row["max_attempts"],
         )
 
+    def get_claimed_for_worker(self, job_id: str, worker_id: str) -> ClaimedJob | None:
+        """Load a still-owned claim before accepting a worker result or failure."""
+        now = datetime.now(UTC).isoformat()
+        rows = self._request(
+            "GET",
+            "/transcription_jobs",
+            params={
+                "select": "*",
+                "id": f"eq.{job_id}",
+                "status": "eq.processing",
+                "locked_by": f"eq.{worker_id}",
+                "locked_until": f"gt.{now}",
+                "limit": "1",
+            },
+        )
+        if not rows:
+            return None
+        row = rows[0]
+        return ClaimedJob(
+            job=self._to_job(row),
+            owner_id=row["owner_id"],
+            audio_object_path=row.get("audio_object_path"),
+            attempt_count=int(row["attempt_count"]),
+            max_attempts=int(row["max_attempts"]),
+        )
+
     def _deliver_push_notification(
         self,
         claimed: ClaimedJob,
