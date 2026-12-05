@@ -13,7 +13,7 @@ from pydantic import Field
 
 from app.core.config import get_settings
 from app.jobs.live_chunk_repository import ClaimedLiveChunk, LiveChunkLeaseLost, LiveChunkRepository
-from app.jobs.supabase_repository import ClaimedJob, JobLeaseLost, SupabaseJobRepository
+from app.jobs.supabase_repository import JobLeaseLost, SupabaseJobRepository
 from app.jobs.worker_heartbeat_repository import WorkerHeartbeatRepository
 from app.schemas.common import APIModel
 from app.storage.supabase import SupabaseStorage
@@ -119,7 +119,9 @@ def local_agent_health() -> dict[str, str]:
 
 
 @router.post("/claim", dependencies=[Depends(require_local_agent)])
-def claim_task(payload: ClaimRequest, queue: Literal["transcription", "live_chunk"]) -> dict[str, Any]:
+def claim_task(
+    payload: ClaimRequest, queue: Literal["transcription", "live_chunk"]
+) -> dict[str, Any]:
     jobs, live_chunks, storage = _runtime()
     if queue == "live_chunk":
         claimed = live_chunks.claim_next(payload.worker_id, payload.lease_seconds)
@@ -128,7 +130,9 @@ def claim_task(payload: ClaimRequest, queue: Literal["transcription", "live_chun
         if not claimed.audio_object_path:
             live_chunks.fail(claimed, payload.worker_id, "AUDIO_OBJECT_NOT_CONFIGURED", False, 0)
             return {"job_type": queue, "job": None}
-        signed = storage.create_signed_download_url(claimed.audio_object_path, expires_in_seconds=3600)
+        signed = storage.create_signed_download_url(
+            claimed.audio_object_path, expires_in_seconds=3600
+        )
         return {
             "job_type": queue,
             "job": {
@@ -180,7 +184,9 @@ def heartbeat(payload: HeartbeatRequest) -> dict[str, bool]:
             )
         else:
             if not payload.job_id:
-                raise HTTPException(status_code=422, detail={"code": "TRANSCRIPTION_JOB_ID_REQUIRED"})
+                raise HTTPException(
+                    status_code=422, detail={"code": "TRANSCRIPTION_JOB_ID_REQUIRED"}
+                )
             jobs.renew_lease(payload.job_id, payload.worker_id, payload.lease_seconds)
     except (JobLeaseLost, LiveChunkLeaseLost):
         raise HTTPException(status_code=409, detail={"code": "WORKER_LEASE_LOST"}) from None
@@ -245,7 +251,9 @@ def fail_task(payload: FailRequest) -> dict[str, bool]:
 def set_worker_status(payload: StatusRequest) -> dict[str, bool]:
     settings = get_settings()
     if not settings.supabase_url or not settings.supabase_service_role_key:
-        raise HTTPException(status_code=503, detail={"code": "LOCAL_AGENT_BROKER_STORAGE_NOT_CONFIGURED"})
+        raise HTTPException(
+            status_code=503, detail={"code": "LOCAL_AGENT_BROKER_STORAGE_NOT_CONFIGURED"}
+        )
     WorkerHeartbeatRepository(
         settings.supabase_url,
         settings.supabase_service_role_key,
