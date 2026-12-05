@@ -69,6 +69,8 @@ def configure(monkeypatch, jobs=None, live=None):
             supabase_url="https://project.supabase.co",
             supabase_service_role_key="server-secret",
             audio_storage_bucket="meeting-audio",
+            feature_live_transcription_enabled=True,
+            feature_shared_gpu_transcription_enabled=True,
         ),
     )
     fake_jobs = jobs or FakeJobs()
