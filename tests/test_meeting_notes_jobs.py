@@ -130,7 +130,6 @@ def test_enqueue_passes_selected_template_id_to_rpc():
     assert job["output_language"] == "hi"
 
 
-
 def test_get_latest_filters_by_template_tone_and_output_language():
     def handler(request: httpx.Request) -> httpx.Response:
         assert request.url.path == "/rest/v1/meeting_notes_jobs"
