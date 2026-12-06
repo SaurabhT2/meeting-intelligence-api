@@ -2,6 +2,7 @@ from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import httpx
+import pytest
 
 from app.jobs import supabase_repository as repository_module
 from app.jobs.supabase_repository import ClaimedJob, SupabaseJobRepository
@@ -336,3 +337,55 @@ def test_list_all_meeting_ids_caps_page_size_at_postgrest_maximum():
 
     assert len(meeting_ids) == 1000
     assert requested_offsets == ["0", "1000"]
+
+
+def test_upload_idempotency_key_reuse_with_different_metadata_is_rejected() -> None:
+    calls: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request)
+        if request.method == "POST":
+            return httpx.Response(201, json=[])
+        assert request.method == "GET"
+        assert request.url.params["owner_id"] == "eq.owner-1"
+        assert request.url.params["idempotency_key"] == "eq.stable-upload"
+        return httpx.Response(
+            200,
+            json=[
+                {
+                    "id": "job-existing",
+                    "status": "upload_pending",
+                    "source": "web_upload",
+                    "created_at": "2026-12-01T10:00:00Z",
+                    "updated_at": "2026-12-01T10:00:00Z",
+                    "filename": "original.wav",
+                    "content_type": "audio/wav",
+                    "language": "en",
+                    "requested_model": "large-v3",
+                    "initial_prompt": None,
+                    "audio_object_path": "owner-1/original.wav",
+                }
+            ],
+        )
+
+    client = httpx.Client(
+        base_url="https://project.supabase.co/rest/v1",
+        transport=httpx.MockTransport(handler),
+    )
+    repository = SupabaseJobRepository("https://project.supabase.co", "secret", client)
+
+    with pytest.raises(IdempotencyKeyConflict, match="different transcription request"):
+        repository.create_upload(
+            "owner-1",
+            TranscriptionCreate(
+                filename="replacement.mp3",
+                content_type="audio/mpeg",
+                source=TranscriptionSource.WEB_UPLOAD,
+                language="en",
+                model="large-v3",
+            ),
+            "owner-1/replacement.mp3",
+            idempotency_key="stable-upload",
+        )
+
+    assert [call.method for call in calls] == ["POST", "GET"]
