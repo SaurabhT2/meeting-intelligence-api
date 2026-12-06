@@ -48,9 +48,7 @@ class UploadLifecycleCleanupWorker:
                         updated = self.repository.mark_uploaded(owner_id, job_id)
                         if updated is not None and updated.status == TranscriptionStatus.CANCELLED:
                             self.storage.delete(object_path)
-                            self.repository.mark_cancelled_upload_object_deleted(
-                                owner_id, job_id
-                            )
+                            self.repository.mark_cancelled_upload_object_deleted(owner_id, job_id)
                             deleted += 1
                         elif (
                             updated is not None
@@ -69,9 +67,7 @@ class UploadLifecycleCleanupWorker:
                     # A cancelled upload token may still be used until its
                     # two-hour expiry. Delete only after expiry plus grace.
                     self.storage.delete(object_path)
-                    if self.repository.mark_cancelled_upload_object_deleted(
-                        owner_id, job_id
-                    ):
+                    if self.repository.mark_cancelled_upload_object_deleted(owner_id, job_id):
                         deleted += 1
             except Exception:
                 errors += 1
