@@ -329,3 +329,27 @@ def test_template_sections_merge_across_long_meeting_chunks() -> None:
     assert calls > 1
     assert notes.sections[0].key == "risks"
     assert len(notes.sections[0].items) == calls
+
+
+def test_generation_preferences_are_added_to_the_model_instructions() -> None:
+    captured: dict[str, str] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        payload = json.loads(request.content)
+        captured["system"] = payload["messages"][0]["content"]
+        return _response("समीक्षा", "पायलट स्वीकृत हुआ।", "अगले सप्ताह लॉन्च करें।")
+
+    client = httpx.Client(
+        base_url="http://local/v1",
+        transport=httpx.MockTransport(handler),
+    )
+    service = MeetingNotesService("http://local/v1", "test-model", client=client)
+    notes, _ = service.generate(
+        "The pilot was approved. Launch next week.",
+        tone="executive",
+        output_language="hi",
+    )
+
+    assert "executive tone" in captured["system"].lower()
+    assert "in Hindi" in captured["system"]
+    assert notes.executive_summary == "पायलट स्वीकृत हुआ।"
