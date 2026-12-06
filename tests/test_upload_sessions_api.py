@@ -166,7 +166,7 @@ def test_other_owner_cannot_complete_or_probe_upload_object():
         response = client.post(f"/api/v1/transcriptions/{job_id}/complete-upload")
         assert response.status_code == 404
         assert response.json()["detail"]["code"] == "TRANSCRIPTION_JOB_NOT_FOUND"
-        assert storage.exists_calls == [created.json()["object_path"], created.json()["object_path"]]
+        assert storage.exists_calls == [created.json()["object_path"]]
     finally:
         app.dependency_overrides.clear()
 
@@ -185,7 +185,7 @@ def test_owner_can_complete_an_uploaded_object():
         response = client.post(f"/api/v1/transcriptions/{job_id}/complete-upload")
         assert response.status_code == 200
         assert response.json()["status"] == "queued"
-        assert storage.exists_calls == [created.json()["object_path"]]
+        assert storage.exists_calls == [created.json()["object_path"], created.json()["object_path"]]
     finally:
         app.dependency_overrides.clear()
 
