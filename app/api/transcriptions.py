@@ -145,6 +145,9 @@ def create_upload_session(
                 detail={"code": "AUDIO_OBJECT_PATH_MISSING"},
             )
 
+        stage = "check_existing_audio_object"
+        audio_object_exists = private_storage.object_exists(stored_path)
+
         stage = "create_signed_upload_url"
         signed = private_storage.create_upload_url(stored_path)
 
@@ -154,6 +157,7 @@ def create_upload_session(
             upload_url=signed["signed_url"],
             upload_token=signed["token"],
             object_path=stored_path,
+            audio_object_exists=audio_object_exists,
         )
     except IdempotencyKeyConflict as exc:
         raise HTTPException(
