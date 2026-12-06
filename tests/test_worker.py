@@ -242,6 +242,9 @@ def test_run_forever_publishes_startup_periodic_and_shutdown_status(monkeypatch:
         def set(self) -> None:
             self.stopped = True
 
+        def is_set(self) -> bool:
+            return self.stopped
+
     class FakeThread:
         def __init__(self, target: Any, daemon: bool = False) -> None:
             self.target = target
