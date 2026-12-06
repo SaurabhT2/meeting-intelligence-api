@@ -106,13 +106,24 @@ def test_enqueue_passes_selected_template_id_to_rpc():
         assert b'"p_output_language":"hi"' in request.content
         return httpx.Response(
             200,
-            json=[{"id": "job-3", "status": "queued", "template_id": template_id,
-                   "tone": "executive", "output_language": "hi"}],
+            json=[
+                {
+                    "id": "job-3",
+                    "status": "queued",
+                    "template_id": template_id,
+                    "tone": "executive",
+                    "output_language": "hi",
+                }
+            ],
         )
 
     job = _repository(handler).enqueue(
-        "owner-1", "meeting-1", "qwen2.5:7b", template_id=template_id,
-        tone="executive", output_language="hi"
+        "owner-1",
+        "meeting-1",
+        "qwen2.5:7b",
+        template_id=template_id,
+        tone="executive",
+        output_language="hi",
     )
     assert job["template_id"] == template_id
     assert job["tone"] == "executive"
@@ -128,14 +139,16 @@ def test_get_latest_filters_by_template_tone_and_output_language():
         assert request.url.params["output_language"] == "eq.hi"
         return httpx.Response(
             200,
-            json=[{
-                "id": "job-4",
-                "owner_id": "owner-1",
-                "meeting_id": "meeting-1",
-                "status": "succeeded",
-                "tone": "executive",
-                "output_language": "hi",
-            }],
+            json=[
+                {
+                    "id": "job-4",
+                    "owner_id": "owner-1",
+                    "meeting_id": "meeting-1",
+                    "status": "succeeded",
+                    "tone": "executive",
+                    "output_language": "hi",
+                }
+            ],
         )
 
     result = _repository(handler).get_latest(

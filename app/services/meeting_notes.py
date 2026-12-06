@@ -244,9 +244,7 @@ class MeetingNotesService:
             )
 
         tone_instructions = {
-            "professional": (
-                "Use a clear, neutral, professional business tone."
-            ),
+            "professional": ("Use a clear, neutral, professional business tone."),
             "concise": (
                 "Use concise, high-signal wording. Remove repetition without dropping evidence."
             ),
