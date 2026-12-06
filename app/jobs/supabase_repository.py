@@ -188,9 +188,7 @@ class SupabaseJobRepository(JobRepository):
             return self._to_job(rows[0])
         return self.get(owner_id, job_id)
 
-    def list_expired_uploads(
-        self, older_than: datetime, limit: int = 100
-    ) -> list[dict[str, Any]]:
+    def list_expired_uploads(self, older_than: datetime, limit: int = 100) -> list[dict[str, Any]]:
         rows = self._request(
             "GET",
             "/transcription_jobs",
@@ -206,9 +204,7 @@ class SupabaseJobRepository(JobRepository):
         )
         return rows or []
 
-    def expire_upload_pending(
-        self, owner_id: str, job_id: str, older_than: datetime
-    ) -> bool:
+    def expire_upload_pending(self, owner_id: str, job_id: str, older_than: datetime) -> bool:
         now = datetime.now(UTC).isoformat()
         rows = self._request(
             "PATCH",
