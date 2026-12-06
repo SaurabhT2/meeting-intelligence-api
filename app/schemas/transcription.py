@@ -95,3 +95,4 @@ class UploadSession(APIModel):
     object_path: str
     method: str = "PUT"
     expires_in_seconds: int = 7200
+    audio_object_exists: bool = False
