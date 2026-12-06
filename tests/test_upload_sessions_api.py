@@ -7,7 +7,7 @@ import app.api.dependencies as api_dependencies
 from app.api.dependencies import get_current_account
 from app.api.transcriptions import get_job_repository, get_storage
 from app.core.config import Settings
-from app.jobs.supabase_repository import SupabaseJobRepository
+from app.jobs.supabase_repository import IdempotencyKeyConflict, SupabaseJobRepository
 from app.main import app
 from app.schemas.account import AuthenticatedAccount
 from app.schemas.transcription import TranscriptionJob, TranscriptionStatus
@@ -25,11 +25,16 @@ class FakeSupabaseJobRepository(SupabaseJobRepository):
     def __init__(self):
         self.jobs = {}
         self.paths = {}
+        self.payloads = {}
         self.next_id = 1
 
     def create_upload(self, owner_id, payload, object_path, idempotency_key=None):
         key = (owner_id, idempotency_key)
         if idempotency_key and key in self.jobs:
+            if self.payloads[key] != payload:
+                raise IdempotencyKeyConflict(
+                    "Idempotency-Key was already used for a different transcription request."
+                )
             return self.jobs[key]
         now = datetime.now(UTC)
         job = TranscriptionJob(
@@ -44,6 +49,7 @@ class FakeSupabaseJobRepository(SupabaseJobRepository):
         )
         self.next_id += 1
         self.jobs[key] = job
+        self.payloads[key] = payload
         self.paths[job.job_id] = (owner_id, object_path)
         return job
 
@@ -179,5 +185,34 @@ def test_owner_can_complete_an_uploaded_object():
         assert response.status_code == 200
         assert response.json()["status"] == "queued"
         assert storage.exists_calls == [created.json()["object_path"]]
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_upload_idempotency_key_reuse_with_different_payload_returns_conflict():
+    repository = FakeSupabaseJobRepository()
+    storage = FakeStorage()
+    app.dependency_overrides[get_current_account] = lambda: AuthenticatedAccount(
+        user_id="user-1", role="authenticated"
+    )
+    app.dependency_overrides[get_job_repository] = lambda: repository
+    app.dependency_overrides[get_storage] = lambda: storage
+    try:
+        first = client.post(
+            "/api/v1/transcriptions/upload",
+            json=payload(),
+            headers={"Idempotency-Key": "stable-upload-conflict"},
+        )
+        changed = payload()
+        changed["content_type"] = "audio/wav"
+        response = client.post(
+            "/api/v1/transcriptions/upload",
+            json=changed,
+            headers={"Idempotency-Key": "stable-upload-conflict"},
+        )
+
+        assert first.status_code == 201
+        assert response.status_code == 409
+        assert response.json()["detail"]["code"] == "IDEMPOTENCY_KEY_REUSED"
     finally:
         app.dependency_overrides.clear()
