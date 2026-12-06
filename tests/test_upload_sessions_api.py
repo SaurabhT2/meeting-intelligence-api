@@ -59,8 +59,10 @@ class FakeSupabaseJobRepository(SupabaseJobRepository):
 
     def mark_uploaded(self, owner_id, job_id):
         job = self.get(owner_id, job_id)
-        if job is None or job.status != TranscriptionStatus.UPLOAD_PENDING:
+        if job is None:
             return None
+        if job.status != TranscriptionStatus.UPLOAD_PENDING:
+            return job
         updated = job.model_copy(update={"status": TranscriptionStatus.QUEUED})
         for key, current in list(self.jobs.items()):
             if current.job_id == job_id:
@@ -73,6 +75,7 @@ class FakeStorage:
     def __init__(self):
         self.signed_paths = []
         self.exists_calls = []
+        self.deleted_paths = []
 
     def create_upload_url(self, object_path):
         self.signed_paths.append(object_path)
@@ -84,6 +87,23 @@ class FakeStorage:
     def object_exists(self, object_path):
         self.exists_calls.append(object_path)
         return True
+
+    def delete(self, object_path):
+        self.deleted_paths.append(object_path)
+
+
+    def cancel(self, owner_id, job_id):
+        job = self.get(owner_id, job_id)
+        if job is None:
+            return None
+        if job.status not in {TranscriptionStatus.UPLOAD_PENDING, TranscriptionStatus.QUEUED}:
+            return job
+        updated = job.model_copy(update={"status": TranscriptionStatus.CANCELLED})
+        for key, current in list(self.jobs.items()):
+            if current.job_id == job_id:
+                self.jobs[key] = updated
+                break
+        return updated
 
 
 def payload():
@@ -179,5 +199,49 @@ def test_owner_can_complete_an_uploaded_object():
         assert response.status_code == 200
         assert response.json()["status"] == "queued"
         assert storage.exists_calls == [created.json()["object_path"]]
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_complete_upload_rejects_cancelled_job_even_if_object_exists():
+    repository = FakeSupabaseJobRepository()
+    storage = FakeStorage()
+    app.dependency_overrides[get_current_account] = lambda: AuthenticatedAccount(
+        user_id="user-1", role="authenticated"
+    )
+    app.dependency_overrides[get_job_repository] = lambda: repository
+    app.dependency_overrides[get_storage] = lambda: storage
+    try:
+        created = client.post("/api/v1/transcriptions/upload", json=payload())
+        job_id = created.json()["job"]["job_id"]
+        cancelled = repository.cancel("user-1", job_id)
+        assert cancelled.status == TranscriptionStatus.CANCELLED
+
+        response = client.post(f"/api/v1/transcriptions/{job_id}/complete-upload")
+
+        assert response.status_code == 409
+        assert response.json()["detail"]["code"] == "UPLOAD_STATE_CONFLICT"
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_cancelling_upload_removes_audio_object_best_effort():
+    repository = FakeSupabaseJobRepository()
+    storage = FakeStorage()
+    app.dependency_overrides[get_current_account] = lambda: AuthenticatedAccount(
+        user_id="user-1", role="authenticated"
+    )
+    app.dependency_overrides[get_job_repository] = lambda: repository
+    app.dependency_overrides[get_storage] = lambda: storage
+    try:
+        created = client.post("/api/v1/transcriptions/upload", json=payload())
+        job_id = created.json()["job"]["job_id"]
+        object_path = created.json()["object_path"]
+
+        response = client.post(f"/api/v1/transcriptions/{job_id}/cancel")
+
+        assert response.status_code == 200
+        assert response.json()["status"] == "cancelled"
+        assert storage.deleted_paths == [object_path]
     finally:
         app.dependency_overrides.clear()
