@@ -13,6 +13,8 @@ class ClaimedMeetingNotesJob:
     attempt_count: int
     max_attempts: int
     template_id: str | None = None
+    tone: str = "professional"
+    output_language: str = "auto"
 
 
 class MeetingNotesJobRepository:
@@ -52,6 +54,8 @@ class MeetingNotesJobRepository:
         meeting_id: str,
         requested_model: str | None = None,
         template_id: str | None = None,
+        tone: str = "professional",
+        output_language: str = "auto",
     ) -> dict[str, Any]:
         rows = self._request(
             "POST",
@@ -61,6 +65,8 @@ class MeetingNotesJobRepository:
                 "p_meeting_id": meeting_id,
                 "p_requested_model": requested_model,
                 "p_template_id": template_id,
+                "p_tone": tone,
+                "p_output_language": output_language,
             },
         )
         if not rows:
@@ -74,7 +80,7 @@ class MeetingNotesJobRepository:
             params={
                 "select": (
                     "id,owner_id,meeting_id,status,artifact_id,generated_by,error_code,"
-                    "created_at,updated_at,completed_at,template_id"
+                    "created_at,updated_at,completed_at,template_id,tone,output_language"
                 ),
                 "id": f"eq.{job_id}",
                 "owner_id": f"eq.{owner_id}",
@@ -85,7 +91,12 @@ class MeetingNotesJobRepository:
         return rows[0] if rows else None
 
     def get_latest(
-        self, owner_id: str, meeting_id: str, template_id: str | None = None
+        self,
+        owner_id: str,
+        meeting_id: str,
+        template_id: str | None = None,
+        tone: str = "professional",
+        output_language: str = "auto",
     ) -> dict[str, Any] | None:
         rows = self._request(
             "GET",
@@ -98,6 +109,8 @@ class MeetingNotesJobRepository:
                 "owner_id": f"eq.{owner_id}",
                 "meeting_id": f"eq.{meeting_id}",
                 "template_id": f"eq.{template_id}" if template_id else "is.null",
+                "tone": f"eq.{tone}",
+                "output_language": f"eq.{output_language}",
                 "order": "created_at.desc",
                 "limit": "1",
             },
@@ -228,6 +241,8 @@ class MeetingNotesJobRepository:
             attempt_count=row["attempt_count"],
             max_attempts=row["max_attempts"],
             template_id=row.get("template_id"),
+            tone=row.get("tone") or "professional",
+            output_language=row.get("output_language") or "auto",
         )
 
     def renew_lease(self, job_id: str, worker_id: str, lease_seconds: int) -> None:
