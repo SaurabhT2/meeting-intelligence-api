@@ -141,9 +141,7 @@ def run_scheduler_forever(
         try:
             worked = scheduler.run_once()
         except Exception:
-            logger.exception(
-                "Worker scheduler iteration failed; retrying after a short backoff"
-            )
+            logger.exception("Worker scheduler iteration failed; retrying after a short backoff")
             time.sleep(max(poll_interval_seconds, 5.0))
             continue
         if not worked:
