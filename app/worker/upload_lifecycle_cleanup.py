@@ -1,6 +1,5 @@
 import logging
 from datetime import UTC, datetime, timedelta
-from typing import Any
 
 from app.jobs.supabase_repository import SupabaseJobRepository
 from app.schemas.transcription import TranscriptionStatus
@@ -53,7 +52,10 @@ class UploadLifecycleCleanupWorker:
                                 owner_id, job_id
                             )
                             deleted += 1
-                        elif updated is not None and updated.status != TranscriptionStatus.UPLOAD_PENDING:
+                        elif (
+                            updated is not None
+                            and updated.status != TranscriptionStatus.UPLOAD_PENDING
+                        ):
                             recovered += 1
                         continue
 
