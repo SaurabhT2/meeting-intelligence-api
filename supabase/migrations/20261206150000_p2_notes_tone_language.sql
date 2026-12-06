@@ -109,3 +109,5 @@ revoke all on function public.enqueue_meeting_notes_job(uuid, uuid, text, uuid, 
     from public, anon, authenticated;
 grant execute on function public.enqueue_meeting_notes_job(uuid, uuid, text, uuid, text, text)
     to service_role;
+
+notify pgrst, 'reload schema';
