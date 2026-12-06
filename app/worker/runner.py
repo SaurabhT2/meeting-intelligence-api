@@ -309,7 +309,7 @@ def run_forever(processor: TranscriptionProcessor | None = None) -> None:
         while not stop_upload_cleanup.is_set():
             try:
                 result = upload_cleanup_worker.run_once()
-                if result["recovered"] or result["expired"] or result["deleted"] or result["errors"]:
+                if any(result[key] for key in ("recovered", "expired", "deleted", "errors")):
                     logger.info("Upload lifecycle cleanup completed: %s", result)
             except Exception:
                 logger.exception("Upload lifecycle cleanup pass failed")
