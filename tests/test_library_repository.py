@@ -1,0 +1,50 @@
+from __future__ import annotations
+
+import httpx
+
+from app.jobs.library_repository import LibraryRepository
+
+OWNER = "11111111-1111-4111-8111-111111111111"
+MEETING = "22222222-2222-4222-8222-222222222222"
+
+
+def test_meeting_audio_paths_include_owner_scoped_jobs_and_clips():
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        if request.url.path.endswith("/meetings"):
+            return httpx.Response(200, json=[{"id": MEETING}])
+        if request.url.path.endswith("/transcription_jobs"):
+            return httpx.Response(200, json=[{"audio_object_path": f"{OWNER}/source.m4a"}])
+        if request.url.path.endswith("/meeting_audio_clips"):
+            return httpx.Response(
+                200,
+                json=[
+                    {"object_path": f"{OWNER}/clips/highlight.m4a"},
+                    {"object_path": f"{OWNER}/source.m4a"},
+                ],
+            )
+        raise AssertionError(f"Unexpected request: {request.method} {request.url}")
+
+    client = httpx.Client(
+        base_url="https://supabase.test/rest/v1",
+        transport=httpx.MockTransport(handler),
+    )
+    repository = LibraryRepository("https://supabase.test", "service-role-test", client=client)
+
+    assert repository.get_meeting_audio_paths(OWNER, MEETING) == [
+        f"{OWNER}/source.m4a",
+        f"{OWNER}/clips/highlight.m4a",
+    ]
+    assert [request.url.path.rsplit("/", 1)[-1] for request in requests] == [
+        "meetings",
+        "transcription_jobs",
+        "meeting_audio_clips",
+    ]
+    for request in requests:
+        assert request.url.params.get("owner_id") == f"eq.{OWNER}"
+    for request in requests[1:]:
+        assert request.url.params.get("meeting_id") == f"eq.{MEETING}"
+
+    client.close()
