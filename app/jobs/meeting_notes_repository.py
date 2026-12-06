@@ -104,7 +104,7 @@ class MeetingNotesJobRepository:
             params={
                 "select": (
                     "id,owner_id,meeting_id,status,artifact_id,generated_by,error_code,"
-                    "created_at,updated_at,completed_at,template_id"
+                    "created_at,updated_at,completed_at,template_id,tone,output_language"
                 ),
                 "owner_id": f"eq.{owner_id}",
                 "meeting_id": f"eq.{meeting_id}",
