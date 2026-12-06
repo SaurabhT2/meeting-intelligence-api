@@ -70,7 +70,6 @@ class FakeSupabaseJobRepository(SupabaseJobRepository):
                 break
         return updated
 
-
     def cancel(self, owner_id, job_id):
         job = self.get(owner_id, job_id)
         if job is None:
