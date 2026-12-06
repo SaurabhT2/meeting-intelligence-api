@@ -71,6 +71,20 @@ class FakeSupabaseJobRepository(SupabaseJobRepository):
         return updated
 
 
+    def cancel(self, owner_id, job_id):
+        job = self.get(owner_id, job_id)
+        if job is None:
+            return None
+        if job.status not in {TranscriptionStatus.UPLOAD_PENDING, TranscriptionStatus.QUEUED}:
+            return job
+        updated = job.model_copy(update={"status": TranscriptionStatus.CANCELLED})
+        for key, current in list(self.jobs.items()):
+            if current.job_id == job_id:
+                self.jobs[key] = updated
+                break
+        return updated
+
+
 class FakeStorage:
     def __init__(self):
         self.signed_paths = []
@@ -90,20 +104,6 @@ class FakeStorage:
 
     def delete(self, object_path):
         self.deleted_paths.append(object_path)
-
-
-    def cancel(self, owner_id, job_id):
-        job = self.get(owner_id, job_id)
-        if job is None:
-            return None
-        if job.status not in {TranscriptionStatus.UPLOAD_PENDING, TranscriptionStatus.QUEUED}:
-            return job
-        updated = job.model_copy(update={"status": TranscriptionStatus.CANCELLED})
-        for key, current in list(self.jobs.items()):
-            if current.job_id == job_id:
-                self.jobs[key] = updated
-                break
-        return updated
 
 
 def payload():
