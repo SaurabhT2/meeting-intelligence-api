@@ -279,7 +279,13 @@ def get_latest_meeting_notes_status(
         account.user_id, str(meeting_id), str(template_id), tone, output_language
     )
     if result is None:
-        return MeetingNotesJobResponse(meeting_id=str(meeting_id), status="not_started")
+        return MeetingNotesJobResponse(
+            meeting_id=str(meeting_id),
+            status="not_started",
+            template_id=str(template_id),
+            tone=tone,
+            output_language=output_language,
+        )
     return MeetingNotesJobResponse(
         meeting_id=str(meeting_id),
         job_id=result["id"],
