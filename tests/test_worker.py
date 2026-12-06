@@ -305,3 +305,31 @@ def test_run_forever_publishes_startup_periodic_and_shutdown_status(monkeypatch:
         (worker_id, "online"),
         (worker_id, "offline"),
     ]
+
+
+def test_scheduler_recovers_after_transient_queue_failure(monkeypatch: Any) -> None:
+    import pytest
+
+    calls = 0
+    sleeps: list[float] = []
+
+    class RecoveringScheduler:
+        def run_once(self) -> bool:
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                raise RuntimeError("temporary Supabase connection failure")
+            return False
+
+    def stop_after_recovery(seconds: float) -> None:
+        sleeps.append(seconds)
+        if len(sleeps) == 2:
+            raise KeyboardInterrupt
+
+    monkeypatch.setattr(runner.time, "sleep", stop_after_recovery)
+
+    with pytest.raises(KeyboardInterrupt):
+        runner.run_scheduler_forever(RecoveringScheduler(), poll_interval_seconds=1)
+
+    assert calls == 2
+    assert sleeps == [5.0, 1]
