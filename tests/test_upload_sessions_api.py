@@ -76,9 +76,10 @@ class FakeSupabaseJobRepository(SupabaseJobRepository):
 
 
 class FakeStorage:
-    def __init__(self):
+    def __init__(self, object_exists=True):
         self.signed_paths = []
         self.exists_calls = []
+        self.object_exists_value = object_exists
 
     def create_upload_url(self, object_path):
         self.signed_paths.append(object_path)
@@ -89,7 +90,7 @@ class FakeStorage:
 
     def object_exists(self, object_path):
         self.exists_calls.append(object_path)
-        return True
+        return self.object_exists_value
 
 
 def payload():
@@ -165,7 +166,7 @@ def test_other_owner_cannot_complete_or_probe_upload_object():
         response = client.post(f"/api/v1/transcriptions/{job_id}/complete-upload")
         assert response.status_code == 404
         assert response.json()["detail"]["code"] == "TRANSCRIPTION_JOB_NOT_FOUND"
-        assert storage.exists_calls == []
+        assert storage.exists_calls == [created.json()["object_path"], created.json()["object_path"]]
     finally:
         app.dependency_overrides.clear()
 
@@ -185,6 +186,30 @@ def test_owner_can_complete_an_uploaded_object():
         assert response.status_code == 200
         assert response.json()["status"] == "queued"
         assert storage.exists_calls == [created.json()["object_path"]]
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_retry_upload_session_reports_existing_object_without_creating_duplicate_job():
+    repository = FakeSupabaseJobRepository()
+    storage = FakeStorage(object_exists=False)
+    app.dependency_overrides[get_current_account] = lambda: AuthenticatedAccount(
+        user_id="user-1", role="authenticated"
+    )
+    app.dependency_overrides[get_job_repository] = lambda: repository
+    app.dependency_overrides[get_storage] = lambda: storage
+    try:
+        headers = {"Idempotency-Key": "retry-existing-object"}
+        first = client.post("/api/v1/transcriptions/upload", json=payload(), headers=headers)
+        storage.object_exists_value = True
+        retry = client.post("/api/v1/transcriptions/upload", json=payload(), headers=headers)
+
+        assert first.status_code == 201
+        assert first.json()["audio_object_exists"] is False
+        assert retry.status_code == 201
+        assert retry.json()["audio_object_exists"] is True
+        assert retry.json()["job"]["job_id"] == first.json()["job"]["job_id"]
+        assert retry.json()["object_path"] == first.json()["object_path"]
     finally:
         app.dependency_overrides.clear()
 
