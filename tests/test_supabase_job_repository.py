@@ -5,7 +5,11 @@ import httpx
 import pytest
 
 from app.jobs import supabase_repository as repository_module
-from app.jobs.supabase_repository import ClaimedJob, SupabaseJobRepository
+from app.jobs.supabase_repository import (
+    ClaimedJob,
+    IdempotencyKeyConflict,
+    SupabaseJobRepository,
+)
 from app.schemas.transcription import (
     TranscriptionCreate,
     TranscriptionJob,
