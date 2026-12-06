@@ -280,9 +280,11 @@ def cancel_transcription(
                 "message": "Only jobs awaiting upload or queued jobs can be cancelled.",
             },
         )
-    if job.status == TranscriptionStatus.CANCELLED and isinstance(
-        repository, SupabaseJobRepository
-    ) and storage is not None:
+    if (
+        job.status == TranscriptionStatus.CANCELLED
+        and isinstance(repository, SupabaseJobRepository)
+        and storage is not None
+    ):
         try:
             object_path = repository.get_audio_path(account.user_id, job_id)
             if object_path:
