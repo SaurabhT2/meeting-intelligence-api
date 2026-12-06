@@ -119,6 +119,37 @@ def test_enqueue_passes_selected_template_id_to_rpc():
     assert job["output_language"] == "hi"
 
 
+
+def test_get_latest_filters_by_template_tone_and_output_language():
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/rest/v1/meeting_notes_jobs"
+        assert request.url.params["template_id"] == "eq.00000000-0000-0000-0000-000000000009"
+        assert request.url.params["tone"] == "eq.executive"
+        assert request.url.params["output_language"] == "eq.hi"
+        return httpx.Response(
+            200,
+            json=[{
+                "id": "job-4",
+                "owner_id": "owner-1",
+                "meeting_id": "meeting-1",
+                "status": "succeeded",
+                "tone": "executive",
+                "output_language": "hi",
+            }],
+        )
+
+    result = _repository(handler).get_latest(
+        "owner-1",
+        "meeting-1",
+        "00000000-0000-0000-0000-000000000009",
+        tone="executive",
+        output_language="hi",
+    )
+    assert result is not None
+    assert result["tone"] == "executive"
+    assert result["output_language"] == "hi"
+
+
 def test_get_template_is_scoped_to_builtin_or_current_owner():
     template_id = "00000000-0000-0000-0000-000000000009"
 
