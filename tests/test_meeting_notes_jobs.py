@@ -66,6 +66,8 @@ def test_claim_and_complete_use_lease_checked_rpcs():
                         "requested_model": "qwen2.5:7b",
                         "attempt_count": 1,
                         "max_attempts": 3,
+                        "tone": "warm",
+                        "output_language": "hi",
                     }
                 ],
             )
@@ -79,6 +81,8 @@ def test_claim_and_complete_use_lease_checked_rpcs():
     assert claimed.job_id == "job-2"
     assert claimed.owner_id == "owner-1"
     assert claimed.requested_model == "qwen2.5:7b"
+    assert claimed.tone == "warm"
+    assert claimed.output_language == "hi"
 
     completed = repository.complete(
         "job-2",
@@ -98,15 +102,21 @@ def test_enqueue_passes_selected_template_id_to_rpc():
     def handler(request: httpx.Request) -> httpx.Response:
         assert request.url.path.endswith("/rpc/enqueue_meeting_notes_job")
         assert b'"p_template_id":"' + template_id.encode() + b'"' in request.content
+        assert b'"p_tone":"executive"' in request.content
+        assert b'"p_output_language":"hi"' in request.content
         return httpx.Response(
             200,
-            json=[{"id": "job-3", "status": "queued", "template_id": template_id}],
+            json=[{"id": "job-3", "status": "queued", "template_id": template_id,
+                   "tone": "executive", "output_language": "hi"}],
         )
 
     job = _repository(handler).enqueue(
-        "owner-1", "meeting-1", "qwen2.5:7b", template_id=template_id
+        "owner-1", "meeting-1", "qwen2.5:7b", template_id=template_id,
+        tone="executive", output_language="hi"
     )
     assert job["template_id"] == template_id
+    assert job["tone"] == "executive"
+    assert job["output_language"] == "hi"
 
 
 def test_get_template_is_scoped_to_builtin_or_current_owner():
