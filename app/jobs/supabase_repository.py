@@ -165,7 +165,9 @@ class SupabaseJobRepository(JobRepository):
                     "initial_prompt",
                     "audio_object_path",
                 )
-                if any(existing_row.get(field) != row.get(field) for field in compared_fields):
+                if any(
+                    existing_row.get(field) != row.get(field) for field in compared_fields
+                ):
                     raise IdempotencyKeyConflict(
                         "Idempotency-Key was already used for a different transcription request."
                     )
