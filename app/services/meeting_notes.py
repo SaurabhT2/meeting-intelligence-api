@@ -244,10 +244,19 @@ class MeetingNotesService:
             )
 
         tone_instructions = {
-            "professional": "Use a clear, neutral, professional business tone.",
-            "concise": "Use concise, high-signal wording. Remove repetition without dropping evidence.",
-            "warm": "Use a warm, approachable tone while remaining accurate and business-appropriate.",
-            "executive": "Use an executive tone focused on outcomes, decisions, risks and accountable actions.",
+            "professional": (
+                "Use a clear, neutral, professional business tone."
+            ),
+            "concise": (
+                "Use concise, high-signal wording. Remove repetition without dropping evidence."
+            ),
+            "warm": (
+                "Use a warm, approachable tone while remaining accurate and business-appropriate."
+            ),
+            "executive": (
+                "Use an executive tone focused on outcomes, decisions, risks and "
+                "accountable actions."
+            ),
         }
         language_names = {
             "en": "English",
@@ -259,8 +268,11 @@ class MeetingNotesService:
         language_instruction = (
             "Write all natural-language fields in the same language as the transcript."
             if output_language == "auto"
-            else f"Write all natural-language fields in {language_names.get(output_language, 'English')}. "
-                 "Preserve proper nouns, product names, acronyms and quoted source text."
+            else (
+                f"Write all natural-language fields in "
+                f"{language_names.get(output_language, 'English')}. "
+                "Preserve proper nouns, product names, acronyms and quoted source text."
+            )
         )
         system_prompt += (
             "\n\nOutput preferences: "
