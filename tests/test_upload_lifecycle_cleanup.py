@@ -103,7 +103,5 @@ def test_cleanup_uses_two_hour_expiry_plus_grace_period():
 
     UploadLifecycleCleanupWorker(repository, storage).run_once()
 
-    minimum_age = timedelta(
-        seconds=SIGNED_UPLOAD_TTL_SECONDS + UPLOAD_EXPIRY_GRACE_SECONDS
-    )
+    minimum_age = timedelta(seconds=SIGNED_UPLOAD_TTL_SECONDS + UPLOAD_EXPIRY_GRACE_SECONDS)
     assert datetime.now(UTC) - repository.cutoff >= minimum_age - timedelta(seconds=1)
