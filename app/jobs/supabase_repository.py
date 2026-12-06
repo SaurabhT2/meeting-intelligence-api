@@ -188,6 +188,63 @@ class SupabaseJobRepository(JobRepository):
             return self._to_job(rows[0])
         return self.get(owner_id, job_id)
 
+    def list_expired_uploads(
+        self, older_than: datetime, limit: int = 100
+    ) -> list[dict[str, Any]]:
+        rows = self._request(
+            "GET",
+            "/transcription_jobs",
+            params={
+                "select": "id,owner_id,status,audio_object_path",
+                "status": "in.(upload_pending,cancelled)",
+                "created_at": f"lt.{older_than.isoformat()}",
+                "audio_object_path": "not.is.null",
+                "audio_object_deleted_at": "is.null",
+                "order": "created_at.asc",
+                "limit": str(min(max(limit, 1), 500)),
+            },
+        )
+        return rows or []
+
+    def expire_upload_pending(
+        self, owner_id: str, job_id: str, older_than: datetime
+    ) -> bool:
+        now = datetime.now(UTC).isoformat()
+        rows = self._request(
+            "PATCH",
+            "/transcription_jobs",
+            params={
+                "id": f"eq.{job_id}",
+                "owner_id": f"eq.{owner_id}",
+                "status": "eq.upload_pending",
+                "created_at": f"lt.{older_than.isoformat()}",
+                "audio_object_deleted_at": "is.null",
+            },
+            json={
+                "status": TranscriptionStatus.CANCELLED.value,
+                "audio_object_deleted_at": now,
+                "updated_at": now,
+            },
+            headers={"Prefer": "return=representation"},
+        )
+        return bool(rows)
+
+    def mark_cancelled_upload_object_deleted(self, owner_id: str, job_id: str) -> bool:
+        now = datetime.now(UTC).isoformat()
+        rows = self._request(
+            "PATCH",
+            "/transcription_jobs",
+            params={
+                "id": f"eq.{job_id}",
+                "owner_id": f"eq.{owner_id}",
+                "status": "eq.cancelled",
+                "audio_object_deleted_at": "is.null",
+            },
+            json={"audio_object_deleted_at": now, "updated_at": now},
+            headers={"Prefer": "return=representation"},
+        )
+        return bool(rows)
+
     def get(self, owner_id: str, job_id: str) -> TranscriptionJob | None:
         rows = self._request(
             "GET",
