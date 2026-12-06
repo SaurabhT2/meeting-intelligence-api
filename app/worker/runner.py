@@ -133,6 +133,22 @@ class JobWorker:
         return True
 
 
+def run_scheduler_forever(
+    scheduler: PriorityWorkerScheduler,
+    poll_interval_seconds: float,
+) -> None:
+    """Keep the local worker process alive when a queue/service call transiently fails."""
+    while True:
+        try:
+            worked = scheduler.run_once()
+        except Exception:
+            logger.exception("Worker scheduler iteration failed; retrying after a short backoff")
+            time.sleep(max(poll_interval_seconds, 5.0))
+            continue
+        if not worked:
+            time.sleep(poll_interval_seconds)
+
+
 def run_forever(processor: TranscriptionProcessor | None = None) -> None:
     settings = get_settings()
     if not settings.supabase_url or not settings.supabase_service_role_key:
@@ -320,9 +336,7 @@ def run_forever(processor: TranscriptionProcessor | None = None) -> None:
     upload_cleanup_thread.start()
 
     try:
-        while True:
-            if not scheduler.run_once():
-                time.sleep(settings.worker_poll_interval_seconds)
+        run_scheduler_forever(scheduler, settings.worker_poll_interval_seconds)
     finally:
         stop_upload_cleanup.set()
         upload_cleanup_thread.join(timeout=15 * 60 + 1)
