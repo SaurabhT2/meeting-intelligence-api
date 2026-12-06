@@ -207,7 +207,7 @@ class FakeLibraryRepository:
     def get_meeting_audio_paths(self, owner_id, meeting_id):
         assert owner_id == OWNER
         assert meeting_id == MEETING
-        return [f"{OWNER}/audio.mp4"]
+        return [f"{OWNER}/audio.mp4", f"{OWNER}/clips/highlight.m4a"]
 
     def delete_meeting(self, owner_id, meeting_id):
         assert owner_id == OWNER
@@ -704,7 +704,7 @@ def test_meeting_delete_removes_audio_before_owner_scoped_rows(monkeypatch):
             headers={"Authorization": "Bearer test-token"},
         )
         assert response.status_code == 204
-        assert storage.deleted == [f"{OWNER}/audio.mp4"]
+        assert storage.deleted == [f"{OWNER}/audio.mp4", f"{OWNER}/clips/highlight.m4a"]
         assert storage.closed is True
     finally:
         app.dependency_overrides.clear()
