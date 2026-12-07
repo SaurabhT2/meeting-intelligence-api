@@ -149,7 +149,6 @@ def test_worker_sends_hmac_signed_webhook(monkeypatch) -> None:
     assert captured["completed"] == ("delivery-1", "test-worker", 204)
 
 
-
 def test_worker_executes_only_the_approved_internal_prepared_draft_compensation() -> None:
     repository = FakeWorkflowRepository(
         {
