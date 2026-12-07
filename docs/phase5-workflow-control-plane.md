@@ -10,9 +10,11 @@ Workflow proposals are owner-scoped, idempotent and approval-gated. A successful
 - The compensation action type must be `compensate_<original_action_type>`; its destination must match the original action.
 - The worker loads the original action under the same owner and validates the action-type/destination pairing before any inverse operation.
 - Reversible handlers are injected by the pair `(destination, original_action_type)`. A handler must return `outcome: reversed` only after the provider confirms the inverse operation.
-- If no handler is registered, the outcome is ambiguous, or the provider call fails after submission, the worker records `manual_reconciliation_required`. The original action remains `succeeded`; no false rollback is recorded and no automatic inverse retry occurs.
+- If no handler is registered, the outcome is ambiguous, or the provider call fails after submission, the worker records `manual_reconciliation_required` and fails the compensation action with `COMPENSATION_MANUAL_REQUIRED`. The original action remains `succeeded`; no false rollback is recorded. A new compensation proposal is allowed only after this explicit manual-recovery state.
+- If an external compensation worker lease expires, the database marks its outcome unknown, fails the compensation action and records manual reconciliation. The lease is never automatically reclaimed, because the provider may already have applied the inverse.
 - The internal follow-up-draft adapter uses a transactional database function to revoke the prepared draft while retaining its original result and evidence.
 - A confirmed inverse transitions the original action and run to `rolled_back`, retains the result, and appends `action.execution_rolled_back`.
+- The worker claims approved compensation actions across destinations, while ordinary external actions remain unclaimable by the generic worker.
 - Manual recovery appends `action.compensation_manual_required` and retains the original success state and provider evidence.
 
 ## API
