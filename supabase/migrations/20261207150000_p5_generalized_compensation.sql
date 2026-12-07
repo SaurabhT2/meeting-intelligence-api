@@ -342,6 +342,10 @@ begin
                 'compensation_action_id',v_original.compensation_action_id
             );
         end if;
+        if p_idempotency_key = v_previous_compensation.idempotency_key then
+            raise exception 'A new idempotency key is required after manual reconciliation'
+                using errcode='22023';
+        end if;
         insert into public.workflow_audit_events(
             owner_id,workflow_run_id,action_id,event_type,actor_type,actor_id,details,evidence
         ) values (
