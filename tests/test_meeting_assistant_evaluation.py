@@ -165,7 +165,10 @@ def test_citation_recall_matches_expected_segment_and_quote():
     result = citation_metrics(
         meeting,
         [{"segment_id": "S1", "quote": "launch on Friday"}],
-        [{"segment_id": "S1", "quote": "We will launch on Friday."}, {"segment_id": "S2", "quote": "No source"}],
+        [
+            {"segment_id": "S1", "quote": "We will launch on Friday."},
+            {"segment_id": "S2", "quote": "No source"},
+        ],
     )
     assert result["precision"] == 1.0
     assert result["expected"] == 2
