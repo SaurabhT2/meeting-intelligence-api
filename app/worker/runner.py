@@ -22,6 +22,7 @@ from app.worker.meeting_assistant import MeetingAssistantWorker
 from app.worker.meeting_notes import MeetingNotesWorker
 from app.worker.processor import ProcessingError, TranscriptionProcessor
 from app.worker.scheduler import PriorityWorkerScheduler
+from app.worker.upload_lifecycle_cleanup import UploadLifecycleCleanupWorker
 from src.logging_utils import setup_logging
 
 logger = logging.getLogger(__name__)
@@ -314,9 +315,31 @@ def run_forever(processor: TranscriptionProcessor | None = None) -> None:
 
     # API-owned local model tasks are serialized to avoid competing for the local Ollama runtime.
     scheduler = PriorityWorkerScheduler([assistant_worker, notes_worker])
+
+    # Signed upload URLs live for two hours. Sweep stale upload sessions every
+    # fifteen minutes so abandoned/cancelled audio is eventually removed.
+    stop_upload_cleanup = Event()
+    upload_cleanup_worker = UploadLifecycleCleanupWorker(repository, storage)
+
+    def run_upload_cleanup() -> None:
+        while not stop_upload_cleanup.is_set():
+            try:
+                result = upload_cleanup_worker.run_once()
+                if any(result[key] for key in ("recovered", "expired", "deleted", "errors")):
+                    logger.info("Upload lifecycle cleanup completed: %s", result)
+            except Exception:
+                logger.exception("Upload lifecycle cleanup pass failed")
+            if stop_upload_cleanup.wait(15 * 60):
+                return
+
+    upload_cleanup_thread = Thread(target=run_upload_cleanup, daemon=True)
+    upload_cleanup_thread.start()
+
     try:
         run_scheduler_forever(scheduler, settings.worker_poll_interval_seconds)
     finally:
+        stop_upload_cleanup.set()
+        upload_cleanup_thread.join(timeout=15 * 60 + 1)
         stop_retention.set()
         if retention_thread is not None:
             retention_thread.join(timeout=settings.live_chunk_cleanup_interval_seconds + 1)

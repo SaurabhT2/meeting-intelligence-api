@@ -211,7 +211,10 @@ def complete_upload(
             },
         )
     updated = durable_repository.mark_uploaded(account.user_id, job_id)
-    if updated is None:
+    if updated is None or updated.status in {
+        TranscriptionStatus.UPLOAD_PENDING,
+        TranscriptionStatus.CANCELLED,
+    }:
         raise HTTPException(status_code=409, detail={"code": "UPLOAD_STATE_CONFLICT"})
     return updated
 
@@ -272,6 +275,7 @@ def cancel_transcription(
     job_id: str,
     account: AuthenticatedAccount = account_dependency,
     repository: JobRepository | None = repository_dependency,
+    storage: SupabaseStorage | None = storage_dependency,
 ) -> TranscriptionJob:
     job = require_repository(repository).cancel(account.user_id, job_id)
     if job is None:
@@ -291,4 +295,17 @@ def cancel_transcription(
                 "message": "Only jobs awaiting upload or queued jobs can be cancelled.",
             },
         )
+    if (
+        job.status == TranscriptionStatus.CANCELLED
+        and isinstance(repository, SupabaseJobRepository)
+        and storage is not None
+    ):
+        try:
+            object_path = repository.get_audio_path(account.user_id, job_id)
+            if object_path:
+                # The signed token can remain valid until its two-hour expiry.
+                # The background sweeper performs a second cleanup after expiry.
+                storage.delete(object_path)
+        except Exception:
+            logger.exception("Unable to remove cancelled upload audio for job %s", job_id)
     return job
