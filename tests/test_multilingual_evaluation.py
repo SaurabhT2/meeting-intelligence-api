@@ -90,12 +90,8 @@ def test_manifest_covers_english_hindi_marathi_and_hinglish(tmp_path: Path):
 
     result = read_manifest(manifest)
 
-    assert [row["sample_id"] for row in result] == [
-        "english", "hindi", "marathi", "hinglish"
-    ]
-    assert [row["expected_languages"] for row in result] == [
-        "en", "hi", "mr", "en|hi"
-    ]
+    assert [row["sample_id"] for row in result] == ["english", "hindi", "marathi", "hinglish"]
+    assert [row["expected_languages"] for row in result] == ["en", "hi", "mr", "en|hi"]
 
 
 def test_read_manifest_rejects_duplicate_sample_ids(tmp_path: Path):
@@ -118,8 +114,7 @@ def test_read_manifest_rejects_missing_expected_language(tmp_path: Path):
     audio.write_bytes(b"manifest-validation-placeholder")
     manifest = tmp_path / "manifest.csv"
     manifest.write_text(
-        "sample_id,audio_path,expected_language,reference_text\n"
-        "english,sample.wav,,hello\n",
+        "sample_id,audio_path,expected_language,reference_text\nenglish,sample.wav,,hello\n",
         encoding="utf-8",
     )
 
