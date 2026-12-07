@@ -310,7 +310,7 @@ begin
          where id=v_original.compensation_action_id and owner_id=p_owner_id;
         if not found
            or v_previous_compensation.status <> 'failed'
-           or v_original.result->'compensation'->>'status' <> 'manual_reconciliation_required' then
+           or v_original.result->'compensation'->>'status' is distinct from 'manual_reconciliation_required' then
             return jsonb_build_object(
                 'status','already_proposed',
                 'original_action_id',v_original.id,
