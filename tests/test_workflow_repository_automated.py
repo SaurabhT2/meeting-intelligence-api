@@ -438,3 +438,26 @@ def test_repository_propagates_supabase_http_errors():
     )
     with pytest.raises(httpx.HTTPStatusError):
         repository.list_actions("owner-a")
+
+
+def test_rollback_prepared_draft_rpc_is_owner_and_worker_fenced():
+    captured = {}
+
+    def handler(request):
+        captured["request"] = request
+        captured["body"] = json.loads(request.content)
+        return httpx.Response(200, json={"status": "rolled_back", "original_action_id": "a-1"})
+
+    repository = make_repository(handler)
+    result = repository.rollback_prepared_follow_up_draft(
+        "owner-a", "a-1", "comp-1", "worker-a", "Draft is no longer required"
+    )
+    assert result["status"] == "rolled_back"
+    assert captured["request"].url.path.endswith("/rpc/rollback_prepared_follow_up_draft")
+    assert captured["body"] == {
+        "p_owner_id": "owner-a",
+        "p_original_action_id": "a-1",
+        "p_compensation_action_id": "comp-1",
+        "p_worker_id": "worker-a",
+        "p_reason": "Draft is no longer required",
+    }
