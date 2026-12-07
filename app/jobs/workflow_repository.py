@@ -459,3 +459,28 @@ class WorkflowRepository:
             },
         )
         return self._rpc_row(result)
+
+    def complete_workflow_compensation(
+        self,
+        owner_id: str,
+        original_action_id: str,
+        compensation_action_id: str,
+        worker_id: str,
+        reason: str,
+        outcome: str,
+        result: dict[str, Any],
+    ) -> dict[str, Any]:
+        response = self._request(
+            "POST",
+            "/rpc/complete_workflow_compensation",
+            json={
+                "p_owner_id": owner_id,
+                "p_original_action_id": original_action_id,
+                "p_compensation_action_id": compensation_action_id,
+                "p_worker_id": worker_id,
+                "p_reason": reason,
+                "p_outcome": outcome,
+                "p_result": result,
+            },
+        )
+        return self._rpc_row(response)
