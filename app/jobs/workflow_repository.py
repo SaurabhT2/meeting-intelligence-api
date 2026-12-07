@@ -438,3 +438,25 @@ class WorkflowRepository:
             },
         )
         return self._rpc_row(result)
+
+
+    def rollback_prepared_follow_up_draft(
+        self,
+        owner_id: str,
+        original_action_id: str,
+        compensation_action_id: str,
+        worker_id: str,
+        reason: str,
+    ) -> dict[str, Any]:
+        result = self._request(
+            "POST",
+            "/rpc/rollback_prepared_follow_up_draft",
+            json={
+                "p_owner_id": owner_id,
+                "p_original_action_id": original_action_id,
+                "p_compensation_action_id": compensation_action_id,
+                "p_worker_id": worker_id,
+                "p_reason": reason,
+            },
+        )
+        return self._rpc_row(result)
