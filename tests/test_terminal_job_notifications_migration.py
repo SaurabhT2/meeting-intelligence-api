@@ -1,10 +1,10 @@
 """Contract checks for P2-27 terminal job notification triggers."""
 
-import pathlib
+from pathlib import Path
 
 
 MIGRATION = (
-    pathlib.Path(__file__).parents[1]
+    Path(__file__).parents[1]
     / "supabase"
     / "migrations"
     / "20261207133000_p2_terminal_job_notifications.sql"
