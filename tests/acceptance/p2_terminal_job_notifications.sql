@@ -9,6 +9,9 @@ declare
     v_owner uuid := current_setting('app.test_owner_id')::uuid;
     v_meeting uuid;
     v_job uuid;
+    v_transcription_retry uuid;
+    v_notes_retry uuid;
+    v_assistant_retry uuid;
     v_count integer;
     v_payload jsonb;
 begin
@@ -24,11 +27,13 @@ begin
     insert into public.transcription_jobs(owner_id, status, source, filename, content_type)
     values (v_owner, 'processing', 'android_upload', 'acceptance.wav', 'audio/wav')
     returning id into v_job;
-    update public.transcription_jobs set status = 'succeeded', completed_at = now()
+    update public.transcription_jobs set status = 'succeeded'
      where id = v_job;
     update public.transcription_jobs set status = 'succeeded' where id = v_job;
-    select count(*), max(payload) into v_count, v_payload
+    select count(*) into v_count
       from public.notifications
+     where owner_id = v_owner and dedupe_key = 'transcription_jobs:' || v_job::text || ':succeeded';
+    select payload into v_payload from public.notifications
      where owner_id = v_owner and dedupe_key = 'transcription_jobs:' || v_job::text || ':succeeded';
     if v_count <> 1 or v_payload->>'job_id' <> v_job::text
        or v_payload->>'source' <> 'android_upload'
@@ -108,9 +113,9 @@ begin
     -- Retryable transitions must remain silent for all three job families.
     insert into public.transcription_jobs(owner_id, status, source, filename, content_type)
     values (v_owner, 'queued', 'android_upload', 'retry.wav', 'audio/wav')
-    returning id into v_job;
-    update public.transcription_jobs set status = 'processing' where id = v_job;
-    update public.transcription_jobs set status = 'queued' where id = v_job;
+    returning id into v_transcription_retry;
+    update public.transcription_jobs set status = 'processing' where id = v_transcription_retry;
+    update public.transcription_jobs set status = 'queued' where id = v_transcription_retry;
 
     insert into public.meeting_notes_jobs(owner_id, meeting_id, status)
     values (v_owner, v_meeting, 'queued') returning id into v_job;
@@ -119,17 +124,20 @@ begin
 
     insert into public.meeting_assistant_jobs(owner_id, meeting_ids, question, status)
     values (v_owner, array[v_meeting], 'Retryable synthetic question', 'queued')
-    returning id into v_job;
-    update public.meeting_assistant_jobs set status = 'processing' where id = v_job;
-    update public.meeting_assistant_jobs set status = 'queued' where id = v_job;
+    returning id into v_assistant_retry;
+    update public.meeting_assistant_jobs set status = 'processing' where id = v_assistant_retry;
+    update public.meeting_assistant_jobs set status = 'queued' where id = v_assistant_retry;
 
     if exists (
         select 1 from public.notifications
          where owner_id = v_owner
            and dedupe_key in (
-               'transcription_jobs:' || v_job::text || ':queued',
-               'meeting_notes_jobs:' || v_job::text || ':queued',
-               'meeting_assistant_jobs:' || v_job::text || ':queued'
+               'transcription_jobs:' || v_transcription_retry::text || ':succeeded',
+               'transcription_jobs:' || v_transcription_retry::text || ':failed',
+               'meeting_notes_jobs:' || v_notes_retry::text || ':succeeded',
+               'meeting_notes_jobs:' || v_notes_retry::text || ':failed',
+               'meeting_assistant_jobs:' || v_assistant_retry::text || ':succeeded',
+               'meeting_assistant_jobs:' || v_assistant_retry::text || ':failed'
            )
     ) then
         raise exception 'AT-P2-27-007: non-terminal retry transition created a notification';
