@@ -17,7 +17,9 @@ from app.providers.google_workspace import (
 
 def test_google_oauth_url_uses_state_and_pkce_s256() -> None:
     verifier, challenge = create_pkce_pair()
-    url = build_authorization_url("client-id", "https://api.example.com/callback", "state-value", challenge)
+    url = build_authorization_url(
+        "client-id", "https://api.example.com/callback", "state-value", challenge
+    )
     params = parse_qs(urlparse(url).query)
 
     assert params["state"] == ["state-value"]
@@ -35,7 +37,10 @@ def test_gmail_adapter_sends_only_the_approved_message_payload() -> None:
         captured["url"] = str(request.url)
         captured["authorization"] = request.headers["Authorization"]
         captured["raw"] = request.read().decode("utf-8")
-        return httpx.Response(200, json={"id": "message-1", "threadId": "thread-1", "labelIds": ["SENT"]})
+        return httpx.Response(
+            200,
+            json={"id": "message-1", "threadId": "thread-1", "labelIds": ["SENT"]},
+        )
 
     with httpx.Client(transport=httpx.MockTransport(handler)) as client:
         result = send_gmail_message(
@@ -67,7 +72,11 @@ def test_google_calendar_adapter_creates_event_with_explicit_times() -> None:
         captured["authorization"] = request.headers["Authorization"]
         return httpx.Response(
             200,
-            json={"id": "event-1", "htmlLink": "https://calendar.google.com/event/1", "status": "confirmed"},
+            json={
+                "id": "event-1",
+                "htmlLink": "https://calendar.google.com/event/1",
+                "status": "confirmed",
+            },
         )
 
     with httpx.Client(transport=httpx.MockTransport(handler)) as client:
