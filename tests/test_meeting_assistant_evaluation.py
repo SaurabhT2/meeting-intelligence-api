@@ -159,7 +159,6 @@ def test_evaluation_reports_undefined_precision_when_no_citations_exist():
     }
 
 
-
 def test_citation_recall_matches_expected_segment_and_quote():
     meeting = {"segments": [{"id": "S1", "text": "We will launch on Friday."}]}
     result = citation_metrics(
