@@ -83,6 +83,7 @@ def test_citation_provenance_requires_token_boundaries():
     )
     assert result == {"valid": 1, "total": 2, "precision": 0.5}
 
+
 def test_empty_citations_are_not_reported_as_perfect_provenance():
     result = citation_metrics({"segments": []}, [])
     assert result == {"valid": 0, "total": 0, "precision": None}
