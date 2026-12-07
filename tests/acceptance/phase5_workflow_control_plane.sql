@@ -37,6 +37,10 @@ declare
     v_deleted_workflow jsonb;
     v_table text;
     v_rls_enabled boolean;
+    v_external jsonb;
+    v_email_action_id uuid;
+    v_calendar_action_id uuid;
+    v_ambiguous_action_id uuid;
 begin
     if v_owner = v_other
        or not exists (select 1 from auth.users where id = v_owner)
@@ -198,6 +202,94 @@ begin
         v_compensation_action_id,'at-p5-rollback-worker',
         jsonb_build_object('status','rolled_back','original_action_id',v_action_id)
     );
+
+    -- External providers are claimable only for the two allowlisted approved action types.
+    v_external := public.create_workflow_action(
+        v_owner,'meeting_follow_up','user','send_email','email',
+        jsonb_build_object(
+            'to','recipient@example.test',
+            'subject','Approved follow-up',
+            'body','Synthetic acceptance only'
+        ),
+        v_evidence,null,null,null,'at-p5-gmail-action-0001',repeat('a',64)
+    );
+    v_email_action_id := (v_external->'action'->>'id')::uuid;
+    perform public.decide_workflow_approval(
+        v_owner,(v_external->'approval'->>'id')::uuid,'approved','AT-P5 Gmail approved'
+    );
+    v_claim := public.claim_workflow_action('at-p5-gmail-worker');
+    if v_claim is null
+       or (v_claim->'action'->>'id')::uuid <> v_email_action_id
+       or v_claim->'action'->>'destination' <> 'email' then
+        raise exception 'AT-P5-016: approved Gmail send action was not claimable';
+    end if;
+    perform public.complete_workflow_action(
+        v_email_action_id,'at-p5-gmail-worker',
+        jsonb_build_object('provider','gmail','message_id','synthetic-message','sent',true)
+    );
+
+    v_external := public.create_workflow_action(
+        v_owner,'meeting_follow_up','user','create_calendar_event','calendar',
+        jsonb_build_object(
+            'summary','Approved project review',
+            'start','2026-12-08T10:00:00+05:30',
+            'end','2026-12-08T10:30:00+05:30',
+            'timezone','Asia/Kolkata'
+        ),
+        v_evidence,null,null,null,'at-p5-calendar-action-0001',repeat('b',64)
+    );
+    v_calendar_action_id := (v_external->'action'->>'id')::uuid;
+    perform public.decide_workflow_approval(
+        v_owner,(v_external->'approval'->>'id')::uuid,'approved','AT-P5 Calendar approved'
+    );
+    v_claim := public.claim_workflow_action('at-p5-calendar-worker');
+    if v_claim is null
+       or (v_claim->'action'->>'id')::uuid <> v_calendar_action_id
+       or v_claim->'action'->>'destination' <> 'calendar' then
+        raise exception 'AT-P5-016: approved Calendar event action was not claimable';
+    end if;
+    perform public.complete_workflow_action(
+        v_calendar_action_id,'at-p5-calendar-worker',
+        jsonb_build_object('provider','google_calendar','event_id','synthetic-event','created',true)
+    );
+
+    v_external := public.create_workflow_action(
+        v_owner,'meeting_follow_up','user','send_email','email',
+        jsonb_build_object(
+            'to','recipient@example.test',
+            'subject','Ambiguous external action',
+            'body','Synthetic lease recovery acceptance only'
+        ),
+        v_evidence,null,null,null,'at-p5-gmail-ambiguous-0001',repeat('c',64)
+    );
+    v_ambiguous_action_id := (v_external->'action'->>'id')::uuid;
+    perform public.decide_workflow_approval(
+        v_owner,(v_external->'approval'->>'id')::uuid,'approved','AT-P5 ambiguous Gmail approved'
+    );
+    v_claim := public.claim_workflow_action('at-p5-gmail-crash-worker');
+    if v_claim is null
+       or (v_claim->'action'->>'id')::uuid <> v_ambiguous_action_id then
+        raise exception 'AT-P5-017: approved Gmail action was not claimed for lease-expiry test';
+    end if;
+    update public.workflow_actions
+       set lease_until=now()-interval '1 minute'
+     where id=v_ambiguous_action_id;
+    v_claim := public.claim_workflow_action('at-p5-recovery-worker');
+    if v_claim is not null then
+        raise exception 'AT-P5-017: expired external action was automatically replayed';
+    end if;
+    if not exists (
+        select 1 from public.workflow_actions
+         where id=v_ambiguous_action_id
+           and status='failed'
+           and failure_code='EXTERNAL_ACTION_OUTCOME_UNKNOWN'
+    ) or not exists (
+        select 1 from public.workflow_audit_events
+         where action_id=v_ambiguous_action_id
+           and event_type='action.external_outcome_unknown'
+    ) then
+        raise exception 'AT-P5-017: ambiguous external action lacks a terminal audit record';
+    end if;
     perform set_config('app.test_workflow_action_id',v_action_id::text,true);
 
     v_rejected := public.create_workflow_action(
