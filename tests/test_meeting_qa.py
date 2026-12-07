@@ -456,3 +456,93 @@ def test_per_meeting_qa_never_retrieves_a_foreign_owners_meeting():
 
     assert error.value.status_code == 404
     assert service.evidence is None
+
+
+
+def test_structured_unanswered_questions_and_contradictions_require_valid_evidence_ids():
+    evidence = [
+        {
+            "evidence_id": "E1",
+            "meeting_id": "meeting-1",
+            "title": "Planning",
+            "start_seconds": 1.0,
+            "end_seconds": 2.0,
+            "text": "Who owns the launch checklist? No owner was assigned.",
+        },
+        {
+            "evidence_id": "E2",
+            "meeting_id": "meeting-2",
+            "title": "Follow-up",
+            "start_seconds": 3.0,
+            "end_seconds": 4.0,
+            "text": "The launch is planned for Friday.",
+        },
+    ]
+
+    def handler(_: httpx.Request) -> httpx.Response:
+        payload = {
+            "answer": "The launch is planned for Friday.",
+            "citations": [{"evidence_id": "E2", "quote": "planned for Friday"}],
+            "confidence": "medium",
+            "unanswered_questions": ["Who owns the launch checklist?"],
+            "unanswered_question_evidence": [
+                {"text": "Who owns the launch checklist?", "evidence_ids": ["E1", "E404"]}
+            ],
+            "contradictions": ["The launch date conflicts across meetings."],
+            "contradiction_evidence": [
+                {"text": "The launch date conflicts across meetings.", "evidence_ids": ["E1", "E2"]},
+                {"text": "Unverifiable contradiction.", "evidence_ids": ["E404", "E405"]},
+                {"text": "Only one side supplied.", "evidence_ids": ["E1"]},
+            ],
+        }
+        return httpx.Response(
+            200,
+            json={"choices": [{"message": {"content": json.dumps(payload)}}]},
+        )
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    result = MeetingQAService("http://local/v1", "qwen2.5:7b", client=client).answer(
+        "What is unresolved and inconsistent?", evidence
+    )
+    assert result["unanswered_questions"] == ["Who owns the launch checklist?"]
+    assert result["unanswered_question_evidence"] == [
+        {"text": "Who owns the launch checklist?", "evidence_ids": ["E1"]}
+    ]
+    assert result["contradiction_evidence"] == [
+        {"text": "The launch date conflicts across meetings.", "evidence_ids": ["E1", "E2"]}
+    ]
+
+
+def test_structured_evidence_is_empty_when_model_omits_or_malforms_fields():
+    evidence = [
+        {
+            "evidence_id": "E1",
+            "meeting_id": "meeting-1",
+            "title": "Planning",
+            "start_seconds": None,
+            "end_seconds": None,
+            "text": "The team discussed readiness.",
+        }
+    ]
+
+    def handler(_: httpx.Request) -> httpx.Response:
+        payload = {
+            "answer": "The team discussed readiness.",
+            "citations": [{"evidence_id": "E1", "quote": "discussed readiness"}],
+            "confidence": "low",
+            "unanswered_question_evidence": "not-a-list",
+            "contradiction_evidence": [
+                {"text": "One evidence item only", "evidence_ids": ["E1"]}
+            ],
+        }
+        return httpx.Response(
+            200,
+            json={"choices": [{"message": {"content": json.dumps(payload)}}]},
+        )
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    result = MeetingQAService("http://local/v1", "qwen2.5:7b", client=client).answer(
+        "What was discussed?", evidence
+    )
+    assert result["unanswered_question_evidence"] == []
+    assert result["contradiction_evidence"] == []
