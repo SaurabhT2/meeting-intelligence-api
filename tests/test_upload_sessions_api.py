@@ -91,10 +91,11 @@ class FakeSupabaseJobRepository(SupabaseJobRepository):
 
 
 class FakeStorage:
-    def __init__(self):
+    def __init__(self, object_exists=True):
         self.signed_paths = []
         self.exists_calls = []
         self.deleted_paths = []
+        self.object_exists_value = object_exists
 
     def create_upload_url(self, object_path):
         self.signed_paths.append(object_path)
@@ -105,7 +106,7 @@ class FakeStorage:
 
     def object_exists(self, object_path):
         self.exists_calls.append(object_path)
-        return True
+        return self.object_exists_value
 
     def delete(self, object_path):
         self.deleted_paths.append(object_path)
@@ -241,7 +242,6 @@ def test_upload_idempotency_key_reuse_with_different_payload_returns_conflict():
     app.dependency_overrides[get_current_account] = lambda: AuthenticatedAccount(
         user_id="user-1", role="authenticated"
     )
-    app.dependency_overrides[get_job_repository] = lambda: repository
     app.dependency_overrides[get_storage] = lambda: storage
     try:
         first = client.post(
