@@ -11,12 +11,12 @@ from urllib.parse import urlsplit
 import httpx
 
 from app.core.config import get_settings
+from app.jobs.workflow_repository import WorkflowRepository
 from app.providers.google_workspace import (
     create_google_calendar_event,
     ensure_fresh_access_token,
     send_gmail_message,
 )
-from app.jobs.workflow_repository import WorkflowRepository
 
 logger = logging.getLogger("workflow-worker")
 
