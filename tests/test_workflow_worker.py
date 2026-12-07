@@ -8,6 +8,7 @@ class FakeWorkflowRepository:
         self.action = action
         self.completed: list[tuple[str, str, dict[str, Any]]] = []
         self.failed: list[tuple[str, str, str, str, bool]] = []
+        self.rolled_back: list[tuple[str, str, str, str, str]] = []
 
     def claim_action(self, worker_id: str) -> dict[str, Any] | None:
         return self.action
@@ -28,6 +29,17 @@ class FakeWorkflowRepository:
     ) -> dict[str, Any]:
         self.failed.append((action_id, worker_id, error_code, error_message, retry))
         return {}
+
+    def rollback_prepared_follow_up_draft(
+        self,
+        owner_id: str,
+        original_action_id: str,
+        compensation_action_id: str,
+        worker_id: str,
+        reason: str,
+    ) -> dict[str, Any]:
+        self.rolled_back.append((owner_id, original_action_id, compensation_action_id, worker_id, reason))
+        return {"status": "rolled_back", "original_action_id": original_action_id}
 
 
 def test_worker_completes_only_approved_internal_followup_draft() -> None:
@@ -133,3 +145,47 @@ def test_worker_sends_hmac_signed_webhook(monkeypatch) -> None:
     expected = hmac.new(b"test-signing-secret", captured["body"], hashlib.sha256).hexdigest()
     assert captured["signature"] == f"sha256={expected}"
     assert captured["completed"] == ("delivery-1", "test-worker", 204)
+
+
+
+def test_worker_executes_only_the_approved_internal_prepared_draft_compensation() -> None:
+    repository = FakeWorkflowRepository(
+        {
+            "action": {
+                "id": "compensation-1",
+                "owner_id": "owner-1",
+                "destination": "internal",
+                "action_type": "compensate_prepare_follow_up_draft",
+                "payload": {
+                    "compensates_action_id": "original-1",
+                    "reason": "The draft is no longer required.",
+                },
+            }
+        }
+    )
+    worker = WorkflowWorker(repository, "test-worker")
+    assert worker.process_action() is True
+    assert repository.rolled_back == [
+        ("owner-1", "original-1", "compensation-1", "test-worker", "The draft is no longer required.")
+    ]
+    assert repository.completed[0][0] == "compensation-1"
+    assert repository.completed[0][2]["status"] == "rolled_back"
+
+
+def test_worker_rejects_incomplete_draft_compensation_without_side_effect() -> None:
+    repository = FakeWorkflowRepository(
+        {
+            "action": {
+                "id": "compensation-2",
+                "owner_id": "owner-1",
+                "destination": "internal",
+                "action_type": "compensate_prepare_follow_up_draft",
+                "payload": {"reason": "No longer needed."},
+            }
+        }
+    )
+    worker = WorkflowWorker(repository, "test-worker")
+    assert worker.process_action() is True
+    assert repository.rolled_back == []
+    assert repository.failed[0][2] == "WORKFLOW_ACTION_FAILED"
+    assert repository.failed[0][4] is False
