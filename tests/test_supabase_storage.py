@@ -63,8 +63,9 @@ def test_signed_upload_url_accepts_legacy_signed_url_and_token_fields() -> None:
 
 def test_object_exists_handles_missing_object() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
-        assert request.method == "HEAD"
-        return httpx.Response(404)
+        assert request.method == "GET"
+        assert request.url.path == "/storage/v1/object/info/meeting-audio/user-1/missing.wav"
+        return httpx.Response(404, json={"message": "Object not found"})
 
     client = httpx.Client(
         base_url="https://project.supabase.co/storage/v1",
@@ -132,3 +133,37 @@ def test_delete_treats_missing_storage_object_as_already_cleaned() -> None:
     )
 
     storage.delete("live/user/session/0.aac")
+
+
+def test_object_exists_returns_true_for_existing_object() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.method == "GET"
+        assert request.url.path == ("/storage/v1/object/info/meeting-audio/user-1/existing.wav")
+        return httpx.Response(200, json={"name": "existing.wav"})
+
+    client = httpx.Client(
+        base_url="https://project.supabase.co/storage/v1",
+        transport=httpx.MockTransport(handler),
+    )
+    storage = SupabaseStorage("https://project.supabase.co", "secret", "meeting-audio", client)
+
+    assert storage.object_exists("user-1/existing.wav") is True
+
+
+def test_object_exists_does_not_hide_storage_errors() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.method == "GET"
+        return httpx.Response(400, json={"message": "Invalid storage request"})
+
+    client = httpx.Client(
+        base_url="https://project.supabase.co/storage/v1",
+        transport=httpx.MockTransport(handler),
+    )
+    storage = SupabaseStorage("https://project.supabase.co", "secret", "meeting-audio", client)
+
+    try:
+        storage.object_exists("user-1/audio.wav")
+    except httpx.HTTPStatusError as exc:
+        assert exc.response.status_code == 400
+    else:
+        raise AssertionError("Unexpected Storage errors must not be treated as missing objects")

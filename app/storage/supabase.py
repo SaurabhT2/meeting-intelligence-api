@@ -113,7 +113,10 @@ class SupabaseStorage:
         return {"signed_url": signed_url, "expires_in_seconds": expires_in_seconds}
 
     def object_exists(self, object_path: str) -> bool:
-        response = self._client.head(
+        # Supabase Storage exposes object metadata through GET /object/info.
+        # HEAD is not supported consistently by the Storage API and can return
+        # HTTP 400 even when the object is simply absent.
+        response = self._client.get(
             f"/object/info/{quote(self.bucket, safe='')}/{quote(object_path, safe='/')}"
         )
         if response.status_code == 404:
