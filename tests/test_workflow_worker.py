@@ -30,6 +30,15 @@ class FakeWorkflowRepository:
         self.failed.append((action_id, worker_id, error_code, error_message, retry))
         return {}
 
+    def get_google_credentials(self, owner_id: str, provider: str) -> dict[str, Any]:
+        return {
+            "credentials": {
+                "access_token": "test-access-token",
+                "refresh_token": "test-refresh-token",
+                "expires_at": 4102444800,
+            }
+        }
+
     def rollback_prepared_follow_up_draft(
         self,
         owner_id: str,
@@ -196,3 +205,107 @@ def test_worker_rejects_incomplete_draft_compensation_without_side_effect() -> N
     assert repository.rolled_back == []
     assert repository.failed[0][2] == "WORKFLOW_ACTION_FAILED"
     assert repository.failed[0][4] is False
+
+
+
+def test_worker_executes_approved_gmail_action(monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    import app.jobs.workflow_worker as worker_module
+
+    repository = FakeWorkflowRepository(
+        {
+            "action": {
+                "id": "gmail-action-1",
+                "owner_id": "owner-1",
+                "destination": "email",
+                "action_type": "send_email",
+                "payload": {
+                    "to": "person@example.com",
+                    "subject": "Meeting follow-up",
+                    "body": "Thanks for the discussion.",
+                },
+            }
+        }
+    )
+    monkeypatch.setattr(
+        worker_module,
+        "get_settings",
+        lambda: SimpleNamespace(
+            google_oauth_client_id="client-id",
+            google_oauth_client_secret="client-secret",
+        ),
+    )
+    monkeypatch.setattr(
+        worker_module,
+        "ensure_fresh_access_token",
+        lambda client, credentials, client_id, client_secret: credentials,
+    )
+    monkeypatch.setattr(
+        worker_module,
+        "send_gmail_message",
+        lambda client, access_token, **kwargs: {
+            "provider": "gmail",
+            "message_id": "message-1",
+            "sent": True,
+        },
+    )
+
+    worker = WorkflowWorker(repository, "test-worker")
+    assert worker.process_action() is True
+    assert repository.completed[0][0] == "gmail-action-1"
+    assert repository.completed[0][2]["message_id"] == "message-1"
+    assert repository.completed[0][2]["external_side_effect"] is True
+    assert repository.failed == []
+
+
+def test_worker_executes_approved_google_calendar_action(monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    import app.jobs.workflow_worker as worker_module
+
+    repository = FakeWorkflowRepository(
+        {
+            "action": {
+                "id": "calendar-action-1",
+                "owner_id": "owner-1",
+                "destination": "calendar",
+                "action_type": "create_calendar_event",
+                "payload": {
+                    "summary": "Project review",
+                    "start": "2026-12-08T10:00:00+05:30",
+                    "end": "2026-12-08T10:30:00+05:30",
+                    "timezone": "Asia/Kolkata",
+                },
+            }
+        }
+    )
+    monkeypatch.setattr(
+        worker_module,
+        "get_settings",
+        lambda: SimpleNamespace(
+            google_oauth_client_id="client-id",
+            google_oauth_client_secret="client-secret",
+        ),
+    )
+    monkeypatch.setattr(
+        worker_module,
+        "ensure_fresh_access_token",
+        lambda client, credentials, client_id, client_secret: credentials,
+    )
+    monkeypatch.setattr(
+        worker_module,
+        "create_google_calendar_event",
+        lambda client, access_token, **kwargs: {
+            "provider": "google_calendar",
+            "event_id": "event-1",
+            "created": True,
+        },
+    )
+
+    worker = WorkflowWorker(repository, "test-worker")
+    assert worker.process_action() is True
+    assert repository.completed[0][0] == "calendar-action-1"
+    assert repository.completed[0][2]["event_id"] == "event-1"
+    assert repository.completed[0][2]["external_side_effect"] is True
+    assert repository.failed == []
