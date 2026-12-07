@@ -98,6 +98,13 @@ def test_worker_executes_only_the_approved_internal_prepared_draft_compensation(
             }
         }
     )
+    repository.originals[("owner-1", "original-1")] = {
+        "id": "original-1",
+        "action_type": "prepare_follow_up_draft",
+        "destination": "internal",
+        "status": "succeeded",
+        "compensation_action_id": "compensation-1",
+    }
     worker = WorkflowWorker(repository, "test-worker")
     assert worker.process_action() is True
     assert repository.rolled_back == [
@@ -114,6 +121,7 @@ def test_external_compensation_without_adapter_requires_manual_reconciliation() 
         "action_type": "create_calendar_event",
         "destination": "calendar",
         "status": "succeeded",
+        "compensation_action_id": "compensation-3",
     }
     worker = WorkflowWorker(repository, "test-worker")
     assert worker.process_action() is True
@@ -131,6 +139,7 @@ def test_external_compensation_adapter_can_confirm_a_reversal() -> None:
         "action_type": "create_calendar_event",
         "destination": "calendar",
         "status": "succeeded",
+        "compensation_action_id": "compensation-3",
     }
     adapter_calls: list[str] = []
 
@@ -157,6 +166,7 @@ def test_ambiguous_external_compensation_is_never_automatically_replayed() -> No
         "action_type": "create_calendar_event",
         "destination": "calendar",
         "status": "succeeded",
+        "compensation_action_id": "compensation-3",
     }
 
     def ambiguous_provider_result(original: dict, compensation: dict) -> dict:
@@ -181,6 +191,7 @@ def test_worker_rejects_mismatched_compensation_type_without_side_effect() -> No
         "action_type": "send_email",
         "destination": "email",
         "status": "succeeded",
+        "compensation_action_id": "compensation-3",
     }
     worker = WorkflowWorker(repository, "test-worker")
     assert worker.process_action() is True
