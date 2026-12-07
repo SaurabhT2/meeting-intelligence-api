@@ -288,7 +288,11 @@ class WorkflowRepository:
         )
 
     def create_oauth_state(
-        self, owner_id: str, provider: str, state_hash: str, code_verifier: str,
+        self,
+        owner_id: str,
+        provider: str,
+        state_hash: str,
+        code_verifier: str,
         expires_at: str,
     ) -> None:
         self._request(
@@ -321,9 +325,15 @@ class WorkflowRepository:
         return rows[0] if rows else None
 
     def store_google_credentials(
-        self, owner_id: str, provider: str, external_account_id: str,
-        scopes: list[str], metadata: dict[str, Any], access_token: str,
-        refresh_token: str, expires_at: int,
+        self,
+        owner_id: str,
+        provider: str,
+        external_account_id: str,
+        scopes: list[str],
+        metadata: dict[str, Any],
+        access_token: str,
+        refresh_token: str,
+        expires_at: int,
     ) -> dict[str, Any]:
         result = self._request(
             "POST",
@@ -342,8 +352,14 @@ class WorkflowRepository:
         return self._rpc_row(result)
 
     def store_google_workspace_credentials(
-        self, owner_id: str, external_account_id: str, metadata: dict[str, Any],
-        access_token: str, refresh_token: str, expires_at: int, scopes: list[str],
+        self,
+        owner_id: str,
+        external_account_id: str,
+        metadata: dict[str, Any],
+        access_token: str,
+        refresh_token: str,
+        expires_at: int,
+        scopes: list[str],
     ) -> dict[str, Any]:
         result = self._request(
             "POST",
