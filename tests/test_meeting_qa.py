@@ -457,8 +457,6 @@ def test_per_meeting_qa_never_retrieves_a_foreign_owners_meeting():
     assert error.value.status_code == 404
     assert service.evidence is None
 
-
-
 def test_structured_unanswered_questions_and_contradictions_require_valid_evidence_ids():
     evidence = [
         {
