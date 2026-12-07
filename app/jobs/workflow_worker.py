@@ -109,7 +109,9 @@ class WorkflowWorker:
                 if not all(isinstance(value, str) and value.strip() for value in (
                     owner_id, original_action_id, reason
                 )):
-                    raise ValueError("Draft rollback is missing its owner, original action, or reason.")
+                    raise ValueError(
+                        "Draft rollback is missing its owner, original action, or reason."
+                    )
                 result = self.repository.rollback_prepared_follow_up_draft(
                     owner_id,
                     original_action_id,
