@@ -254,7 +254,7 @@ def test_qa_prompt_version_is_returned_with_verified_response():
         "When does the pilot start?", evidence
     )
     assert result["prompt_version"] == PROMPT_VERSION
-    assert result["prompt_version"] == "phase3-grounded-qa-v2"
+    assert result["prompt_version"] == "phase3-grounded-qa-v3"
 
 
 def test_qa_prompt_rejects_unknown_or_mismatched_citations_and_abstains():
