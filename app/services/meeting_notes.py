@@ -209,6 +209,8 @@ class MeetingNotesService:
         model_override: str | None = None,
         template: dict[str, object] | None = None,
         human_notes: list[dict[str, object]] | None = None,
+        tone: str = "professional",
+        output_language: str = "auto",
     ) -> tuple[MeetingNotes, str]:
         if not transcript.strip():
             raise ValueError("A non-empty transcript is required.")
@@ -240,6 +242,42 @@ class MeetingNotesService:
                 "(array of text,start_seconds objects), participants (array of strings). "
                 "Use [] for every empty collection, never null."
             )
+
+        tone_instructions = {
+            "professional": ("Use a clear, neutral, professional business tone."),
+            "concise": (
+                "Use concise, high-signal wording. Remove repetition without dropping evidence."
+            ),
+            "warm": (
+                "Use a warm, approachable tone while remaining accurate and business-appropriate."
+            ),
+            "executive": (
+                "Use an executive tone focused on outcomes, decisions, risks and "
+                "accountable actions."
+            ),
+        }
+        language_names = {
+            "en": "English",
+            "hi": "Hindi",
+            "zh": "Chinese",
+            "ja": "Japanese",
+            "ko": "Korean",
+        }
+        language_instruction = (
+            "Write all natural-language fields in the same language as the transcript."
+            if output_language == "auto"
+            else (
+                f"Write all natural-language fields in "
+                f"{language_names.get(output_language, 'English')}. "
+                "Preserve proper nouns, product names, acronyms and quoted source text."
+            )
+        )
+        system_prompt += (
+            "\n\nOutput preferences: "
+            + tone_instructions.get(tone, tone_instructions["professional"])
+            + " "
+            + language_instruction
+        )
         payload = {
             "model": selected_model,
             "temperature": 0.1,
@@ -279,6 +317,8 @@ class MeetingNotesService:
         model_override: str | None = None,
         template: dict[str, object] | None = None,
         human_notes: list[dict[str, object]] | None = None,
+        tone: str = "professional",
+        output_language: str = "auto",
         chunk_chars: int = 16000,
         max_chunks: int = 40,
     ) -> tuple[MeetingNotes, str]:
@@ -302,6 +342,8 @@ class MeetingNotesService:
                 model_override=selected_model,
                 template=template,
                 human_notes=human_notes,
+                tone=tone,
+                output_language=output_language,
             )
             partials.append(partial)
 

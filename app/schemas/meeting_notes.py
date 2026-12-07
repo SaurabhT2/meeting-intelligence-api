@@ -1,4 +1,5 @@
 from datetime import date
+from typing import Literal
 from uuid import UUID
 
 from pydantic import Field
@@ -45,12 +46,16 @@ class MeetingNotes(APIModel):
     open_questions: list[EvidencePoint] = Field(default_factory=list)
     participants: list[str] = Field(default_factory=list)
     sections: list[MeetingNotesSection] = Field(default_factory=list)
+    generation_tone: Literal["professional", "concise", "warm", "executive"] = "professional"
+    generation_language: Literal["auto", "en", "hi", "zh", "ja", "ko"] = "auto"
 
 
 class MeetingNotesRequest(APIModel):
     model: str | None = Field(default=None, min_length=1, max_length=120)
     template_id: UUID | None = None
     regenerate: bool = False
+    tone: Literal["professional", "concise", "warm", "executive"] = "professional"
+    output_language: Literal["auto", "en", "hi", "zh", "ja", "ko"] = "auto"
 
 
 class MeetingNotesJobResponse(APIModel):
@@ -61,6 +66,8 @@ class MeetingNotesJobResponse(APIModel):
     generated_by: str | None = None
     error_code: str | None = None
     template_id: str | None = None
+    tone: Literal["professional", "concise", "warm", "executive"] = "professional"
+    output_language: Literal["auto", "en", "hi", "zh", "ja", "ko"] = "auto"
 
 
 class MeetingNotesResponse(APIModel):

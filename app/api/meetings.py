@@ -1,3 +1,4 @@
+from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -137,13 +138,20 @@ def generate_meeting_notes(
             meeting_id_value,
             template_id,
         )
-        if saved is not None:
+        saved_notes = (saved or {}).get("notes") or {}
+        saved_matches_preferences = (
+            saved_notes.get("generation_tone", "professional") == payload.tone
+            and saved_notes.get("generation_language", "auto") == payload.output_language
+        )
+        if saved is not None and saved_matches_preferences:
             return MeetingNotesJobResponse(
                 meeting_id=meeting_id_value,
                 status="succeeded",
                 artifact_id=saved["artifact_id"],
                 generated_by=saved["generated_by"],
                 template_id=template_id,
+                tone=payload.tone,
+                output_language=payload.output_language,
             )
 
     job = notes_queue.enqueue(
@@ -151,6 +159,8 @@ def generate_meeting_notes(
         meeting_id=meeting_id_value,
         requested_model=payload.model,
         template_id=template_id,
+        tone=payload.tone,
+        output_language=payload.output_language,
     )
     return MeetingNotesJobResponse(
         meeting_id=meeting_id_value,
@@ -160,6 +170,8 @@ def generate_meeting_notes(
         generated_by=job.get("generated_by"),
         error_code=job.get("error_code"),
         template_id=template_id,
+        tone=payload.tone,
+        output_language=payload.output_language,
     )
 
 
@@ -186,6 +198,8 @@ def get_meeting_notes_job(
         generated_by=result.get("generated_by"),
         error_code=result.get("error_code"),
         template_id=result.get("template_id"),
+        tone=result.get("tone", "professional"),
+        output_language=result.get("output_language", "auto"),
     )
 
 
@@ -193,6 +207,8 @@ def get_meeting_notes_job(
 def get_meeting_notes(
     meeting_id: UUID,
     template_id: UUID = DEFAULT_NOTES_TEMPLATE_UUID,
+    tone: Literal["professional", "concise", "warm", "executive"] = "professional",
+    output_language: Literal["auto", "en", "hi", "zh", "ja", "ko"] = "auto",
     account: AuthenticatedAccount = account_dependency,
     repository: JobRepository | None = repository_dependency,
 ) -> MeetingNotesResponse:
@@ -205,6 +221,12 @@ def get_meeting_notes(
         str(template_id),
     )
     if result is None:
+        raise HTTPException(status_code=404, detail={"code": "MEETING_NOTES_NOT_FOUND"})
+    notes_payload = result.get("notes") or {}
+    if (
+        notes_payload.get("generation_tone", "professional") != tone
+        or notes_payload.get("generation_language", "auto") != output_language
+    ):
         raise HTTPException(status_code=404, detail={"code": "MEETING_NOTES_NOT_FOUND"})
     return MeetingNotesResponse(
         meeting_id=str(meeting_id),
@@ -246,14 +268,24 @@ def get_all_meeting_notes(
 def get_latest_meeting_notes_status(
     meeting_id: UUID,
     template_id: UUID = DEFAULT_NOTES_TEMPLATE_UUID,
+    tone: Literal["professional", "concise", "warm", "executive"] = "professional",
+    output_language: Literal["auto", "en", "hi", "zh", "ja", "ko"] = "auto",
     account: AuthenticatedAccount = account_dependency,
     notes_queue: MeetingNotesJobRepository | None = notes_queue_dependency,
 ) -> MeetingNotesJobResponse:
     if notes_queue is None:
         raise HTTPException(status_code=503, detail={"code": "DURABLE_NOTES_QUEUE_REQUIRED"})
-    result = notes_queue.get_latest(account.user_id, str(meeting_id), str(template_id))
+    result = notes_queue.get_latest(
+        account.user_id, str(meeting_id), str(template_id), tone, output_language
+    )
     if result is None:
-        return MeetingNotesJobResponse(meeting_id=str(meeting_id), status="not_started")
+        return MeetingNotesJobResponse(
+            meeting_id=str(meeting_id),
+            status="not_started",
+            template_id=str(template_id),
+            tone=tone,
+            output_language=output_language,
+        )
     return MeetingNotesJobResponse(
         meeting_id=str(meeting_id),
         job_id=result["id"],
@@ -262,6 +294,8 @@ def get_latest_meeting_notes_status(
         generated_by=result.get("generated_by"),
         error_code=result.get("error_code"),
         template_id=result.get("template_id"),
+        tone=result.get("tone", tone),
+        output_language=result.get("output_language", output_language),
     )
 
 

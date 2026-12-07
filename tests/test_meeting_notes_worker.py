@@ -51,7 +51,11 @@ class FakeMeetingRepository:
 
 
 class FakeNotesService:
+    def __init__(self):
+        self.kwargs: dict[str, Any] = {}
+
     def generate_chunked(self, **kwargs: Any):
+        self.kwargs = kwargs
         assert "launch the pilot" in kwargs["transcript"].lower()
         return (
             MeetingNotes(
@@ -70,6 +74,8 @@ def _claimed():
         requested_model=None,
         attempt_count=1,
         max_attempts=3,
+        tone="warm",
+        output_language="hi",
     )
 
 
@@ -88,10 +94,11 @@ def test_notes_worker_persists_structured_notes(monkeypatch):
         ),
     )
     queue = FakeQueue(_claimed())
+    service = FakeNotesService()
     worker = MeetingNotesWorker(
         queue,
         FakeMeetingRepository(),
-        FakeNotesService(),
+        service,
         worker_id="worker-1",
     )
 
@@ -99,6 +106,10 @@ def test_notes_worker_persists_structured_notes(monkeypatch):
     assert len(queue.completed) == 1
     assert queue.completed[0][0:2] == ("notes-job-1", "worker-1")
     assert queue.completed[0][2]["title"] == "Pilot planning"
+    assert queue.completed[0][2]["generation_tone"] == "warm"
+    assert queue.completed[0][2]["generation_language"] == "hi"
+    assert service.kwargs["tone"] == "warm"
+    assert service.kwargs["output_language"] == "hi"
     assert queue.completed[0][3] == "qwen2.5:7b"
     assert queue.failed == []
 

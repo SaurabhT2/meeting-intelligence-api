@@ -81,6 +81,8 @@ class MeetingNotesWorker:
                 model_override=claimed.requested_model,
                 template=template,
                 human_notes=human_notes,
+                tone=claimed.tone,
+                output_language=claimed.output_language,
                 chunk_chars=settings.meeting_notes_chunk_chars,
                 max_chunks=settings.meeting_notes_max_chunks,
             )
@@ -121,6 +123,12 @@ class MeetingNotesWorker:
             return True
 
         notes, model_name = result
+        notes = notes.model_copy(
+            update={
+                "generation_tone": claimed.tone,
+                "generation_language": claimed.output_language,
+            }
+        )
         try:
             completed = self.queue.complete(
                 claimed.job_id,
