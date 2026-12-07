@@ -170,6 +170,7 @@ def main() -> None:
     parser.add_argument("--output", type=Path, default=Path("multilingual-asr-results.json"))
     args = parser.parse_args()
     result = evaluate_manifest(args.manifest, args.model_size, args.device, args.compute_type)
+    args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
     summary = {key: value for key, value in result.items() if key != "per_sample"}
     print(json.dumps(summary, ensure_ascii=False, indent=2))
