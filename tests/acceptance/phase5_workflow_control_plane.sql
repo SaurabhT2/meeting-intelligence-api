@@ -25,6 +25,18 @@ declare
     v_compensation_approval jsonb;
     v_rollback jsonb;
     v_compensation_action_id uuid;
+    v_external_original jsonb;
+    v_external_compensation jsonb;
+    v_external_original_id uuid;
+    v_external_compensation_id uuid;
+    v_calendar_original jsonb;
+    v_calendar_compensation jsonb;
+    v_calendar_original_id uuid;
+    v_calendar_compensation_id uuid;
+    v_lease_original jsonb;
+    v_lease_compensation jsonb;
+    v_lease_original_id uuid;
+    v_lease_compensation_id uuid;
     v_action_id uuid;
     v_approval_id uuid;
     v_request_hash text;
@@ -41,6 +53,7 @@ declare
     v_email_action_id uuid;
     v_calendar_action_id uuid;
     v_ambiguous_action_id uuid;
+
 begin
     if v_owner = v_other
        or not exists (select 1 from auth.users where id = v_owner)
@@ -202,6 +215,180 @@ begin
         v_compensation_action_id,'at-p5-rollback-worker',
         jsonb_build_object('status','rolled_back','original_action_id',v_action_id)
     );
+    -- External actions are only rolled back after a provider adapter confirms the inverse.
+    v_external_original := public.create_workflow_action(
+        v_owner,'email_delivery','user','send_email','email',
+        jsonb_build_object('to','synthetic@example.invalid','subject','Acceptance fixture'),
+        v_evidence,null,null,null,'at-p5-external-email-0001',repeat('8',64)
+    );
+    v_external_original_id := (v_external_original->'action'->>'id')::uuid;
+    update public.workflow_actions
+       set status='succeeded',result=jsonb_build_object('provider_message_id','synthetic-message-1')
+     where id=v_external_original_id and owner_id=v_owner;
+    update public.workflow_runs
+       set status='succeeded',completed_at=now()
+     where id=(v_external_original->'run'->>'id')::uuid and owner_id=v_owner;
+
+    v_external_compensation := public.propose_workflow_compensation(
+        v_owner,v_external_original_id,'compensate_send_email','email',
+        jsonb_build_object(
+            'compensates_action_id',v_external_original_id,
+            'reason','AT-P5: sent email cannot be recalled'
+        ),v_evidence,'at-p5-external-email-comp-0001',repeat('1',64)
+    );
+    v_external_compensation_id :=
+        (v_external_compensation->'compensation'->'action'->>'id')::uuid;
+    perform public.decide_workflow_approval(
+        v_owner,
+        (v_external_compensation->'compensation'->'approval'->>'id')::uuid,
+        'approved','AT-P5 manual recovery approved'
+    );
+    v_claim := public.claim_workflow_action('at-p5-external-comp-worker');
+    if v_claim is null
+       or (v_claim->'action'->>'id')::uuid <> v_external_compensation_id then
+        raise exception 'AT-P5-016: approved external compensation was not claimable';
+    end if;
+    v_rollback := public.complete_workflow_compensation(
+        v_owner,v_external_original_id,v_external_compensation_id,
+        'at-p5-external-comp-worker','AT-P5: sent email cannot be recalled',
+        'manual_required',jsonb_build_object('adapter_configured',false)
+    );
+    if v_rollback->>'status' <> 'manual_reconciliation_required'
+       or coalesce((v_rollback->>'original_action_preserved')::boolean,false) is not true
+       or not exists (
+           select 1 from public.workflow_actions
+            where id=v_external_original_id and status='succeeded'
+              and result->'compensation'->>'status'='manual_reconciliation_required'
+       ) then
+        raise exception 'AT-P5-016: irreversible external action was falsely marked rolled back';
+    end if;
+    if not exists (
+        select 1 from public.workflow_audit_events
+         where action_id=v_external_original_id
+           and event_type='action.compensation_manual_required'
+    ) then
+        raise exception 'AT-P5-016: manual reconciliation audit event is missing';
+    end if;
+    perform public.fail_workflow_action(
+        v_external_compensation_id,'at-p5-external-comp-worker',
+        'COMPENSATION_MANUAL_REQUIRED',
+        'Provider action is irreversible; manual recovery required',false
+    );
+
+    -- A later approved compensation may be proposed after the prior attempt is explicitly manual.
+    v_external_compensation := public.propose_workflow_compensation(
+        v_owner,v_external_original_id,'compensate_send_email','email',
+        jsonb_build_object(
+            'compensates_action_id',v_external_original_id,
+            'reason','AT-P5: follow-up recovery review'
+        ),v_evidence,'at-p5-external-email-comp-0002',repeat('2',64)
+    );
+    if v_external_compensation->>'status' <> 'pending_approval'
+       or (v_external_compensation->'compensation'->'action'->>'id')::uuid
+          = v_external_compensation_id then
+        raise exception 'AT-P5-017: manual recovery did not permit a separately approved compensation retry';
+    end if;
+
+    -- Provider-confirmed inverses may transition the original action to rolled_back.
+    v_calendar_original := public.create_workflow_action(
+        v_owner,'calendar_event_creation','user','create_calendar_event','calendar',
+        jsonb_build_object('title','Synthetic acceptance event'),
+        v_evidence,null,null,null,'at-p5-calendar-original-0001',repeat('3',64)
+    );
+    v_calendar_original_id := (v_calendar_original->'action'->>'id')::uuid;
+    update public.workflow_actions
+       set status='succeeded',result=jsonb_build_object('provider_event_id','synthetic-event-1')
+     where id=v_calendar_original_id and owner_id=v_owner;
+    update public.workflow_runs
+       set status='succeeded',completed_at=now()
+     where id=(v_calendar_original->'run'->>'id')::uuid and owner_id=v_owner;
+    v_calendar_compensation := public.propose_workflow_compensation(
+        v_owner,v_calendar_original_id,'compensate_create_calendar_event','calendar',
+        jsonb_build_object(
+            'compensates_action_id',v_calendar_original_id,
+            'reason','AT-P5: synthetic calendar event should be removed'
+        ),v_evidence,'at-p5-calendar-comp-0001',repeat('4',64)
+    );
+    v_calendar_compensation_id :=
+        (v_calendar_compensation->'compensation'->'action'->>'id')::uuid;
+    perform public.decide_workflow_approval(
+        v_owner,
+        (v_calendar_compensation->'compensation'->'approval'->>'id')::uuid,
+        'approved','AT-P5 confirmed inverse approved'
+    );
+    v_claim := public.claim_workflow_action('at-p5-calendar-comp-worker');
+    if v_claim is null
+       or (v_claim->'action'->>'id')::uuid <> v_calendar_compensation_id then
+        raise exception 'AT-P5-018: provider compensation was not claimable';
+    end if;
+    v_rollback := public.complete_workflow_compensation(
+        v_owner,v_calendar_original_id,v_calendar_compensation_id,
+        'at-p5-calendar-comp-worker','AT-P5: remove synthetic calendar event',
+        'reversed',jsonb_build_object('provider_operation_id','synthetic-delete-1')
+    );
+    if v_rollback->>'status' <> 'rolled_back'
+       or not exists (
+           select 1 from public.workflow_actions
+            where id=v_calendar_original_id and status='rolled_back'
+              and result->'compensation'->'result'->>'provider_operation_id'='synthetic-delete-1'
+       ) then
+        raise exception 'AT-P5-018: provider-confirmed inverse did not roll back the original action';
+    end if;
+    perform public.complete_workflow_action(
+        v_calendar_compensation_id,'at-p5-calendar-comp-worker',
+        jsonb_build_object('status','rolled_back','original_action_id',v_calendar_original_id)
+    );
+
+    -- Expired external compensation leases are terminal manual-recovery events, not retries.
+    v_lease_original := public.create_workflow_action(
+        v_owner,'webhook_side_effect','user','register_external_webhook','webhook',
+        jsonb_build_object('target','https://hooks.example.invalid'),
+        v_evidence,null,null,null,'at-p5-lease-original-0001',repeat('5',64)
+    );
+    v_lease_original_id := (v_lease_original->'action'->>'id')::uuid;
+    update public.workflow_actions
+       set status='succeeded',result=jsonb_build_object('provider_reference','synthetic-hook-1')
+     where id=v_lease_original_id and owner_id=v_owner;
+    update public.workflow_runs
+       set status='succeeded',completed_at=now()
+     where id=(v_lease_original->'run'->>'id')::uuid and owner_id=v_owner;
+    v_lease_compensation := public.propose_workflow_compensation(
+        v_owner,v_lease_original_id,'compensate_register_external_webhook','webhook',
+        jsonb_build_object(
+            'compensates_action_id',v_lease_original_id,
+            'reason','AT-P5: unregister synthetic webhook'
+        ),v_evidence,'at-p5-lease-comp-0001',repeat('6',64)
+    );
+    v_lease_compensation_id :=
+        (v_lease_compensation->'compensation'->'action'->>'id')::uuid;
+    perform public.decide_workflow_approval(
+        v_owner,
+        (v_lease_compensation->'compensation'->'approval'->>'id')::uuid,
+        'approved','AT-P5 external lease expiry approved'
+    );
+    v_claim := public.claim_workflow_action('at-p5-lease-worker');
+    if v_claim is null
+       or (v_claim->'action'->>'id')::uuid <> v_lease_compensation_id then
+        raise exception 'AT-P5-019: external compensation was not claimable';
+    end if;
+    update public.workflow_actions
+       set lease_until=now()-interval '1 minute'
+     where id=v_lease_compensation_id and owner_id=v_owner;
+    v_reclaim := public.claim_workflow_action('at-p5-lease-recovery-worker');
+    if v_reclaim is not null then
+        raise exception 'AT-P5-019: expired external compensation lease was automatically replayed';
+    end if;
+    if not exists (
+        select 1 from public.workflow_actions
+         where id=v_lease_compensation_id and status='failed'
+           and failure_code='COMPENSATION_OUTCOME_UNKNOWN'
+    ) or not exists (
+        select 1 from public.workflow_actions
+         where id=v_lease_original_id and status='succeeded'
+           and result->'compensation'->>'status'='manual_reconciliation_required'
+    ) then
+        raise exception 'AT-P5-019: expired external compensation did not preserve original and require manual recovery';
+    end if;
 
     -- External providers are claimable only for the two allowlisted approved action types.
     v_external := public.create_workflow_action(
@@ -290,6 +477,8 @@ begin
     ) then
         raise exception 'AT-P5-017: ambiguous external action lacks a terminal audit record';
     end if;
+
+    v_action_id := v_external_original_id;
     perform set_config('app.test_workflow_action_id',v_action_id::text,true);
 
     v_rejected := public.create_workflow_action(
