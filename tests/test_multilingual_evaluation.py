@@ -71,3 +71,57 @@ def test_read_manifest_rejects_empty_reference_text(tmp_path: Path):
 
     with pytest.raises(ValueError, match="reference_text"):
         read_manifest(manifest)
+
+
+def test_manifest_covers_english_hindi_marathi_and_hinglish(tmp_path: Path):
+    samples = [
+        ("english", "en", "hello team"),
+        ("hindi", "hi", "नमस्ते टीम"),
+        ("marathi", "mr", "नमस्कार मंडळी"),
+        ("hinglish", "en|hi", "kal meeting hai"),
+    ]
+    rows = ["sample_id,audio_path,expected_language,reference_text"]
+    for sample_id, languages, reference in samples:
+        audio = tmp_path / f"{sample_id}.wav"
+        audio.write_bytes(b"manifest-validation-placeholder")
+        rows.append(f"{sample_id},{audio.name},{languages},{reference}")
+    manifest = tmp_path / "manifest.csv"
+    manifest.write_text("\n".join(rows) + "\n", encoding="utf-8")
+
+    result = read_manifest(manifest)
+
+    assert [row["sample_id"] for row in result] == [
+        "english", "hindi", "marathi", "hinglish"
+    ]
+    assert [row["expected_languages"] for row in result] == [
+        "en", "hi", "mr", "en|hi"
+    ]
+
+
+def test_read_manifest_rejects_duplicate_sample_ids(tmp_path: Path):
+    audio = tmp_path / "sample.wav"
+    audio.write_bytes(b"manifest-validation-placeholder")
+    manifest = tmp_path / "manifest.csv"
+    manifest.write_text(
+        "sample_id,audio_path,expected_language,reference_text\n"
+        "duplicate,sample.wav,en,hello\n"
+        "duplicate,sample.wav,hi,नमस्ते\n",
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ValueError, match="duplicate sample_id"):
+        read_manifest(manifest)
+
+
+def test_read_manifest_rejects_missing_expected_language(tmp_path: Path):
+    audio = tmp_path / "sample.wav"
+    audio.write_bytes(b"manifest-validation-placeholder")
+    manifest = tmp_path / "manifest.csv"
+    manifest.write_text(
+        "sample_id,audio_path,expected_language,reference_text\n"
+        "english,sample.wav,,hello\n",
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ValueError, match="expected_language is required"):
+        read_manifest(manifest)
