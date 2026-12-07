@@ -33,6 +33,10 @@ declare
     v_calendar_compensation jsonb;
     v_calendar_original_id uuid;
     v_calendar_compensation_id uuid;
+    v_lease_original jsonb;
+    v_lease_compensation jsonb;
+    v_lease_original_id uuid;
+    v_lease_compensation_id uuid;
     v_action_id uuid;
     v_approval_id uuid;
     v_request_hash text;
@@ -328,6 +332,57 @@ begin
         v_calendar_compensation_id,'at-p5-calendar-comp-worker',
         jsonb_build_object('status','rolled_back','original_action_id',v_calendar_original_id)
     );
+
+    -- Expired external compensation leases are terminal manual-recovery events, not retries.
+    v_lease_original := public.create_workflow_action(
+        v_owner,'webhook_side_effect','user','register_external_webhook','webhook',
+        jsonb_build_object('target','https://hooks.example.invalid'),
+        v_evidence,null,null,null,'at-p5-lease-original-0001',repeat('5',64)
+    );
+    v_lease_original_id := (v_lease_original->'action'->>'id')::uuid;
+    update public.workflow_actions
+       set status='succeeded',result=jsonb_build_object('provider_reference','synthetic-hook-1')
+     where id=v_lease_original_id and owner_id=v_owner;
+    update public.workflow_runs
+       set status='succeeded',completed_at=now()
+     where id=(v_lease_original->'run'->>'id')::uuid and owner_id=v_owner;
+    v_lease_compensation := public.propose_workflow_compensation(
+        v_owner,v_lease_original_id,'compensate_register_external_webhook','webhook',
+        jsonb_build_object(
+            'compensates_action_id',v_lease_original_id,
+            'reason','AT-P5: unregister synthetic webhook'
+        ),v_evidence,'at-p5-lease-comp-0001',repeat('6',64)
+    );
+    v_lease_compensation_id :=
+        (v_lease_compensation->'compensation'->'action'->>'id')::uuid;
+    perform public.decide_workflow_approval(
+        v_owner,
+        (v_lease_compensation->'compensation'->'approval'->>'id')::uuid,
+        'approved','AT-P5 external lease expiry approved'
+    );
+    v_claim := public.claim_workflow_action('at-p5-lease-worker');
+    if v_claim is null
+       or (v_claim->'action'->>'id')::uuid <> v_lease_compensation_id then
+        raise exception 'AT-P5-019: external compensation was not claimable';
+    end if;
+    update public.workflow_actions
+       set lease_until=now()-interval '1 minute'
+     where id=v_lease_compensation_id and owner_id=v_owner;
+    v_reclaim := public.claim_workflow_action('at-p5-lease-recovery-worker');
+    if v_reclaim is not null then
+        raise exception 'AT-P5-019: expired external compensation lease was automatically replayed';
+    end if;
+    if not exists (
+        select 1 from public.workflow_actions
+         where id=v_lease_compensation_id and status='failed'
+           and failure_code='COMPENSATION_OUTCOME_UNKNOWN'
+    ) or not exists (
+        select 1 from public.workflow_actions
+         where id=v_lease_original_id and status='succeeded'
+           and result->'compensation'->>'status'='manual_reconciliation_required'
+    ) then
+        raise exception 'AT-P5-019: expired external compensation did not preserve original and require manual recovery';
+    end if;
 
     v_action_id := v_external_original_id;
     perform set_config('app.test_workflow_action_id',v_action_id::text,true);
