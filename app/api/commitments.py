@@ -78,7 +78,7 @@ def list_commitments(
 
 @router.get("/carry-forward-suggestions", response_model=list[CommitmentResponse])
 def list_carry_forward_suggestions(
-    meeting_id: UUID = Query(...),
+    meeting_id: UUID,
     limit: int = Query(default=50, ge=1, le=100),
     account: AuthenticatedAccount = account_dependency,
     repository: CommitmentRepository | None = repository_dependency,
