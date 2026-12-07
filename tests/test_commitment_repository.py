@@ -162,23 +162,23 @@ def test_carry_forward_suggestions_are_read_only_owner_scoped_and_exclude_target
             return httpx.Response(200, json=[{"id": "target-meeting"}], request=request)
         return httpx.Response(
             200,
-            json=[{
-                "id": "commitment-1",
-                "owner_id": "owner-a",
-                "meeting_id": "source-meeting",
-                "text": "Prepare the launch plan",
-                "status": "open",
-                "review_state": "confirmed",
-                "carried_to": None,
-            }],
+            json=[
+                {
+                    "id": "commitment-1",
+                    "owner_id": "owner-a",
+                    "meeting_id": "source-meeting",
+                    "text": "Prepare the launch plan",
+                    "status": "open",
+                    "review_state": "confirmed",
+                    "carried_to": None,
+                }
+            ],
             request=request,
         )
 
     repository = _repository(responder)
     try:
-        rows = repository.list_carry_forward_suggestions(
-            "owner-a", "target-meeting", limit=12
-        )
+        rows = repository.list_carry_forward_suggestions("owner-a", "target-meeting", limit=12)
     finally:
         repository._client.close()
 
@@ -206,9 +206,7 @@ def test_carry_forward_suggestions_return_none_for_unowned_target_meeting():
 
     repository = _repository(responder)
     try:
-        rows = repository.list_carry_forward_suggestions(
-            "owner-a", "other-owner-meeting"
-        )
+        rows = repository.list_carry_forward_suggestions("owner-a", "other-owner-meeting")
     finally:
         repository._client.close()
 
