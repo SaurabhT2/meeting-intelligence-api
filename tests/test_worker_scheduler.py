@@ -12,47 +12,43 @@ class FakeWorker:
         return self.result
 
 
-def test_scheduler_uses_live_then_interactive_then_batch_priority() -> None:
+def test_api_scheduler_prioritizes_interactive_assistant_jobs_over_notes() -> None:
     calls = []
     scheduler = PriorityWorkerScheduler(
         [
-            FakeWorker("live", True, calls),
             FakeWorker("assistant", True, calls),
             FakeWorker("notes", True, calls),
-            FakeWorker("transcription", True, calls),
         ]
     )
 
     assert scheduler.run_once() is True
-    assert calls == ["live"]
+    assert calls == ["assistant"]
 
 
-def test_scheduler_falls_through_only_when_higher_priority_queue_is_empty() -> None:
+def test_api_scheduler_falls_through_to_notes_only_when_assistant_queue_is_empty() -> None:
     calls = []
     scheduler = PriorityWorkerScheduler(
         [
-            FakeWorker("live", False, calls),
             FakeWorker("assistant", False, calls),
             FakeWorker("notes", True, calls),
-            FakeWorker("transcription", True, calls),
         ]
     )
 
     assert scheduler.run_once() is True
-    assert calls == ["live", "assistant", "notes"]
+    assert calls == ["assistant", "notes"]
 
 
 def test_scheduler_returns_false_when_all_queues_are_empty() -> None:
     calls = []
     scheduler = PriorityWorkerScheduler(
         [
-            FakeWorker("live", False, calls),
-            FakeWorker("transcription", False, calls),
+            FakeWorker("assistant", False, calls),
+            FakeWorker("notes", False, calls),
         ]
     )
 
     assert scheduler.run_once() is False
-    assert calls == ["live", "transcription"]
+    assert calls == ["assistant", "notes"]
 
 
 def test_scheduler_ignores_disabled_workers() -> None:
