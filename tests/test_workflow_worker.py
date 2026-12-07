@@ -60,7 +60,13 @@ class FakeWorkflowRepository:
     ) -> dict[str, Any]:
         self.compensations.append(
             (
-                owner_id, original_action_id, compensation_action_id, worker_id, reason, outcome, result
+                owner_id,
+                original_action_id,
+                compensation_action_id,
+                worker_id,
+                reason,
+                outcome,
+                result,
             )
         )
         return {
