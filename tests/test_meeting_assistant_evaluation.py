@@ -26,7 +26,14 @@ def test_citation_provenance_requires_quote_from_the_cited_segment():
             {"segment_id": "S1", "quote": "cloud inference is enabled"},
         ],
     )
-    assert result == {"valid": 1, "total": 3, "precision": 0.3333}
+    assert result == {
+        "valid": 1,
+        "total": 3,
+        "precision": 0.3333,
+        "expected": None,
+        "matched_expected": None,
+        "recall": None,
+    }
 
 
 def test_evaluation_reports_category_citations_abstention_and_latency():
@@ -81,12 +88,26 @@ def test_citation_provenance_requires_token_boundaries():
             {"segment_id": "S1", "quote": "shipment is scheduled"},
         ],
     )
-    assert result == {"valid": 1, "total": 2, "precision": 0.5}
+    assert result == {
+        "valid": 1,
+        "total": 2,
+        "precision": 0.5,
+        "expected": None,
+        "matched_expected": None,
+        "recall": None,
+    }
 
 
 def test_empty_citations_are_not_reported_as_perfect_provenance():
     result = citation_metrics({"segments": []}, [])
-    assert result == {"valid": 0, "total": 0, "precision": None}
+    assert result == {
+        "valid": 0,
+        "total": 0,
+        "precision": None,
+        "expected": None,
+        "matched_expected": None,
+        "recall": None,
+    }
 
 
 def test_cli_can_fail_when_predictions_are_missing(tmp_path, monkeypatch):
@@ -136,3 +157,65 @@ def test_evaluation_reports_undefined_precision_when_no_citations_exist():
         "total": 0,
         "precision": None,
     }
+
+
+
+def test_citation_recall_matches_expected_segment_and_quote():
+    meeting = {"segments": [{"id": "S1", "text": "We will launch on Friday."}]}
+    result = citation_metrics(
+        meeting,
+        [{"segment_id": "S1", "quote": "launch on Friday"}],
+        [{"segment_id": "S1", "quote": "We will launch on Friday."}, {"segment_id": "S2", "quote": "No source"}],
+    )
+    assert result["precision"] == 1.0
+    assert result["expected"] == 2
+    assert result["matched_expected"] == 1
+    assert result["recall"] == 0.5
+
+
+def test_contradiction_evidence_pair_metrics_require_both_expected_segments():
+    from scripts.evaluate_meeting_assistant import evidence_pair_metrics
+
+    result = evidence_pair_metrics(
+        [{"text": "Conflicting dates", "evidence_segment_ids": ["S1", "S2"]}],
+        [
+            {"text": "Conflicting dates", "evidence_segment_ids": ["S2", "S1"]},
+            {"text": "Unsupported pair", "evidence_segment_ids": ["S3", "S4"]},
+        ],
+    )
+    assert result == {
+        "expected": 1,
+        "predicted": 2,
+        "matched": 1,
+        "precision": 0.5,
+        "recall": 1.0,
+        "f1": 0.6667,
+    }
+
+
+def test_evaluation_includes_contradiction_evidence_pair_scores():
+    result = evaluate(
+        {
+            "meetings": [
+                {
+                    "id": "M1",
+                    "segments": [],
+                    "expected": {
+                        "contradictions": [
+                            {"text": "Two dates conflict", "evidence_segment_ids": ["S1", "S2"]}
+                        ]
+                    },
+                }
+            ]
+        },
+        {
+            "meetings": {
+                "M1": {
+                    "contradictions": [
+                        {"text": "Dates conflict", "evidence_segment_ids": ["S1", "S2"]}
+                    ]
+                }
+            }
+        },
+    )
+    assert result["contradiction_evidence_pairs"]["f1"] == 1.0
