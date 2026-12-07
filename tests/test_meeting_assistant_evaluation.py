@@ -156,6 +156,9 @@ def test_evaluation_reports_undefined_precision_when_no_citations_exist():
         "valid": 0,
         "total": 0,
         "precision": None,
+        "expected": None,
+        "matched_expected": None,
+        "recall": None,
     }
 
 
