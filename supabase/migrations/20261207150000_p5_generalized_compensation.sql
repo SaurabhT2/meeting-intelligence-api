@@ -304,7 +304,7 @@ create or replace function public.propose_workflow_compensation(
 language plpgsql
 security definer
 set search_path=pg_catalog,public
-as $
+as $$
 declare
     v_original public.workflow_actions%rowtype;
     v_previous_compensation public.workflow_actions%rowtype;
@@ -381,7 +381,7 @@ begin
         'original_action_id',v_original.id,
         'compensation',v_created
     );
-end $;
+end $$;
 
 revoke all on function public.complete_workflow_compensation(uuid,uuid,uuid,text,text,text,jsonb)
     from public,anon,authenticated;
