@@ -35,3 +35,24 @@ def test_notification_payload_uses_job_references_not_meeting_content():
     assert "'source', new.source" in sql
     assert "new.question" not in sql
     assert "new.audio_object_path" not in sql
+
+
+
+def test_terminal_notification_acceptance_exercises_all_job_families():
+    acceptance = (
+        Path(__file__).parents[1]
+        / "tests"
+        / "acceptance"
+        / "p2_terminal_job_notifications.sql"
+    ).read_text(encoding="utf-8").lower()
+    for case_id in (
+        "at-p2-27-001",
+        "at-p2-27-002",
+        "at-p2-27-003",
+        "at-p2-27-004",
+        "at-p2-27-005",
+        "at-p2-27-006",
+        "at-p2-27-007",
+    ):
+        assert case_id in acceptance
+    assert "rollback;" in acceptance
