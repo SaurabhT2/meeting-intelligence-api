@@ -14,6 +14,9 @@ def test_terminal_job_notification_migration_covers_notes_and_assistant_jobs():
     sql = MIGRATION.read_text(encoding="utf-8")
     assert "after update of status on public.meeting_notes_jobs" in sql.lower()
     assert "after update of status on public.meeting_assistant_jobs" in sql.lower()
+    assert "after update of status on public.transcription_jobs" in sql.lower()
+    assert "transcription.completed" in sql.lower()
+    assert "transcription.failed" in sql.lower()
     assert "new.status not in ('succeeded', 'failed')" in sql.lower()
 
 
@@ -29,4 +32,6 @@ def test_notification_payload_uses_job_references_not_meeting_content():
     assert "'job_id', new.id" in sql
     assert "'meeting_id', new.meeting_id" in sql
     assert "'meeting_ids', new.meeting_ids" in sql
+    assert "'source', new.source" in sql
     assert "new.question" not in sql
+    assert "new.audio_object_path" not in sql
