@@ -90,9 +90,11 @@ Return JSON only with this shape:
 {"answer":"...","citations":[{"evidence_id":"E1","quote":"verbatim source excerpt"}],
  "confidence":"high|medium|low",
  "unanswered_questions":["question raised but not answered"],
- "unanswered_question_evidence":[{"text":"question raised but unresolved","evidence_ids":["E1"]}],
+ "unanswered_question_evidence":[
+   {"text":"question raised but unresolved","evidence_ids":["E1"]}],
  "contradictions":["short description of conflicting claims"],
- "contradiction_evidence":[{"text":"short description of conflicting claims","evidence_ids":["E1","E2"]}]}
+ "contradiction_evidence":[
+   {"text":"short description of conflicting claims","evidence_ids":["E1","E2"]}]}
 Quotes must be exact contiguous text from the cited evidence. Never invent an evidence ID.
 For each unanswered question, cite at least one evidence ID showing the question was raised
 without an answer. For each contradiction, cite at least two distinct evidence IDs supporting
