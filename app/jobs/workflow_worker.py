@@ -140,7 +140,9 @@ class WorkflowWorker:
                 # Never replay it automatically: preserve the original and require reconciliation.
                 outcome = "manual_required"
                 adapter_result = {
-                    "reason": (\n                        "Provider compensation outcome is ambiguous; automatic replay is blocked."\n                    ),
+                    "reason": (
+                        "Provider compensation outcome is ambiguous; automatic replay is blocked."
+                    ),
                     "error_type": type(exc).__name__,
                 }
 
