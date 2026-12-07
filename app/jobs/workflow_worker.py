@@ -103,6 +103,10 @@ class WorkflowWorker:
             raise ValueError("Compensation action type does not match its original action.")
         if action.get("destination") != original.get("destination"):
             raise ValueError("Compensation destination does not match its original action.")
+        if original.get("status") != "succeeded":
+            raise ValueError("Only a succeeded original action can be compensated.")
+        if original.get("compensation_action_id") != action_id:
+            raise ValueError("Compensation is not linked to the original action.")
 
         if original.get("action_type") == "prepare_follow_up_draft" and action.get(
             "destination"
