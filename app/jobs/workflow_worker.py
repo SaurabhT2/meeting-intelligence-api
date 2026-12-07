@@ -153,7 +153,16 @@ class WorkflowWorker:
             outcome,
             adapter_result,
         )
-        self.repository.complete_action(action_id, self.worker_id, result)
+        if outcome == "manual_required":
+            self.repository.fail_action(
+                action_id,
+                self.worker_id,
+                "COMPENSATION_MANUAL_REQUIRED",
+                str(adapter_result.get("reason") or reason),
+                retry=False,
+            )
+        else:
+            self.repository.complete_action(action_id, self.worker_id, result)
 
     def process_action(self) -> bool:
         claimed = self.repository.claim_action(self.worker_id)
