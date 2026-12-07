@@ -7,7 +7,7 @@ from scripts.run_local_meeting_assistant_eval import run_dataset
 
 def test_local_runner_uses_openai_compatible_endpoint_and_records_latency():
     def handler(request: httpx.Request) -> httpx.Response:
-        assert request.url.path.endswith("/chat/completions")
+        assert request.url.path == "/v1/chat/completions"
         payload = json.loads(request.content)
         assert payload["model"] == "local-test-model"
         assert payload["temperature"] == 0
