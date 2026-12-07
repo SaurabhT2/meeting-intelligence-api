@@ -116,3 +116,23 @@ def test_cli_can_fail_when_predictions_are_missing(tmp_path, monkeypatch):
     )
 
     assert main() == 1
+
+
+def test_evaluation_reports_undefined_precision_when_no_citations_exist():
+    result = evaluate(
+        {
+            "meetings": [
+                {
+                    "id": "M1",
+                    "segments": [],
+                    "expected": {},
+                }
+            ]
+        },
+        {"meetings": {"M1": {"citations": []}}},
+    )
+    assert result["citation_provenance"] == {
+        "valid": 0,
+        "total": 0,
+        "precision": None,
+    }
