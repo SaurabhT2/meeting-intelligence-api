@@ -78,7 +78,7 @@ jobs:
         with:
           node-version: 22
       - name: Install Web dependencies
-        run: npm install --prefix web
+        run: npm ci --prefix web
       - name: Install Chromium
         run: npx --prefix web playwright install chromium
       - name: Run browser functional acceptance
