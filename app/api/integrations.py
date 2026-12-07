@@ -41,7 +41,7 @@ PROVIDERS = [
         "provider": "gmail",
         "category": "email",
         "mode": "OAuth",
-        "status": "planned; provider OAuth adapter and credentials required",
+        "status": "available; Google OAuth connect flow implemented",
     },
     {
         "provider": "microsoft_outlook",
