@@ -46,9 +46,7 @@ def run_dataset(
             for item in meeting.get("segments", [])
             if isinstance(item, dict) and isinstance(item.get("text"), str)
         ]
-        evidence = "\n".join(
-            f"[{item.get('id', '')}] {item['text']}" for item in segments
-        )
+        evidence = "\n".join(f"[{item.get('id', '')}] {item['text']}" for item in segments)
         started = time.perf_counter()
         response = client.post(
             "chat/completions",
