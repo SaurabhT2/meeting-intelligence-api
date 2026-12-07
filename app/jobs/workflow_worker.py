@@ -170,8 +170,7 @@ class WorkflowWorker:
                 subject = payload.get("subject")
                 body = payload.get("body")
                 if not all(
-                    isinstance(value, str) and value.strip()
-                    for value in (recipient, subject, body)
+                    isinstance(value, str) and value.strip() for value in (recipient, subject, body)
                 ):
                     raise ValueError("Approved Gmail action requires recipient, subject and body.")
                 result = send_gmail_message(
@@ -190,8 +189,7 @@ class WorkflowWorker:
                 start = payload.get("start")
                 end = payload.get("end")
                 if not all(
-                    isinstance(value, str) and value.strip()
-                    for value in (summary, start, end)
+                    isinstance(value, str) and value.strip() for value in (summary, start, end)
                 ):
                     raise ValueError("Approved Calendar action requires summary, start and end.")
                 result = create_google_calendar_event(
@@ -205,16 +203,13 @@ class WorkflowWorker:
                     location=payload.get("location"),
                     attendees=payload.get("attendees"),
                     event_id=(
-                        "mi"
-                        + hashlib.sha256(str(action.get("id") or "").encode()).hexdigest()
+                        "mi" + hashlib.sha256(str(action.get("id") or "").encode()).hexdigest()
                     ),
                 )
 
         result["approved_action_id"] = str(action.get("id") or "")
         result["external_side_effect"] = True
-        self.repository.complete_action(
-            str(action.get("id") or ""), self.worker_id, result
-        )
+        self.repository.complete_action(str(action.get("id") or ""), self.worker_id, result)
 
     def process_webhook(self) -> bool:
         claimed = self.repository.claim_webhook_delivery(self.worker_id)
