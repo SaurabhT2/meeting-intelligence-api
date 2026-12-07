@@ -176,6 +176,39 @@ def test_successful_transcription_enqueues_owner_scoped_deduplicated_notificatio
     ]
 
 
+def test_complete_transcription_persists_word_timing_and_confidence() -> None:
+    calls: list[httpx.Request] = []
+    word = {"word": "hello", "start": 0.125, "end": 0.8, "probability": 0.97}
+    result = {
+        "text": "hello",
+        "segments": [{"start": 0.0, "end": 1.0, "text": "hello", "words": [word]}],
+        "speakers": [],
+    }
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request)
+        if request.url.path.endswith("/rpc/complete_transcription_job"):
+            body = __import__("json").loads(request.content)
+            assert body["p_result"]["segments"][0]["words"][0] == word
+            assert body["p_segments"][0]["words"][0] == word
+            return httpx.Response(200, json=[{"id": "job-terminal"}])
+        assert request.url.path.endswith("/notifications")
+        return httpx.Response(201)
+
+    client = httpx.Client(
+        base_url="https://project.supabase.co/rest/v1",
+        transport=httpx.MockTransport(handler),
+    )
+    repository = SupabaseJobRepository("https://project.supabase.co", "secret", client)
+
+    repository.complete(make_claimed_job(), "worker-1", "faster-whisper-local", result)
+
+    assert [call.url.path.rsplit("/", 1)[-1] for call in calls] == [
+        "complete_transcription_job",
+        "notifications",
+    ]
+
+
 def test_final_transcription_failure_enqueues_notification_but_retry_does_not() -> None:
     calls: list[httpx.Request] = []
 
