@@ -151,3 +151,65 @@ def test_search_commitments_is_owner_scoped_and_only_returns_confirmed_open_item
     assert requests[0].url.params["status"] == "eq.open"
     assert requests[0].url.params["carried_to"] == "is.null"
     assert requests[0].url.params["limit"] == "9"
+
+
+def test_carry_forward_suggestions_are_read_only_owner_scoped_and_exclude_target_meeting():
+    requests: list[httpx.Request] = []
+
+    def responder(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        if request.url.path.endswith("/meetings"):
+            return httpx.Response(200, json=[{"id": "target-meeting"}], request=request)
+        return httpx.Response(
+            200,
+            json=[
+                {
+                    "id": "commitment-1",
+                    "owner_id": "owner-a",
+                    "meeting_id": "source-meeting",
+                    "text": "Prepare the launch plan",
+                    "status": "open",
+                    "review_state": "confirmed",
+                    "carried_to": None,
+                }
+            ],
+            request=request,
+        )
+
+    repository = _repository(responder)
+    try:
+        rows = repository.list_carry_forward_suggestions("owner-a", "target-meeting", limit=12)
+    finally:
+        repository._client.close()
+
+    assert len(rows) == 1
+    assert rows[0]["id"] == "commitment-1"
+    assert len(requests) == 2
+    assert requests[0].url.path.endswith("/meetings")
+    assert requests[0].url.params["id"] == "eq.target-meeting"
+    assert requests[0].url.params["owner_id"] == "eq.owner-a"
+    assert requests[1].url.path.endswith("/action_items")
+    assert requests[1].url.params["owner_id"] == "eq.owner-a"
+    assert requests[1].url.params["meeting_id"] == "neq.target-meeting"
+    assert requests[1].url.params["status"] == "eq.open"
+    assert requests[1].url.params["review_state"] == "eq.confirmed"
+    assert requests[1].url.params["carried_to"] == "is.null"
+    assert requests[1].url.params["limit"] == "12"
+
+
+def test_carry_forward_suggestions_return_none_for_unowned_target_meeting():
+    requests: list[httpx.Request] = []
+
+    def responder(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(200, json=[], request=request)
+
+    repository = _repository(responder)
+    try:
+        rows = repository.list_carry_forward_suggestions("owner-a", "other-owner-meeting")
+    finally:
+        repository._client.close()
+
+    assert rows is None
+    assert len(requests) == 1
+    assert requests[0].url.path.endswith("/meetings")

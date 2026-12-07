@@ -191,6 +191,12 @@ jobs:
           SUPABASE_DB_URL: 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
           SUPABASE_TEST_OWNER_ID: '11111111-1111-4111-8111-111111111111'
           SUPABASE_TEST_OTHER_OWNER_ID: '22222222-2222-4222-8222-222222222222'
+      - name: Run P5-18 commitment carry-forward acceptance
+        run: psql "$SUPABASE_DB_URL" -X -v ON_ERROR_STOP=1 -v owner_id="$SUPABASE_TEST_OWNER_ID" -v other_owner_id="$SUPABASE_TEST_OTHER_OWNER_ID" -f tests/acceptance/p5_18_commitment_carry_forward.sql
+        env:
+          SUPABASE_DB_URL: 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+          SUPABASE_TEST_OWNER_ID: '11111111-1111-4111-8111-111111111111'
+          SUPABASE_TEST_OTHER_OWNER_ID: '22222222-2222-4222-8222-222222222222'
       - name: Stop local Supabase
         if: always()
         run: timeout 90s supabase stop --no-backup || true

@@ -32,3 +32,12 @@ def test_commitment_carry_forward_does_not_change_due_date_by_default() -> None:
     payload = CommitmentCarryForwardRequest(meeting_id="00000000-0000-0000-0000-000000000002")
     assert payload.update_due_date is False
     assert payload.due_date is None
+
+
+def test_carry_forward_suggestions_require_authentication() -> None:
+    response = client.get(
+        "/api/v1/commitments/carry-forward-suggestions",
+        params={"meeting_id": "00000000-0000-0000-0000-000000000002"},
+    )
+    assert response.status_code == 401
+    assert response.json()["detail"]["code"] == "AUTHENTICATION_REQUIRED"
