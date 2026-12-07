@@ -23,10 +23,10 @@ def test_local_runner_uses_openai_compatible_endpoint_and_records_latency():
                                     "open_questions": [],
                                     "unanswered_questions": [],
                                     "contradictions": [
-                                        {
-                                        "text": "Date conflict",
-                                        "evidence_segment_ids": ["S1", "S2"],
-                                    }
+                                            {
+                                            "text": "Date conflict",
+                                            "evidence_segment_ids": ["S1", "S2"],
+                                        }
                                     ],
                                     "actions": [],
                                     "citations": [{"segment_id": "S1", "quote": "Ship Friday"}],
