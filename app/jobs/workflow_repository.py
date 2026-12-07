@@ -439,7 +439,6 @@ class WorkflowRepository:
         )
         return self._rpc_row(result)
 
-
     def rollback_prepared_follow_up_draft(
         self,
         owner_id: str,
