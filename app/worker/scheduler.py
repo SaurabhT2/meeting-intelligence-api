@@ -48,8 +48,8 @@ class PriorityWorkerScheduler:
                         self._priority_streak += 1
                     else:
                         self._priority_streak = 0
-                        self._lower_cursor = (
-                            self._lower_workers.index(index) + 1
-                        ) % len(self._lower_workers)
+                        self._lower_cursor = (self._lower_workers.index(index) + 1) % len(
+                            self._lower_workers
+                        )
                     return True
         return False
