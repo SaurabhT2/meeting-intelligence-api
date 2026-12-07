@@ -125,7 +125,10 @@ def citation_metrics(
                     continue
                 if str(actual.get("segment_id") or "") != str(expected.get("segment_id") or ""):
                     continue
-                if token_f1(str(expected.get("quote") or ""), str(actual.get("quote") or "")) >= MATCH_THRESHOLD:
+                quote_score = token_f1(
+                    str(expected.get("quote") or ""), str(actual.get("quote") or "")
+                )
+                if quote_score >= MATCH_THRESHOLD:
                     matched_expected.add(index)
                     break
     expected_count = len(expected_citations) if expected_citations is not None else None
@@ -156,8 +159,16 @@ def evidence_pair_metrics(expected: list[Any], predicted: list[Any]) -> dict[str
     expected_pairs = {value for item in expected if (value := pair(item)) is not None}
     predicted_pairs = {value for item in predicted if (value := pair(item)) is not None}
     matched = len(expected_pairs & predicted_pairs)
-    precision = matched / len(predicted_pairs) if predicted_pairs else (1.0 if not expected_pairs else 0.0)
-    recall = matched / len(expected_pairs) if expected_pairs else (1.0 if not predicted_pairs else 0.0)
+    precision = (
+        matched / len(predicted_pairs)
+        if predicted_pairs
+        else (1.0 if not expected_pairs else 0.0)
+    )
+    recall = (
+        matched / len(expected_pairs)
+        if expected_pairs
+        else (1.0 if not predicted_pairs else 0.0)
+    )
     return {
         "expected": len(expected_pairs),
         "predicted": len(predicted_pairs),
@@ -212,7 +223,10 @@ def evaluate(dataset: dict[str, Any], predictions: dict[str, Any]) -> dict[str, 
             citation_matched_expected += citations["matched_expected"]
         if "contradictions" in expected:
             contradiction_pair_scores.append(
-                evidence_pair_metrics(expected.get("contradictions") or [], actual.get("contradictions") or [])
+                evidence_pair_metrics(
+                    expected.get("contradictions") or [],
+                    actual.get("contradictions") or [],
+                )
             )
         if isinstance(actual.get("latency_ms"), (int, float)):
             latencies.append(float(actual["latency_ms"]))
@@ -225,8 +239,16 @@ def evaluate(dataset: dict[str, Any], predictions: dict[str, Any]) -> dict[str, 
     pair_expected = sum(item["expected"] for item in contradiction_pair_scores)
     pair_predicted = sum(item["predicted"] for item in contradiction_pair_scores)
     pair_matched = sum(item["matched"] for item in contradiction_pair_scores)
-    pair_precision = pair_matched / pair_predicted if pair_predicted else (1.0 if pair_expected == 0 else 0.0)
-    pair_recall = pair_matched / pair_expected if pair_expected else (1.0 if pair_predicted == 0 else 0.0)
+    pair_precision = (
+        pair_matched / pair_predicted
+        if pair_predicted
+        else (1.0 if pair_expected == 0 else 0.0)
+    )
+    pair_recall = (
+        pair_matched / pair_expected
+        if pair_expected
+        else (1.0 if pair_predicted == 0 else 0.0)
+    )
     return {
         "dataset": dataset.get("dataset"),
         "version": dataset.get("version"),
