@@ -176,6 +176,12 @@ begin
                failure_message='External provider outcome is unknown after worker lease expiry; reconcile before retrying.',
                lease_owner=null,lease_until=null,updated_at=now()
          where id=v_action.id;
+        update public.workflow_runs
+           set status='failed',
+               failure_code='EXTERNAL_ACTION_OUTCOME_UNKNOWN',
+               failure_message='External provider outcome is unknown after worker lease expiry; reconcile before retrying.',
+               completed_at=now(),updated_at=now()
+         where id=v_action.workflow_run_id and owner_id=v_action.owner_id;
         update public.workflow_action_attempts
            set status='failed',
                error_code='EXTERNAL_ACTION_OUTCOME_UNKNOWN',
