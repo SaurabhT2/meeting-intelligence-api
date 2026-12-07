@@ -76,8 +76,7 @@ def read_manifest(manifest: Path) -> list[dict[str, str]]:
             if not row.get("reference_text"):
                 raise ValueError(f"Manifest row {index}: reference_text is required")
             languages = [
-                item.strip().lower()
-                for item in row.get("expected_language", "").split("|")
+                item.strip().lower() for item in row.get("expected_language", "").split("|")
             ]
             languages = [item for item in languages if item]
             if not languages:
