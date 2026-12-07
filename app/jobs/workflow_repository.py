@@ -287,6 +287,68 @@ class WorkflowRepository:
             or []
         )
 
+    def create_oauth_state(
+        self, owner_id: str, provider: str, state_hash: str, code_verifier: str,
+        expires_at: str,
+    ) -> None:
+        self._request(
+            "POST",
+            "/integration_oauth_states",
+            json={
+                "owner_id": owner_id,
+                "provider": provider,
+                "state_hash": state_hash,
+                "code_verifier": code_verifier,
+                "expires_at": expires_at,
+            },
+            headers={"Prefer": "return=minimal"},
+        )
+
+    def consume_oauth_state(self, state_hash: str) -> dict[str, Any] | None:
+        from datetime import UTC, datetime
+
+        rows = self._request(
+            "PATCH",
+            "/integration_oauth_states",
+            params={
+                "state_hash": f"eq.{state_hash}",
+                "used_at": "is.null",
+                "expires_at": f"gt.{datetime.now(UTC).isoformat()}",
+            },
+            json={"used_at": datetime.now(UTC).isoformat()},
+            headers={"Prefer": "return=representation"},
+        )
+        return rows[0] if rows else None
+
+    def store_google_credentials(
+        self, owner_id: str, provider: str, external_account_id: str,
+        scopes: list[str], metadata: dict[str, Any], access_token: str,
+        refresh_token: str, expires_at: int,
+    ) -> dict[str, Any]:
+        result = self._request(
+            "POST",
+            "/rpc/store_integration_oauth_credentials",
+            json={
+                "p_owner_id": owner_id,
+                "p_provider": provider,
+                "p_external_account_id": external_account_id,
+                "p_granted_scopes": scopes,
+                "p_metadata": metadata,
+                "p_access_token": access_token,
+                "p_refresh_token": refresh_token,
+                "p_expires_at": expires_at,
+            },
+        )
+        return self._rpc_row(result)
+
+    def get_google_credentials(self, owner_id: str, provider: str) -> dict[str, Any]:
+        result = self._request(
+            "POST",
+            "/rpc/get_integration_oauth_credentials",
+            json={"p_owner_id": owner_id, "p_provider": provider},
+        )
+        return self._rpc_row(result)
+
     def list_webhooks(self, owner_id: str) -> list[dict[str, Any]]:
         return (
             self._request(
