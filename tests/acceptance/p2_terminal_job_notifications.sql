@@ -46,7 +46,7 @@ begin
     values (v_owner, 'processing', 'web_upload', 'failure.wav', 'audio/wav')
     returning id into v_job;
     update public.transcription_jobs
-       set status = 'failed', error_code = 'SYNTHETIC_TRANSCRIPTION_FAILURE', completed_at = now()
+       set status = 'failed', error_code = 'SYNTHETIC_TRANSCRIPTION_FAILURE'
      where id = v_job;
     if not exists (
         select 1 from public.notifications
@@ -118,9 +118,9 @@ begin
     update public.transcription_jobs set status = 'queued' where id = v_transcription_retry;
 
     insert into public.meeting_notes_jobs(owner_id, meeting_id, status)
-    values (v_owner, v_meeting, 'queued') returning id into v_job;
-    update public.meeting_notes_jobs set status = 'processing' where id = v_job;
-    update public.meeting_notes_jobs set status = 'queued' where id = v_job;
+    values (v_owner, v_meeting, 'queued') returning id into v_notes_retry;
+    update public.meeting_notes_jobs set status = 'processing' where id = v_notes_retry;
+    update public.meeting_notes_jobs set status = 'queued' where id = v_notes_retry;
 
     insert into public.meeting_assistant_jobs(owner_id, meeting_ids, question, status)
     values (v_owner, array[v_meeting], 'Retryable synthetic question', 'queued')
