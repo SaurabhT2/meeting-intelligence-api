@@ -23,6 +23,10 @@ class JobLeaseLost(RuntimeError):
     """Raised when a worker no longer owns the claimed job lease."""
 
 
+class IdempotencyKeyConflict(ValueError):
+    """Raised when an idempotency key is reused for a different request."""
+
+
 @dataclass(frozen=True)
 class ClaimedJob:
     job: TranscriptionJob
@@ -151,7 +155,21 @@ class SupabaseJobRepository(JobRepository):
                 },
             )
             if existing:
-                return self._to_job(existing[0])
+                existing_row = existing[0]
+                compared_fields = (
+                    "filename",
+                    "content_type",
+                    "source",
+                    "language",
+                    "requested_model",
+                    "initial_prompt",
+                    "audio_object_path",
+                )
+                if any(existing_row.get(field) != row.get(field) for field in compared_fields):
+                    raise IdempotencyKeyConflict(
+                        "Idempotency-Key was already used for a different transcription request."
+                    )
+                return self._to_job(existing_row)
         raise RuntimeError("Supabase did not return the created transcription job.")
 
     def get_audio_path(self, owner_id: str, job_id: str) -> str | None:

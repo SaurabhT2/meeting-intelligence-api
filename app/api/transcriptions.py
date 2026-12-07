@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, status
 from app.api.dependencies import get_current_account, require_feature_enabled
 from app.core.config import get_settings
 from app.jobs.repository import InMemoryJobRepository, JobRepository
-from app.jobs.supabase_repository import SupabaseJobRepository
+from app.jobs.supabase_repository import IdempotencyKeyConflict, SupabaseJobRepository
 from app.schemas.account import AuthenticatedAccount
 from app.schemas.transcription import (
     TranscriptionCreate,
@@ -145,6 +145,9 @@ def create_upload_session(
                 detail={"code": "AUDIO_OBJECT_PATH_MISSING"},
             )
 
+        stage = "check_existing_audio_object"
+        audio_object_exists = private_storage.object_exists(stored_path)
+
         stage = "create_signed_upload_url"
         signed = private_storage.create_upload_url(stored_path)
 
@@ -154,7 +157,13 @@ def create_upload_session(
             upload_url=signed["signed_url"],
             upload_token=signed["token"],
             object_path=stored_path,
+            audio_object_exists=audio_object_exists,
         )
+    except IdempotencyKeyConflict as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={"code": "IDEMPOTENCY_KEY_REUSED", "message": str(exc)},
+        ) from exc
     except HTTPException:
         raise
     except Exception as exc:
@@ -230,11 +239,17 @@ def create_transcription(
             },
         )
     require_feature_enabled("shared_gpu_transcription")
-    return require_repository(repository).create(
-        account.user_id,
-        payload,
-        idempotency_key=idempotency_key,
-    )
+    try:
+        return require_repository(repository).create(
+            account.user_id,
+            payload,
+            idempotency_key=idempotency_key,
+        )
+    except IdempotencyKeyConflict as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={"code": "IDEMPOTENCY_KEY_REUSED", "message": str(exc)},
+        ) from exc
 
 
 @router.get("/{job_id}", response_model=TranscriptionJob)
