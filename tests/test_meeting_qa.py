@@ -537,9 +537,7 @@ def test_structured_evidence_is_empty_when_model_omits_or_malforms_fields():
             "citations": [{"evidence_id": "E1", "quote": "discussed readiness"}],
             "confidence": "low",
             "unanswered_question_evidence": "not-a-list",
-            "contradiction_evidence": [
-                {"text": "One evidence item only", "evidence_ids": ["E1"]}
-            ],
+            "contradiction_evidence": [{"text": "One evidence item only", "evidence_ids": ["E1"]}],
         }
         return httpx.Response(
             200,
