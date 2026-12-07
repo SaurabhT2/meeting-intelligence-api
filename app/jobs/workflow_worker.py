@@ -89,19 +89,37 @@ class WorkflowWorker:
         try:
             if action.get("destination") != "internal":
                 raise ValueError("External integrations are not enabled in the internal worker.")
-            if action.get("action_type") != "prepare_follow_up_draft":
-                raise ValueError("Unsupported internal workflow action type.")
+            action_type = action.get("action_type")
             payload = action.get("payload") or {}
-            draft = payload.get("draft")
-            if not isinstance(draft, str) or not draft.strip():
-                raise ValueError("Follow-up draft is empty.")
-            result = {
-                "draft": draft,
-                "agent": payload.get("agent"),
-                "ready_for_user_review": True,
-                "external_send": False,
-            }
-            self.repository.complete_action(action_id, self.worker_id, result)
+            if action_type == "prepare_follow_up_draft":
+                draft = payload.get("draft")
+                if not isinstance(draft, str) or not draft.strip():
+                    raise ValueError("Follow-up draft is empty.")
+                result = {
+                    "draft": draft,
+                    "agent": payload.get("agent"),
+                    "ready_for_user_review": True,
+                    "external_send": False,
+                }
+                self.repository.complete_action(action_id, self.worker_id, result)
+            elif action_type == "compensate_prepare_follow_up_draft":
+                owner_id = action.get("owner_id")
+                original_action_id = payload.get("compensates_action_id")
+                reason = payload.get("reason")
+                if not all(isinstance(value, str) and value.strip() for value in (
+                    owner_id, original_action_id, reason
+                )):
+                    raise ValueError("Draft rollback is missing its owner, original action, or reason.")
+                result = self.repository.rollback_prepared_follow_up_draft(
+                    owner_id,
+                    original_action_id,
+                    action_id,
+                    self.worker_id,
+                    reason,
+                )
+                self.repository.complete_action(action_id, self.worker_id, result)
+            else:
+                raise ValueError("Unsupported internal workflow action type.")
         except Exception as exc:
             self.repository.fail_action(
                 action_id, self.worker_id, "WORKFLOW_ACTION_FAILED", str(exc), retry=False
