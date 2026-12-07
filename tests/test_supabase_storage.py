@@ -53,9 +53,7 @@ def test_signed_upload_url_accepts_legacy_signed_url_and_token_fields() -> None:
         base_url="https://project.supabase.co/storage/v1",
         transport=httpx.MockTransport(handler),
     )
-    storage = SupabaseStorage(
-        "https://project.supabase.co", "secret", "meeting-audio", client
-    )
+    storage = SupabaseStorage("https://project.supabase.co", "secret", "meeting-audio", client)
 
     result = storage.create_upload_url("user-1/audio.wav")
 
@@ -140,9 +138,7 @@ def test_delete_treats_missing_storage_object_as_already_cleaned() -> None:
 def test_object_exists_returns_true_for_existing_object() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         assert request.method == "GET"
-        assert request.url.path == (
-            "/storage/v1/object/info/meeting-audio/user-1/existing.wav"
-        )
+        assert request.url.path == ("/storage/v1/object/info/meeting-audio/user-1/existing.wav")
         return httpx.Response(200, json={"name": "existing.wav"})
 
     client = httpx.Client(
@@ -170,6 +166,4 @@ def test_object_exists_does_not_hide_storage_errors() -> None:
     except httpx.HTTPStatusError as exc:
         assert exc.response.status_code == 400
     else:
-        raise AssertionError(
-            "Unexpected Storage errors must not be treated as missing objects"
-        )
+        raise AssertionError("Unexpected Storage errors must not be treated as missing objects")
