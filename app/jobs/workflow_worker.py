@@ -106,9 +106,10 @@ class WorkflowWorker:
                 owner_id = action.get("owner_id")
                 original_action_id = payload.get("compensates_action_id")
                 reason = payload.get("reason")
-                if not all(isinstance(value, str) and value.strip() for value in (
-                    owner_id, original_action_id, reason
-                )):
+                if not all(
+                    isinstance(value, str) and value.strip()
+                    for value in (owner_id, original_action_id, reason)
+                ):
                     raise ValueError(
                         "Draft rollback is missing its owner, original action, or reason."
                     )
