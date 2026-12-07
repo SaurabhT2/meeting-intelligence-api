@@ -108,9 +108,10 @@ class WorkflowWorker:
         if original.get("compensation_action_id") != action_id:
             raise ValueError("Compensation is not linked to the original action.")
 
-        if original.get("action_type") == "prepare_follow_up_draft" and action.get(
-            "destination"
-        ) == "internal":
+        if (
+            original.get("action_type") == "prepare_follow_up_draft"
+            and action.get("destination") == "internal"
+        ):
             result = self.repository.rollback_prepared_follow_up_draft(
                 owner_id, original_action_id, action_id, self.worker_id, reason
             )
