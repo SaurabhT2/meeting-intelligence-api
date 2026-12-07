@@ -1,4 +1,4 @@
--- P2-27: surface terminal meeting-notes and assistant-job outcomes in the existing inbox.
+-- P2-27: surface terminal transcription, meeting-notes and assistant-job outcomes in the existing inbox.
 -- Notifications are created transactionally with the job status transition. Retry transitions
 -- (processing -> queued) deliberately do not notify; only succeeded/failed are terminal here.
 
@@ -45,6 +45,19 @@ begin
             'meeting_ids', new.meeting_ids,
             'status', new.status
         );
+    elsif tg_table_name = 'transcription_jobs' then
+        v_type := case when new.status = 'succeeded'
+            then 'transcription.completed' else 'transcription.failed' end;
+        v_title := case when new.status = 'succeeded'
+            then 'Transcription ready' else 'Transcription failed' end;
+        v_body := case when new.status = 'succeeded'
+            then 'Your meeting transcription is ready to review.'
+            else 'Your meeting transcription could not be completed. You can retry it.' end;
+        v_payload := jsonb_build_object(
+            'job_id', new.id,
+            'source', new.source,
+            'status', new.status
+        );
     else
         return new;
     end if;
@@ -77,6 +90,11 @@ for each row execute function public.notify_terminal_meeting_job();
 drop trigger if exists meeting_assistant_terminal_notification on public.meeting_assistant_jobs;
 create trigger meeting_assistant_terminal_notification
 after update of status on public.meeting_assistant_jobs
+for each row execute function public.notify_terminal_meeting_job();
+
+drop trigger if exists transcription_terminal_notification on public.transcription_jobs;
+create trigger transcription_terminal_notification
+after update of status on public.transcription_jobs
 for each row execute function public.notify_terminal_meeting_job();
 
 revoke all on function public.notify_terminal_meeting_job() from public, anon, authenticated;
