@@ -198,6 +198,7 @@ class WorkflowWorker:
                     description=payload.get("description"),
                     location=payload.get("location"),
                     attendees=payload.get("attendees"),
+                    event_id="mi" + __import__("hashlib").sha256(str(action.get("id") or "").encode()).hexdigest(),
                 )
 
         result["approved_action_id"] = str(action.get("id") or "")
