@@ -175,6 +175,7 @@ begin
        and owner_id=p_owner_id
        and status='executing'
        and lease_owner=p_worker_id
+       and lease_until >= now()
        and payload->>'compensates_action_id'=p_original_action_id::text
      for update;
     if not found then
@@ -302,6 +303,12 @@ begin
     end if;
     if v_original.status <> 'succeeded' then
         raise exception 'Only succeeded actions can be compensated' using errcode='55000';
+    end if;
+    if p_action_type <> left('compensate_' || v_original.action_type,120)
+       or p_destination <> v_original.destination
+       or p_payload->>'compensates_action_id' is distinct from p_action_id::text
+       or length(trim(coalesce(p_payload->>'reason',''))) < 3 then
+        raise exception 'Compensation proposal does not match its original action' using errcode='22023';
     end if;
 
     if v_original.compensation_action_id is not null then
