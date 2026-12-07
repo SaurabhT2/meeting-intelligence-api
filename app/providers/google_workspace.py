@@ -3,7 +3,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import secrets
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from email.message import EmailMessage
 from typing import Any
 from urllib.parse import urlencode
@@ -176,12 +176,15 @@ def create_google_calendar_event(
     description: str | None = None,
     location: str | None = None,
     attendees: list[str] | None = None,
+    event_id: str | None = None,
 ) -> dict[str, Any]:
     event: dict[str, Any] = {
         "summary": summary,
         "start": {"dateTime": start, "timeZone": timezone},
         "end": {"dateTime": end, "timeZone": timezone},
     }
+    if event_id:
+        event["id"] = event_id
     if description:
         event["description"] = description
     if location:
@@ -193,12 +196,23 @@ def create_google_calendar_event(
         headers={"Authorization": f"Bearer {access_token}"},
         json=event,
     )
-    response.raise_for_status()
-    result = response.json()
+    if response.status_code == 409 and event_id:
+        existing = client.get(
+            f"{GOOGLE_CALENDAR_EVENTS_URL}/{event_id}",
+            headers={"Authorization": f"Bearer {access_token}"},
+        )
+        existing.raise_for_status()
+        result = existing.json()
+        replayed = True
+    else:
+        response.raise_for_status()
+        result = response.json()
+        replayed = False
     return {
         "provider": "google_calendar",
         "event_id": result.get("id"),
         "html_link": result.get("htmlLink"),
         "status": result.get("status"),
         "created": True,
+        "idempotent_replay": replayed,
     }
