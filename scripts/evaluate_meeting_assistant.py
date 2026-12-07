@@ -154,9 +154,7 @@ def evaluate(dataset: dict[str, Any], predictions: dict[str, Any]) -> dict[str, 
         citation_total += citations["total"]
         if isinstance(actual.get("latency_ms"), (int, float)):
             latencies.append(float(actual["latency_ms"]))
-    citation_precision = (
-        round(citation_valid / citation_total, 4) if citation_total else None
-    )
+    citation_precision = round(citation_valid / citation_total, 4) if citation_total else None
     return {
         "dataset": dataset.get("dataset"),
         "version": dataset.get("version"),
@@ -166,7 +164,7 @@ def evaluate(dataset: dict[str, Any], predictions: dict[str, Any]) -> dict[str, 
         "citation_provenance": {
             "valid": citation_valid,
             "total": citation_total,
-            "precision": round(citation_precision, 4),
+            "precision": citation_precision,
         },
         "abstention": {
             "expected": abstain_expected,
