@@ -1,6 +1,8 @@
+from pathlib import Path
+
 import pytest
 
-from scripts.evaluate_multilingual_asr import tokens, word_error_rate
+from scripts.evaluate_multilingual_asr import read_manifest, tokens, word_error_rate
 
 
 def test_multilingual_tokenizer_preserves_devanagari_and_latin_words():
@@ -20,3 +22,52 @@ def test_multilingual_tokenizer_preserves_devanagari_and_latin_words():
 )
 def test_word_error_rate_handles_english_hindi_and_hinglish(reference, hypothesis, expected):
     assert word_error_rate(reference, hypothesis) == expected
+
+
+def test_read_manifest_resolves_relative_audio_and_normalizes_languages(tmp_path: Path):
+    audio = tmp_path / "sample.wav"
+    audio.write_bytes(b"synthetic-test-audio-placeholder")
+    manifest = tmp_path / "manifest.csv"
+    manifest.write_text(
+        "sample_id,audio_path,expected_language,reference_text\n"
+        "hindi-1,sample.wav,HI|hi,नमस्ते दुनिया\n",
+        encoding="utf-8",
+    )
+
+    rows = read_manifest(manifest)
+
+    assert rows[0]["sample_id"] == "hindi-1"
+    assert rows[0]["expected_languages"] == "hi"
+    assert Path(rows[0]["resolved_audio_path"]) == audio.resolve()
+
+
+def test_read_manifest_rejects_missing_columns(tmp_path: Path):
+    manifest = tmp_path / "manifest.csv"
+    manifest.write_text("audio_path,reference_text\na.wav,hello\n", encoding="utf-8")
+
+    with pytest.raises(ValueError, match="expected_language"):
+        read_manifest(manifest)
+
+
+def test_read_manifest_rejects_missing_audio_before_model_load(tmp_path: Path):
+    manifest = tmp_path / "manifest.csv"
+    manifest.write_text(
+        "audio_path,expected_language,reference_text\nmissing.wav,en,hello\n",
+        encoding="utf-8",
+    )
+
+    with pytest.raises(FileNotFoundError, match="audio file not found"):
+        read_manifest(manifest)
+
+
+def test_read_manifest_rejects_empty_reference_text(tmp_path: Path):
+    audio = tmp_path / "sample.wav"
+    audio.write_bytes(b"placeholder")
+    manifest = tmp_path / "manifest.csv"
+    manifest.write_text(
+        "audio_path,expected_language,reference_text\nsample.wav,en,\n",
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ValueError, match="reference_text"):
+        read_manifest(manifest)
