@@ -199,6 +199,7 @@ begin
     end if;
 
     if v_original.result->'compensation'->>'status'='manual_reconciliation_required'
+       and v_original.result->'compensation'->>'compensation_action_id'=p_compensation_action_id::text
        and p_outcome='manual_required' then
         return jsonb_build_object(
             'status','manual_reconciliation_required',
