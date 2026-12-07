@@ -82,3 +82,57 @@ def test_citation_provenance_requires_token_boundaries():
         ],
     )
     assert result == {"valid": 1, "total": 2, "precision": 0.5}
+
+
+def test_empty_citations_are_not_reported_as_perfect_provenance():
+    result = citation_metrics({"segments": []}, [])
+    assert result == {"valid": 0, "total": 0, "precision": None}
+
+
+def test_cli_can_fail_when_predictions_are_missing(tmp_path, monkeypatch):
+    import json
+    import sys
+
+    from scripts.evaluate_meeting_assistant import main
+
+    dataset = tmp_path / "dataset.json"
+    predictions = tmp_path / "predictions.json"
+    dataset.write_text(
+        json.dumps({"dataset": "synthetic", "version": 1, "meetings": [{"id": "M1"}]}),
+        encoding="utf-8",
+    )
+    predictions.write_text(json.dumps({"meetings": {}}), encoding="utf-8")
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "evaluate_meeting_assistant.py",
+            "--dataset",
+            str(dataset),
+            "--predictions",
+            str(predictions),
+            "--require-all-predictions",
+        ],
+    )
+
+    assert main() == 1
+
+
+def test_evaluation_reports_undefined_precision_when_no_citations_exist():
+    result = evaluate(
+        {
+            "meetings": [
+                {
+                    "id": "M1",
+                    "segments": [],
+                    "expected": {},
+                }
+            ]
+        },
+        {"meetings": {"M1": {"citations": []}}},
+    )
+    assert result["citation_provenance"] == {
+        "valid": 0,
+        "total": 0,
+        "precision": None,
+    }
