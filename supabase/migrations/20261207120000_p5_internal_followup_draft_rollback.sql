@@ -35,7 +35,7 @@ begin
         raise exception 'Only internal follow-up drafts can be rolled back by this worker'
             using errcode='55000';
     end if;
-    if v_original.compensation_action_id <> p_compensation_action_id then
+    if v_original.compensation_action_id is distinct from p_compensation_action_id then
         raise exception 'Compensation does not match the original action' using errcode='55000';
     end if;
 
