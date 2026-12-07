@@ -21,6 +21,10 @@ declare
     v_claim jsonb;
     v_reclaim jsonb;
     v_completed jsonb;
+    v_compensation jsonb;
+    v_compensation_approval jsonb;
+    v_rollback jsonb;
+    v_compensation_action_id uuid;
     v_action_id uuid;
     v_approval_id uuid;
     v_request_hash text;
@@ -130,6 +134,66 @@ begin
        or v_completed->'run'->>'status' <> 'succeeded' then
         raise exception 'AT-P5-007: current lease owner could not complete action';
     end if;
+    -- A completed internal draft can be revoked only through its separately approved compensation.
+    v_compensation := public.propose_workflow_compensation(
+        v_owner,
+        v_action_id,
+        'compensate_prepare_follow_up_draft',
+        'internal',
+        jsonb_build_object(
+            'compensates_action_id',v_action_id,
+            'reason','AT-P5 rollback: draft is no longer required'
+        ),
+        v_evidence,
+        'at-p5-compensation-0001',
+        repeat('7',64)
+    );
+    if v_compensation->>'status' <> 'pending_approval' then
+        raise exception 'AT-P5-015: internal draft compensation was not proposed for approval';
+    end if;
+    v_compensation_approval := v_compensation->'compensation'->'approval';
+    v_compensation_action_id := (v_compensation->'compensation'->'action'->>'id')::uuid;
+    perform public.decide_workflow_approval(
+        v_owner,(v_compensation_approval->>'id')::uuid,'approved','AT-P5 rollback approved'
+    );
+    v_claim := public.claim_workflow_action('at-p5-rollback-worker');
+    if v_claim is null
+       or (v_claim->'action'->>'id')::uuid <> v_compensation_action_id then
+        raise exception 'AT-P5-015: approved compensation was not claimed by the internal worker';
+    end if;
+    v_rollback := public.rollback_prepared_follow_up_draft(
+        v_owner,v_action_id,v_compensation_action_id,'at-p5-rollback-worker',
+        'AT-P5 rollback: draft is no longer required'
+    );
+    if v_rollback->>'status' <> 'rolled_back'
+       or coalesce((v_rollback->>'result_retained_for_audit')::boolean,false) is not true then
+        raise exception 'AT-P5-015: draft rollback did not return an auditable result';
+    end if;
+    v_rollback := public.rollback_prepared_follow_up_draft(
+        v_owner,v_action_id,v_compensation_action_id,'at-p5-rollback-worker',
+        'AT-P5 rollback: draft is no longer required'
+    );
+    if coalesce((v_rollback->>'idempotent_replay')::boolean,false) is not true then
+        raise exception 'AT-P5-015: repeated rollback was not idempotent';
+    end if;
+    if not exists (
+        select 1 from public.workflow_actions
+         where id=v_action_id and status='rolled_back'
+           and result->>'draft'='AT P5 exact approved payload'
+           and result->'rollback'->>'status'='rolled_back'
+    ) then
+        raise exception 'AT-P5-015: original draft was not marked rolled back with its evidence retained';
+    end if;
+    if not exists (
+        select 1 from public.workflow_audit_events
+         where action_id=v_action_id and event_type='action.execution_rolled_back'
+    ) then
+        raise exception 'AT-P5-015: rollback audit event is missing';
+    end if;
+    perform public.complete_workflow_action(
+        v_compensation_action_id,'at-p5-rollback-worker',
+        jsonb_build_object('status','rolled_back','original_action_id',v_action_id)
+    );
     perform set_config('app.test_workflow_action_id',v_action_id::text,true);
 
     v_rejected := public.create_workflow_action(
