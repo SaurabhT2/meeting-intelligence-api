@@ -22,7 +22,7 @@ All tables are owner-scoped with RLS. The API uses the server-side Supabase serv
 - Approval decisions are atomic and only a pending approval can be decided.
 - Idempotency keys are owner-scoped. Replays return the original action; reuse with a different request hash is rejected.
 
-Approval is **not execution**. The scheduled worker now claims approved internal draft actions and signed webhook deliveries. External email, calendar, task and CRM execution still requires provider-specific adapters and credentials. Compensation is proposed as a new approval-gated action rather than assuming that an external side effect can always be reversed.
+Approval is **not execution**. The scheduled worker now claims approved internal draft actions and signed webhook deliveries. Approved Gmail `send_email` and Google Calendar `create_calendar_event` actions now have provider adapters. OAuth uses authorization-code flow with PKCE; tokens are stored in Supabase Vault and never returned to clients. External email/calendar execution still requires Google OAuth credentials to be configured and a user to connect Google Workspace. Task and CRM execution still requires provider-specific adapters and credentials. Compensation is proposed as a new approval-gated action rather than assuming that an external side effect can always be reversed.
 
 ## API
 
@@ -62,3 +62,17 @@ Every proposal must include an idempotency key. Evidence is stored with the acti
 1. Finish provider-specific OAuth adapters and approved external execution for Calendar, Email, task/project and CRM systems.
 2. Add FCM/Web Push delivery; in-app reminder generation is already scheduled.
 3. Run cross-platform My Actions and agent workflows through Web, Android and iOS.
+
+
+## Google Workspace integration slice
+
+- Start OAuth with authenticated `POST /api/v1/integrations/oauth/google/start`.
+- Complete the authorization-code callback at `GET /api/v1/integrations/oauth/google/callback`.
+- OAuth state is random, hashed at rest, single-use, and expires after ten minutes. PKCE uses S256.
+- Requested scopes are limited to OpenID profile/email, Gmail send, and Google Calendar event creation.
+- Gmail and Calendar credentials are stored together in Supabase Vault; connection metadata exposes only provider, status, granted scopes, and the verified account email.
+- The worker supports only `send_email` for destination `email` and `create_calendar_event` for destination `calendar`. Both are executed only after the workflow approval claim has moved the action into the worker queue.
+- No read-mail, inbox search, event listing, attendee response, or event deletion scope is requested or implemented.
+- Configure `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, and `GOOGLE_OAUTH_REDIRECT_URI` in the API runtime. The redirect URI must exactly match the Google Cloud OAuth client registration.
+- Apply the migration `20261207190000_p5_google_workspace_oauth_state.sql` before enabling the OAuth endpoints.
+- Automated tests cover PKCE URL generation, Gmail message construction, Calendar event creation, and worker dispatch. Live Google OAuth and provider-side execution still require a configured Google Cloud OAuth client and a consenting account.

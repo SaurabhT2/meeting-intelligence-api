@@ -1,0 +1,218 @@
+from __future__ import annotations
+
+import base64
+import hashlib
+import secrets
+from datetime import UTC, datetime
+from email.message import EmailMessage
+from typing import Any
+from urllib.parse import urlencode
+
+import httpx
+
+GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
+GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
+GOOGLE_USERINFO_URL = "https://openidconnect.googleapis.com/v1/userinfo"
+GMAIL_SEND_URL = "https://gmail.googleapis.com/gmail/v1/users/me/messages/send"
+GOOGLE_CALENDAR_EVENTS_URL = "https://www.googleapis.com/calendar/v3/calendars/primary/events"
+GOOGLE_SCOPES = (
+    "openid",
+    "email",
+    "profile",
+    "https://www.googleapis.com/auth/gmail.send",
+    "https://www.googleapis.com/auth/calendar.events",
+)
+
+
+def create_pkce_pair() -> tuple[str, str]:
+    verifier = secrets.token_urlsafe(64)
+    digest = hashlib.sha256(verifier.encode("ascii")).digest()
+    challenge = base64.urlsafe_b64encode(digest).decode("ascii").rstrip("=")
+    return verifier, challenge
+
+
+def build_authorization_url(
+    client_id: str, redirect_uri: str, state: str, code_challenge: str
+) -> str:
+    params = {
+        "client_id": client_id,
+        "redirect_uri": redirect_uri,
+        "response_type": "code",
+        "scope": " ".join(GOOGLE_SCOPES),
+        "access_type": "offline",
+        "prompt": "consent",
+        "include_granted_scopes": "true",
+        "state": state,
+        "code_challenge": code_challenge,
+        "code_challenge_method": "S256",
+    }
+    return f"{GOOGLE_AUTH_URL}?{urlencode(params)}"
+
+
+def exchange_authorization_code(
+    client: httpx.Client,
+    *,
+    code: str,
+    verifier: str,
+    client_id: str,
+    client_secret: str,
+    redirect_uri: str,
+) -> dict[str, Any]:
+    response = client.post(
+        GOOGLE_TOKEN_URL,
+        data={
+            "code": code,
+            "code_verifier": verifier,
+            "client_id": client_id,
+            "client_secret": client_secret,
+            "redirect_uri": redirect_uri,
+            "grant_type": "authorization_code",
+        },
+    )
+    response.raise_for_status()
+    token = response.json()
+    if not isinstance(token.get("access_token"), str):
+        raise ValueError("Google did not return an access token.")
+    if not isinstance(token.get("refresh_token"), str):
+        raise ValueError(
+            "Google did not return a refresh token. Revoke the previous app grant and reconnect."
+        )
+    return token
+
+
+def fetch_google_profile(client: httpx.Client, access_token: str) -> dict[str, Any]:
+    response = client.get(
+        GOOGLE_USERINFO_URL,
+        headers={"Authorization": f"Bearer {access_token}"},
+    )
+    response.raise_for_status()
+    profile = response.json()
+    if not profile.get("email") or profile.get("email_verified") is not True:
+        raise ValueError("Google account email could not be verified.")
+    return profile
+
+
+def refresh_google_access_token(
+    client: httpx.Client, credentials: dict[str, Any], client_id: str, client_secret: str
+) -> dict[str, Any]:
+    response = client.post(
+        GOOGLE_TOKEN_URL,
+        data={
+            "client_id": client_id,
+            "client_secret": client_secret,
+            "refresh_token": credentials["refresh_token"],
+            "grant_type": "refresh_token",
+        },
+    )
+    response.raise_for_status()
+    refreshed = response.json()
+    access_token = refreshed.get("access_token")
+    if not isinstance(access_token, str):
+        raise ValueError("Google token refresh did not return an access token.")
+    expires_at = int(datetime.now(UTC).timestamp()) + int(refreshed.get("expires_in", 3600))
+    return {
+        **credentials,
+        "access_token": access_token,
+        "refresh_token": credentials["refresh_token"],
+        "expires_at": expires_at,
+    }
+
+
+def ensure_fresh_access_token(
+    client: httpx.Client,
+    credentials: dict[str, Any],
+    client_id: str,
+    client_secret: str,
+) -> dict[str, Any]:
+    expires_at = int(credentials.get("expires_at") or 0)
+    if expires_at > int(datetime.now(UTC).timestamp()) + 90:
+        return credentials
+    return refresh_google_access_token(client, credentials, client_id, client_secret)
+
+
+def send_gmail_message(
+    client: httpx.Client,
+    access_token: str,
+    *,
+    recipient: str,
+    subject: str,
+    body: str,
+    cc: list[str] | None = None,
+    reply_to: str | None = None,
+) -> dict[str, Any]:
+    message = EmailMessage()
+    message["To"] = recipient
+    message["Subject"] = subject
+    if cc:
+        message["Cc"] = ", ".join(cc)
+    if reply_to:
+        message["Reply-To"] = reply_to
+    message.set_content(body)
+    raw = base64.urlsafe_b64encode(message.as_bytes()).decode("ascii").rstrip("=")
+    response = client.post(
+        GMAIL_SEND_URL,
+        headers={"Authorization": f"Bearer {access_token}"},
+        json={"raw": raw},
+    )
+    response.raise_for_status()
+    result = response.json()
+    return {
+        "provider": "gmail",
+        "message_id": result.get("id"),
+        "thread_id": result.get("threadId"),
+        "label_ids": result.get("labelIds", []),
+        "sent": True,
+    }
+
+
+def create_google_calendar_event(
+    client: httpx.Client,
+    access_token: str,
+    *,
+    summary: str,
+    start: str,
+    end: str,
+    timezone: str = "UTC",
+    description: str | None = None,
+    location: str | None = None,
+    attendees: list[str] | None = None,
+    event_id: str | None = None,
+) -> dict[str, Any]:
+    event: dict[str, Any] = {
+        "summary": summary,
+        "start": {"dateTime": start, "timeZone": timezone},
+        "end": {"dateTime": end, "timeZone": timezone},
+    }
+    if event_id:
+        event["id"] = event_id
+    if description:
+        event["description"] = description
+    if location:
+        event["location"] = location
+    if attendees:
+        event["attendees"] = [{"email": email} for email in attendees]
+    response = client.post(
+        GOOGLE_CALENDAR_EVENTS_URL,
+        headers={"Authorization": f"Bearer {access_token}"},
+        json=event,
+    )
+    if response.status_code == 409 and event_id:
+        existing = client.get(
+            f"{GOOGLE_CALENDAR_EVENTS_URL}/{event_id}",
+            headers={"Authorization": f"Bearer {access_token}"},
+        )
+        existing.raise_for_status()
+        result = existing.json()
+        replayed = True
+    else:
+        response.raise_for_status()
+        result = response.json()
+        replayed = False
+    return {
+        "provider": "google_calendar",
+        "event_id": result.get("id"),
+        "html_link": result.get("htmlLink"),
+        "status": result.get("status"),
+        "created": True,
+        "idempotent_replay": replayed,
+    }
