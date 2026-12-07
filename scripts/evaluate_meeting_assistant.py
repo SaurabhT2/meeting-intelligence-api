@@ -160,14 +160,10 @@ def evidence_pair_metrics(expected: list[Any], predicted: list[Any]) -> dict[str
     predicted_pairs = {value for item in predicted if (value := pair(item)) is not None}
     matched = len(expected_pairs & predicted_pairs)
     precision = (
-        matched / len(predicted_pairs)
-        if predicted_pairs
-        else (1.0 if not expected_pairs else 0.0)
+        matched / len(predicted_pairs) if predicted_pairs else (1.0 if not expected_pairs else 0.0)
     )
     recall = (
-        matched / len(expected_pairs)
-        if expected_pairs
-        else (1.0 if not predicted_pairs else 0.0)
+        matched / len(expected_pairs) if expected_pairs else (1.0 if not predicted_pairs else 0.0)
     )
     return {
         "expected": len(expected_pairs),
@@ -240,14 +236,10 @@ def evaluate(dataset: dict[str, Any], predictions: dict[str, Any]) -> dict[str, 
     pair_predicted = sum(item["predicted"] for item in contradiction_pair_scores)
     pair_matched = sum(item["matched"] for item in contradiction_pair_scores)
     pair_precision = (
-        pair_matched / pair_predicted
-        if pair_predicted
-        else (1.0 if pair_expected == 0 else 0.0)
+        pair_matched / pair_predicted if pair_predicted else (1.0 if pair_expected == 0 else 0.0)
     )
     pair_recall = (
-        pair_matched / pair_expected
-        if pair_expected
-        else (1.0 if pair_predicted == 0 else 0.0)
+        pair_matched / pair_expected if pair_expected else (1.0 if pair_predicted == 0 else 0.0)
     )
     return {
         "dataset": dataset.get("dataset"),
@@ -330,9 +322,7 @@ def main() -> int:
     if args.min_evidence_pair_f1 > 0 and evidence_pair_f1 < args.min_evidence_pair_f1:
         return 1
     p95 = report["latency_ms"]["p95"]
-    if args.max_p95_latency_ms is not None and (
-        p95 is None or p95 > args.max_p95_latency_ms
-    ):
+    if args.max_p95_latency_ms is not None and (p95 is None or p95 > args.max_p95_latency_ms):
         return 1
     if args.require_all_predictions and report["missing_prediction_meetings"]:
         return 1
