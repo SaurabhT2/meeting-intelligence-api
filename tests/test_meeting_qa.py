@@ -491,7 +491,10 @@ def test_structured_unanswered_questions_and_contradictions_require_valid_eviden
             "contradictions": ["The launch date conflicts across meetings."],
             "contradiction_evidence": [
                 {"text": "The launch date conflicts across meetings.", "evidence_ids": ["E1", "E2"]},
-                {"text": "Unverifiable contradiction.", "evidence_ids": ["E404", "E405"]},
+                {
+                    "text": "Unverifiable contradiction.",
+                    "evidence_ids": ["E404", "E405"],
+                },
                 {"text": "Only one side supplied.", "evidence_ids": ["E1"]},
             ],
         }
