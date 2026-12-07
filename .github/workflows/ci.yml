@@ -63,7 +63,10 @@ jobs:
           retention-days: 7
 
 
+  # Full Web + local-Supabase browser acceptance is owned by the Web repository CI.
+  # Keep the API repository's cross-repo smoke on main pushes, not every API PR.
   browser-acceptance:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     name: Web browser functional acceptance
     runs-on: ubuntu-latest
     timeout-minutes: 30
