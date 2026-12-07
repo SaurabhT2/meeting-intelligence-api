@@ -69,9 +69,7 @@ def test_signed_upload_url_accepts_legacy_signed_url_and_token_fields() -> None:
 def test_object_exists_uses_get_info_endpoint_for_existing_object() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         assert request.method == "GET"
-        assert request.url.path == (
-            "/storage/v1/object/info/meeting-audio/user-1/audio.wav"
-        )
+        assert request.url.path == ("/storage/v1/object/info/meeting-audio/user-1/audio.wav")
         return httpx.Response(200, json={"name": "audio.wav", "size": 1024})
 
     client = httpx.Client(
