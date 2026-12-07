@@ -69,13 +69,13 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Check out Web application
-        run: git clone --depth 1 --branch main https://github.com/SaurabhT2/meeting-intelligence-web.git web
+        run: git clone --depth 1 --branch chore/web-lockfile-bootstrap https://github.com/SaurabhT2/meeting-intelligence-web.git web
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
       - name: Install Web dependencies
-        run: npm install --prefix web
+        run: npm ci --prefix web
       - name: Install Chromium
         run: npx --prefix web playwright install chromium
       - name: Run browser functional acceptance
