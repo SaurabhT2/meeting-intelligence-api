@@ -126,6 +126,7 @@ class SupabaseStorage:
                 return False
         response.raise_for_status()
         return True
+
     def download(self, object_path: str, destination: Path) -> None:
         with self._client.stream(
             "GET",
