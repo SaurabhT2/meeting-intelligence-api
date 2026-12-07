@@ -96,3 +96,53 @@ def test_scheduler_serializes_concurrent_dispatch_calls() -> None:
     assert not first.is_alive()
     assert not second.is_alive()
     assert max_active == 1
+
+
+def test_scheduler_bounds_notes_starvation_under_continuous_assistant_backlog() -> None:
+    calls = []
+    scheduler = PriorityWorkerScheduler(
+        [
+            FakeWorker("assistant", True, calls),
+            FakeWorker("notes", True, calls),
+        ],
+        max_consecutive_priority_jobs=2,
+    )
+
+    assert [scheduler.run_once() for _ in range(4)] == [True, True, True, True]
+    assert calls == ["assistant", "assistant", "notes", "assistant"]
+
+
+def test_scheduler_rotates_lower_priority_queues_after_each_priority_streak() -> None:
+    calls = []
+    scheduler = PriorityWorkerScheduler(
+        [
+            FakeWorker("assistant", True, calls),
+            FakeWorker("notes", True, calls),
+            FakeWorker("batch", True, calls),
+        ],
+        max_consecutive_priority_jobs=1,
+    )
+
+    assert [scheduler.run_once() for _ in range(4)] == [True, True, True, True]
+    assert calls == ["assistant", "notes", "assistant", "batch"]
+
+
+def test_scheduler_falls_back_to_assistant_when_lower_queues_are_empty() -> None:
+    calls = []
+    scheduler = PriorityWorkerScheduler(
+        [
+            FakeWorker("assistant", True, calls),
+            FakeWorker("notes", False, calls),
+        ],
+        max_consecutive_priority_jobs=1,
+    )
+
+    assert [scheduler.run_once() for _ in range(3)] == [True, True, True]
+    assert calls == ["assistant", "notes", "assistant", "notes", "assistant"]
+
+
+def test_scheduler_requires_positive_priority_streak() -> None:
+    import pytest
+
+    with pytest.raises(ValueError, match="max_consecutive_priority_jobs"):
+        PriorityWorkerScheduler([], max_consecutive_priority_jobs=0)
