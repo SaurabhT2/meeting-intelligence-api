@@ -127,9 +127,9 @@ def test_external_compensation_without_adapter_requires_manual_reconciliation() 
     assert worker.process_action() is True
     assert repository.compensations[0][5] == "manual_required"
     assert repository.compensations[0][6]["adapter_configured"] is False
-    assert repository.completed[0][2]["status"] == "manual_reconciliation_required"
-    assert repository.completed[0][2]["original_action_preserved"] is True
-    assert repository.failed == []
+    assert repository.completed == []
+    assert repository.failed[0][2] == "COMPENSATION_MANUAL_REQUIRED"
+    assert repository.failed[0][4] is False
 
 
 def test_external_compensation_adapter_can_confirm_a_reversal() -> None:
@@ -180,8 +180,9 @@ def test_ambiguous_external_compensation_is_never_automatically_replayed() -> No
     assert worker.process_action() is True
     assert repository.compensations[0][5] == "manual_required"
     assert repository.compensations[0][6]["reason"].startswith("Provider compensation outcome is ambiguous")
-    assert repository.completed[0][2]["original_action_preserved"] is True
-    assert repository.failed == []
+    assert repository.completed == []
+    assert repository.failed[0][2] == "COMPENSATION_MANUAL_REQUIRED"
+    assert repository.failed[0][4] is False
 
 
 def test_worker_rejects_mismatched_compensation_type_without_side_effect() -> None:
