@@ -264,10 +264,11 @@ begin
     ) then
         raise exception 'AT-P5-016: manual reconciliation audit event is missing';
     end if;
-    update public.workflow_actions
-       set status='failed',failure_code='COMPENSATION_MANUAL_REQUIRED',
-           failure_message='Provider action is irreversible; manual recovery required'
-     where id=v_external_compensation_id and owner_id=v_owner;
+    perform public.fail_workflow_action(
+        v_external_compensation_id,'at-p5-external-comp-worker',
+        'COMPENSATION_MANUAL_REQUIRED',
+        'Provider action is irreversible; manual recovery required',false
+    );
 
     -- A later approved compensation may be proposed after the prior attempt is explicitly manual.
     v_external_compensation := public.propose_workflow_compensation(
