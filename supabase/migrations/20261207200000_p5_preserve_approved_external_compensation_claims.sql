@@ -161,7 +161,7 @@ begin
                and candidate.action_type='create_calendar_event'
            )
            or (
-               candidate.destination in ('email','calendar')
+               candidate.destination <> 'internal'
                and candidate.action_type like 'compensate\_%' escape '\'
                and exists (
                    select 1 from public.workflow_actions original
