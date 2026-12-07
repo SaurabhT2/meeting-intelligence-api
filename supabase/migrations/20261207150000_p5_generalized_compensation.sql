@@ -23,7 +23,7 @@ begin
          where status='executing'
            and lease_until < now()
            and destination <> 'internal'
-           and action_type like 'compensate\\_%' escape '\\'
+           and action_type like 'compensate\_%' escape '\'
          for update skip locked
     loop
         v_original_id := nullif(v_expired_compensation.payload->>'compensates_action_id','')::uuid;
