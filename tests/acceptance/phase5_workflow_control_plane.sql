@@ -129,7 +129,11 @@ begin
     exception when sqlstate '55000' then
         null;
     end;
-    v_completed := public.complete_workflow_action(v_action_id,'at-p5-worker-b',jsonb_build_object('ok',true));
+    v_completed := public.complete_workflow_action(
+        v_action_id,
+        'at-p5-worker-b',
+        jsonb_build_object('ok',true,'draft','AT P5 exact approved payload')
+    );
     if v_completed->'action'->>'status' <> 'succeeded'
        or v_completed->'run'->>'status' <> 'succeeded' then
         raise exception 'AT-P5-007: current lease owner could not complete action';
