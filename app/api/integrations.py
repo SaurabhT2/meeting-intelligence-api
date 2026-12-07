@@ -162,11 +162,13 @@ def start_google_workspace_oauth(
     from app.core.config import get_settings
 
     settings = get_settings()
-    if not all((
-        settings.google_oauth_client_id,
-        settings.google_oauth_client_secret,
-        settings.google_oauth_redirect_uri,
-    )):
+    if not all(
+        (
+            settings.google_oauth_client_id,
+            settings.google_oauth_client_secret,
+            settings.google_oauth_redirect_uri,
+        )
+    ):
         raise HTTPException(
             status_code=503,
             detail={"code": "GOOGLE_OAUTH_NOT_CONFIGURED"},
