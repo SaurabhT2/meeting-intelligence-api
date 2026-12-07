@@ -11,6 +11,11 @@ from urllib.parse import urlsplit
 import httpx
 
 from app.core.config import get_settings
+from app.providers.google_workspace import (
+    create_google_calendar_event,
+    ensure_fresh_access_token,
+    send_gmail_message,
+)
 from app.jobs.workflow_repository import WorkflowRepository
 
 logger = logging.getLogger("workflow-worker")
@@ -87,10 +92,15 @@ class WorkflowWorker:
         action = claimed.get("action") or {}
         action_id = str(action.get("id") or "")
         try:
-            if action.get("destination") != "internal":
-                raise ValueError("External integrations are not enabled in the internal worker.")
             action_type = action.get("action_type")
             payload = action.get("payload") or {}
+            destination = action.get("destination")
+
+            if destination in {"email", "calendar"}:
+                self._execute_google_workspace_action(action, action_type, payload)
+                return True
+            if destination != "internal":
+                raise ValueError("Unsupported external workflow destination.")
             if action_type == "prepare_follow_up_draft":
                 draft = payload.get("draft")
                 if not isinstance(draft, str) or not draft.strip():
@@ -128,6 +138,73 @@ class WorkflowWorker:
                 action_id, self.worker_id, "WORKFLOW_ACTION_FAILED", str(exc), retry=False
             )
         return True
+
+    def _execute_google_workspace_action(
+        self, action: dict, action_type: str | None, payload: dict
+    ) -> None:
+        settings = get_settings()
+        if not settings.google_oauth_client_id or not settings.google_oauth_client_secret:
+            raise ValueError("Google Workspace OAuth is not configured on this worker.")
+
+        owner_id = action.get("owner_id")
+        if not isinstance(owner_id, str) or not owner_id:
+            raise ValueError("Approved external action is missing its owner.")
+
+        provider = "gmail" if action.get("destination") == "email" else "google_calendar"
+        credentials_record = self.repository.get_google_credentials(owner_id, provider)
+        credentials = credentials_record.get("credentials")
+        if not isinstance(credentials, dict):
+            raise ValueError("Google Workspace credentials are unavailable.")
+
+        with httpx.Client(timeout=25.0, follow_redirects=False, trust_env=False) as client:
+            fresh = ensure_fresh_access_token(
+                client,
+                credentials,
+                settings.google_oauth_client_id,
+                settings.google_oauth_client_secret,
+            )
+            if provider == "gmail":
+                if action_type != "send_email":
+                    raise ValueError("Unsupported Gmail action type.")
+                recipient = payload.get("to")
+                subject = payload.get("subject")
+                body = payload.get("body")
+                if not all(isinstance(value, str) and value.strip() for value in (recipient, subject, body)):
+                    raise ValueError("Approved Gmail action requires recipient, subject and body.")
+                result = send_gmail_message(
+                    client,
+                    fresh["access_token"],
+                    recipient=recipient.strip(),
+                    subject=subject.strip(),
+                    body=body,
+                    cc=payload.get("cc"),
+                    reply_to=payload.get("reply_to"),
+                )
+            else:
+                if action_type != "create_calendar_event":
+                    raise ValueError("Unsupported Google Calendar action type.")
+                summary = payload.get("summary")
+                start = payload.get("start")
+                end = payload.get("end")
+                if not all(isinstance(value, str) and value.strip() for value in (summary, start, end)):
+                    raise ValueError("Approved Calendar action requires summary, start and end.")
+                result = create_google_calendar_event(
+                    client,
+                    fresh["access_token"],
+                    summary=summary.strip(),
+                    start=start,
+                    end=end,
+                    timezone=str(payload.get("timezone") or "UTC"),
+                    description=payload.get("description"),
+                    location=payload.get("location"),
+                    attendees=payload.get("attendees"),
+                )
+
+        result["approved_action_id"] = str(action.get("id") or "")
+        result["external_side_effect"] = True
+        self.repository.complete_action(
+            str(action.get("id") or ""), self.worker_id, result
+        )
 
     def process_webhook(self) -> bool:
         claimed = self.repository.claim_webhook_delivery(self.worker_id)
