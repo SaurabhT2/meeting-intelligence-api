@@ -59,7 +59,7 @@ class FakeWorkflowRepository:
         result: dict[str, Any],
     ) -> dict[str, Any]:
         self.compensations.append(
-            (owner_id, original_action_id, compensation_action_id, worker_id, reason, outcome, result)
+            (\n                owner_id, original_action_id, compensation_action_id, worker_id, reason, outcome, result\n            )
         )
         return {
             "status": "rolled_back" if outcome == "reversed" else "manual_reconciliation_required",
@@ -108,7 +108,7 @@ def test_worker_executes_only_the_approved_internal_prepared_draft_compensation(
     worker = WorkflowWorker(repository, "test-worker")
     assert worker.process_action() is True
     assert repository.rolled_back == [
-        ("owner-1", "original-1", "compensation-1", "test-worker", "The draft is no longer required.")
+        (\n            "owner-1",\n            "original-1",\n            "compensation-1",\n            "test-worker",\n            "The draft is no longer required.",\n        )
     ]
     assert repository.completed[0][0] == "compensation-1"
     assert repository.completed[0][2]["status"] == "rolled_back"
@@ -179,7 +179,7 @@ def test_ambiguous_external_compensation_is_never_automatically_replayed() -> No
     )
     assert worker.process_action() is True
     assert repository.compensations[0][5] == "manual_required"
-    assert repository.compensations[0][6]["reason"].startswith("Provider compensation outcome is ambiguous")
+    assert repository.compensations[0][6]["reason"].startswith(\n        "Provider compensation outcome is ambiguous"\n    )
     assert repository.completed == []
     assert repository.failed[0][2] == "COMPENSATION_MANUAL_REQUIRED"
     assert repository.failed[0][4] is False
