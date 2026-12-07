@@ -116,7 +116,7 @@ def citation_metrics(meeting: dict[str, Any], citations: list[Any]) -> dict[str,
     return {
         "valid": valid,
         "total": len(citations),
-        "precision": round(valid / len(citations), 4) if citations else 1.0,
+        "precision": round(valid / len(citations), 4) if citations else None,
     }
 
 
@@ -154,7 +154,9 @@ def evaluate(dataset: dict[str, Any], predictions: dict[str, Any]) -> dict[str, 
         citation_total += citations["total"]
         if isinstance(actual.get("latency_ms"), (int, float)):
             latencies.append(float(actual["latency_ms"]))
-    citation_precision = citation_valid / citation_total if citation_total else 1.0
+    citation_precision = (
+        round(citation_valid / citation_total, 4) if citation_total else None
+    )
     return {
         "dataset": dataset.get("dataset"),
         "version": dataset.get("version"),
@@ -187,6 +189,11 @@ def main() -> int:
     parser.add_argument("--output", type=Path)
     parser.add_argument("--min-category-f1", type=float, default=0.0)
     parser.add_argument("--min-citation-precision", type=float, default=0.0)
+    parser.add_argument(
+        "--require-all-predictions",
+        action="store_true",
+        help="Fail when any dataset meeting has no prediction.",
+    )
     args = parser.parse_args()
     report = evaluate(
         json.loads(args.dataset.read_text(encoding="utf-8")),
@@ -201,7 +208,12 @@ def main() -> int:
     ]
     if min(scores, default=1.0) < args.min_category_f1:
         return 1
-    if report["citation_provenance"]["precision"] < args.min_citation_precision:
+    citation_precision = report["citation_provenance"]["precision"]
+    if args.min_citation_precision > 0 and (
+        citation_precision is None or citation_precision < args.min_citation_precision
+    ):
+        return 1
+    if args.require_all_predictions and report["missing_prediction_meetings"]:
         return 1
     return 0
 
