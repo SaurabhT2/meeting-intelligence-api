@@ -1,6 +1,5 @@
 import hashlib
 import hmac
-import hashlib
 import json
 import logging
 import os
@@ -170,7 +169,10 @@ class WorkflowWorker:
                 recipient = payload.get("to")
                 subject = payload.get("subject")
                 body = payload.get("body")
-                if not all(isinstance(value, str) and value.strip() for value in (recipient, subject, body)):
+                if not all(
+                    isinstance(value, str) and value.strip()
+                    for value in (recipient, subject, body)
+                ):
                     raise ValueError("Approved Gmail action requires recipient, subject and body.")
                 result = send_gmail_message(
                     client,
@@ -187,7 +189,10 @@ class WorkflowWorker:
                 summary = payload.get("summary")
                 start = payload.get("start")
                 end = payload.get("end")
-                if not all(isinstance(value, str) and value.strip() for value in (summary, start, end)):
+                if not all(
+                    isinstance(value, str) and value.strip()
+                    for value in (summary, start, end)
+                ):
                     raise ValueError("Approved Calendar action requires summary, start and end.")
                 result = create_google_calendar_event(
                     client,
@@ -199,7 +204,10 @@ class WorkflowWorker:
                     description=payload.get("description"),
                     location=payload.get("location"),
                     attendees=payload.get("attendees"),
-                    event_id="mi" + hashlib.sha256(str(action.get("id") or "").encode()).hexdigest(),
+                    event_id=(
+                        "mi"
+                        + hashlib.sha256(str(action.get("id") or "").encode()).hexdigest()
+                    ),
                 )
 
         result["approved_action_id"] = str(action.get("id") or "")
