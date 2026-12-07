@@ -75,7 +75,10 @@ def read_manifest(manifest: Path) -> list[dict[str, str]]:
                 raise ValueError(f"Manifest row {index}: audio_path is required")
             if not row.get("reference_text"):
                 raise ValueError(f"Manifest row {index}: reference_text is required")
-            languages = [item.strip().lower() for item in row.get("expected_language", "").split("|")]
+            languages = [
+                item.strip().lower()
+                for item in row.get("expected_language", "").split("|")
+            ]
             languages = [item for item in languages if item]
             if not languages:
                 raise ValueError(f"Manifest row {index}: expected_language is required")
