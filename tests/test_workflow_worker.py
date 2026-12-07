@@ -38,7 +38,9 @@ class FakeWorkflowRepository:
         worker_id: str,
         reason: str,
     ) -> dict[str, Any]:
-        self.rolled_back.append((owner_id, original_action_id, compensation_action_id, worker_id, reason))
+        self.rolled_back.append(
+            (owner_id, original_action_id, compensation_action_id, worker_id, reason)
+        )
         return {"status": "rolled_back", "original_action_id": original_action_id}
 
 
@@ -166,7 +168,13 @@ def test_worker_executes_only_the_approved_internal_prepared_draft_compensation(
     worker = WorkflowWorker(repository, "test-worker")
     assert worker.process_action() is True
     assert repository.rolled_back == [
-        ("owner-1", "original-1", "compensation-1", "test-worker", "The draft is no longer required.")
+        (
+            "owner-1",
+            "original-1",
+            "compensation-1",
+            "test-worker",
+            "The draft is no longer required.",
+        )
     ]
     assert repository.completed[0][0] == "compensation-1"
     assert repository.completed[0][2]["status"] == "rolled_back"
