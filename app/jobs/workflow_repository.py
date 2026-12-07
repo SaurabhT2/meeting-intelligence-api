@@ -341,6 +341,25 @@ class WorkflowRepository:
         )
         return self._rpc_row(result)
 
+    def store_google_workspace_credentials(
+        self, owner_id: str, external_account_id: str, metadata: dict[str, Any],
+        access_token: str, refresh_token: str, expires_at: int, scopes: list[str],
+    ) -> dict[str, Any]:
+        result = self._request(
+            "POST",
+            "/rpc/store_google_workspace_credentials",
+            json={
+                "p_owner_id": owner_id,
+                "p_external_account_id": external_account_id,
+                "p_metadata": metadata,
+                "p_access_token": access_token,
+                "p_refresh_token": refresh_token,
+                "p_expires_at": expires_at,
+                "p_granted_scopes": scopes,
+            },
+        )
+        return self._rpc_row(result)
+
     def get_google_credentials(self, owner_id: str, provider: str) -> dict[str, Any]:
         result = self._request(
             "POST",
