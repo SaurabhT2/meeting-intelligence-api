@@ -5,7 +5,7 @@ from typing import Any
 
 import httpx
 
-PROMPT_VERSION = "phase3-grounded-qa-v2"
+PROMPT_VERSION = "phase3-grounded-qa-v3"
 
 _STOPWORDS = {
     "a",
@@ -88,8 +88,15 @@ knowledge or infer unstated facts. Every factual claim must be supported by one 
 evidence IDs.
 Return JSON only with this shape:
 {"answer":"...","citations":[{"evidence_id":"E1","quote":"verbatim source excerpt"}],
- "confidence":"high|medium|low","unanswered_questions":[],"contradictions":[]}
+ "confidence":"high|medium|low",
+ "unanswered_questions":["question raised but not answered"],
+ "unanswered_question_evidence":[{"text":"question raised but unresolved","evidence_ids":["E1"]}],
+ "contradictions":["short description of conflicting claims"],
+ "contradiction_evidence":[{"text":"short description of conflicting claims","evidence_ids":["E1","E2"]}]}
 Quotes must be exact contiguous text from the cited evidence. Never invent an evidence ID.
+For each unanswered question, cite at least one evidence ID showing the question was raised
+without an answer. For each contradiction, cite at least two distinct evidence IDs supporting
+the conflicting claims. Do not emit structured items if the evidence IDs cannot be verified.
 If evidence does not answer the question, set answer to an explicit insufficient-evidence
 message and citations to []. Distinguish proposals from confirmed decisions. If sources
 conflict, state the conflict and cite both sources. Keep the answer concise and specific."""
@@ -210,9 +217,40 @@ class MeetingQAService:
             "abstained": False,
             "unanswered_questions": self._string_list(payload.get("unanswered_questions")),
             "contradictions": self._string_list(payload.get("contradictions")),
+            "unanswered_question_evidence": self._evidence_items(
+                payload.get("unanswered_question_evidence"), allowed, minimum_ids=1
+            ),
+            "contradiction_evidence": self._evidence_items(
+                payload.get("contradiction_evidence"), allowed, minimum_ids=2
+            ),
             "model": model_override or self.model,
             "prompt_version": PROMPT_VERSION,
         }
+
+    @staticmethod
+    def _evidence_items(
+        value: object,
+        allowed: dict[str, dict[str, Any]],
+        minimum_ids: int,
+    ) -> list[dict[str, Any]]:
+        if not isinstance(value, list):
+            return []
+        validated: list[dict[str, Any]] = []
+        for item in value[:20]:
+            if not isinstance(item, dict):
+                continue
+            text = item.get("text")
+            evidence_ids = item.get("evidence_ids")
+            if not isinstance(text, str) or not text.strip() or not isinstance(evidence_ids, list):
+                continue
+            ids = list(dict.fromkeys(
+                value for value in evidence_ids
+                if isinstance(value, str) and value in allowed
+            ))
+            if len(ids) < minimum_ids:
+                continue
+            validated.append({"text": text.strip(), "evidence_ids": ids[:20]})
+        return validated
 
     @staticmethod
     def _string_list(value: object) -> list[str]:
@@ -228,6 +266,8 @@ class MeetingQAService:
             "abstained": True,
             "unanswered_questions": [],
             "contradictions": [],
+            "unanswered_question_evidence": [],
+            "contradiction_evidence": [],
             "model": self.model,
             "prompt_version": PROMPT_VERSION,
         }
