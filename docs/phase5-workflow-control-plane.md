@@ -1,64 +1,34 @@
-# Phase 5 — Workflow control plane (initial slice)
+# Phase 5 — Workflow control plane and compensation
 
-## Scope delivered
+## Approval and execution
 
-This is the first Phase 5 foundation slice. It establishes durable, owner-scoped workflow proposals and approval governance. It does **not** execute external actions and does not claim the Phase 5 agent/integration milestone is complete.
+Workflow proposals are owner-scoped, idempotent and approval-gated. A successful original action is never rewritten as rolled back merely because a compensation was requested.
 
-## Persistence model
+## Compensation contract
 
-- `workflow_runs`: a durable workflow instance, its trigger, source references, input, status and failure metadata.
-- `workflow_actions`: a proposed action, destination, payload, evidence, idempotency key and execution status.
-- `workflow_approvals`: one explicit approval decision per action.
-- `workflow_audit_events`: append-only audit records containing actor, event, details and evidence.
-
-All tables are owner-scoped with RLS. The API uses the server-side Supabase service-role credential; clients never receive it. Authenticated users have read-only access through owner policies. Audit events cannot be updated or deleted by the service role.
-
-## State transitions
-
-- Proposal: run `awaiting_approval`, action `pending_approval`, approval `pending`.
-- Approve: run and action `approved`, approval `approved`.
-- Reject: run `cancelled`, action `rejected`, approval `rejected`.
-- Expired approval: run `cancelled`, action `cancelled`, approval `expired`.
-- Approval decisions are atomic and only a pending approval can be decided.
-- Idempotency keys are owner-scoped. Replays return the original action; reuse with a different request hash is rejected.
-
-Approval is **not execution**. The scheduled worker now claims approved internal draft actions and signed webhook deliveries. External email, calendar, task and CRM execution still requires provider-specific adapters and credentials. Compensation is proposed as a new approval-gated action rather than assuming that an external side effect can always be reversed.
+- A compensation is a new action with its own approval, idempotency key, lease, attempt history and audit trail.
+- The compensation action type must be `compensate_<original_action_type>`; its destination must match the original action.
+- The worker loads the original action under the same owner and validates the action-type/destination pairing before any inverse operation.
+- Reversible handlers are injected by the pair `(destination, original_action_type)`. A handler must return `outcome: reversed` only after the provider confirms the inverse operation.
+- If no handler is registered, the outcome is ambiguous, or the provider call fails after submission, the worker records `manual_reconciliation_required`. The original action remains `succeeded`; no false rollback is recorded and no automatic inverse retry occurs.
+- The internal follow-up-draft adapter uses a transactional database function to revoke the prepared draft while retaining its original result and evidence.
+- A confirmed inverse transitions the original action and run to `rolled_back`, retains the result, and appends `action.execution_rolled_back`.
+- Manual recovery appends `action.compensation_manual_required` and retains the original success state and provider evidence.
 
 ## API
 
-- `POST /api/v1/workflows/actions` — create an action proposal and approval request.
-- `GET /api/v1/workflows/actions` — list owner-scoped actions, optionally filtered by status.
-- `GET /api/v1/workflows/approvals` — list pending or decided approvals.
-- `POST /api/v1/workflows/approvals/{approval_id}/decision` — approve or reject.
-- `GET /api/v1/workflows/audit` — inspect audit history, optionally for one action.
+- `POST /api/v1/workflows/actions/{action_id}/rollback` — propose a compensation; it does not execute it.
+- `POST /api/v1/workflows/approvals/{approval_id}/decision` — approve or reject the compensation as a separate action.
+- `GET /api/v1/workflows/actions/{action_id}/attempts` — inspect attempts.
+- `GET /api/v1/workflows/audit?action_id=...` — inspect append-only audit history.
 
-Every proposal must include an idempotency key. Evidence is stored with the action so a reviewer can inspect the grounding before approval.
+## Provider adapter requirements
 
-## Safety invariants
+A provider adapter must:
+1. Verify the original provider-side object belongs to the authenticated owner/account.
+2. Use the provider's stable object ID from the original execution result.
+3. Use the compensation action ID as an idempotency key where the provider supports it.
+4. Return `reversed` only after provider confirmation.
+5. Return `manual_required` for irreversible operations (for example, a sent email) or ambiguous timeouts. It must not automatically replay an inverse operation whose outcome is unknown.
 
-1. External destinations (email, calendar, task manager, CRM, webhook and MCP) are represented as proposals only.
-2. No message is sent and no external system is changed by this slice.
-3. Every action requires explicit approval; the API has no auto-approve path.
-4. The owner ID comes from the authenticated bearer token, never the request body.
-5. Approval and audit writes happen in the same database transaction.
-6. Rejected or expired actions cannot be treated as approved.
-7. Audit history is append-only for the application service role.
-
-## Validation
-
-- Supabase migration applied to the Whisper test project.
-- SQL smoke tests run in a transaction and rolled back:
-  - create proposal + pending approval + audit event;
-  - idempotent replay returns the same action;
-  - approval updates approval/action/run atomically;
-  - rejection updates approval/action/run atomically;
-  - same key with a different payload hash is rejected;
-  - expired approval transitions to expired/cancelled.
-- Confirmed zero persisted workflow test rows after rollback.
-- Backend Python CI remains to be run; the Vercel status check currently reports the existing build-rate-limit condition. No deployment was triggered.
-
-## Next implementation slice
-
-1. Finish provider-specific OAuth adapters and approved external execution for Calendar, Email, task/project and CRM systems.
-2. Add FCM/Web Push delivery; in-app reminder generation is already scheduled.
-3. Run cross-platform My Actions and agent workflows through Web, Android and iOS.
+No provider credentials are embedded in the generic worker. No deployment or production database mutation is performed by this change.
