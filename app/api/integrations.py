@@ -215,11 +215,13 @@ def complete_google_workspace_oauth(
         raise HTTPException(status_code=400, detail={"code": "GOOGLE_OAUTH_CODE_MISSING"})
 
     settings = get_settings()
-    if not all((
-        settings.google_oauth_client_id,
-        settings.google_oauth_client_secret,
-        settings.google_oauth_redirect_uri,
-    )):
+    if not all(
+        (
+            settings.google_oauth_client_id,
+            settings.google_oauth_client_secret,
+            settings.google_oauth_redirect_uri,
+        )
+    ):
         raise HTTPException(status_code=503, detail={"code": "GOOGLE_OAUTH_NOT_CONFIGURED"})
 
     state_hash = hashlib.sha256(state.encode("utf-8")).hexdigest()
