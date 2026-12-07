@@ -20,6 +20,11 @@ class MeetingQuestionCitation(APIModel):
     quote: str
 
 
+class MeetingQuestionEvidenceItem(APIModel):
+    text: str
+    evidence_ids: list[str] = Field(default_factory=list, max_length=20)
+
+
 class MeetingQuestionResponse(APIModel):
     answer: str
     citations: list[MeetingQuestionCitation] = Field(default_factory=list)
@@ -27,6 +32,8 @@ class MeetingQuestionResponse(APIModel):
     abstained: bool = False
     unanswered_questions: list[str] = Field(default_factory=list)
     contradictions: list[str] = Field(default_factory=list)
+    unanswered_question_evidence: list[MeetingQuestionEvidenceItem] = Field(default_factory=list)
+    contradiction_evidence: list[MeetingQuestionEvidenceItem] = Field(default_factory=list)
     model: str
 
 
