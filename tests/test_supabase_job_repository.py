@@ -176,6 +176,107 @@ def test_successful_transcription_enqueues_owner_scoped_deduplicated_notificatio
     ]
 
 
+def test_complete_persists_word_timestamps_and_optional_probability() -> None:
+    segments = [
+        {
+            "start": 0.0,
+            "end": 1.0,
+            "text": "Hello world",
+            "words": [
+                {"word": "Hello", "start": 0.1, "end": 0.4, "probability": 0.98},
+                {"word": "world", "start": 0.5, "end": 0.9, "probability": None},
+            ],
+        }
+    ]
+    calls: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request)
+        if request.url.path.endswith("/rpc/complete_transcription_job"):
+            body = __import__("json").loads(request.content)
+            assert body["p_segments"] == segments
+            assert body["p_result"]["segments"] == segments
+            return httpx.Response(200, json=[{"id": "job-terminal"}])
+        assert request.url.path.endswith("/notifications")
+        return httpx.Response(201)
+
+    client = httpx.Client(
+        base_url="https://project.supabase.co/rest/v1",
+        transport=httpx.MockTransport(handler),
+    )
+    repository = SupabaseJobRepository("https://project.supabase.co", "secret", client)
+
+    repository.complete(
+        make_claimed_job(),
+        "worker-1",
+        "faster-whisper-local",
+        {"text": "Hello world", "segments": segments},
+    )
+
+    assert [call.url.path.rsplit("/", 1)[-1] for call in calls] == [
+        "complete_transcription_job",
+        "notifications",
+    ]
+
+
+def test_get_meeting_returns_persisted_word_timestamps_and_confidence() -> None:
+    segments = [
+        {
+            "start": 0.0,
+            "end": 1.0,
+            "text": "Hello world",
+            "words": [
+                {"word": "Hello", "start": 0.1, "end": 0.4, "probability": 0.98},
+                {"word": "world", "start": 0.5, "end": 0.9, "probability": None},
+            ],
+        }
+    ]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/meetings"):
+            assert request.url.params["owner_id"] == "eq.owner-1"
+            return httpx.Response(
+                200,
+                json=[
+                    {
+                        "id": "00000000-0000-4000-8000-000000000001",
+                        "title": "Test meeting",
+                        "source": "web",
+                        "created_at": "2026-12-07T00:00:00Z",
+                    }
+                ],
+            )
+        if request.url.path.endswith("/transcripts"):
+            assert request.url.params["owner_id"] == "eq.owner-1"
+            return httpx.Response(
+                200,
+                json=[
+                    {
+                        "id": "transcript-1",
+                        "content": "Hello world",
+                        "language": "en",
+                        "model": "large-v3",
+                        "segments": segments,
+                        "speakers": [],
+                    }
+                ],
+            )
+        if request.url.path.endswith("/meeting_speaker_labels"):
+            return httpx.Response(200, json=[])
+        raise AssertionError(f"Unexpected request: {request.url}")
+
+    client = httpx.Client(
+        base_url="https://project.supabase.co/rest/v1",
+        transport=httpx.MockTransport(handler),
+    )
+    repository = SupabaseJobRepository("https://project.supabase.co", "secret", client)
+
+    meeting = repository.get_meeting("owner-1", "00000000-0000-4000-8000-000000000001")
+
+    assert meeting is not None
+    assert meeting["segments"] == segments
+
+
 def test_final_transcription_failure_enqueues_notification_but_retry_does_not() -> None:
     calls: list[httpx.Request] = []
 
