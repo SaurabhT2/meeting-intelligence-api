@@ -113,11 +113,33 @@ class SupabaseStorage:
         return {"signed_url": signed_url, "expires_in_seconds": expires_in_seconds}
 
     def object_exists(self, object_path: str) -> bool:
-        response = self._client.head(
+        response = self._client.get(
             f"/object/info/{quote(self.bucket, safe='')}/{quote(object_path, safe='/')}"
         )
-        if response.status_code == 404:
-            return False
+        if response.status_code in {400, 404}:
+            try:
+                payload: Any = response.json()
+            except ValueError:
+                payload = {}
+            if isinstance(payload, dict):
+                code = payload.get("code")
+                legacy_code = payload.get("error")
+                message = str(payload.get("message", "")).strip().lower()
+                embedded_status = str(
+                    payload.get("statusCode") or payload.get("httpStatusCode") or ""
+                )
+                if code == "NoSuchKey":
+                    return False
+                if (
+                    legacy_code == "not_found"
+                    and message == "object not found"
+                    and embedded_status == "404"
+                ):
+                    return False
+            if response.status_code == 404 and not isinstance(payload, dict):
+                return False
+            if response.status_code == 404 and not payload:
+                return False
         response.raise_for_status()
         return True
 
