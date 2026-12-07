@@ -242,6 +242,7 @@ def test_upload_idempotency_key_reuse_with_different_payload_returns_conflict():
     app.dependency_overrides[get_current_account] = lambda: AuthenticatedAccount(
         user_id="user-1", role="authenticated"
     )
+    app.dependency_overrides[get_job_repository] = lambda: repository
     app.dependency_overrides[get_storage] = lambda: storage
     try:
         first = client.post(
