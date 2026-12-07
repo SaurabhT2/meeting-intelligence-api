@@ -9,10 +9,69 @@ declare
     v_action public.workflow_actions%rowtype;
     v_attempt public.workflow_action_attempts%rowtype;
     v_previous_worker text;
+    v_expired_compensation public.workflow_actions%rowtype;
+    v_original_id uuid;
 begin
     if p_worker_id is null or length(trim(p_worker_id)) < 3 then
         raise exception 'Worker ID is required' using errcode='22023';
     end if;
+
+    -- An expired external compensation lease is ambiguous: the provider may have
+    -- applied the inverse before the worker lost its response. Never replay it.
+    for v_expired_compensation in
+        select * from public.workflow_actions
+         where status='executing'
+           and lease_until < now()
+           and destination <> 'internal'
+           and action_type like 'compensate\\_%' escape '\\'
+         for update skip locked
+    loop
+        v_original_id := nullif(v_expired_compensation.payload->>'compensates_action_id','')::uuid;
+        update public.workflow_action_attempts
+           set status='failed',error_code='COMPENSATION_OUTCOME_UNKNOWN',
+               error_message='External compensation lease expired; provider outcome requires reconciliation',
+               completed_at=now()
+         where action_id=v_expired_compensation.id
+           and attempt_number=v_expired_compensation.attempt_count
+           and status='started';
+        update public.workflow_actions
+           set status='failed',failure_code='COMPENSATION_OUTCOME_UNKNOWN',
+               failure_message='External compensation lease expired; automatic replay blocked',
+               lease_owner=null,lease_until=null,updated_at=now()
+         where id=v_expired_compensation.id;
+        if v_original_id is not null then
+            update public.workflow_actions
+               set result=coalesce(result,'{}'::jsonb) || jsonb_build_object(
+                   'compensation',jsonb_build_object(
+                       'status','manual_reconciliation_required',
+                       'reason','External compensation lease expired; provider outcome is unknown',
+                       'compensation_action_id',v_expired_compensation.id,
+                       'recorded_at',now()
+                   )
+               ),updated_at=now()
+             where id=v_original_id
+               and owner_id=v_expired_compensation.owner_id
+               and status='succeeded';
+            insert into public.workflow_audit_events(
+                owner_id,workflow_run_id,action_id,event_type,actor_type,actor_id,details,evidence
+            )
+            select owner_id,workflow_run_id,id,'action.compensation_manual_required',
+                   'system',null,
+                   jsonb_build_object(
+                       'compensation_action_id',v_expired_compensation.id,
+                       'reason','External compensation lease expired; provider outcome is unknown',
+                       'automatic_replay_blocked',true
+                   ),evidence
+              from public.workflow_actions
+             where id=v_original_id and owner_id=v_expired_compensation.owner_id;
+        end if;
+        update public.workflow_runs
+           set status='failed',failure_code='COMPENSATION_OUTCOME_UNKNOWN',
+               failure_message='External compensation requires manual reconciliation',
+               completed_at=now(),updated_at=now()
+         where id=v_expired_compensation.workflow_run_id
+           and owner_id=v_expired_compensation.owner_id;
+    end loop;
 
     select * into v_action
       from public.workflow_actions
@@ -94,7 +153,7 @@ begin
        or p_compensation_action_id is null
        or p_worker_id is null or length(trim(p_worker_id)) < 3
        or p_reason is null or length(trim(p_reason)) < 3
-       or p_outcome not in ('reversed','manual_required')
+       or p_outcome is null or p_outcome not in ('reversed','manual_required')
        or jsonb_typeof(coalesce(p_result,'{}'::jsonb)) <> 'object' then
         raise exception 'Compensation completion fields are invalid' using errcode='22023';
     end if;
@@ -119,7 +178,7 @@ begin
         raise exception 'Compensation action lease or ownership is invalid' using errcode='55000';
     end if;
     if v_original.compensation_action_id is distinct from p_compensation_action_id
-       or v_compensation.action_type <> ('compensate_' || v_original.action_type)
+       or v_compensation.action_type <> left('compensate_' || v_original.action_type,120)
        or v_compensation.destination <> v_original.destination then
         raise exception 'Compensation does not match the original action' using errcode='55000';
     end if;
