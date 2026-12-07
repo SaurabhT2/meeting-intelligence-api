@@ -37,7 +37,6 @@ def test_notification_payload_uses_job_references_not_meeting_content():
     assert "new.audio_object_path" not in sql
 
 
-
 def test_terminal_notification_acceptance_exercises_all_job_families():
     acceptance = (
         Path(__file__).parents[1]
