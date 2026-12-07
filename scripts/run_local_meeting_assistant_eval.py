@@ -50,7 +50,7 @@ def run_dataset(
         )
         started = time.perf_counter()
         response = client.post(
-            "/chat/completions",
+            "chat/completions",
             json={
                 "model": model,
                 "temperature": 0,
