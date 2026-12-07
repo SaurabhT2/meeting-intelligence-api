@@ -39,11 +39,10 @@ def test_notification_payload_uses_job_references_not_meeting_content():
 
 def test_terminal_notification_acceptance_exercises_all_job_families():
     acceptance = (
-        Path(__file__).parents[1]
-        / "tests"
-        / "acceptance"
-        / "p2_terminal_job_notifications.sql"
-    ).read_text(encoding="utf-8").lower()
+        (Path(__file__).parents[1] / "tests" / "acceptance" / "p2_terminal_job_notifications.sql")
+        .read_text(encoding="utf-8")
+        .lower()
+    )
     for case_id in (
         "at-p2-27-001",
         "at-p2-27-002",
