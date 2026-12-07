@@ -5,6 +5,7 @@ import logging
 import os
 import socket
 import time
+from collections.abc import Callable
 from ipaddress import ip_address
 from urllib.parse import urlsplit
 
@@ -12,8 +13,15 @@ import httpx
 
 from app.core.config import get_settings
 from app.jobs.workflow_repository import WorkflowRepository
+from app.providers.google_workspace import (
+    create_google_calendar_event,
+    ensure_fresh_access_token,
+    send_gmail_message,
+)
 
 logger = logging.getLogger("workflow-worker")
+
+CompensationAdapter = Callable[[dict, dict], dict]
 
 
 def _validate_webhook_target(url: str) -> tuple[str, ...]:
@@ -64,13 +72,14 @@ def _pinned_webhook_destination(url: str, address: str) -> tuple[str, str, str]:
 
 
 class WorkflowWorker:
-    """Executes approved internal actions and delivers signed owner webhooks."""
+    """Executes approved internal actions, compensations and signed owner webhooks."""
 
     def __init__(
         self,
         repository: WorkflowRepository,
         worker_id: str,
         client: httpx.Client | None = None,
+        compensation_adapters: dict[tuple[str, str], CompensationAdapter] | None = None,
     ) -> None:
         self.repository = repository
         self.worker_id = worker_id
@@ -79,6 +88,89 @@ class WorkflowWorker:
             follow_redirects=False,
             trust_env=False,
         )
+        self.compensation_adapters = compensation_adapters or {}
+
+    def _process_compensation(self, action: dict, action_id: str, payload: dict) -> None:
+        owner_id = action.get("owner_id")
+        original_action_id = payload.get("compensates_action_id")
+        reason = payload.get("reason")
+        if not all(
+            isinstance(value, str) and value.strip()
+            for value in (owner_id, original_action_id, reason)
+        ):
+            raise ValueError("Compensation is missing its owner, original action, or reason.")
+
+        original = self.repository.get_action(owner_id, original_action_id)
+        if original is None:
+            raise ValueError("Original workflow action was not found for this owner.")
+        expected_type = f"compensate_{original.get('action_type', '')}"[:120]
+        if action.get("action_type") != expected_type:
+            raise ValueError("Compensation action type does not match its original action.")
+        if action.get("destination") != original.get("destination"):
+            raise ValueError("Compensation destination does not match its original action.")
+        if original.get("status") != "succeeded":
+            raise ValueError("Only a succeeded original action can be compensated.")
+        if original.get("compensation_action_id") != action_id:
+            raise ValueError("Compensation is not linked to the original action.")
+
+        if (
+            original.get("action_type") == "prepare_follow_up_draft"
+            and action.get("destination") == "internal"
+        ):
+            result = self.repository.rollback_prepared_follow_up_draft(
+                owner_id, original_action_id, action_id, self.worker_id, reason
+            )
+            self.repository.complete_action(action_id, self.worker_id, result)
+            return
+
+        adapter = self.compensation_adapters.get(
+            (str(original.get("destination")), str(original.get("action_type")))
+        )
+        if adapter is None:
+            outcome = "manual_required"
+            adapter_result = {
+                "reason": (
+                    "No provider compensation adapter is configured. The original external "
+                    "action remains successful and must be reconciled manually."
+                ),
+                "adapter_configured": False,
+            }
+        else:
+            try:
+                adapter_result = adapter(original, action)
+                outcome = adapter_result.get("outcome")
+                if outcome not in {"reversed", "manual_required"}:
+                    raise ValueError("Compensation adapter returned an unsupported outcome.")
+            except Exception as exc:
+                # An inverse operation may have reached the provider before the response failed.
+                # Never replay it automatically: preserve the original and require reconciliation.
+                outcome = "manual_required"
+                adapter_result = {
+                    "reason": (
+                        "Provider compensation outcome is ambiguous; automatic replay is blocked."
+                    ),
+                    "error_type": type(exc).__name__,
+                }
+
+        result = self.repository.complete_workflow_compensation(
+            owner_id,
+            original_action_id,
+            action_id,
+            self.worker_id,
+            reason,
+            outcome,
+            adapter_result,
+        )
+        if outcome == "manual_required":
+            self.repository.fail_action(
+                action_id,
+                self.worker_id,
+                "COMPENSATION_MANUAL_REQUIRED",
+                str(adapter_result.get("reason") or reason),
+                retry=False,
+            )
+        else:
+            self.repository.complete_action(action_id, self.worker_id, result)
 
     def process_action(self) -> bool:
         claimed = self.repository.claim_action(self.worker_id)
@@ -87,11 +179,15 @@ class WorkflowWorker:
         action = claimed.get("action") or {}
         action_id = str(action.get("id") or "")
         try:
-            if action.get("destination") != "internal":
-                raise ValueError("External integrations are not enabled in the internal worker.")
             action_type = action.get("action_type")
             payload = action.get("payload") or {}
-            if action_type == "prepare_follow_up_draft":
+            if isinstance(action_type, str) and action_type.startswith("compensate_"):
+                self._process_compensation(action, action_id, payload)
+            elif action.get("destination") in {"email", "calendar"}:
+                self._execute_google_workspace_action(action, action_type, payload)
+            elif action.get("destination") != "internal":
+                raise ValueError("Unsupported external workflow destination.")
+            elif action_type == "prepare_follow_up_draft":
                 draft = payload.get("draft")
                 if not isinstance(draft, str) or not draft.strip():
                     raise ValueError("Follow-up draft is empty.")
@@ -102,25 +198,6 @@ class WorkflowWorker:
                     "external_send": False,
                 }
                 self.repository.complete_action(action_id, self.worker_id, result)
-            elif action_type == "compensate_prepare_follow_up_draft":
-                owner_id = action.get("owner_id")
-                original_action_id = payload.get("compensates_action_id")
-                reason = payload.get("reason")
-                if not all(
-                    isinstance(value, str) and value.strip()
-                    for value in (owner_id, original_action_id, reason)
-                ):
-                    raise ValueError(
-                        "Draft rollback is missing its owner, original action, or reason."
-                    )
-                result = self.repository.rollback_prepared_follow_up_draft(
-                    owner_id,
-                    original_action_id,
-                    action_id,
-                    self.worker_id,
-                    reason,
-                )
-                self.repository.complete_action(action_id, self.worker_id, result)
             else:
                 raise ValueError("Unsupported internal workflow action type.")
         except Exception as exc:
@@ -128,6 +205,78 @@ class WorkflowWorker:
                 action_id, self.worker_id, "WORKFLOW_ACTION_FAILED", str(exc), retry=False
             )
         return True
+
+    def _execute_google_workspace_action(
+        self, action: dict, action_type: str | None, payload: dict
+    ) -> None:
+        settings = get_settings()
+        if not settings.google_oauth_client_id or not settings.google_oauth_client_secret:
+            raise ValueError("Google Workspace OAuth is not configured on this worker.")
+
+        owner_id = action.get("owner_id")
+        if not isinstance(owner_id, str) or not owner_id:
+            raise ValueError("Approved external action is missing its owner.")
+
+        provider = "gmail" if action.get("destination") == "email" else "google_calendar"
+        credentials_record = self.repository.get_google_credentials(owner_id, provider)
+        credentials = credentials_record.get("credentials")
+        if not isinstance(credentials, dict):
+            raise ValueError("Google Workspace credentials are unavailable.")
+
+        with httpx.Client(timeout=25.0, follow_redirects=False, trust_env=False) as client:
+            fresh = ensure_fresh_access_token(
+                client,
+                credentials,
+                settings.google_oauth_client_id,
+                settings.google_oauth_client_secret,
+            )
+            if provider == "gmail":
+                if action_type != "send_email":
+                    raise ValueError("Unsupported Gmail action type.")
+                recipient = payload.get("to")
+                subject = payload.get("subject")
+                body = payload.get("body")
+                if not all(
+                    isinstance(value, str) and value.strip() for value in (recipient, subject, body)
+                ):
+                    raise ValueError("Approved Gmail action requires recipient, subject and body.")
+                result = send_gmail_message(
+                    client,
+                    fresh["access_token"],
+                    recipient=recipient.strip(),
+                    subject=subject.strip(),
+                    body=body,
+                    cc=payload.get("cc"),
+                    reply_to=payload.get("reply_to"),
+                )
+            else:
+                if action_type != "create_calendar_event":
+                    raise ValueError("Unsupported Google Calendar action type.")
+                summary = payload.get("summary")
+                start = payload.get("start")
+                end = payload.get("end")
+                if not all(
+                    isinstance(value, str) and value.strip() for value in (summary, start, end)
+                ):
+                    raise ValueError("Approved Calendar action requires summary, start and end.")
+                result = create_google_calendar_event(
+                    client,
+                    fresh["access_token"],
+                    summary=summary.strip(),
+                    start=start,
+                    end=end,
+                    timezone=str(payload.get("timezone") or "UTC"),
+                    description=payload.get("description"),
+                    location=payload.get("location"),
+                    attendees=payload.get("attendees"),
+                    event_id=(
+                        "mi" + hashlib.sha256(str(action.get("id") or "").encode()).hexdigest()
+                    ),
+                )
+
+        result["approved_action_id"] = str(action.get("id") or "")
+        result["external_side_effect"] = True
+        self.repository.complete_action(str(action.get("id") or ""), self.worker_id, result)
 
     def process_webhook(self) -> bool:
         claimed = self.repository.claim_webhook_delivery(self.worker_id)

@@ -18,6 +18,9 @@ class Settings(BaseSettings):
     supabase_service_role_key: str | None = None
     # Dedicated machine credential for the Windows Local Agent broker API.
     local_agent_token: str | None = None
+    google_oauth_client_id: str | None = None
+    google_oauth_client_secret: str | None = None
+    google_oauth_redirect_uri: str | None = None
 
     @field_validator("local_agent_token")
     @classmethod

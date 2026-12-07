@@ -287,6 +287,103 @@ class WorkflowRepository:
             or []
         )
 
+    def create_oauth_state(
+        self,
+        owner_id: str,
+        provider: str,
+        state_hash: str,
+        code_verifier: str,
+        expires_at: str,
+    ) -> None:
+        self._request(
+            "POST",
+            "/integration_oauth_states",
+            json={
+                "owner_id": owner_id,
+                "provider": provider,
+                "state_hash": state_hash,
+                "code_verifier": code_verifier,
+                "expires_at": expires_at,
+            },
+            headers={"Prefer": "return=minimal"},
+        )
+
+    def consume_oauth_state(self, state_hash: str) -> dict[str, Any] | None:
+        from datetime import UTC, datetime
+
+        rows = self._request(
+            "PATCH",
+            "/integration_oauth_states",
+            params={
+                "state_hash": f"eq.{state_hash}",
+                "used_at": "is.null",
+                "expires_at": f"gt.{datetime.now(UTC).isoformat()}",
+            },
+            json={"used_at": datetime.now(UTC).isoformat()},
+            headers={"Prefer": "return=representation"},
+        )
+        return rows[0] if rows else None
+
+    def store_google_credentials(
+        self,
+        owner_id: str,
+        provider: str,
+        external_account_id: str,
+        scopes: list[str],
+        metadata: dict[str, Any],
+        access_token: str,
+        refresh_token: str,
+        expires_at: int,
+    ) -> dict[str, Any]:
+        result = self._request(
+            "POST",
+            "/rpc/store_integration_oauth_credentials",
+            json={
+                "p_owner_id": owner_id,
+                "p_provider": provider,
+                "p_external_account_id": external_account_id,
+                "p_granted_scopes": scopes,
+                "p_metadata": metadata,
+                "p_access_token": access_token,
+                "p_refresh_token": refresh_token,
+                "p_expires_at": expires_at,
+            },
+        )
+        return self._rpc_row(result)
+
+    def store_google_workspace_credentials(
+        self,
+        owner_id: str,
+        external_account_id: str,
+        metadata: dict[str, Any],
+        access_token: str,
+        refresh_token: str,
+        expires_at: int,
+        scopes: list[str],
+    ) -> dict[str, Any]:
+        result = self._request(
+            "POST",
+            "/rpc/store_google_workspace_credentials",
+            json={
+                "p_owner_id": owner_id,
+                "p_external_account_id": external_account_id,
+                "p_metadata": metadata,
+                "p_access_token": access_token,
+                "p_refresh_token": refresh_token,
+                "p_expires_at": expires_at,
+                "p_granted_scopes": scopes,
+            },
+        )
+        return self._rpc_row(result)
+
+    def get_google_credentials(self, owner_id: str, provider: str) -> dict[str, Any]:
+        result = self._request(
+            "POST",
+            "/rpc/get_integration_oauth_credentials",
+            json={"p_owner_id": owner_id, "p_provider": provider},
+        )
+        return self._rpc_row(result)
+
     def list_webhooks(self, owner_id: str) -> list[dict[str, Any]]:
         return (
             self._request(
@@ -459,3 +556,28 @@ class WorkflowRepository:
             },
         )
         return self._rpc_row(result)
+
+    def complete_workflow_compensation(
+        self,
+        owner_id: str,
+        original_action_id: str,
+        compensation_action_id: str,
+        worker_id: str,
+        reason: str,
+        outcome: str,
+        result: dict[str, Any],
+    ) -> dict[str, Any]:
+        response = self._request(
+            "POST",
+            "/rpc/complete_workflow_compensation",
+            json={
+                "p_owner_id": owner_id,
+                "p_original_action_id": original_action_id,
+                "p_compensation_action_id": compensation_action_id,
+                "p_worker_id": worker_id,
+                "p_reason": reason,
+                "p_outcome": outcome,
+                "p_result": result,
+            },
+        )
+        return self._rpc_row(response)

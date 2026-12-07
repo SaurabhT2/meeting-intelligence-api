@@ -76,6 +76,21 @@ def list_commitments(
     return [CommitmentResponse(**row) for row in rows]
 
 
+@router.get("/carry-forward-suggestions", response_model=list[CommitmentResponse])
+def list_carry_forward_suggestions(
+    meeting_id: UUID,
+    limit: int = Query(default=50, ge=1, le=100),
+    account: AuthenticatedAccount = account_dependency,
+    repository: CommitmentRepository | None = repository_dependency,
+) -> list[CommitmentResponse]:
+    rows = require_repository(repository).list_carry_forward_suggestions(
+        account.user_id, str(meeting_id), limit
+    )
+    if rows is None:
+        raise HTTPException(status_code=404, detail={"code": "MEETING_NOT_FOUND"})
+    return [CommitmentResponse(**row) for row in rows]
+
+
 @router.get("/{commitment_id}", response_model=CommitmentResponse)
 def get_commitment(
     commitment_id: UUID,

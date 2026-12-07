@@ -113,14 +113,17 @@ class SupabaseStorage:
         return {"signed_url": signed_url, "expires_in_seconds": expires_in_seconds}
 
     def object_exists(self, object_path: str) -> bool:
-        # Supabase Storage exposes object metadata through GET /object/info.
-        # HEAD is not supported consistently by the Storage API and can return
-        # HTTP 400 even when the object is simply absent.
         response = self._client.get(
             f"/object/info/{quote(self.bucket, safe='')}/{quote(object_path, safe='/')}"
         )
-        if response.status_code == 404:
-            return False
+        if response.status_code in {400, 404}:
+            try:
+                payload: Any = response.json()
+            except ValueError:
+                payload = {}
+            code = payload.get("code") if isinstance(payload, dict) else None
+            if code == "NoSuchKey" or (response.status_code == 404 and code is None):
+                return False
         response.raise_for_status()
         return True
 

@@ -1,0 +1,101 @@
+from __future__ import annotations
+
+import base64
+from email import message_from_bytes
+from urllib.parse import parse_qs, urlparse
+
+import httpx
+
+from app.providers.google_workspace import (
+    GOOGLE_SCOPES,
+    build_authorization_url,
+    create_google_calendar_event,
+    create_pkce_pair,
+    send_gmail_message,
+)
+
+
+def test_google_oauth_url_uses_state_and_pkce_s256() -> None:
+    verifier, challenge = create_pkce_pair()
+    url = build_authorization_url(
+        "client-id", "https://api.example.com/callback", "state-value", challenge
+    )
+    params = parse_qs(urlparse(url).query)
+
+    assert params["state"] == ["state-value"]
+    assert params["code_challenge"] == [challenge]
+    assert params["code_challenge_method"] == ["S256"]
+    assert params["access_type"] == ["offline"]
+    assert set(params["scope"][0].split()) == set(GOOGLE_SCOPES)
+    assert len(verifier) >= 43
+
+
+def test_gmail_adapter_sends_only_the_approved_message_payload() -> None:
+    captured = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured["url"] = str(request.url)
+        captured["authorization"] = request.headers["Authorization"]
+        captured["raw"] = request.read().decode("utf-8")
+        return httpx.Response(
+            200,
+            json={"id": "message-1", "threadId": "thread-1", "labelIds": ["SENT"]},
+        )
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        result = send_gmail_message(
+            client,
+            "access-token",
+            recipient="person@example.com",
+            subject="Follow-up",
+            body="Thanks for the discussion.",
+        )
+
+    encoded = captured["raw"].split('"raw":"', 1)[1].split('"', 1)[0]
+    encoded += "=" * (-len(encoded) % 4)
+    decoded = base64.urlsafe_b64decode(encoded)
+    parsed = message_from_bytes(decoded)
+
+    assert captured["authorization"] == "Bearer access-token"
+    assert parsed["To"] == "person@example.com"
+    assert parsed["Subject"] == "Follow-up"
+    assert "Thanks for the discussion." in parsed.get_payload()
+    assert result["message_id"] == "message-1"
+    assert result["sent"] is True
+
+
+def test_google_calendar_adapter_creates_event_with_explicit_times() -> None:
+    captured = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured["body"] = request.read()
+        captured["authorization"] = request.headers["Authorization"]
+        return httpx.Response(
+            200,
+            json={
+                "id": "event-1",
+                "htmlLink": "https://calendar.google.com/event/1",
+                "status": "confirmed",
+            },
+        )
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        result = create_google_calendar_event(
+            client,
+            "access-token",
+            summary="Project review",
+            start="2026-12-08T10:00:00+05:30",
+            end="2026-12-08T10:30:00+05:30",
+            timezone="Asia/Kolkata",
+            attendees=["person@example.com"],
+        )
+
+    import json
+
+    body = json.loads(captured["body"])
+    assert captured["authorization"] == "Bearer access-token"
+    assert body["start"]["dateTime"] == "2026-12-08T10:00:00+05:30"
+    assert body["end"]["dateTime"] == "2026-12-08T10:30:00+05:30"
+    assert body["attendees"] == [{"email": "person@example.com"}]
+    assert result["event_id"] == "event-1"
+    assert result["created"] is True

@@ -195,6 +195,47 @@ class CommitmentRepository:
             or []
         )
 
+    def list_carry_forward_suggestions(
+        self, owner_id: str, target_meeting_id: str, limit: int = 50
+    ) -> list[dict[str, Any]] | None:
+        """Discover eligible commitments for a meeting without mutating the ledger.
+
+        Returns None when the target meeting is not owned by the caller. The caller
+        must explicitly approve each suggested carry-forward through the existing RPC.
+        """
+        target = (
+            self._request(
+                "GET",
+                "/meetings",
+                params={
+                    "select": "id",
+                    "id": f"eq.{target_meeting_id}",
+                    "owner_id": f"eq.{owner_id}",
+                    "limit": "1",
+                },
+            )
+            or []
+        )
+        if not target:
+            return None
+        return (
+            self._request(
+                "GET",
+                "/action_items",
+                params={
+                    "select": "*",
+                    "owner_id": f"eq.{owner_id}",
+                    "meeting_id": f"neq.{target_meeting_id}",
+                    "status": "eq.open",
+                    "review_state": "eq.confirmed",
+                    "carried_to": "is.null",
+                    "order": "due_date.asc.nullslast,updated_at.desc",
+                    "limit": str(min(max(limit, 1), 100)),
+                },
+            )
+            or []
+        )
+
     def get_commitment(self, owner_id: str, commitment_id: str) -> dict[str, Any] | None:
         rows = (
             self._request(
