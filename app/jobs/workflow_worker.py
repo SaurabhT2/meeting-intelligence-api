@@ -5,6 +5,7 @@ import logging
 import os
 import socket
 import time
+from collections.abc import Callable
 from ipaddress import ip_address
 from urllib.parse import urlsplit
 
@@ -14,6 +15,8 @@ from app.core.config import get_settings
 from app.jobs.workflow_repository import WorkflowRepository
 
 logger = logging.getLogger("workflow-worker")
+
+CompensationAdapter = Callable[[dict, dict], dict]
 
 
 def _validate_webhook_target(url: str) -> tuple[str, ...]:
@@ -64,13 +67,14 @@ def _pinned_webhook_destination(url: str, address: str) -> tuple[str, str, str]:
 
 
 class WorkflowWorker:
-    """Executes approved internal actions and delivers signed owner webhooks."""
+    """Executes approved internal actions, compensations and signed owner webhooks."""
 
     def __init__(
         self,
         repository: WorkflowRepository,
         worker_id: str,
         client: httpx.Client | None = None,
+        compensation_adapters: dict[tuple[str, str], CompensationAdapter] | None = None,
     ) -> None:
         self.repository = repository
         self.worker_id = worker_id
@@ -79,6 +83,73 @@ class WorkflowWorker:
             follow_redirects=False,
             trust_env=False,
         )
+        self.compensation_adapters = compensation_adapters or {}
+
+    def _process_compensation(self, action: dict, action_id: str, payload: dict) -> None:
+        owner_id = action.get("owner_id")
+        original_action_id = payload.get("compensates_action_id")
+        reason = payload.get("reason")
+        if not all(
+            isinstance(value, str) and value.strip()
+            for value in (owner_id, original_action_id, reason)
+        ):
+            raise ValueError("Compensation is missing its owner, original action, or reason.")
+
+        original = self.repository.get_action(owner_id, original_action_id)
+        if original is None:
+            raise ValueError("Original workflow action was not found for this owner.")
+        expected_type = f"compensate_{original.get('action_type', '')}"[:120]
+        if action.get("action_type") != expected_type:
+            raise ValueError("Compensation action type does not match its original action.")
+        if action.get("destination") != original.get("destination"):
+            raise ValueError("Compensation destination does not match its original action.")
+
+        if original.get("action_type") == "prepare_follow_up_draft" and action.get(
+            "destination"
+        ) == "internal":
+            result = self.repository.rollback_prepared_follow_up_draft(
+                owner_id, original_action_id, action_id, self.worker_id, reason
+            )
+            self.repository.complete_action(action_id, self.worker_id, result)
+            return
+
+        adapter = self.compensation_adapters.get(
+            (str(original.get("destination")), str(original.get("action_type")))
+        )
+        if adapter is None:
+            outcome = "manual_required"
+            adapter_result = {
+                "reason": (
+                    "No provider compensation adapter is configured. The original external "
+                    "action remains successful and must be reconciled manually."
+                ),
+                "adapter_configured": False,
+            }
+        else:
+            try:
+                adapter_result = adapter(original, action)
+                outcome = adapter_result.get("outcome")
+                if outcome not in {"reversed", "manual_required"}:
+                    raise ValueError("Compensation adapter returned an unsupported outcome.")
+            except Exception as exc:
+                # An inverse operation may have reached the provider before the response failed.
+                # Never replay it automatically: preserve the original and require reconciliation.
+                outcome = "manual_required"
+                adapter_result = {
+                    "reason": "Provider compensation outcome is ambiguous; automatic replay is blocked.",
+                    "error_type": type(exc).__name__,
+                }
+
+        result = self.repository.complete_workflow_compensation(
+            owner_id,
+            original_action_id,
+            action_id,
+            self.worker_id,
+            reason,
+            outcome,
+            adapter_result,
+        )
+        self.repository.complete_action(action_id, self.worker_id, result)
 
     def process_action(self) -> bool:
         claimed = self.repository.claim_action(self.worker_id)
@@ -87,11 +158,13 @@ class WorkflowWorker:
         action = claimed.get("action") or {}
         action_id = str(action.get("id") or "")
         try:
-            if action.get("destination") != "internal":
-                raise ValueError("External integrations are not enabled in the internal worker.")
             action_type = action.get("action_type")
             payload = action.get("payload") or {}
-            if action_type == "prepare_follow_up_draft":
+            if isinstance(action_type, str) and action_type.startswith("compensate_"):
+                self._process_compensation(action, action_id, payload)
+            elif action.get("destination") != "internal":
+                raise ValueError("External integrations are not enabled in the action worker.")
+            elif action_type == "prepare_follow_up_draft":
                 draft = payload.get("draft")
                 if not isinstance(draft, str) or not draft.strip():
                     raise ValueError("Follow-up draft is empty.")
@@ -101,25 +174,6 @@ class WorkflowWorker:
                     "ready_for_user_review": True,
                     "external_send": False,
                 }
-                self.repository.complete_action(action_id, self.worker_id, result)
-            elif action_type == "compensate_prepare_follow_up_draft":
-                owner_id = action.get("owner_id")
-                original_action_id = payload.get("compensates_action_id")
-                reason = payload.get("reason")
-                if not all(
-                    isinstance(value, str) and value.strip()
-                    for value in (owner_id, original_action_id, reason)
-                ):
-                    raise ValueError(
-                        "Draft rollback is missing its owner, original action, or reason."
-                    )
-                result = self.repository.rollback_prepared_follow_up_draft(
-                    owner_id,
-                    original_action_id,
-                    action_id,
-                    self.worker_id,
-                    reason,
-                )
                 self.repository.complete_action(action_id, self.worker_id, result)
             else:
                 raise ValueError("Unsupported internal workflow action type.")
