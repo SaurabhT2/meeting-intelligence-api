@@ -6,8 +6,8 @@ from typing import Annotated
 from urllib.parse import urlsplit
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query
 import httpx
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.api.dependencies import get_current_account
 from app.api.workflows import get_workflow_repository, require_repository
@@ -204,7 +204,10 @@ def complete_google_workspace_oauth(
     if error:
         raise HTTPException(
             status_code=400,
-            detail={"code": "GOOGLE_OAUTH_DENIED", "message": "Google authorization was not granted."},
+            detail={
+                "code": "GOOGLE_OAUTH_DENIED",
+                "message": "Google authorization was not granted.",
+            },
         )
     if not code:
         raise HTTPException(status_code=400, detail={"code": "GOOGLE_OAUTH_CODE_MISSING"})
@@ -268,5 +271,8 @@ def complete_google_workspace_oauth(
         "status": result.get("status", "connected"),
         "account": str(profile["email"]).lower(),
         "connected_services": ["gmail", "google_calendar"],
-        "message": "Gmail and Google Calendar are connected. External actions still require explicit in-app approval.",
+        "message": (
+            "Gmail and Google Calendar are connected. "
+            "External actions still require explicit in-app approval."
+        ),
     }
