@@ -207,7 +207,6 @@ def test_worker_rejects_incomplete_draft_compensation_without_side_effect() -> N
     assert repository.failed[0][4] is False
 
 
-
 def test_worker_executes_approved_gmail_action(monkeypatch) -> None:
     from types import SimpleNamespace
 
