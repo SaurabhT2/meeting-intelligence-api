@@ -121,28 +121,11 @@ class SupabaseStorage:
                 payload: Any = response.json()
             except ValueError:
                 payload = {}
-            if isinstance(payload, dict):
-                code = payload.get("code")
-                legacy_code = payload.get("error")
-                message = str(payload.get("message", "")).strip().lower()
-                embedded_status = str(
-                    payload.get("statusCode") or payload.get("httpStatusCode") or ""
-                )
-                if code == "NoSuchKey":
-                    return False
-                if (
-                    legacy_code == "not_found"
-                    and message == "object not found"
-                    and embedded_status == "404"
-                ):
-                    return False
-            if response.status_code == 404 and not isinstance(payload, dict):
-                return False
-            if response.status_code == 404 and not payload:
+            code = payload.get("code") if isinstance(payload, dict) else None
+            if code == "NoSuchKey" or (response.status_code == 404 and code is None):
                 return False
         response.raise_for_status()
         return True
-
     def download(self, object_path: str, destination: Path) -> None:
         with self._client.stream(
             "GET",
