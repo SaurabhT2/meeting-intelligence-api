@@ -19,14 +19,24 @@ begin
     -- An expired external compensation lease is ambiguous: the provider may have
     -- applied the inverse before the worker lost its response. Never replay it.
     for v_expired_compensation in
-        select * from public.workflow_actions
-         where status='executing'
-           and lease_until < now()
-           and destination <> 'internal'
-           and action_type like 'compensate\_%' escape '\'
-         for update skip locked
+        select candidate.*
+          from public.workflow_actions candidate
+         where candidate.status='executing'
+           and candidate.lease_until < now()
+           and candidate.destination <> 'internal'
+           and candidate.action_type like 'compensate\_%' escape '\'
+           and exists (
+               select 1 from public.workflow_actions original
+                where original.owner_id=candidate.owner_id
+                  and original.id::text=candidate.payload->>'compensates_action_id'
+                  and original.compensation_action_id=candidate.id
+           )
+         for update of candidate skip locked
     loop
-        v_original_id := nullif(v_expired_compensation.payload->>'compensates_action_id','')::uuid;
+        select original.id into v_original_id
+          from public.workflow_actions original
+         where original.owner_id=v_expired_compensation.owner_id
+           and original.id::text=v_expired_compensation.payload->>'compensates_action_id';
         update public.workflow_action_attempts
            set status='failed',error_code='COMPENSATION_OUTCOME_UNKNOWN',
                error_message='External compensation lease expired; provider outcome requires reconciliation',
@@ -76,15 +86,23 @@ begin
            and owner_id=v_expired_compensation.owner_id;
     end loop;
 
-    select * into v_action
-      from public.workflow_actions
+    select candidate.* into v_action
+      from public.workflow_actions candidate
      where (
-         destination='internal'
-         or action_type like 'compensate\_%' escape '\'
+         candidate.destination='internal'
+         or (
+             candidate.action_type like 'compensate\_%' escape '\'
+             and exists (
+                 select 1 from public.workflow_actions original
+                  where original.owner_id=candidate.owner_id
+                    and original.id::text=candidate.payload->>'compensates_action_id'
+                    and original.compensation_action_id=candidate.id
+             )
+         )
      )
        and (
-         (status='approved' and next_attempt_at<=now())
-         or (status='executing' and lease_until<now())
+         (candidate.status='approved' and candidate.next_attempt_at<=now())
+         or (candidate.status='executing' and candidate.lease_until<now())
        )
      order by created_at asc
      for update skip locked
