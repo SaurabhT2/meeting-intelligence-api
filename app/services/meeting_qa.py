@@ -245,10 +245,11 @@ class MeetingQAService:
             evidence_ids = item.get("evidence_ids")
             if not isinstance(text, str) or not text.strip() or not isinstance(evidence_ids, list):
                 continue
-            ids = list(dict.fromkeys(
-                value for value in evidence_ids
-                if isinstance(value, str) and value in allowed
-            ))
+            ids = list(
+                dict.fromkeys(
+                    value for value in evidence_ids if isinstance(value, str) and value in allowed
+                )
+            )
             if len(ids) < minimum_ids:
                 continue
             validated.append({"text": text.strip(), "evidence_ids": ids[:20]})
