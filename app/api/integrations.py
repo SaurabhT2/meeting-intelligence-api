@@ -250,7 +250,6 @@ def complete_google_workspace_oauth(
             status_code=502,
             detail={"code": "GOOGLE_OAUTH_EXCHANGE_FAILED"},
         ) from exc
-
     scopes = str(token.get("scope") or "").split()
     required = {
         "https://www.googleapis.com/auth/gmail.send",
@@ -312,12 +311,18 @@ def list_google_calendar_events_for_owner(
             raise ValueError("Google Calendar credentials are unavailable.")
         with httpx.Client(timeout=25.0, follow_redirects=False, trust_env=False) as client:
             fresh = ensure_fresh_access_token(
-                client, credentials, settings.google_oauth_client_id,
+                client,
+                credentials,
+                settings.google_oauth_client_id,
                 settings.google_oauth_client_secret,
             )
             return list_google_calendar_events(
-                client, fresh["access_token"], time_min=time_min,
-                time_max=time_max, page_token=page_token, sync_token=sync_token,
+                client,
+                fresh["access_token"],
+                time_min=time_min,
+                time_max=time_max,
+                page_token=page_token,
+                sync_token=sync_token,
                 max_results=max_results,
             )
     except httpx.HTTPStatusError as exc:
