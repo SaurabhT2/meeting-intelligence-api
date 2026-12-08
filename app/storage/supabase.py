@@ -122,7 +122,18 @@ class SupabaseStorage:
             except ValueError:
                 payload = {}
             code = payload.get("code") if isinstance(payload, dict) else None
-            if code == "NoSuchKey" or (response.status_code == 404 and code is None):
+            wrapped_missing_object = (
+                response.status_code == 400
+                and isinstance(payload, dict)
+                and payload.get("statusCode") in {404, "404"}
+                and payload.get("error") == "not_found"
+                and payload.get("message") == "Object not found"
+            )
+            if (
+                code == "NoSuchKey"
+                or (response.status_code == 404 and code is None)
+                or wrapped_missing_object
+            ):
                 return False
         response.raise_for_status()
         return True

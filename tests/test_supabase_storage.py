@@ -133,7 +133,7 @@ def test_object_exists_handles_legacy_404_without_error_code() -> None:
     assert storage.object_exists("user-1/missing.wav") is False
 
 
-def test_object_exists_does_not_treat_legacy_400_as_missing_object() -> None:
+def test_object_exists_handles_supabase_wrapped_missing_object_400() -> None:
     def handler(_request: httpx.Request) -> httpx.Response:
         return httpx.Response(
             400,
@@ -155,12 +155,37 @@ def test_object_exists_does_not_treat_legacy_400_as_missing_object() -> None:
         client,
     )
 
+    assert storage.object_exists("user-1/missing.wav") is False
+
+
+def test_object_exists_does_not_hide_unrelated_400_error() -> None:
+    def handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            400,
+            json={
+                "statusCode": 400,
+                "error": "invalid_request",
+                "message": "Invalid request",
+            },
+        )
+
+    client = httpx.Client(
+        base_url="https://project.supabase.co/storage/v1",
+        transport=httpx.MockTransport(handler),
+    )
+    storage = SupabaseStorage(
+        "https://project.supabase.co",
+        "secret",
+        "meeting-audio",
+        client,
+    )
+
     try:
-        storage.object_exists("user-1/missing.wav")
+        storage.object_exists("user-1/audio.wav")
     except httpx.HTTPStatusError as exc:
         assert exc.response.status_code == 400
     else:
-        raise AssertionError("A 400 response must not be treated as a missing object")
+        raise AssertionError("An unrelated 400 response must remain an error")
 
 
 def test_object_exists_does_not_hide_missing_bucket() -> None:
