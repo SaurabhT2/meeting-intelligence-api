@@ -230,9 +230,15 @@ def test_gmail_metadata_adapter_requests_headers_only() -> None:
                 "labelIds": ["INBOX"],
                 "payload": {
                     "headers": [
-                        {"name": "From", "value": "Mail Delivery Subsystem <mailer-daemon@example.com>"},
+                        {
+                            "name": "From",
+                            "value": "Mail Delivery Subsystem <mailer-daemon@example.com>",
+                        },
                         {"name": "Subject", "value": "Delivery Status Notification (Failure)"},
-                        {"name": "Content-Type", "value": "multipart/report; report-type=delivery-status"},
+                        {
+                            "name": "Content-Type",
+                            "value": "multipart/report; report-type=delivery-status",
+                        },
                         {"name": "In-Reply-To", "value": "<original@example.com>"},
                     ]
                 },
@@ -268,6 +274,15 @@ def test_gmail_bounce_classifier_requires_daemon_and_dsn_evidence() -> None:
     assert result["message_id"] == "bounce-1"
     assert result["in_reply_to"] == "<original@example.com>"
     assert result["evidence_type"] == "gmail_metadata_headers"
-    assert classify_gmail_delivery_failure(
-        {"id": "ordinary-1", "headers": {"from": "colleague@example.com", "subject": "Delivery Status Notification"}}
-    ) is None
+    assert (
+        classify_gmail_delivery_failure(
+            {
+                "id": "ordinary-1",
+                "headers": {
+                    "from": "colleague@example.com",
+                    "subject": "Delivery Status Notification",
+                },
+            }
+        )
+        is None
+    )
