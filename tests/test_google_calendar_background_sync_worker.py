@@ -24,5 +24,5 @@ def test_calendar_background_sync_docs_keep_deployment_as_an_acceptance_gate():
     docs = (ROOT / "docs/google-calendar-event-sync.md").read_text(encoding="utf-8")
     assert "GOOGLE_OAUTH_CLIENT_ID" in docs
     assert "GOOGLE_OAUTH_CLIENT_SECRET" in docs
-    assert "does not alter a hosted database" in docs
+    assert "do not alter a hosted database" in docs
     assert "Approval-gated Calendar event updates and conflict resolution remain separate" in docs
