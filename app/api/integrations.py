@@ -424,9 +424,9 @@ def sync_google_calendar_for_owner(
     _validate_calendar_time_bound(effective_time_min, "time_min")
     _validate_calendar_time_bound(effective_time_max, "time_max")
     if effective_time_min and effective_time_max:
-        if datetime.fromisoformat(effective_time_min.replace("Z", "+00:00")) >= datetime.fromisoformat(
-            effective_time_max.replace("Z", "+00:00")
-        ):
+        minimum = datetime.fromisoformat(effective_time_min.replace("Z", "+00:00"))
+        maximum = datetime.fromisoformat(effective_time_max.replace("Z", "+00:00"))
+        if minimum >= maximum:
             raise HTTPException(
                 status_code=422,
                 detail={"code": "GOOGLE_CALENDAR_INVALID_TIME_RANGE"},
@@ -491,7 +491,9 @@ def sync_google_calendar_for_owner(
                 "pages_processed": pages_processed,
                 "events_upserted": events_upserted,
                 "has_more": True,
-                "message": "Call this endpoint again without time bounds to resume the pending sync.",
+                "message": (
+                    "Call this endpoint again without time bounds to resume the pending sync."
+                ),
             }
 
         next_sync_token = result.get("next_sync_token") or sync_token
@@ -535,7 +537,10 @@ def sync_google_calendar_for_owner(
                 status_code=409,
                 detail={
                     "code": "GOOGLE_CALENDAR_SYNC_TOKEN_EXPIRED",
-                    "message": "The saved Google sync token expired. Retry to start a fresh bounded sync.",
+                    "message": (
+                        "The saved Google sync token expired. "
+                        "Retry to start a fresh bounded sync."
+                    ),
                 },
             ) from exc
         raise HTTPException(
