@@ -412,9 +412,7 @@ class WorkflowRepository:
             raise RuntimeError("Google Calendar sync state was not saved.")
         return rows[0]
 
-    def upsert_google_calendar_events(
-        self, owner_id: str, events: list[dict[str, Any]]
-    ) -> int:
+    def upsert_google_calendar_events(self, owner_id: str, events: list[dict[str, Any]]) -> int:
         if not events:
             return 0
         rows = self._request(
