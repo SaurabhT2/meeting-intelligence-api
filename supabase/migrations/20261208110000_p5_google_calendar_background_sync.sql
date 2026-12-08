@@ -68,3 +68,72 @@ revoke all on function public.claim_due_google_calendar_syncs(text, integer)
     from public, anon, authenticated;
 grant execute on function public.claim_due_google_calendar_syncs(text, integer)
     to service_role;
+
+
+-- Interactive API sync requests share the same lease as the scheduled worker.
+create or replace function public.acquire_google_calendar_sync_lease(
+    p_owner_id uuid,
+    p_worker_id text
+)
+returns boolean
+language plpgsql
+security definer
+set search_path = pg_catalog, public
+as $$
+declare
+    v_acquired boolean;
+begin
+    if p_owner_id is null or p_worker_id is null or length(trim(p_worker_id)) < 3 then
+        raise exception 'Owner and worker ID are required' using errcode = '22023';
+    end if;
+
+    insert into public.google_calendar_sync_state(owner_id)
+    values (p_owner_id)
+    on conflict (owner_id) do nothing;
+
+    update public.google_calendar_sync_state
+       set lease_owner = p_worker_id,
+           lease_until = now() + interval '5 minutes',
+           last_attempt_at = now(),
+           last_error = null,
+           updated_at = now()
+     where owner_id = p_owner_id
+       and (lease_until is null or lease_until < now())
+    returning true into v_acquired;
+
+    return coalesce(v_acquired, false);
+end;
+$$;
+
+create or replace function public.release_google_calendar_sync_lease(
+    p_owner_id uuid,
+    p_worker_id text
+)
+returns boolean
+language plpgsql
+security definer
+set search_path = pg_catalog, public
+as $$
+declare
+    v_released boolean;
+begin
+    update public.google_calendar_sync_state
+       set lease_owner = null,
+           lease_until = null,
+           updated_at = now()
+     where owner_id = p_owner_id
+       and lease_owner = p_worker_id
+    returning true into v_released;
+
+    return coalesce(v_released, false);
+end;
+$$;
+
+revoke all on function public.acquire_google_calendar_sync_lease(uuid, text)
+    from public, anon, authenticated;
+revoke all on function public.release_google_calendar_sync_lease(uuid, text)
+    from public, anon, authenticated;
+grant execute on function public.acquire_google_calendar_sync_lease(uuid, text)
+    to service_role;
+grant execute on function public.release_google_calendar_sync_lease(uuid, text)
+    to service_role;
