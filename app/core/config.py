@@ -47,6 +47,44 @@ class Settings(BaseSettings):
     feature_meeting_notes_enabled: bool = False
     feature_meeting_assistant_enabled: bool = False
     feature_cloud_inference_enabled: bool = False
+
+    # Cloud inference remains unavailable until provider, region, endpoint,
+    # retention policy and explicit deployment approval are configured together.
+    cloud_inference_provider_id: str | None = None
+    cloud_inference_region: str | None = None
+    cloud_inference_endpoint: str | None = None
+    cloud_inference_retention_days: int | None = None
+    cloud_inference_provider_approved: bool = False
+
+    @field_validator("cloud_inference_retention_days")
+    @classmethod
+    def _validate_cloud_inference_retention(cls, value: int | None) -> int | None:
+        if value is not None and not 1 <= value <= 365:
+            raise ValueError("CLOUD_INFERENCE_RETENTION_DAYS must be between 1 and 365.")
+        return value
+
+    @field_validator("cloud_inference_endpoint")
+    @classmethod
+    def _validate_cloud_inference_endpoint(cls, value: str | None) -> str | None:
+        if value:
+            from urllib.parse import urlsplit
+
+            parsed = urlsplit(value)
+            if parsed.scheme != "https" or not parsed.netloc:
+                raise ValueError("CLOUD_INFERENCE_ENDPOINT must be an HTTPS URL.")
+        return value
+
+    @property
+    def cloud_inference_release_ready(self) -> bool:
+        return bool(
+            self.feature_cloud_inference_enabled
+            and self.cloud_inference_provider_approved
+            and self.cloud_inference_provider_id
+            and self.cloud_inference_region
+            and self.cloud_inference_endpoint
+            and self.cloud_inference_retention_days is not None
+        )
+
     whisper_provider: Literal["faster-whisper", "whisper.cpp"] = "faster-whisper"
     whisper_cpp_binary: str = "whisper-cli"
     whisper_cpp_model_path: str | None = None

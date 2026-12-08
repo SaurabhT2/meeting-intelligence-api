@@ -63,3 +63,40 @@ def test_feature_flags_default_to_disabled(monkeypatch):
     assert response.meeting_notes is False
     assert response.meeting_assistant is False
     assert response.cloud_inference is False
+
+
+def test_cloud_inference_requires_provider_region_https_endpoint_retention_and_approval(
+    monkeypatch,
+):
+    base = {
+        "feature_cloud_inference_enabled": True,
+        "cloud_inference_provider_id": "provider-not-yet-selected",
+        "cloud_inference_region": "region-not-yet-approved",
+        "cloud_inference_endpoint": "https://inference.example.test/v1",
+        "cloud_inference_retention_days": 30,
+        "cloud_inference_provider_approved": False,
+    }
+    monkeypatch.setattr(v1, "get_settings", lambda: Settings(**base))
+    assert v1.feature_flags().cloud_inference is False
+
+    approved = {**base, "cloud_inference_provider_approved": True}
+    monkeypatch.setattr(v1, "get_settings", lambda: Settings(**approved))
+    assert v1.feature_flags().cloud_inference is True
+
+
+def test_cloud_inference_requires_https_endpoint():
+    import pytest
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError):
+        Settings(cloud_inference_endpoint="http://inference.example.test")
+
+
+def test_cloud_inference_retention_is_bounded():
+    import pytest
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError):
+        Settings(cloud_inference_retention_days=0)
+    with pytest.raises(ValidationError):
+        Settings(cloud_inference_retention_days=366)

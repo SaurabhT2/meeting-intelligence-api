@@ -53,5 +53,5 @@ def feature_flags() -> FeatureFlagsResponse:
             and inference_configured
             and bool(settings.meeting_assistant_owner_id)
         ),
-        cloud_inference=settings.feature_cloud_inference_enabled,
+        cloud_inference=settings.cloud_inference_release_ready,
     )
