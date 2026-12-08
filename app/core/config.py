@@ -84,6 +84,7 @@ class Settings(BaseSettings):
             and self.cloud_inference_endpoint
             and self.cloud_inference_retention_days is not None
         )
+
     whisper_provider: Literal["faster-whisper", "whisper.cpp"] = "faster-whisper"
     whisper_cpp_binary: str = "whisper-cli"
     whisper_cpp_model_path: str | None = None
