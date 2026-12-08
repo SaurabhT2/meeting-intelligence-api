@@ -19,6 +19,7 @@ from app.providers.google_workspace import (
     ensure_fresh_access_token,
     exchange_authorization_code,
     fetch_google_profile,
+    get_gmail_profile_history_id,
     list_google_calendar_events,
 )
 from app.schemas.account import AuthenticatedAccount
@@ -245,6 +246,9 @@ def complete_google_workspace_oauth(
                 redirect_uri=settings.google_oauth_redirect_uri,
             )
             profile = fetch_google_profile(client, token["access_token"])
+            initial_gmail_history_id = get_gmail_profile_history_id(
+                client, token["access_token"]
+            )
     except (httpx.HTTPError, ValueError, KeyError) as exc:
         raise HTTPException(
             status_code=502,
@@ -271,6 +275,9 @@ def complete_google_workspace_oauth(
         token["refresh_token"],
         expires_at,
         scopes,
+    )
+    require_repository(repository).initialize_gmail_delivery_sync(
+        state_row["owner_id"], initial_gmail_history_id
     )
     return {
         "provider": "google_workspace",
