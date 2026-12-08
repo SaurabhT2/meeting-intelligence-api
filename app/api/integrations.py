@@ -2,7 +2,7 @@ import hashlib
 import secrets
 from datetime import UTC, datetime, timedelta
 from ipaddress import ip_address
-from typing import Annotated
+from typing import Annotated, Any
 from urllib.parse import urlsplit
 from uuid import UUID
 
@@ -335,7 +335,7 @@ def list_google_calendar_events_for_owner(
         ) from exc
 
 
-def _google_calendar_event_record(event: dict, now: str) -> dict | None:
+def _google_calendar_event_record(event: dict[str, Any], now: str) -> dict[str, Any] | None:
     event_id = event.get("id")
     if not isinstance(event_id, str) or not event_id:
         return None
