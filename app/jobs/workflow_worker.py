@@ -317,7 +317,6 @@ class WorkflowWorker:
         result["external_side_effect"] = True
         self.repository.complete_action(str(action.get("id") or ""), self.worker_id, result)
 
-
     def process_gmail_delivery_sync(self) -> bool:
         """Poll one owner's Gmail history using metadata-only OAuth access."""
         claimed = self.repository.claim_gmail_delivery_sync(self.worker_id)
@@ -390,9 +389,7 @@ class WorkflowWorker:
                                 failure.get("references", ""),
                             ):
                                 candidates.update(
-                                    token.strip("<> ,;")
-                                    for token in value.split()
-                                    if "@" in token
+                                    token.strip("<> ,;") for token in value.split() if "@" in token
                                 )
                             for candidate in candidates:
                                 tracking_rows = self.repository.find_gmail_delivery_tracking(
