@@ -423,7 +423,8 @@ async function processCalendarOwner(
     return "synced";
   } catch (error) {
     const message = error instanceof Error
-      ? `Calendar sync failed (${error.name}).`\n      : "Calendar sync failed.";
+      ? `Calendar sync failed (${error.name}).`
+      : "Calendar sync failed.";
     try {
       await patchCalendarSyncState(ownerId, workerId, {
         last_sync_status: "idle",
