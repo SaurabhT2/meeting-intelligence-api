@@ -20,6 +20,7 @@ GOOGLE_SCOPES = (
     "email",
     "profile",
     "https://www.googleapis.com/auth/gmail.send",
+    "https://www.googleapis.com/auth/gmail.metadata",
     "https://www.googleapis.com/auth/calendar.events",
 )
 
@@ -256,4 +257,136 @@ def create_google_calendar_event(
         "status": result.get("status"),
         "created": True,
         "idempotent_replay": replayed,
+    }
+
+
+GMAIL_PROFILE_URL = "https://gmail.googleapis.com/gmail/v1/users/me/profile"
+GMAIL_HISTORY_URL = "https://gmail.googleapis.com/gmail/v1/users/me/history"
+GMAIL_MESSAGES_URL = "https://gmail.googleapis.com/gmail/v1/users/me/messages"
+GMAIL_DELIVERY_METADATA_HEADERS = (
+    "From",
+    "Subject",
+    "Content-Type",
+    "Auto-Submitted",
+    "Message-ID",
+    "In-Reply-To",
+    "References",
+    "X-Failed-Recipients",
+    "Final-Recipient",
+    "Action",
+    "Status",
+)
+
+
+def get_gmail_profile_history_id(client: httpx.Client, access_token: str) -> str:
+    response = client.get(
+        GMAIL_PROFILE_URL,
+        headers={"Authorization": f"Bearer {access_token}"},
+    )
+    response.raise_for_status()
+    history_id = response.json().get("historyId")
+    if not isinstance(history_id, str) or not history_id:
+        raise ValueError("Gmail profile did not return a history cursor.")
+    return history_id
+
+
+def list_gmail_history(
+    client: httpx.Client,
+    access_token: str,
+    *,
+    start_history_id: str,
+    page_token: str | None = None,
+    max_results: int = 100,
+) -> dict[str, Any]:
+    if not start_history_id:
+        raise ValueError("A Gmail history cursor is required.")
+    params: dict[str, Any] = {
+        "startHistoryId": start_history_id,
+        "maxResults": min(max(max_results, 1), 500),
+        "historyTypes": "messageAdded",
+    }
+    if page_token:
+        params["pageToken"] = page_token
+    response = client.get(
+        GMAIL_HISTORY_URL,
+        headers={"Authorization": f"Bearer {access_token}"},
+        params=params,
+    )
+    response.raise_for_status()
+    result = response.json()
+    message_ids: list[str] = []
+    seen: set[str] = set()
+    for record in result.get("history", []):
+        for added in record.get("messagesAdded", []):
+            message = added.get("message") or {}
+            message_id = message.get("id")
+            if isinstance(message_id, str) and message_id and message_id not in seen:
+                seen.add(message_id)
+                message_ids.append(message_id)
+    return {
+        "message_ids": message_ids[:100],
+        "next_page_token": result.get("nextPageToken"),
+        "history_id": result.get("historyId") or start_history_id,
+    }
+
+
+def get_gmail_message_metadata(
+    client: httpx.Client, access_token: str, message_id: str
+) -> dict[str, Any]:
+    response = client.get(
+        f"{GMAIL_MESSAGES_URL}/{message_id}",
+        headers={"Authorization": f"Bearer {access_token}"},
+        params={
+            "format": "metadata",
+            "metadataHeaders": list(GMAIL_DELIVERY_METADATA_HEADERS),
+        },
+    )
+    response.raise_for_status()
+    message = response.json()
+    headers = {
+        str(item.get("name", "")).lower(): str(item.get("value", ""))
+        for item in (message.get("payload") or {}).get("headers", [])
+        if item.get("name")
+    }
+    return {
+        "id": message.get("id"),
+        "thread_id": message.get("threadId"),
+        "history_id": message.get("historyId"),
+        "label_ids": message.get("labelIds", []),
+        "headers": headers,
+    }
+
+
+def classify_gmail_delivery_failure(metadata: dict[str, Any]) -> dict[str, str] | None:
+    """Recognize a DSN from headers only; never reads a message body."""
+    headers = metadata.get("headers") or {}
+    sender = str(headers.get("from") or "").lower()
+    subject = str(headers.get("subject") or "").lower()
+    content_type = str(headers.get("content-type") or "").lower()
+    action = str(headers.get("action") or "").lower()
+    status = str(headers.get("status") or "").strip()
+    failed_recipients = str(headers.get("x-failed-recipients") or "")
+    final_recipient = str(headers.get("final-recipient") or "")
+    daemon_sender = "mailer-daemon" in sender or "postmaster" in sender
+    dsn_subject = any(
+        phrase in subject
+        for phrase in (
+            "delivery status notification",
+            "undelivered mail",
+            "mail delivery failed",
+            "delivery failure",
+            "delivery incomplete",
+        )
+    )
+    dsn_content_type = "multipart/report" in content_type and "delivery-status" in content_type
+    explicit_failure = action == "failed" and status.startswith("5.")
+    if not daemon_sender or not (dsn_subject or dsn_content_type or explicit_failure):
+        return None
+    return {
+        "message_id": str(metadata.get("id") or ""),
+        "in_reply_to": str(headers.get("in-reply-to") or ""),
+        "references": str(headers.get("references") or ""),
+        "failed_recipients": failed_recipients or final_recipient,
+        "subject": str(headers.get("subject") or "")[:240],
+        "evidence_type": "gmail_metadata_headers",
     }
