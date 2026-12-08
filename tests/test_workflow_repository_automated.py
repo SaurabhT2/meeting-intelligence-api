@@ -461,3 +461,67 @@ def test_rollback_prepared_draft_rpc_is_owner_and_worker_fenced():
         "p_worker_id": "worker-a",
         "p_reason": "Draft is no longer required",
     }
+
+
+def test_google_calendar_sync_state_is_owner_scoped_and_upserted():
+    captured = {}
+
+    def handler(request):
+        captured["request"] = request
+        captured["body"] = json.loads(request.content) if request.content else None
+        if request.method == "GET":
+            return httpx.Response(200, json=[{"owner_id": "owner-a", "sync_token": "cursor-1"}])
+        return httpx.Response(200, json=[{"owner_id": "owner-a", "last_sync_status": "synced"}])
+
+    repository = make_repository(handler)
+    state = repository.get_google_calendar_sync_state("owner-a")
+    assert state["sync_token"] == "cursor-1"
+    assert captured["request"].url.params["owner_id"] == "eq.owner-a"
+
+    saved = repository.save_google_calendar_sync_state(
+        "owner-a",
+        {
+            "sync_token": "cursor-2",
+            "pending_page_token": None,
+            "pending_time_min": None,
+            "pending_time_max": None,
+            "last_sync_status": "synced",
+            "last_synced_at": "2026-12-08T00:00:00+00:00",
+        },
+    )
+    assert saved["last_sync_status"] == "synced"
+    assert captured["request"].url.params["on_conflict"] == "owner_id"
+    assert captured["body"]["owner_id"] == "owner-a"
+    assert captured["body"]["sync_token"] == "cursor-2"
+
+
+def test_google_calendar_event_upsert_and_list_are_owner_scoped():
+    requests = []
+
+    def handler(request):
+        requests.append(request)
+        if request.method == "POST":
+            return httpx.Response(200, json=[{"provider_event_id": "event-1"}])
+        return httpx.Response(200, json=[{"provider_event_id": "event-1", "status": "confirmed"}])
+
+    repository = make_repository(handler)
+    count = repository.upsert_google_calendar_events(
+        "owner-a",
+        [{"provider_event_id": "event-1", "status": "confirmed", "summary": "Planning"}],
+    )
+    events = repository.list_synced_google_calendar_events("owner-a", limit=900)
+
+    assert count == 1
+    assert events[0]["provider_event_id"] == "event-1"
+    assert requests[0].url.params["on_conflict"] == "owner_id,provider_event_id"
+    assert requests[0].headers["Prefer"] == "resolution=merge-duplicates,return=representation"
+    assert json.loads(requests[0].content)[0]["owner_id"] == "owner-a"
+    assert requests[1].url.params["owner_id"] == "eq.owner-a"
+    assert requests[1].url.params["limit"] == "500"
+
+
+def test_google_calendar_event_upsert_skips_empty_batch():
+    repository = make_repository(
+        lambda request: (_ for _ in ()).throw(AssertionError("No request expected"))
+    )
+    assert repository.upsert_google_calendar_events("owner-a", []) == 0
