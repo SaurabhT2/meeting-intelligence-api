@@ -297,6 +297,11 @@ def list_google_calendar_events_for_owner(
     from app.core.config import get_settings
 
     settings = get_settings()
+    if sync_token and (time_min or time_max):
+        raise HTTPException(
+            status_code=422,
+            detail={"code": "GOOGLE_CALENDAR_SYNC_WINDOW_CONFLICT"},
+        )
     if not settings.google_oauth_client_id or not settings.google_oauth_client_secret:
         raise HTTPException(status_code=503, detail={"code": "GOOGLE_OAUTH_NOT_CONFIGURED"})
     workflow_repository = require_repository(repository)
