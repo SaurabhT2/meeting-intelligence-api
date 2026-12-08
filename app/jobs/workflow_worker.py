@@ -335,7 +335,9 @@ class WorkflowWorker:
                 raise ValueError("Gmail credentials are unavailable.")
             granted_scopes = set(credentials_record.get("granted_scopes") or [])
             if "https://www.googleapis.com/auth/gmail.metadata" not in granted_scopes:
-                raise ValueError("Gmail metadata permission requires reconnecting Google Workspace.")
+                raise ValueError(
+                    "Gmail metadata permission requires reconnecting Google Workspace."
+                )
 
             with httpx.Client(timeout=20.0, follow_redirects=False, trust_env=False) as client:
                 fresh = ensure_fresh_access_token(
@@ -399,7 +401,11 @@ class WorkflowWorker:
                                 for tracking in tracking_rows:
                                     failed_recipient = failure.get("failed_recipients", "").lower()
                                     recipient = str(tracking.get("recipient") or "").lower()
-                                    if failed_recipient and recipient and recipient not in failed_recipient:
+                                    if (
+                                        failed_recipient
+                                        and recipient
+                                        and recipient not in failed_recipient
+                                    ):
                                         continue
                                     self.repository.mark_gmail_bounce_notice(
                                         owner_id,
