@@ -399,8 +399,10 @@ def sync_google_calendar_for_owner(
         if time_min is not None or time_max is not None:
             raise HTTPException(
                 status_code=409,
-                detail={"code": "GOOGLE_CALENDAR_SYNC_IN_PROGRESS",
-                        "message": "Resume the pending sync without changing its time window."},
+                detail={
+                    "code": "GOOGLE_CALENDAR_SYNC_IN_PROGRESS",
+                    "message": "Resume the pending sync without changing its time window.",
+                },
             )
         effective_time_min = state.get("pending_time_min")
         effective_time_max = state.get("pending_time_max")
@@ -417,9 +419,7 @@ def sync_google_calendar_for_owner(
         effective_time_min = time_min
         effective_time_max = time_max
         if not sync_token and effective_time_min is None:
-            effective_time_min = (
-                datetime.now(UTC) - timedelta(days=90)
-            ).isoformat()
+            effective_time_min = (datetime.now(UTC) - timedelta(days=90)).isoformat()
 
     _validate_calendar_time_bound(effective_time_min, "time_min")
     _validate_calendar_time_bound(effective_time_max, "time_max")
@@ -538,8 +538,7 @@ def sync_google_calendar_for_owner(
                 detail={
                     "code": "GOOGLE_CALENDAR_SYNC_TOKEN_EXPIRED",
                     "message": (
-                        "The saved Google sync token expired. "
-                        "Retry to start a fresh bounded sync."
+                        "The saved Google sync token expired. Retry to start a fresh bounded sync."
                     ),
                 },
             ) from exc
@@ -573,6 +572,4 @@ def list_synced_google_calendar_events_for_owner(
     repository: Annotated[WorkflowRepository | None, Depends(get_workflow_repository)],
     limit: int = Query(default=100, ge=1, le=500),
 ) -> list[dict]:
-    return require_repository(repository).list_synced_google_calendar_events(
-        account.user_id, limit
-    )
+    return require_repository(repository).list_synced_google_calendar_events(account.user_id, limit)
