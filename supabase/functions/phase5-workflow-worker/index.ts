@@ -422,7 +422,8 @@ async function processCalendarOwner(
     });
     return "synced";
   } catch (error) {
-    const message = error instanceof Error\n      ? `Calendar sync failed (${error.name}).`\n      : "Calendar sync failed.";
+    const message = error instanceof Error
+      ? `Calendar sync failed (${error.name}).`\n      : "Calendar sync failed.";
     try {
       await patchCalendarSyncState(ownerId, workerId, {
         last_sync_status: "idle",
@@ -467,6 +468,318 @@ async function processCalendarSync(workerId: string): Promise<{
 }
 
 
+
+
+type GmailCredentials = {
+  access_token: string;
+  refresh_token: string;
+  expires_at?: number;
+};
+
+const gmailMetadataHeaders = [
+  "From", "Subject", "Content-Type", "Auto-Submitted", "Message-ID",
+  "In-Reply-To", "References", "X-Failed-Recipients", "Final-Recipient",
+];
+
+function normalizeGmailHeaders(items: Array<{ name?: string; value?: string }> = []) {
+  return Object.fromEntries(
+    items.filter((item) => typeof item.name === "string")
+      .map((item) => [item.name!.toLowerCase(), String(item.value ?? "")]),
+  );
+}
+
+function classifyGmailDeliveryFailure(metadata: any) {
+  const headers = metadata?.headers ?? {};
+  const from = String(headers.from ?? "");
+  const subject = String(headers.subject ?? "");
+  const contentType = String(headers["content-type"] ?? "");
+  const daemonSender = /(?:mailer-daemon|postmaster)/i.test(from);
+  const dsnEvidence =
+    /delivery status notification|undelivered|delivery failure|mail delivery failed/i.test(subject) ||
+    /multipart\/report\s*;[^;]*report-type\s*=\s*delivery-status/i.test(contentType);
+  if (!daemonSender || !dsnEvidence) return null;
+  return {
+    message_id: String(metadata.id ?? ""),
+    subject,
+    in_reply_to: String(headers["in-reply-to"] ?? ""),
+    references: String(headers.references ?? ""),
+    failed_recipients: String(headers["x-failed-recipients"] ?? headers["final-recipient"] ?? ""),
+    evidence_type: "gmail_metadata_headers",
+  };
+}
+
+function gmailCorrelationIds(headers: Record<string, string>): string[] {
+  const values = [headers["in-reply-to"] ?? "", headers.references ?? ""];
+  const found = new Set<string>();
+  for (const value of values) {
+    for (const match of value.matchAll(/<([^>]+)>/g)) {
+      if (match[1]?.includes("@")) {
+        found.add("<" + match[1] + ">");
+        found.add(match[1]);
+      }
+    }
+    if (!value.includes("<")) {
+      for (const token of value.split(/\s+/)) {
+        const cleaned = token.trim("<> ,;");
+        if (cleaned.includes("@")) {
+          found.add(cleaned);
+          found.add("<" + cleaned + ">");
+        }
+      }
+    }
+  }
+  return [...found];
+}
+
+async function freshGmailCredentials(
+  ownerId: string,
+  clientId: string,
+  clientSecret: string,
+): Promise<GmailCredentials> {
+  const [record, connections] = await Promise.all([
+    rpc("get_integration_oauth_credentials", { p_owner_id: ownerId, p_provider: "gmail" }),
+    rest(
+      "integration_connections?select=granted_scopes&owner_id=eq." +
+        encodeURIComponent(ownerId) + "&provider=eq.gmail&status=eq.connected&limit=1",
+    ),
+  ]);
+  const credentials = record?.credentials as GmailCredentials | undefined;
+  if (!credentials?.access_token || !credentials?.refresh_token) {
+    throw new Error("GMAIL_CREDENTIALS_UNAVAILABLE");
+  }
+  const scopes = Array.isArray(connections?.[0]?.granted_scopes)
+    ? connections[0].granted_scopes
+    : [];
+  if (!scopes.includes("https://www.googleapis.com/auth/gmail.metadata")) {
+    throw new Error("GMAIL_METADATA_PERMISSION_REQUIRED");
+  }
+  if (Number(credentials.expires_at ?? 0) > Math.floor(Date.now() / 1000) + 90) {
+    return credentials;
+  }
+
+  const form = new URLSearchParams({
+    client_id: clientId,
+    client_secret: clientSecret,
+    refresh_token: credentials.refresh_token,
+    grant_type: "refresh_token",
+  });
+  const response = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: form,
+    signal: AbortSignal.timeout(5000),
+  });
+  if (!response.ok) throw new Error("GMAIL_TOKEN_REFRESH_FAILED_" + response.status);
+  const refreshed = await response.json();
+  if (typeof refreshed.access_token !== "string") {
+    throw new Error("GMAIL_TOKEN_REFRESH_RETURNED_NO_ACCESS_TOKEN");
+  }
+  return {
+    ...credentials,
+    access_token: refreshed.access_token,
+    expires_at: Math.floor(Date.now() / 1000) + Number(refreshed.expires_in ?? 3600),
+  };
+}
+
+async function gmailGet(path: string, accessToken: string): Promise<any> {
+  const response = await fetch(
+    "https://gmail.googleapis.com/gmail/v1/users/me/" + path,
+    {
+      headers: { Authorization: "Bearer " + accessToken },
+      signal: AbortSignal.timeout(5000),
+    },
+  );
+  if (!response.ok) {
+    const error = new Error("GMAIL_API_" + response.status);
+    Object.assign(error, { status: response.status });
+    throw error;
+  }
+  return await response.json();
+}
+
+async function getGmailProfileHistoryId(accessToken: string): Promise<string> {
+  const profile = await gmailGet("profile", accessToken);
+  if (typeof profile.historyId !== "string") throw new Error("GMAIL_PROFILE_HISTORY_ID_MISSING");
+  return profile.historyId;
+}
+
+async function listGmailHistory(
+  accessToken: string,
+  startHistoryId: string,
+  pageToken?: string | null,
+) {
+  const params = new URLSearchParams({ startHistoryId, maxResults: "100" });
+  params.append("historyTypes", "messageAdded");
+  if (pageToken) params.set("pageToken", pageToken);
+  const page = await gmailGet("history?" + params.toString(), accessToken);
+  const messageIds = new Set<string>();
+  for (const history of page.history ?? []) {
+    for (const added of history.messagesAdded ?? []) {
+      if (typeof added.message?.id === "string") messageIds.add(added.message.id);
+    }
+  }
+  return {
+    message_ids: [...messageIds],
+    next_page_token: page.nextPageToken ?? null,
+    history_id: typeof page.historyId === "string" ? page.historyId : startHistoryId,
+  };
+}
+
+async function getGmailMessageMetadata(accessToken: string, messageId: string) {
+  const params = new URLSearchParams({ format: "metadata" });
+  for (const header of gmailMetadataHeaders) params.append("metadataHeaders", header);
+  const message = await gmailGet(
+    "messages/" + encodeURIComponent(messageId) + "?" + params.toString(),
+    accessToken,
+  );
+  return {
+    id: String(message.id ?? messageId),
+    headers: normalizeGmailHeaders(message.payload?.headers ?? []),
+  };
+}
+
+async function findGmailDeliveryTracking(ownerId: string, rfcMessageId: string) {
+  const params = new URLSearchParams({
+    select: "id,recipient,delivery_status",
+    owner_id: "eq." + ownerId,
+    rfc_message_id: "eq." + rfcMessageId,
+    limit: "20",
+  });
+  return await rest("gmail_delivery_tracking?" + params.toString());
+}
+
+async function reconcileGmailBounce(
+  ownerId: string,
+  bounceMessageId: string,
+  failure: NonNullable<ReturnType<typeof classifyGmailDeliveryFailure>>,
+) {
+  const candidates = gmailCorrelationIds({
+    "in-reply-to": failure.in_reply_to,
+    references: failure.references,
+  });
+  for (const candidate of candidates) {
+    const rows = await findGmailDeliveryTracking(ownerId, candidate);
+    for (const tracking of rows ?? []) {
+      if (tracking.delivery_status !== "sent_unconfirmed") continue;
+      const failedRecipient = failure.failed_recipients.toLowerCase();
+      const recipient = String(tracking.recipient ?? "").toLowerCase();
+      if (failedRecipient && recipient && !failedRecipient.includes(recipient)) continue;
+      const params = new URLSearchParams({
+        id: "eq." + tracking.id,
+        owner_id: "eq." + ownerId,
+        delivery_status: "eq.sent_unconfirmed",
+      });
+      const now = new Date().toISOString();
+      await rest("gmail_delivery_tracking?" + params.toString(), {
+        method: "PATCH",
+        headers: { Prefer: "return=minimal" },
+        body: JSON.stringify({
+          delivery_status: "bounce_notice_detected",
+          bounce_message_id: bounceMessageId,
+          bounce_detected_at: now,
+          evidence: {
+            evidence_type: failure.evidence_type,
+            subject: failure.subject,
+            correlation: "in_reply_to_or_references",
+          },
+          updated_at: now,
+        }),
+      });
+    }
+  }
+}
+
+async function processGmailDeliverySync(workerId: string) {
+  const claimedValue = await rpc("claim_gmail_delivery_sync", { p_worker_id: workerId });
+  const claimed = Array.isArray(claimedValue) ? claimedValue[0] : claimedValue;
+  if (!claimed?.owner_id) {
+    return { claimed: 0, notices_detected: 0, cursor_resets: 0, errors: 0 };
+  }
+
+  const ownerId = String(claimed.owner_id);
+  const historyId = claimed.history_id ? String(claimed.history_id) : null;
+  const pageToken = claimed.page_token ? String(claimed.page_token) : null;
+  let nextHistoryId = historyId;
+  let nextPageToken = pageToken;
+  let errorCode: string | null = null;
+  let noticesDetected = 0;
+  let cursorResets = 0;
+  let errors = 0;
+
+  try {
+    const clientId = Deno.env.get("GOOGLE_OAUTH_CLIENT_ID");
+    const clientSecret = Deno.env.get("GOOGLE_OAUTH_CLIENT_SECRET");
+    if (!clientId || !clientSecret) throw new Error("GOOGLE_OAUTH_NOT_CONFIGURED");
+    const credentials = await freshGmailCredentials(ownerId, clientId, clientSecret);
+
+    if (!historyId) {
+      nextHistoryId = await getGmailProfileHistoryId(credentials.access_token);
+      nextPageToken = null;
+    } else {
+      let page: Awaited<ReturnType<typeof listGmailHistory>>;
+      try {
+        page = await listGmailHistory(credentials.access_token, historyId, pageToken);
+      } catch (error) {
+        if ((error as { status?: number }).status !== 404) throw error;
+        nextHistoryId = await getGmailProfileHistoryId(credentials.access_token);
+        nextPageToken = null;
+        errorCode = "GMAIL_HISTORY_CURSOR_RESET";
+        cursorResets = 1;
+        page = { message_ids: [], next_page_token: null, history_id: nextHistoryId };
+      }
+
+      const batches: string[][] = [];
+      for (let index = 0; index < page.message_ids.length; index += 10) {
+        batches.push(page.message_ids.slice(index, index + 10));
+      }
+      for (const batch of batches) {
+        const results = await Promise.all(batch.map(async (messageId) => {
+          try {
+            return await getGmailMessageMetadata(credentials.access_token, messageId);
+          } catch (error) {
+            const status = (error as { status?: number }).status;
+            if (status === 404 || status === 410) return null;
+            throw error;
+          }
+        }));
+        for (const metadata of results) {
+          if (!metadata) continue;
+          const failure = classifyGmailDeliveryFailure(metadata);
+          if (!failure) continue;
+          await reconcileGmailBounce(ownerId, metadata.id, failure);
+          noticesDetected += 1;
+        }
+      }
+
+      nextPageToken = page.next_page_token;
+      nextHistoryId = nextPageToken ? historyId : page.history_id;
+    }
+  } catch (error) {
+    errors = 1;
+    const message = String(error);
+    errorCode = message.includes("GMAIL_METADATA_PERMISSION_REQUIRED")
+      ? "GMAIL_METADATA_PERMISSION_REQUIRED"
+      : "GMAIL_DELIVERY_SYNC_FAILED";
+    nextHistoryId = historyId;
+    nextPageToken = pageToken;
+    console.error("Gmail delivery sync failed", { owner_id: ownerId, error_code: errorCode });
+  }
+
+  await rpc("complete_gmail_delivery_sync", {
+    p_owner_id: ownerId,
+    p_worker_id: workerId,
+    p_history_id: nextHistoryId,
+    p_page_token: nextPageToken,
+    p_error_code: errorCode,
+  });
+  return {
+    claimed: 1,
+    notices_detected: noticesDetected,
+    cursor_resets: cursorResets,
+    errors,
+  };
+}
+
 Deno.serve(async (request: Request) => {
   if (request.method !== "POST") {
     return new Response("Method not allowed", { status: 405 });
@@ -498,6 +811,7 @@ Deno.serve(async (request: Request) => {
   let actions = 0;
   let webhooks = 0;
   let calendarSync: Awaited<ReturnType<typeof processCalendarSync>>;
+  let gmailSync: Awaited<ReturnType<typeof processGmailDeliverySync>>;
 
   try {
     for (let index = 0; index < 5; index += 1) {
@@ -509,12 +823,14 @@ Deno.serve(async (request: Request) => {
       webhooks += 1;
     }
     calendarSync = await processCalendarSync(workerId);
+    gmailSync = await processGmailDeliverySync(workerId);
     return new Response(
       JSON.stringify({
         ok: true,
         actions_processed: actions,
         webhooks_delivered: webhooks,
         calendar_sync: calendarSync,
+        gmail_delivery_sync: gmailSync,
       }),
       { headers: { "Content-Type": "application/json" } },
     );
