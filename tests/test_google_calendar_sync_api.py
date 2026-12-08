@@ -88,9 +88,7 @@ def test_calendar_sync_persists_events_and_resumes_pagination(monkeypatch):
     monkeypatch.setattr(
         integrations.httpx,
         "Client",
-        lambda **kwargs: original_client(
-            transport=httpx.MockTransport(google_handler), **kwargs
-        ),
+        lambda **kwargs: original_client(transport=httpx.MockTransport(google_handler), **kwargs),
     )
     monkeypatch.setattr(
         config,
