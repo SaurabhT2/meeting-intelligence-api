@@ -333,4 +333,3 @@ def list_google_calendar_events_for_owner(
         raise HTTPException(
             status_code=503, detail={"code": "GOOGLE_CALENDAR_CONNECTION_UNAVAILABLE"}
         ) from exc
-
