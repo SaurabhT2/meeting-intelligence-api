@@ -563,6 +563,9 @@ def get_google_calendar_sync_state_for_owner(
         "has_sync_cursor": bool((state or {}).get("sync_token")),
         "has_pending_page": bool((state or {}).get("pending_page_token")),
         "last_synced_at": (state or {}).get("last_synced_at"),
+        "last_attempt_at": (state or {}).get("last_attempt_at"),
+        "next_sync_at": (state or {}).get("next_sync_at"),
+        "last_error": (state or {}).get("last_error"),
     }
 
 
