@@ -27,6 +27,14 @@ jobs:
           python-version: "3.11"
           cache: pip
 
+      - name: Set up Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
+      - name: Type-check scheduled workflow Edge Function
+        run: deno check supabase/functions/phase5-workflow-worker/index.ts
+
       - name: Install project and development dependencies
         run: python -m pip install -e ".[dev]"
 
