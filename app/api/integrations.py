@@ -18,6 +18,8 @@ from app.providers.google_workspace import (
     create_pkce_pair,
     exchange_authorization_code,
     fetch_google_profile,
+    ensure_fresh_access_token,
+    list_google_calendar_events,
 )
 from app.schemas.account import AuthenticatedAccount
 from app.schemas.phase5 import WebhookSubscriptionCreate
@@ -280,3 +282,43 @@ def complete_google_workspace_oauth(
             "External actions still require explicit in-app approval."
         ),
     }
+
+
+@router.get("/google/calendar/events")
+def list_google_calendar_events_for_owner(
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[WorkflowRepository | None, Depends(get_workflow_repository)],
+    time_min: str | None = Query(default=None, max_length=64),
+    time_max: str | None = Query(default=None, max_length=64),
+    page_token: str | None = Query(default=None, max_length=2048),
+    max_results: int = Query(default=100, ge=1, le=2500),
+) -> dict:
+    from app.core.config import get_settings
+
+    settings = get_settings()
+    if not settings.google_oauth_client_id or not settings.google_oauth_client_secret:
+        raise HTTPException(status_code=503, detail={"code": "GOOGLE_OAUTH_NOT_CONFIGURED"})
+    workflow_repository = require_repository(repository)
+    try:
+        record = workflow_repository.get_google_credentials(account.user_id, "google_calendar")
+        credentials = record.get("credentials")
+        if not isinstance(credentials, dict):
+            raise ValueError("Google Calendar credentials are unavailable.")
+        with httpx.Client(timeout=25.0, follow_redirects=False, trust_env=False) as client:
+            fresh = ensure_fresh_access_token(
+                client, credentials, settings.google_oauth_client_id,
+                settings.google_oauth_client_secret,
+            )
+            return list_google_calendar_events(
+                client, fresh["access_token"], time_min=time_min,
+                time_max=time_max, page_token=page_token, max_results=max_results,
+            )
+    except httpx.HTTPStatusError as exc:
+        raise HTTPException(
+            status_code=502, detail={"code": "GOOGLE_CALENDAR_LIST_FAILED"}
+        ) from exc
+    except (httpx.HTTPError, KeyError, TypeError, ValueError) as exc:
+        raise HTTPException(
+            status_code=503, detail={"code": "GOOGLE_CALENDAR_CONNECTION_UNAVAILABLE"}
+        ) from exc
+
