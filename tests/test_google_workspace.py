@@ -11,6 +11,7 @@ from app.providers.google_workspace import (
     build_authorization_url,
     create_google_calendar_event,
     create_pkce_pair,
+    list_google_calendar_events,
     send_gmail_message,
 )
 
@@ -99,3 +100,79 @@ def test_google_calendar_adapter_creates_event_with_explicit_times() -> None:
     assert body["attendees"] == [{"email": "person@example.com"}]
     assert result["event_id"] == "event-1"
     assert result["created"] is True
+
+
+def test_google_calendar_list_supports_time_window_and_pagination() -> None:
+    captured = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured["url"] = str(request.url)
+        captured["authorization"] = request.headers["Authorization"]
+        return httpx.Response(
+            200,
+            json={
+                "items": [{"id": "event-1", "summary": "Planning"}],
+                "nextPageToken": "page-2",
+                "nextSyncToken": "sync-1",
+                "timeZone": "Asia/Kolkata",
+            },
+        )
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        result = list_google_calendar_events(
+            client,
+            "access-token",
+            time_min="2026-12-01T00:00:00+05:30",
+            time_max="2026-12-31T23:59:59+05:30",
+            page_token="page-1",
+            max_results=75,
+        )
+
+    from urllib.parse import parse_qs, urlparse
+
+    params = parse_qs(urlparse(captured["url"]).query)
+    assert captured["authorization"] == "Bearer access-token"
+    assert params["timeMin"] == ["2026-12-01T00:00:00+05:30"]
+    assert params["timeMax"] == ["2026-12-31T23:59:59+05:30"]
+    assert params["pageToken"] == ["page-1"]
+    assert params["maxResults"] == ["75"]
+    assert result["items"][0]["id"] == "event-1"
+    assert result["next_page_token"] == "page-2"
+    assert result["next_sync_token"] == "sync-1"
+
+
+def test_google_calendar_incremental_sync_uses_sync_token_without_initial_query_params() -> None:
+    captured = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured["url"] = str(request.url)
+        return httpx.Response(200, json={"items": [], "nextSyncToken": "sync-2"})
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        result = list_google_calendar_events(
+            client, "access-token", sync_token="sync-1", page_token="page-2"
+        )
+
+    from urllib.parse import parse_qs, urlparse
+
+    params = parse_qs(urlparse(captured["url"]).query)
+    assert params["syncToken"] == ["sync-1"]
+    assert params["pageToken"] == ["page-2"]
+    assert "timeMin" not in params
+    assert "timeMax" not in params
+    assert "orderBy" not in params
+    assert "singleEvents" not in params
+    assert result["next_sync_token"] == "sync-2"
+
+
+def test_google_calendar_incremental_sync_rejects_time_window() -> None:
+    import pytest
+
+    with httpx.Client(transport=httpx.MockTransport(lambda request: httpx.Response(200))) as client:
+        with pytest.raises(ValueError):
+            list_google_calendar_events(
+                client,
+                "access-token",
+                sync_token="sync-1",
+                time_min="2026-12-01T00:00:00Z",
+            )
