@@ -49,8 +49,8 @@ begin
          where state.next_sync_at <= now()
            and (state.lease_until is null or state.lease_until < now())
          order by state.next_sync_at, state.owner_id
-         for update of state skip locked
          limit p_limit
+         for update of state skip locked
     )
     update public.google_calendar_sync_state state
        set lease_owner = p_worker_id,
