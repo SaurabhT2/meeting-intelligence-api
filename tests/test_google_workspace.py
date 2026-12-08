@@ -102,7 +102,6 @@ def test_google_calendar_adapter_creates_event_with_explicit_times() -> None:
     assert result["created"] is True
 
 
-
 def test_google_calendar_list_supports_time_window_and_pagination() -> None:
     captured = {}
 
@@ -142,7 +141,6 @@ def test_google_calendar_list_supports_time_window_and_pagination() -> None:
     assert result["next_sync_token"] == "sync-1"
 
 
-
 def test_google_calendar_incremental_sync_uses_sync_token_without_initial_query_params() -> None:
     captured = {}
 
@@ -173,6 +171,8 @@ def test_google_calendar_incremental_sync_rejects_time_window() -> None:
     with httpx.Client(transport=httpx.MockTransport(lambda request: httpx.Response(200))) as client:
         with pytest.raises(ValueError):
             list_google_calendar_events(
-                client, "access-token", sync_token="sync-1",
+                client,
+                "access-token",
+                sync_token="sync-1",
                 time_min="2026-12-01T00:00:00Z",
             )
