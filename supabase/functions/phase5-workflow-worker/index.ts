@@ -260,7 +260,7 @@ async function freshCalendarCredentials(ownerId: string, clientId: string, clien
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: form,
-    signal: AbortSignal.timeout(10000),
+    signal: AbortSignal.timeout(4000),
   });
   if (!response.ok) {
     throw new Error(`Google token refresh failed (${response.status}).`);
@@ -325,7 +325,7 @@ async function processCalendarOwner(
     let finalPage: any = null;
     let pages = 0;
     while (pages < 2) {
-      const params = new URLSearchParams({ maxResults: "2500" });
+      const params = new URLSearchParams({ maxResults: "500" });
       if (syncToken) {
         params.set("syncToken", syncToken);
       } else {
