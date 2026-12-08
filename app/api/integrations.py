@@ -253,6 +253,7 @@ def complete_google_workspace_oauth(
     scopes = str(token.get("scope") or "").split()
     required = {
         "https://www.googleapis.com/auth/gmail.send",
+        "https://www.googleapis.com/auth/gmail.metadata",
         "https://www.googleapis.com/auth/calendar.events",
     }
     if not required.issubset(set(scopes)):
@@ -279,6 +280,24 @@ def complete_google_workspace_oauth(
         "message": (
             "Gmail and Google Calendar are connected. "
             "External actions still require explicit in-app approval."
+        ),
+    }
+
+
+
+@router.get("/gmail/delivery-status")
+def list_gmail_delivery_status(
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[WorkflowRepository | None, Depends(get_workflow_repository)],
+) -> dict:
+    """Return metadata-only delivery reconciliation for the authenticated owner."""
+    rows = require_repository(repository).list_gmail_delivery_tracking(account.user_id)
+    return {
+        "items": rows,
+        "message_body_accessed": False,
+        "delivery_semantics": (
+            "A detected bounce notice is evidence of a delivery failure notification, "
+            "not a positive delivery receipt. Other messages remain sent_unconfirmed."
         ),
     }
 
