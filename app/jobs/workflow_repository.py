@@ -461,7 +461,6 @@ class WorkflowRepository:
             or []
         )
 
-
     def initialize_gmail_delivery_sync(self, owner_id: str, history_id: str) -> bool:
         from datetime import UTC, datetime
 
