@@ -340,7 +340,7 @@ async function processCalendarOwner(
         `https://www.googleapis.com/calendar/v3/calendars/primary/events?${params.toString()}`,
         {
           headers: { Authorization: `Bearer ${credentials.access_token}` },
-          signal: AbortSignal.timeout(10000),
+          signal: AbortSignal.timeout(4000),
         },
       );
       if (response.status === 410) {
