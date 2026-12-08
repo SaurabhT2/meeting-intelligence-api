@@ -66,7 +66,9 @@ def test_feature_flags_default_to_disabled(monkeypatch):
 
 
 
-def test_cloud_inference_requires_provider_region_https_endpoint_retention_and_approval(monkeypatch):
+def test_cloud_inference_requires_provider_region_https_endpoint_retention_and_approval(
+    monkeypatch,
+):
     base = {
         "feature_cloud_inference_enabled": True,
         "cloud_inference_provider_id": "provider-not-yet-selected",
