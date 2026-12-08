@@ -18,6 +18,21 @@ class FakeCalendarRepository:
     def __init__(self):
         self.state = None
         self.events = []
+        self.lease_owner = None
+        self.lease_releases = 0
+
+    def acquire_google_calendar_sync_lease(self, owner_id, worker_id):
+        if self.lease_owner is not None:
+            return False
+        self.lease_owner = worker_id
+        return True
+
+    def release_google_calendar_sync_lease(self, owner_id, worker_id):
+        if self.lease_owner != worker_id:
+            return False
+        self.lease_owner = None
+        self.lease_releases += 1
+        return True
 
     def get_google_calendar_sync_state(self, owner_id):
         return dict(self.state) if self.state else None
@@ -134,6 +149,9 @@ def test_calendar_sync_persists_events_and_resumes_pagination(monkeypatch):
     assert repository.state["sync_token"] == "sync-cursor-final"
     assert repository.state["pending_page_token"] is None
     assert repository.state["last_sync_status"] == "synced"
+    assert repository.state["next_sync_at"]
+    assert repository.lease_owner is None
+    assert repository.lease_releases == 2
     assert [event["provider_event_id"] for event in repository.events] == [
         "event-1",
         "event-2",
@@ -177,6 +195,8 @@ def test_calendar_sync_token_expiry_clears_cursor_and_requires_full_resync(monke
 
     assert repository.state["sync_token"] is None
     assert repository.state["last_sync_status"] == "reset_required"
+    assert repository.state["next_sync_at"]
+    assert repository.lease_owner is None
 
 
 def test_calendar_sync_state_exposes_background_schedule_without_cursor(monkeypatch):
@@ -207,3 +227,30 @@ def test_calendar_sync_state_exposes_background_schedule_without_cursor(monkeypa
     finally:
         app.dependency_overrides.pop(get_current_account, None)
         app.dependency_overrides.pop(get_workflow_repository, None)
+
+
+def test_calendar_manual_sync_returns_conflict_when_background_worker_holds_lease(monkeypatch):
+    test_client = TestClient(app)
+    repository = FakeCalendarRepository()
+    repository.lease_owner = "edge-calendar-worker"
+    account = AuthenticatedAccount(user_id="owner-a", role="authenticated", email=None)
+    app.dependency_overrides[get_current_account] = lambda: account
+    app.dependency_overrides[get_workflow_repository] = lambda: repository
+    monkeypatch.setattr(
+        config,
+        "get_settings",
+        lambda: SimpleNamespace(
+            google_oauth_client_id="client-id",
+            google_oauth_client_secret="client-secret",
+        ),
+    )
+    try:
+        with test_client as client:
+            response = client.post("/api/v1/integrations/google/calendar/sync")
+            assert response.status_code == 409
+            assert response.json()["detail"]["code"] == "GOOGLE_CALENDAR_SYNC_ALREADY_RUNNING"
+    finally:
+        app.dependency_overrides.pop(get_current_account, None)
+        app.dependency_overrides.pop(get_workflow_repository, None)
+    assert repository.lease_owner == "edge-calendar-worker"
+    assert repository.lease_releases == 0
