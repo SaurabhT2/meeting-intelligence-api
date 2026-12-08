@@ -176,3 +176,113 @@ def test_google_calendar_incremental_sync_rejects_time_window() -> None:
                 sync_token="sync-1",
                 time_min="2026-12-01T00:00:00Z",
             )
+
+
+def test_gmail_history_uses_metadata_scope_compatible_incremental_endpoint() -> None:
+    from app.providers.google_workspace import list_gmail_history
+
+    captured = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured["url"] = str(request.url)
+        captured["authorization"] = request.headers["Authorization"]
+        return httpx.Response(
+            200,
+            json={
+                "history": [
+                    {"id": "h2", "messagesAdded": [{"message": {"id": "bounce-1"}}]},
+                    {"id": "h3", "messagesAdded": [{"message": {"id": "bounce-1"}}]},
+                ],
+                "historyId": "h4",
+                "nextPageToken": "page-2",
+            },
+        )
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        result = list_gmail_history(client, "access-token", start_history_id="h1", max_results=80)
+
+    from urllib.parse import parse_qs, urlparse
+
+    params = parse_qs(urlparse(captured["url"]).query)
+    assert captured["authorization"] == "Bearer access-token"
+    assert params["startHistoryId"] == ["h1"]
+    assert params["maxResults"] == ["80"]
+    assert params["historyTypes"] == ["messageAdded"]
+    assert result == {
+        "message_ids": ["bounce-1"],
+        "next_page_token": "page-2",
+        "history_id": "h4",
+    }
+
+
+def test_gmail_metadata_adapter_requests_headers_only() -> None:
+    from app.providers.google_workspace import get_gmail_message_metadata
+
+    captured = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured["url"] = str(request.url)
+        return httpx.Response(
+            200,
+            json={
+                "id": "bounce-1",
+                "historyId": "h2",
+                "labelIds": ["INBOX"],
+                "payload": {
+                    "headers": [
+                        {
+                            "name": "From",
+                            "value": "Mail Delivery Subsystem <mailer-daemon@example.com>",
+                        },
+                        {"name": "Subject", "value": "Delivery Status Notification (Failure)"},
+                        {
+                            "name": "Content-Type",
+                            "value": "multipart/report; report-type=delivery-status",
+                        },
+                        {"name": "In-Reply-To", "value": "<original@example.com>"},
+                    ]
+                },
+            },
+        )
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        result = get_gmail_message_metadata(client, "access-token", "bounce-1")
+
+    from urllib.parse import parse_qs, urlparse
+
+    params = parse_qs(urlparse(captured["url"]).query)
+    assert params["format"] == ["metadata"]
+    assert "metadataHeaders" in params
+    assert result["headers"]["in-reply-to"] == "<original@example.com>"
+
+
+def test_gmail_bounce_classifier_requires_daemon_and_dsn_evidence() -> None:
+    from app.providers.google_workspace import classify_gmail_delivery_failure
+
+    result = classify_gmail_delivery_failure(
+        {
+            "id": "bounce-1",
+            "headers": {
+                "from": "Mail Delivery Subsystem <mailer-daemon@example.com>",
+                "subject": "Delivery Status Notification (Failure)",
+                "content-type": "multipart/report; report-type=delivery-status",
+                "in-reply-to": "<original@example.com>",
+            },
+        }
+    )
+    assert result is not None
+    assert result["message_id"] == "bounce-1"
+    assert result["in_reply_to"] == "<original@example.com>"
+    assert result["evidence_type"] == "gmail_metadata_headers"
+    assert (
+        classify_gmail_delivery_failure(
+            {
+                "id": "ordinary-1",
+                "headers": {
+                    "from": "colleague@example.com",
+                    "subject": "Delivery Status Notification",
+                },
+            }
+        )
+        is None
+    )

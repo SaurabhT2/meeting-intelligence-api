@@ -19,6 +19,7 @@ from app.providers.google_workspace import (
     ensure_fresh_access_token,
     exchange_authorization_code,
     fetch_google_profile,
+    get_gmail_profile_history_id,
     list_google_calendar_events,
 )
 from app.schemas.account import AuthenticatedAccount
@@ -245,6 +246,7 @@ def complete_google_workspace_oauth(
                 redirect_uri=settings.google_oauth_redirect_uri,
             )
             profile = fetch_google_profile(client, token["access_token"])
+            initial_gmail_history_id = get_gmail_profile_history_id(client, token["access_token"])
     except (httpx.HTTPError, ValueError, KeyError) as exc:
         raise HTTPException(
             status_code=502,
@@ -253,6 +255,7 @@ def complete_google_workspace_oauth(
     scopes = str(token.get("scope") or "").split()
     required = {
         "https://www.googleapis.com/auth/gmail.send",
+        "https://www.googleapis.com/auth/gmail.metadata",
         "https://www.googleapis.com/auth/calendar.events",
     }
     if not required.issubset(set(scopes)):
@@ -271,6 +274,9 @@ def complete_google_workspace_oauth(
         expires_at,
         scopes,
     )
+    require_repository(repository).initialize_gmail_delivery_sync(
+        state_row["owner_id"], initial_gmail_history_id
+    )
     return {
         "provider": "google_workspace",
         "status": result.get("status", "connected"),
@@ -279,6 +285,23 @@ def complete_google_workspace_oauth(
         "message": (
             "Gmail and Google Calendar are connected. "
             "External actions still require explicit in-app approval."
+        ),
+    }
+
+
+@router.get("/gmail/delivery-status")
+def list_gmail_delivery_status(
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[WorkflowRepository | None, Depends(get_workflow_repository)],
+) -> dict:
+    """Return metadata-only delivery reconciliation for the authenticated owner."""
+    rows = require_repository(repository).list_gmail_delivery_tracking(account.user_id)
+    return {
+        "items": rows,
+        "message_body_accessed": False,
+        "delivery_semantics": (
+            "A detected bounce notice is evidence of a delivery failure notification, "
+            "not a positive delivery receipt. Other messages remain sent_unconfirmed."
         ),
     }
 

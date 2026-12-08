@@ -461,6 +461,113 @@ class WorkflowRepository:
             or []
         )
 
+    def initialize_gmail_delivery_sync(self, owner_id: str, history_id: str) -> bool:
+        from datetime import UTC, datetime
+
+        rows = self._request(
+            "PATCH",
+            "/gmail_delivery_sync_state",
+            params={"owner_id": f"eq.{owner_id}", "history_id": "is.null"},
+            json={"history_id": history_id, "updated_at": datetime.now(UTC).isoformat()},
+            headers={"Prefer": "return=representation"},
+        )
+        return bool(rows)
+
+    def claim_gmail_delivery_sync(self, worker_id: str) -> dict[str, Any] | None:
+        result = self._request(
+            "POST", "/rpc/claim_gmail_delivery_sync", json={"p_worker_id": worker_id}
+        )
+        if isinstance(result, list):
+            result = result[0] if result else None
+        return result if isinstance(result, dict) else None
+
+    def complete_gmail_delivery_sync(
+        self,
+        owner_id: str,
+        worker_id: str,
+        history_id: str | None,
+        page_token: str | None,
+        error_code: str | None = None,
+    ) -> bool:
+        result = self._request(
+            "POST",
+            "/rpc/complete_gmail_delivery_sync",
+            json={
+                "p_owner_id": owner_id,
+                "p_worker_id": worker_id,
+                "p_history_id": history_id,
+                "p_page_token": page_token,
+                "p_error_code": error_code,
+            },
+        )
+        return result is True
+
+    def create_gmail_delivery_tracking(
+        self, owner_id: str, action_id: str, payload: dict[str, Any]
+    ) -> dict[str, Any] | None:
+        rows = self._request(
+            "POST",
+            "/gmail_delivery_tracking",
+            params={"on_conflict": "owner_id,action_id"},
+            json={"owner_id": owner_id, "action_id": action_id, **payload},
+            headers={"Prefer": "resolution=merge-duplicates,return=representation"},
+        )
+        return rows[0] if rows else None
+
+    def find_gmail_delivery_tracking(
+        self, owner_id: str, rfc_message_id: str
+    ) -> list[dict[str, Any]]:
+        return (
+            self._request(
+                "GET",
+                "/gmail_delivery_tracking",
+                params={
+                    "select": "id,action_id,recipient,delivery_status",
+                    "owner_id": f"eq.{owner_id}",
+                    "rfc_message_id": f"eq.{rfc_message_id}",
+                    "limit": "20",
+                },
+            )
+            or []
+        )
+
+    def mark_gmail_bounce_notice(
+        self, owner_id: str, tracking_id: str, bounce_message_id: str, evidence: dict[str, Any]
+    ) -> bool:
+        from datetime import UTC, datetime
+
+        rows = self._request(
+            "PATCH",
+            "/gmail_delivery_tracking",
+            params={"id": f"eq.{tracking_id}", "owner_id": f"eq.{owner_id}"},
+            json={
+                "delivery_status": "bounce_notice_detected",
+                "bounce_message_id": bounce_message_id,
+                "bounce_detected_at": datetime.now(UTC).isoformat(),
+                "evidence": evidence,
+            },
+            headers={"Prefer": "return=representation"},
+        )
+        return bool(rows)
+
+    def list_gmail_delivery_tracking(self, owner_id: str, limit: int = 100) -> list[dict[str, Any]]:
+        return (
+            self._request(
+                "GET",
+                "/gmail_delivery_tracking",
+                params={
+                    "select": (
+                        "action_id,provider_message_id,recipient,delivery_status,sent_at,"
+                        "bounce_detected_at,bounce_message_id,evidence"
+                    ),
+                    "owner_id": f"eq.{owner_id}",
+                    "order": "sent_at.desc",
+                    "limit": str(min(max(limit, 1), 200)),
+                },
+            )
+            or []
+        )
+
     def list_webhooks(self, owner_id: str) -> list[dict[str, Any]]:
         return (
             self._request(
