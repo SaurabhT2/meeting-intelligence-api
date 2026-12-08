@@ -510,7 +510,8 @@ function classifyGmailDeliveryFailure(metadata: any) {
 }
 
 function gmailCorrelationIds(headers: Record<string, string>): string[] {
-  const values = [headers["in-reply-to"] ?? "", headers.references ?? ""];
+  const inReplyTo = headers["in-reply-to"] ?? "";
+  const values = [inReplyTo.trim() ? inReplyTo : headers.references ?? ""];
   const found = new Set<string>();
   for (const value of values) {
     for (const match of value.matchAll(/<([^>]+)>/g)) {
@@ -521,7 +522,7 @@ function gmailCorrelationIds(headers: Record<string, string>): string[] {
     }
     if (!value.includes("<")) {
       for (const token of value.split(/\s+/)) {
-        const cleaned = token.trim("<> ,;");
+        const cleaned = token.replace(/^[<> ,;]+|[<> ,;]+$/g, "");
         if (cleaned.includes("@")) {
           found.add(cleaned);
           found.add("<" + cleaned + ">");
