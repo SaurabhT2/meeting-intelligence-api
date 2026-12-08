@@ -1,8 +1,8 @@
-from pathlib import Path
+import pathlib
 
 
 MIGRATION = (
-    Path(__file__).parents[1]
+    pathlib.Path(__file__).parents[1]
     / "supabase"
     / "migrations"
     / "20261208100000_p5_google_calendar_persisted_sync.sql"
