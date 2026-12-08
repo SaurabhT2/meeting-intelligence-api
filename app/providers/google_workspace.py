@@ -165,6 +165,44 @@ def send_gmail_message(
     }
 
 
+
+def list_google_calendar_events(
+    client: httpx.Client,
+    access_token: str,
+    *,
+    time_min: str | None = None,
+    time_max: str | None = None,
+    page_token: str | None = None,
+    max_results: int = 100,
+) -> dict[str, Any]:
+    """List one page of primary-calendar events; callers own sync-token persistence."""
+    params: dict[str, Any] = {
+        "maxResults": min(max(max_results, 1), 2500),
+        "singleEvents": "true",
+        "orderBy": "startTime",
+    }
+    if time_min:
+        params["timeMin"] = time_min
+    if time_max:
+        params["timeMax"] = time_max
+    if page_token:
+        params["pageToken"] = page_token
+    response = client.get(
+        GOOGLE_CALENDAR_EVENTS_URL,
+        headers={"Authorization": f"Bearer {access_token}"},
+        params=params,
+    )
+    response.raise_for_status()
+    result = response.json()
+    return {
+        "provider": "google_calendar",
+        "items": result.get("items", []),
+        "next_page_token": result.get("nextPageToken"),
+        "next_sync_token": result.get("nextSyncToken"),
+        "time_zone": result.get("timeZone"),
+    }
+
+
 def create_google_calendar_event(
     client: httpx.Client,
     access_token: str,
