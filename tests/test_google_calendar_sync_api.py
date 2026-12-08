@@ -47,6 +47,7 @@ class FakeCalendarRepository:
 
 def test_calendar_sync_persists_events_and_resumes_pagination(monkeypatch):
     original_client = httpx.Client
+    test_client = TestClient(app)
     requests = []
 
     def google_handler(request):
@@ -105,7 +106,7 @@ def test_calendar_sync_persists_events_and_resumes_pagination(monkeypatch):
     app.dependency_overrides[get_current_account] = lambda: account
     app.dependency_overrides[get_workflow_repository] = lambda: repository
     try:
-        with TestClient(app) as client:
+        with test_client as client:
             first = client.post(
                 "/api/v1/integrations/google/calendar/sync",
                 params={"max_pages": 1},
@@ -143,6 +144,7 @@ def test_calendar_sync_persists_events_and_resumes_pagination(monkeypatch):
 
 def test_calendar_sync_token_expiry_clears_cursor_and_requires_full_resync(monkeypatch):
     original_client = httpx.Client
+    test_client = TestClient(app)
 
     def google_handler(request):
         return httpx.Response(410, json={"error": {"message": "Sync token expired"}})
@@ -169,7 +171,7 @@ def test_calendar_sync_token_expiry_clears_cursor_and_requires_full_resync(monke
     app.dependency_overrides[get_current_account] = lambda: account
     app.dependency_overrides[get_workflow_repository] = lambda: repository
     try:
-        with TestClient(app) as client:
+        with test_client as client:
             response = client.post("/api/v1/integrations/google/calendar/sync")
             assert response.status_code == 409
             assert response.json()["detail"]["code"] == "GOOGLE_CALENDAR_SYNC_TOKEN_EXPIRED"
