@@ -165,7 +165,6 @@ def send_gmail_message(
     }
 
 
-
 def list_google_calendar_events(
     client: httpx.Client,
     access_token: str,
