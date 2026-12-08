@@ -150,9 +150,7 @@ def test_calendar_sync_token_expiry_clears_cursor_and_requires_full_resync(monke
     monkeypatch.setattr(
         integrations.httpx,
         "Client",
-        lambda **kwargs: original_client(
-            transport=httpx.MockTransport(google_handler), **kwargs
-        ),
+        lambda **kwargs: original_client(transport=httpx.MockTransport(google_handler), **kwargs),
     )
     monkeypatch.setattr(
         config,
