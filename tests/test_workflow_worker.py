@@ -11,6 +11,11 @@ class FakeWorkflowRepository:
         self.rolled_back: list[tuple[str, str, str, str, str]] = []
         self.compensations: list[tuple[Any, ...]] = []
         self.originals: dict[tuple[str, str], dict[str, Any]] = {}
+        self.gmail_tracking: list[tuple[str, str, dict[str, Any]]] = []
+        self.gmail_sync_claim: dict[str, Any] | None = None
+        self.gmail_sync_completed: list[tuple[Any, ...]] = []
+        self.gmail_tracking_rows: list[dict[str, Any]] = []
+        self.gmail_bounces: list[tuple[Any, ...]] = []
 
     def claim_action(self, worker_id: str) -> dict[str, Any] | None:
         return self.action
@@ -38,8 +43,40 @@ class FakeWorkflowRepository:
                 "access_token": "test-access-token",
                 "refresh_token": "test-refresh-token",
                 "expires_at": 4102444800,
-            }
+            },
+            "granted_scopes": [
+                "https://www.googleapis.com/auth/gmail.send",
+                "https://www.googleapis.com/auth/gmail.metadata",
+            ],
         }
+
+    def create_gmail_delivery_tracking(
+        self, owner_id: str, action_id: str, payload: dict[str, Any]
+    ) -> dict[str, Any]:
+        self.gmail_tracking.append((owner_id, action_id, payload))
+        return payload
+
+    def claim_gmail_delivery_sync(self, worker_id: str) -> dict[str, Any] | None:
+        return self.gmail_sync_claim
+
+    def complete_gmail_delivery_sync(
+        self, owner_id: str, worker_id: str, history_id: str | None,
+        page_token: str | None, error_code: str | None = None
+    ) -> bool:
+        self.gmail_sync_completed.append((owner_id, worker_id, history_id, page_token, error_code))
+        return True
+
+    def find_gmail_delivery_tracking(
+        self, owner_id: str, rfc_message_id: str
+    ) -> list[dict[str, Any]]:
+        return self.gmail_tracking_rows
+
+    def mark_gmail_bounce_notice(
+        self, owner_id: str, tracking_id: str, bounce_message_id: str,
+        evidence: dict[str, Any]
+    ) -> bool:
+        self.gmail_bounces.append((owner_id, tracking_id, bounce_message_id, evidence))
+        return True
 
     def get_action(self, owner_id: str, action_id: str) -> dict[str, Any] | None:
         return self.originals.get((owner_id, action_id))
@@ -392,12 +429,21 @@ def test_worker_executes_approved_gmail_action(monkeypatch) -> None:
             "sent": True,
         },
     )
+    monkeypatch.setattr(
+        worker_module,
+        "get_gmail_message_metadata",
+        lambda client, access_token, message_id: {
+            "headers": {"message-id": "<rfc-message-1@example.com>"}
+        },
+    )
 
     worker = WorkflowWorker(repository, "test-worker")
     assert worker.process_action() is True
     assert repository.completed[0][0] == "gmail-action-1"
     assert repository.completed[0][2]["message_id"] == "message-1"
     assert repository.completed[0][2]["external_side_effect"] is True
+    assert repository.completed[0][2]["delivery_tracking_status"] == "sent_unconfirmed"
+    assert repository.gmail_tracking[0][2]["rfc_message_id"] == "<rfc-message-1@example.com>"
     assert repository.failed == []
 
 
@@ -451,3 +497,73 @@ def test_worker_executes_approved_google_calendar_action(monkeypatch) -> None:
     assert repository.completed[0][2]["event_id"] == "event-1"
     assert repository.completed[0][2]["external_side_effect"] is True
     assert repository.failed == []
+
+
+def test_worker_reconciles_correlated_gmail_bounce_notice(monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    import app.jobs.workflow_worker as worker_module
+
+    repository = FakeWorkflowRepository(None)
+    repository.gmail_sync_claim = {
+        "owner_id": "owner-1",
+        "history_id": "history-1",
+        "page_token": None,
+    }
+    repository.gmail_tracking_rows = [
+        {"id": "tracking-1", "recipient": "person@example.com"}
+    ]
+    monkeypatch.setattr(
+        worker_module,
+        "get_settings",
+        lambda: SimpleNamespace(
+            google_oauth_client_id="client-id",
+            google_oauth_client_secret="client-secret",
+        ),
+    )
+    monkeypatch.setattr(
+        worker_module,
+        "ensure_fresh_access_token",
+        lambda client, credentials, client_id, client_secret: credentials,
+    )
+    monkeypatch.setattr(
+        worker_module,
+        "list_gmail_history",
+        lambda client, access_token, **kwargs: {
+            "message_ids": ["bounce-1"],
+            "next_page_token": None,
+            "history_id": "history-2",
+        },
+    )
+    monkeypatch.setattr(
+        worker_module,
+        "get_gmail_message_metadata",
+        lambda client, access_token, message_id: {
+            "id": "bounce-1",
+            "headers": {
+                "from": "mailer-daemon@example.com",
+                "subject": "Delivery Status Notification (Failure)",
+                "content-type": "multipart/report; report-type=delivery-status",
+                "in-reply-to": "<original@example.com>",
+            },
+        },
+    )
+    monkeypatch.setattr(
+        worker_module,
+        "classify_gmail_delivery_failure",
+        lambda metadata: {
+            "message_id": "bounce-1",
+            "in_reply_to": "<original@example.com>",
+            "references": "",
+            "failed_recipients": "",
+            "subject": "Delivery Status Notification (Failure)",
+            "evidence_type": "gmail_metadata_headers",
+        },
+    )
+
+    worker = WorkflowWorker(repository, "test-worker")
+    assert worker.process_gmail_delivery_sync() is True
+    assert repository.gmail_bounces[0][0:3] == ("owner-1", "tracking-1", "bounce-1")
+    assert repository.gmail_sync_completed == [
+        ("owner-1", "test-worker", "history-2", None, None)
+    ]
