@@ -60,6 +60,5 @@ def test_workflow_approval_decision_is_explicit() -> None:
     assert payload.decision == "approved"
 
 
-
 def test_google_calendar_event_listing_requires_authentication() -> None:
     assert client.get("/api/v1/integrations/google/calendar/events").status_code == 401
