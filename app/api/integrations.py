@@ -333,3 +333,241 @@ def list_google_calendar_events_for_owner(
         raise HTTPException(
             status_code=503, detail={"code": "GOOGLE_CALENDAR_CONNECTION_UNAVAILABLE"}
         ) from exc
+
+
+def _google_calendar_event_record(event: dict, now: str) -> dict | None:
+    event_id = event.get("id")
+    if not isinstance(event_id, str) or not event_id:
+        return None
+    start = event.get("start") if isinstance(event.get("start"), dict) else {}
+    end = event.get("end") if isinstance(event.get("end"), dict) else {}
+    return {
+        "provider_event_id": event_id,
+        "status": str(event.get("status") or "confirmed"),
+        "summary": event.get("summary"),
+        "description": event.get("description"),
+        "location": event.get("location"),
+        "start_value": start.get("dateTime") or start.get("date"),
+        "start_timezone": start.get("timeZone"),
+        "end_value": end.get("dateTime") or end.get("date"),
+        "end_timezone": end.get("timeZone"),
+        "html_link": event.get("htmlLink"),
+        "provider_updated_at": event.get("updated"),
+        "etag": event.get("etag"),
+        "updated_at": now,
+    }
+
+
+def _validate_calendar_time_bound(value: str | None, field: str) -> None:
+    if value is None:
+        return
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail={"code": "GOOGLE_CALENDAR_INVALID_TIME_BOUND", "field": field},
+        ) from exc
+    if parsed.tzinfo is None:
+        raise HTTPException(
+            status_code=422,
+            detail={"code": "GOOGLE_CALENDAR_TIMEZONE_REQUIRED", "field": field},
+        )
+
+
+@router.post("/google/calendar/sync")
+def sync_google_calendar_for_owner(
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[WorkflowRepository | None, Depends(get_workflow_repository)],
+    time_min: str | None = Query(default=None, max_length=64),
+    time_max: str | None = Query(default=None, max_length=64),
+    max_results: int = Query(default=2500, ge=1, le=2500),
+    max_pages: int = Query(default=5, ge=1, le=5),
+) -> dict:
+    """Sync a bounded batch of primary-calendar events and persist its cursor."""
+    from app.core.config import get_settings
+
+    settings = get_settings()
+    if not settings.google_oauth_client_id or not settings.google_oauth_client_secret:
+        raise HTTPException(status_code=503, detail={"code": "GOOGLE_OAUTH_NOT_CONFIGURED"})
+
+    workflow_repository = require_repository(repository)
+    state = workflow_repository.get_google_calendar_sync_state(account.user_id) or {}
+    pending_page_token = state.get("pending_page_token")
+
+    if pending_page_token:
+        if time_min is not None or time_max is not None:
+            raise HTTPException(
+                status_code=409,
+                detail={"code": "GOOGLE_CALENDAR_SYNC_IN_PROGRESS",
+                        "message": "Resume the pending sync without changing its time window."},
+            )
+        effective_time_min = state.get("pending_time_min")
+        effective_time_max = state.get("pending_time_max")
+        sync_token = state.get("sync_token")
+        page_token = pending_page_token
+    else:
+        sync_token = state.get("sync_token")
+        page_token = None
+        if sync_token and (time_min is not None or time_max is not None):
+            raise HTTPException(
+                status_code=422,
+                detail={"code": "GOOGLE_CALENDAR_FULL_SYNC_REQUIRES_RESET"},
+            )
+        effective_time_min = time_min
+        effective_time_max = time_max
+        if not sync_token and effective_time_min is None:
+            effective_time_min = (
+                datetime.now(UTC) - timedelta(days=90)
+            ).isoformat()
+
+    _validate_calendar_time_bound(effective_time_min, "time_min")
+    _validate_calendar_time_bound(effective_time_max, "time_max")
+    if effective_time_min and effective_time_max:
+        if datetime.fromisoformat(effective_time_min.replace("Z", "+00:00")) >= datetime.fromisoformat(
+            effective_time_max.replace("Z", "+00:00")
+        ):
+            raise HTTPException(
+                status_code=422,
+                detail={"code": "GOOGLE_CALENDAR_INVALID_TIME_RANGE"},
+            )
+
+    try:
+        record = workflow_repository.get_google_credentials(account.user_id, "google_calendar")
+        credentials = record.get("credentials")
+        if not isinstance(credentials, dict):
+            raise ValueError("Google Calendar credentials are unavailable.")
+
+        events_upserted = 0
+        pages_processed = 0
+        result: dict = {}
+        with httpx.Client(timeout=25.0, follow_redirects=False, trust_env=False) as client:
+            fresh = ensure_fresh_access_token(
+                client,
+                credentials,
+                settings.google_oauth_client_id,
+                settings.google_oauth_client_secret,
+            )
+            while pages_processed < max_pages:
+                result = list_google_calendar_events(
+                    client,
+                    fresh["access_token"],
+                    time_min=effective_time_min if not sync_token else None,
+                    time_max=effective_time_max if not sync_token else None,
+                    page_token=page_token,
+                    sync_token=sync_token,
+                    max_results=max_results,
+                )
+                now = datetime.now(UTC).isoformat()
+                event_rows = [
+                    row
+                    for event in result.get("items", [])
+                    if isinstance(event, dict)
+                    if (row := _google_calendar_event_record(event, now)) is not None
+                ]
+                events_upserted += workflow_repository.upsert_google_calendar_events(
+                    account.user_id, event_rows
+                )
+                pages_processed += 1
+                page_token = result.get("next_page_token")
+                if not page_token:
+                    break
+
+        now = datetime.now(UTC).isoformat()
+        if page_token:
+            workflow_repository.save_google_calendar_sync_state(
+                account.user_id,
+                {
+                    "sync_token": sync_token,
+                    "pending_page_token": page_token,
+                    "pending_time_min": effective_time_min if not sync_token else None,
+                    "pending_time_max": effective_time_max if not sync_token else None,
+                    "last_sync_status": "syncing",
+                },
+            )
+            return {
+                "provider": "google_calendar",
+                "status": "syncing",
+                "pages_processed": pages_processed,
+                "events_upserted": events_upserted,
+                "has_more": True,
+                "message": "Call this endpoint again without time bounds to resume the pending sync.",
+            }
+
+        next_sync_token = result.get("next_sync_token") or sync_token
+        if not next_sync_token:
+            raise HTTPException(
+                status_code=502,
+                detail={"code": "GOOGLE_CALENDAR_SYNC_TOKEN_MISSING"},
+            )
+        workflow_repository.save_google_calendar_sync_state(
+            account.user_id,
+            {
+                "sync_token": next_sync_token,
+                "pending_page_token": None,
+                "pending_time_min": None,
+                "pending_time_max": None,
+                "last_sync_status": "synced",
+                "last_synced_at": now,
+            },
+        )
+        return {
+            "provider": "google_calendar",
+            "status": "synced",
+            "pages_processed": pages_processed,
+            "events_upserted": events_upserted,
+            "has_more": False,
+            "last_synced_at": now,
+        }
+    except httpx.HTTPStatusError as exc:
+        if exc.response.status_code == 410:
+            workflow_repository.save_google_calendar_sync_state(
+                account.user_id,
+                {
+                    "sync_token": None,
+                    "pending_page_token": None,
+                    "pending_time_min": None,
+                    "pending_time_max": None,
+                    "last_sync_status": "reset_required",
+                },
+            )
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "code": "GOOGLE_CALENDAR_SYNC_TOKEN_EXPIRED",
+                    "message": "The saved Google sync token expired. Retry to start a fresh bounded sync.",
+                },
+            ) from exc
+        raise HTTPException(
+            status_code=502, detail={"code": "GOOGLE_CALENDAR_SYNC_FAILED"}
+        ) from exc
+    except (httpx.HTTPError, KeyError, TypeError, ValueError) as exc:
+        raise HTTPException(
+            status_code=503, detail={"code": "GOOGLE_CALENDAR_CONNECTION_UNAVAILABLE"}
+        ) from exc
+
+
+@router.get("/google/calendar/sync-state")
+def get_google_calendar_sync_state_for_owner(
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[WorkflowRepository | None, Depends(get_workflow_repository)],
+) -> dict:
+    state = require_repository(repository).get_google_calendar_sync_state(account.user_id)
+    return {
+        "provider": "google_calendar",
+        "status": (state or {}).get("last_sync_status", "idle"),
+        "has_sync_cursor": bool((state or {}).get("sync_token")),
+        "has_pending_page": bool((state or {}).get("pending_page_token")),
+        "last_synced_at": (state or {}).get("last_synced_at"),
+    }
+
+
+@router.get("/google/calendar/synced-events")
+def list_synced_google_calendar_events_for_owner(
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[WorkflowRepository | None, Depends(get_workflow_repository)],
+    limit: int = Query(default=100, ge=1, le=500),
+) -> list[dict]:
+    return require_repository(repository).list_synced_google_calendar_events(
+        account.user_id, limit
+    )
