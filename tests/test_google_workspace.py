@@ -10,8 +10,8 @@ from app.providers.google_workspace import (
     GOOGLE_SCOPES,
     build_authorization_url,
     create_google_calendar_event,
-    list_google_calendar_events,
     create_pkce_pair,
+    list_google_calendar_events,
     send_gmail_message,
 )
 
