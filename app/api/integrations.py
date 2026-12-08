@@ -392,47 +392,60 @@ def sync_google_calendar_for_owner(
         raise HTTPException(status_code=503, detail={"code": "GOOGLE_OAUTH_NOT_CONFIGURED"})
 
     workflow_repository = require_repository(repository)
-    state = workflow_repository.get_google_calendar_sync_state(account.user_id) or {}
-    pending_page_token = state.get("pending_page_token")
-
-    if pending_page_token:
-        if time_min is not None or time_max is not None:
-            raise HTTPException(
-                status_code=409,
-                detail={
-                    "code": "GOOGLE_CALENDAR_SYNC_IN_PROGRESS",
-                    "message": "Resume the pending sync without changing its time window.",
-                },
-            )
-        effective_time_min = state.get("pending_time_min")
-        effective_time_max = state.get("pending_time_max")
-        sync_token = state.get("sync_token")
-        page_token = pending_page_token
-    else:
-        sync_token = state.get("sync_token")
-        page_token = None
-        if sync_token and (time_min is not None or time_max is not None):
-            raise HTTPException(
-                status_code=422,
-                detail={"code": "GOOGLE_CALENDAR_FULL_SYNC_REQUIRES_RESET"},
-            )
-        effective_time_min = time_min
-        effective_time_max = time_max
-        if not sync_token and effective_time_min is None:
-            effective_time_min = (datetime.now(UTC) - timedelta(days=90)).isoformat()
-
-    _validate_calendar_time_bound(effective_time_min, "time_min")
-    _validate_calendar_time_bound(effective_time_max, "time_max")
-    if effective_time_min and effective_time_max:
-        minimum = datetime.fromisoformat(effective_time_min.replace("Z", "+00:00"))
-        maximum = datetime.fromisoformat(effective_time_max.replace("Z", "+00:00"))
-        if minimum >= maximum:
-            raise HTTPException(
-                status_code=422,
-                detail={"code": "GOOGLE_CALENDAR_INVALID_TIME_RANGE"},
-            )
+    worker_id = f"api-calendar-{secrets.token_urlsafe(18)}"
+    if not workflow_repository.acquire_google_calendar_sync_lease(account.user_id, worker_id):
+        raise HTTPException(
+            status_code=409,
+            detail={"code": "GOOGLE_CALENDAR_SYNC_ALREADY_RUNNING"},
+        )
 
     try:
+        state = workflow_repository.get_google_calendar_sync_state(account.user_id) or {}
+        pending_page_token = state.get("pending_page_token")
+
+        if pending_page_token:
+            if time_min is not None or time_max is not None:
+                raise HTTPException(
+                    status_code=409,
+                    detail={
+                        "code": "GOOGLE_CALENDAR_SYNC_IN_PROGRESS",
+                        "message": "Resume the pending sync without changing its time window.",
+                    },
+                )
+            effective_time_min = state.get("pending_time_min")
+            effective_time_max = state.get("pending_time_max")
+            sync_token = state.get("sync_token")
+            page_token = pending_page_token
+        else:
+            sync_token = state.get("sync_token")
+            page_token = None
+            if sync_token and (time_min is not None or time_max is not None):
+                raise HTTPException(
+                    status_code=422,
+                    detail={"code": "GOOGLE_CALENDAR_FULL_SYNC_REQUIRES_RESET"},
+                )
+            effective_time_min = time_min
+            effective_time_max = time_max
+            if not sync_token and effective_time_min is None:
+                effective_time_min = (datetime.now(UTC) - timedelta(days=90)).isoformat()
+
+        _validate_calendar_time_bound(effective_time_min, "time_min")
+        _validate_calendar_time_bound(effective_time_max, "time_max")
+        if effective_time_min and effective_time_max:
+            try:
+                minimum = datetime.fromisoformat(effective_time_min.replace("Z", "+00:00"))
+                maximum = datetime.fromisoformat(effective_time_max.replace("Z", "+00:00"))
+            except ValueError as exc:
+                raise HTTPException(
+                    status_code=422,
+                    detail={"code": "GOOGLE_CALENDAR_INVALID_TIME_RANGE"},
+                ) from exc
+            if minimum >= maximum:
+                raise HTTPException(
+                    status_code=422,
+                    detail={"code": "GOOGLE_CALENDAR_INVALID_TIME_RANGE"},
+                )
+
         record = workflow_repository.get_google_credentials(account.user_id, "google_calendar")
         credentials = record.get("credentials")
         if not isinstance(credentials, dict):
@@ -483,6 +496,8 @@ def sync_google_calendar_for_owner(
                     "pending_time_min": effective_time_min if not sync_token else None,
                     "pending_time_max": effective_time_max if not sync_token else None,
                     "last_sync_status": "syncing",
+                    "last_error": None,
+                    "next_sync_at": (datetime.now(UTC) + timedelta(minutes=1)).isoformat(),
                 },
             )
             return {
@@ -498,6 +513,14 @@ def sync_google_calendar_for_owner(
 
         next_sync_token = result.get("next_sync_token") or sync_token
         if not next_sync_token:
+            workflow_repository.save_google_calendar_sync_state(
+                account.user_id,
+                {
+                    "last_sync_status": "idle",
+                    "last_error": "Google Calendar did not return a final sync cursor.",
+                    "next_sync_at": (datetime.now(UTC) + timedelta(minutes=5)).isoformat(),
+                },
+            )
             raise HTTPException(
                 status_code=502,
                 detail={"code": "GOOGLE_CALENDAR_SYNC_TOKEN_MISSING"},
@@ -511,6 +534,8 @@ def sync_google_calendar_for_owner(
                 "pending_time_max": None,
                 "last_sync_status": "synced",
                 "last_synced_at": now,
+                "last_error": None,
+                "next_sync_at": (datetime.now(UTC) + timedelta(minutes=15)).isoformat(),
             },
         )
         return {
@@ -531,6 +556,8 @@ def sync_google_calendar_for_owner(
                     "pending_time_min": None,
                     "pending_time_max": None,
                     "last_sync_status": "reset_required",
+                    "last_error": "Google invalidated the incremental sync token.",
+                    "next_sync_at": (datetime.now(UTC) + timedelta(minutes=1)).isoformat(),
                 },
             )
             raise HTTPException(
@@ -542,13 +569,31 @@ def sync_google_calendar_for_owner(
                     ),
                 },
             ) from exc
+        workflow_repository.save_google_calendar_sync_state(
+            account.user_id,
+            {
+                "last_sync_status": "idle",
+                "last_error": f"Google Calendar returned HTTP {exc.response.status_code}.",
+                "next_sync_at": (datetime.now(UTC) + timedelta(minutes=5)).isoformat(),
+            },
+        )
         raise HTTPException(
             status_code=502, detail={"code": "GOOGLE_CALENDAR_SYNC_FAILED"}
         ) from exc
     except (httpx.HTTPError, KeyError, TypeError, ValueError) as exc:
+        workflow_repository.save_google_calendar_sync_state(
+            account.user_id,
+            {
+                "last_sync_status": "idle",
+                "last_error": str(exc)[:1000],
+                "next_sync_at": (datetime.now(UTC) + timedelta(minutes=5)).isoformat(),
+            },
+        )
         raise HTTPException(
             status_code=503, detail={"code": "GOOGLE_CALENDAR_CONNECTION_UNAVAILABLE"}
         ) from exc
+    finally:
+        workflow_repository.release_google_calendar_sync_lease(account.user_id, worker_id)
 
 
 @router.get("/google/calendar/sync-state")
