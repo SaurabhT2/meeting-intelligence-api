@@ -384,6 +384,69 @@ class WorkflowRepository:
         )
         return self._rpc_row(result)
 
+    def get_google_calendar_sync_state(self, owner_id: str) -> dict[str, Any] | None:
+        rows = self._request(
+            "GET",
+            "/google_calendar_sync_state",
+            params={"select": "*", "owner_id": f"eq.{owner_id}", "limit": "1"},
+        )
+        return rows[0] if rows else None
+
+    def save_google_calendar_sync_state(
+        self, owner_id: str, payload: dict[str, Any]
+    ) -> dict[str, Any]:
+        from datetime import UTC, datetime
+
+        rows = self._request(
+            "POST",
+            "/google_calendar_sync_state",
+            params={"on_conflict": "owner_id"},
+            json={
+                "owner_id": owner_id,
+                **payload,
+                "updated_at": datetime.now(UTC).isoformat(),
+            },
+            headers={"Prefer": "resolution=merge-duplicates,return=representation"},
+        )
+        if not rows:
+            raise RuntimeError("Google Calendar sync state was not saved.")
+        return rows[0]
+
+    def upsert_google_calendar_events(
+        self, owner_id: str, events: list[dict[str, Any]]
+    ) -> int:
+        if not events:
+            return 0
+        rows = self._request(
+            "POST",
+            "/google_calendar_events",
+            params={"on_conflict": "owner_id,provider_event_id"},
+            json=[{"owner_id": owner_id, **event} for event in events],
+            headers={"Prefer": "resolution=merge-duplicates,return=representation"},
+        )
+        return len(rows or [])
+
+    def list_synced_google_calendar_events(
+        self, owner_id: str, limit: int = 100
+    ) -> list[dict[str, Any]]:
+        return (
+            self._request(
+                "GET",
+                "/google_calendar_events",
+                params={
+                    "select": (
+                        "provider_event_id,status,summary,description,location,"
+                        "start_value,start_timezone,end_value,end_timezone,html_link,"
+                        "provider_updated_at,etag,updated_at"
+                    ),
+                    "owner_id": f"eq.{owner_id}",
+                    "order": "start_value.asc.nullslast,provider_event_id.asc",
+                    "limit": str(min(max(limit, 1), 500)),
+                },
+            )
+            or []
+        )
+
     def list_webhooks(self, owner_id: str) -> list[dict[str, Any]]:
         return (
             self._request(
