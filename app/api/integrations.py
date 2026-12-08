@@ -16,7 +16,6 @@ from app.providers.google_workspace import (
     GOOGLE_SCOPES,
     build_authorization_url,
     create_pkce_pair,
-    exchange_authorization_code,
     ensure_fresh_access_token,
     exchange_authorization_code,
     fetch_google_profile,
