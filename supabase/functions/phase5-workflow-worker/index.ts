@@ -180,7 +180,7 @@ async function processWebhook(workerId: string): Promise<boolean> {
     const response = await fetch(targetUrl, {
       method: "POST",
       redirect: "manual",
-      signal: AbortSignal.timeout(10000),
+      signal: AbortSignal.timeout(4000),
       headers: {
         "Content-Type": "application/json",
         "X-Meeting-Intelligence-Event": String(event.event_type ?? ""),
@@ -274,15 +274,7 @@ async function freshCalendarCredentials(ownerId: string, clientId: string, clien
     access_token: refreshed.access_token,
     expires_at: Math.floor(Date.now() / 1000) + Number(refreshed.expires_in ?? 3600),
   };
-  await rpc("store_google_workspace_credentials", {
-    p_owner_id: ownerId,
-    p_external_account_id: record.external_account_id,
-    p_metadata: record.metadata ?? {},
-    p_access_token: updated.access_token,
-    p_refresh_token: updated.refresh_token,
-    p_expires_at: updated.expires_at,
-    p_granted_scopes: record.granted_scopes ?? [],
-  });
+  // Keep the refreshed access token in memory only; OAuth secrets remain in Vault.
   return updated;
 }
 
@@ -332,7 +324,7 @@ async function processCalendarOwner(
     const credentials = await freshCalendarCredentials(ownerId, clientId, clientSecret);
     let finalPage: any = null;
     let pages = 0;
-    while (pages < 5) {
+    while (pages < 2) {
       const params = new URLSearchParams({ maxResults: "2500" });
       if (syncToken) {
         params.set("syncToken", syncToken);
@@ -462,7 +454,7 @@ async function processCalendarSync(workerId: string): Promise<{
 
   const claimed = await rpc("claim_due_google_calendar_syncs", {
     p_worker_id: workerId,
-    p_limit: 5,
+    p_limit: 1,
   });
   const owners = Array.isArray(claimed) ? claimed : [];
   const counts = { claimed: owners.length, synced: 0, continued: 0, reset: 0, failed: 0, skipped: false };
