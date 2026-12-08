@@ -17,8 +17,9 @@ from app.providers.google_workspace import (
     build_authorization_url,
     create_pkce_pair,
     exchange_authorization_code,
-    fetch_google_profile,
     ensure_fresh_access_token,
+    exchange_authorization_code,
+    fetch_google_profile,
     list_google_calendar_events,
 )
 from app.schemas.account import AuthenticatedAccount
