@@ -384,6 +384,22 @@ class WorkflowRepository:
         )
         return self._rpc_row(result)
 
+    def acquire_google_calendar_sync_lease(self, owner_id: str, worker_id: str) -> bool:
+        result = self._request(
+            "POST",
+            "/rpc/acquire_google_calendar_sync_lease",
+            json={"p_owner_id": owner_id, "p_worker_id": worker_id},
+        )
+        return result is True
+
+    def release_google_calendar_sync_lease(self, owner_id: str, worker_id: str) -> bool:
+        result = self._request(
+            "POST",
+            "/rpc/release_google_calendar_sync_lease",
+            json={"p_owner_id": owner_id, "p_worker_id": worker_id},
+        )
+        return result is True
+
     def get_google_calendar_sync_state(self, owner_id: str) -> dict[str, Any] | None:
         rows = self._request(
             "GET",
