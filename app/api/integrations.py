@@ -291,6 +291,7 @@ def list_google_calendar_events_for_owner(
     time_min: str | None = Query(default=None, max_length=64),
     time_max: str | None = Query(default=None, max_length=64),
     page_token: str | None = Query(default=None, max_length=2048),
+    sync_token: str | None = Query(default=None, max_length=2048),
     max_results: int = Query(default=100, ge=1, le=2500),
 ) -> dict:
     from app.core.config import get_settings
@@ -311,7 +312,8 @@ def list_google_calendar_events_for_owner(
             )
             return list_google_calendar_events(
                 client, fresh["access_token"], time_min=time_min,
-                time_max=time_max, page_token=page_token, max_results=max_results,
+                time_max=time_max, page_token=page_token, sync_token=sync_token,
+                max_results=max_results,
             )
     except httpx.HTTPStatusError as exc:
         raise HTTPException(
