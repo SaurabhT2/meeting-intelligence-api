@@ -60,8 +60,12 @@ class FakeWorkflowRepository:
         return self.gmail_sync_claim
 
     def complete_gmail_delivery_sync(
-        self, owner_id: str, worker_id: str, history_id: str | None,
-        page_token: str | None, error_code: str | None = None
+        self,
+        owner_id: str,
+        worker_id: str,
+        history_id: str | None,
+        page_token: str | None,
+        error_code: str | None = None,
     ) -> bool:
         self.gmail_sync_completed.append((owner_id, worker_id, history_id, page_token, error_code))
         return True
@@ -72,8 +76,7 @@ class FakeWorkflowRepository:
         return self.gmail_tracking_rows
 
     def mark_gmail_bounce_notice(
-        self, owner_id: str, tracking_id: str, bounce_message_id: str,
-        evidence: dict[str, Any]
+        self, owner_id: str, tracking_id: str, bounce_message_id: str, evidence: dict[str, Any]
     ) -> bool:
         self.gmail_bounces.append((owner_id, tracking_id, bounce_message_id, evidence))
         return True
@@ -510,9 +513,7 @@ def test_worker_reconciles_correlated_gmail_bounce_notice(monkeypatch) -> None:
         "history_id": "history-1",
         "page_token": None,
     }
-    repository.gmail_tracking_rows = [
-        {"id": "tracking-1", "recipient": "person@example.com"}
-    ]
+    repository.gmail_tracking_rows = [{"id": "tracking-1", "recipient": "person@example.com"}]
     monkeypatch.setattr(
         worker_module,
         "get_settings",
@@ -564,6 +565,4 @@ def test_worker_reconciles_correlated_gmail_bounce_notice(monkeypatch) -> None:
     worker = WorkflowWorker(repository, "test-worker")
     assert worker.process_gmail_delivery_sync() is True
     assert repository.gmail_bounces[0][0:3] == ("owner-1", "tracking-1", "bounce-1")
-    assert repository.gmail_sync_completed == [
-        ("owner-1", "test-worker", "history-2", None, None)
-    ]
+    assert repository.gmail_sync_completed == [("owner-1", "test-worker", "history-2", None, None)]
