@@ -246,9 +246,7 @@ def complete_google_workspace_oauth(
                 redirect_uri=settings.google_oauth_redirect_uri,
             )
             profile = fetch_google_profile(client, token["access_token"])
-            initial_gmail_history_id = get_gmail_profile_history_id(
-                client, token["access_token"]
-            )
+            initial_gmail_history_id = get_gmail_profile_history_id(client, token["access_token"])
     except (httpx.HTTPError, ValueError, KeyError) as exc:
         raise HTTPException(
             status_code=502,
@@ -289,7 +287,6 @@ def complete_google_workspace_oauth(
             "External actions still require explicit in-app approval."
         ),
     }
-
 
 
 @router.get("/gmail/delivery-status")
