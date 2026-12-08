@@ -462,6 +462,18 @@ class WorkflowRepository:
         )
 
 
+    def initialize_gmail_delivery_sync(self, owner_id: str, history_id: str) -> bool:
+        from datetime import UTC, datetime
+
+        rows = self._request(
+            "PATCH",
+            "/gmail_delivery_sync_state",
+            params={"owner_id": f"eq.{owner_id}", "history_id": "is.null"},
+            json={"history_id": history_id, "updated_at": datetime.now(UTC).isoformat()},
+            headers={"Prefer": "return=representation"},
+        )
+        return bool(rows)
+
     def claim_gmail_delivery_sync(self, worker_id: str) -> dict[str, Any] | None:
         result = self._request(
             "POST", "/rpc/claim_gmail_delivery_sync", json={"p_worker_id": worker_id}
