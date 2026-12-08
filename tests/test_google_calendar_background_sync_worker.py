@@ -16,6 +16,7 @@ def test_calendar_background_worker_uses_existing_cron_and_vault_credentials():
     assert "google_calendar_events?on_conflict=owner_id%2Cprovider_event_id" in source
     assert "AbortSignal.timeout(4000)" in source
     assert "while (pages < 2)" in source
+    assert 'new URLSearchParams({ maxResults: "500" })' in source
     assert "p_limit: 1" in source
 
 
