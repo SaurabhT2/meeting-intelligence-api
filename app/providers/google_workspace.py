@@ -324,7 +324,7 @@ def list_gmail_history(
                 seen.add(message_id)
                 message_ids.append(message_id)
     return {
-        "message_ids": message_ids[:100],
+        "message_ids": message_ids,
         "next_page_token": result.get("nextPageToken"),
         "history_id": result.get("historyId") or start_history_id,
     }
