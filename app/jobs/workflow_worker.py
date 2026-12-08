@@ -254,35 +254,39 @@ class WorkflowWorker:
                     reply_to=payload.get("reply_to"),
                 )
                 # The send response proves provider acceptance, not recipient delivery.
-                # Metadata lookup is best-effort; never turn a successful send into a retry.
+                provider_message_id = str(result.get("message_id") or "")
                 rfc_message_id = None
-                try:
-                    sent_metadata = get_gmail_message_metadata(
-                        client, fresh["access_token"], str(result.get("message_id") or "")
-                    )
-                    rfc_message_id = (sent_metadata.get("headers") or {}).get("message-id")
-                except Exception:
-                    logger.warning(
-                        "Gmail send accepted but RFC Message-ID metadata was unavailable",
-                        extra={"action_id": str(action.get("id") or "")},
-                    )
-                try:
-                    self.repository.create_gmail_delivery_tracking(
-                        owner_id,
-                        str(action.get("id") or ""),
-                        {
-                            "provider_message_id": str(result.get("message_id") or ""),
-                            "rfc_message_id": rfc_message_id,
-                            "recipient": recipient.strip(),
-                            "delivery_status": "sent_unconfirmed",
-                        },
-                    )
-                    result["delivery_tracking_status"] = "sent_unconfirmed"
-                except Exception:
-                    logger.exception(
-                        "Gmail send accepted but delivery tracking persistence failed",
-                        extra={"action_id": str(action.get("id") or "")},
-                    )
+                if provider_message_id:
+                    # Metadata lookup is best-effort; never turn a successful send into a retry.
+                    try:
+                        sent_metadata = get_gmail_message_metadata(
+                            client, fresh["access_token"], provider_message_id
+                        )
+                        rfc_message_id = (sent_metadata.get("headers") or {}).get("message-id")
+                    except Exception:
+                        logger.warning(
+                            "Gmail send accepted but RFC Message-ID metadata was unavailable",
+                            extra={"action_id": str(action.get("id") or "")},
+                        )
+                    try:
+                        self.repository.create_gmail_delivery_tracking(
+                            owner_id,
+                            str(action.get("id") or ""),
+                            {
+                                "provider_message_id": provider_message_id,
+                                "rfc_message_id": rfc_message_id,
+                                "recipient": recipient.strip(),
+                                "delivery_status": "sent_unconfirmed",
+                            },
+                        )
+                        result["delivery_tracking_status"] = "sent_unconfirmed"
+                    except Exception:
+                        logger.exception(
+                            "Gmail send accepted but delivery tracking persistence failed",
+                            extra={"action_id": str(action.get("id") or "")},
+                        )
+                        result["delivery_tracking_status"] = "tracking_unavailable"
+                else:
                     result["delivery_tracking_status"] = "tracking_unavailable"
             else:
                 if action_type != "create_calendar_event":
