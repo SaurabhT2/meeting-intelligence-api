@@ -523,6 +523,8 @@ class WorkflowRepository:
     def mark_gmail_bounce_notice(
         self, owner_id: str, tracking_id: str, bounce_message_id: str, evidence: dict[str, Any]
     ) -> bool:
+        from datetime import UTC, datetime
+
         rows = self._request(
             "PATCH",
             "/gmail_delivery_tracking",
@@ -530,9 +532,7 @@ class WorkflowRepository:
             json={
                 "delivery_status": "bounce_notice_detected",
                 "bounce_message_id": bounce_message_id,
-                "bounce_detected_at": __import__("datetime").datetime.now(
-                    __import__("datetime").UTC
-                ).isoformat(),
+                "bounce_detected_at": datetime.now(UTC).isoformat(),
                 "evidence": evidence,
             },
             headers={"Prefer": "return=representation"},
