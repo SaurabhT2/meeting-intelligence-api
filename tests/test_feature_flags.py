@@ -65,7 +65,6 @@ def test_feature_flags_default_to_disabled(monkeypatch):
     assert response.cloud_inference is False
 
 
-
 def test_cloud_inference_requires_provider_region_https_endpoint_retention_and_approval(
     monkeypatch,
 ):
