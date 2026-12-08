@@ -14,8 +14,12 @@ import httpx
 from app.core.config import get_settings
 from app.jobs.workflow_repository import WorkflowRepository
 from app.providers.google_workspace import (
+    classify_gmail_delivery_failure,
     create_google_calendar_event,
     ensure_fresh_access_token,
+    get_gmail_message_metadata,
+    get_gmail_profile_history_id,
+    list_gmail_history,
     send_gmail_message,
 )
 
@@ -249,6 +253,37 @@ class WorkflowWorker:
                     cc=payload.get("cc"),
                     reply_to=payload.get("reply_to"),
                 )
+                # The send response proves provider acceptance, not recipient delivery.
+                # Metadata lookup is best-effort; never turn a successful send into a retry.
+                rfc_message_id = None
+                try:
+                    sent_metadata = get_gmail_message_metadata(
+                        client, fresh["access_token"], str(result.get("message_id") or "")
+                    )
+                    rfc_message_id = (sent_metadata.get("headers") or {}).get("message-id")
+                except Exception:
+                    logger.warning(
+                        "Gmail send accepted but RFC Message-ID metadata was unavailable",
+                        extra={"action_id": str(action.get("id") or "")},
+                    )
+                try:
+                    self.repository.create_gmail_delivery_tracking(
+                        owner_id,
+                        str(action.get("id") or ""),
+                        {
+                            "provider_message_id": str(result.get("message_id") or ""),
+                            "rfc_message_id": rfc_message_id,
+                            "recipient": recipient.strip(),
+                            "delivery_status": "sent_unconfirmed",
+                        },
+                    )
+                    result["delivery_tracking_status"] = "sent_unconfirmed"
+                except Exception:
+                    logger.exception(
+                        "Gmail send accepted but delivery tracking persistence failed",
+                        extra={"action_id": str(action.get("id") or "")},
+                    )
+                    result["delivery_tracking_status"] = "tracking_unavailable"
             else:
                 if action_type != "create_calendar_event":
                     raise ValueError("Unsupported Google Calendar action type.")
@@ -277,6 +312,132 @@ class WorkflowWorker:
         result["approved_action_id"] = str(action.get("id") or "")
         result["external_side_effect"] = True
         self.repository.complete_action(str(action.get("id") or ""), self.worker_id, result)
+
+
+    def process_gmail_delivery_sync(self) -> bool:
+        """Poll one owner's Gmail history using metadata-only OAuth access."""
+        claimed = self.repository.claim_gmail_delivery_sync(self.worker_id)
+        if not claimed:
+            return False
+        owner_id = str(claimed.get("owner_id") or "")
+        history_id = claimed.get("history_id")
+        page_token = claimed.get("page_token")
+        next_history_id = str(history_id) if history_id else None
+        next_page_token = page_token
+        error_code = None
+        try:
+            settings = get_settings()
+            if not settings.google_oauth_client_id or not settings.google_oauth_client_secret:
+                raise ValueError("Google Workspace OAuth is not configured on this worker.")
+            credentials_record = self.repository.get_google_credentials(owner_id, "gmail")
+            credentials = credentials_record.get("credentials")
+            if not isinstance(credentials, dict):
+                raise ValueError("Gmail credentials are unavailable.")
+            granted_scopes = set(credentials_record.get("granted_scopes") or [])
+            if "https://www.googleapis.com/auth/gmail.metadata" not in granted_scopes:
+                raise ValueError("Gmail metadata permission requires reconnecting Google Workspace.")
+
+            with httpx.Client(timeout=20.0, follow_redirects=False, trust_env=False) as client:
+                fresh = ensure_fresh_access_token(
+                    client,
+                    credentials,
+                    settings.google_oauth_client_id,
+                    settings.google_oauth_client_secret,
+                )
+                access_token = fresh["access_token"]
+                if not history_id:
+                    next_history_id = get_gmail_profile_history_id(client, access_token)
+                    next_page_token = None
+                else:
+                    try:
+                        page = list_gmail_history(
+                            client,
+                            access_token,
+                            start_history_id=str(history_id),
+                            page_token=str(page_token) if page_token else None,
+                            max_results=100,
+                        )
+                    except httpx.HTTPStatusError as exc:
+                        if exc.response.status_code != 404:
+                            raise
+                        # Gmail history cursors expire. Reset explicitly and surface the gap;
+                        # do not pretend that messages during the gap were reconciled.
+                        next_history_id = get_gmail_profile_history_id(client, access_token)
+                        next_page_token = None
+                        error_code = "GMAIL_HISTORY_CURSOR_RESET"
+                    else:
+                        for message_id in page["message_ids"]:
+                            try:
+                                metadata = get_gmail_message_metadata(
+                                    client, access_token, message_id
+                                )
+                            except httpx.HTTPStatusError as exc:
+                                if exc.response.status_code in {404, 410}:
+                                    continue
+                                raise
+                            failure = classify_gmail_delivery_failure(metadata)
+                            if not failure:
+                                continue
+                            candidates = set()
+                            for value in (
+                                failure.get("in_reply_to", ""),
+                                failure.get("references", ""),
+                            ):
+                                candidates.update(
+                                    token.strip("<> ,;")
+                                    for token in value.split()
+                                    if "@" in token
+                                )
+                            for candidate in candidates:
+                                tracking_rows = self.repository.find_gmail_delivery_tracking(
+                                    owner_id, f"<{candidate}>"
+                                )
+                                if not tracking_rows:
+                                    tracking_rows = self.repository.find_gmail_delivery_tracking(
+                                        owner_id, candidate
+                                    )
+                                for tracking in tracking_rows:
+                                    failed_recipient = failure.get("failed_recipients", "").lower()
+                                    recipient = str(tracking.get("recipient") or "").lower()
+                                    if failed_recipient and recipient and recipient not in failed_recipient:
+                                        continue
+                                    self.repository.mark_gmail_bounce_notice(
+                                        owner_id,
+                                        str(tracking["id"]),
+                                        str(failure.get("message_id") or message_id),
+                                        {
+                                            "evidence_type": failure["evidence_type"],
+                                            "subject": failure.get("subject", ""),
+                                            "correlation": "in_reply_to_or_references",
+                                        },
+                                    )
+                        next_page_token = page.get("next_page_token")
+                        if next_page_token:
+                            # Keep the original start cursor until every page is consumed.
+                            next_history_id = str(history_id)
+                        else:
+                            next_history_id = str(page.get("history_id") or history_id)
+        except Exception as exc:
+            error_code = (
+                "GMAIL_METADATA_PERMISSION_REQUIRED"
+                if "permission" in str(exc).lower() or "reconnect" in str(exc).lower()
+                else "GMAIL_DELIVERY_SYNC_FAILED"
+            )
+            logger.warning(
+                "Gmail delivery reconciliation did not complete",
+                extra={"owner_id": owner_id, "error_code": error_code},
+            )
+            # Keep the existing cursor and page token so the same page can be retried.
+            next_history_id = str(history_id) if history_id else None
+            next_page_token = page_token
+        self.repository.complete_gmail_delivery_sync(
+            owner_id,
+            self.worker_id,
+            next_history_id,
+            next_page_token,
+            error_code,
+        )
+        return True
 
     def process_webhook(self) -> bool:
         claimed = self.repository.claim_webhook_delivery(self.worker_id)
@@ -353,7 +514,8 @@ class WorkflowWorker:
     def run_once(self) -> bool:
         processed_action = self.process_action()
         processed_webhook = self.process_webhook()
-        return processed_action or processed_webhook
+        processed_gmail_sync = self.process_gmail_delivery_sync()
+        return processed_action or processed_webhook or processed_gmail_sync
 
     def run_forever(self, poll_interval_seconds: int = 5) -> None:
         logger.info("Workflow worker %s started", self.worker_id)
