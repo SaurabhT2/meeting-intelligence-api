@@ -585,7 +585,7 @@ def sync_google_calendar_for_owner(
             account.user_id,
             {
                 "last_sync_status": "idle",
-                "last_error": str(exc)[:1000],
+                "last_error": f"Calendar sync failed ({type(exc).__name__}).",
                 "next_sync_at": (datetime.now(UTC) + timedelta(minutes=5)).isoformat(),
             },
         )
