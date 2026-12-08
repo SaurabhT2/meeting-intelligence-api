@@ -18,6 +18,23 @@ The sync state is available from `GET /api/v1/integrations/google/calendar/sync-
 
 If Google rejects an incremental cursor with HTTP 410, the API clears the stale cursor and returns HTTP 409 with `GOOGLE_CALENDAR_SYNC_TOKEN_EXPIRED`. The next sync call starts a new bounded initial sync. A full time-window query cannot be combined with an existing incremental cursor.
 
+## Scheduled/background synchronization
+
+The existing `p5-workflow-worker` Edge Function is invoked by the existing one-minute Supabase Cron job. It now also claims due Calendar syncs using `claim_due_google_calendar_syncs`, which:
+- selects only connected Google Calendar integrations that granted the Calendar Events scope;
+- uses `FOR UPDATE SKIP LOCKED` and a two-minute owner lease to prevent concurrent syncs;
+- limits each invocation to one owner and two provider pages to stay within the existing worker invocation budget;
+- resumes a saved page cursor on the next tick, schedules successful incremental syncs every 15 minutes, and backs off transient failures for five minutes.
+
+Set these Supabase Edge Function secrets before enabling this path in a hosted environment:
+
+- `GOOGLE_OAUTH_CLIENT_ID`
+- `GOOGLE_OAUTH_CLIENT_SECRET`
+
+If either secret is absent, background Calendar sync is skipped and the existing workflow/webhook worker behavior continues. Refreshed access tokens are held in memory for the current sync invocation; the long-lived refresh token remains in Vault. No credentials or provider sync tokens are exposed to clients.
+
+The migration and Edge Function changes in this branch are code only. They do not alter a hosted database, deploy an Edge Function, set secrets, or access a live Google account. The existing Cron job is reused; no additional schedule is created.
+
 ## One-page provider listing
 
 The authenticated endpoint `GET /api/v1/integrations/google/calendar/events` supports:
@@ -31,7 +48,7 @@ A request with `sync_token` must not include `time_min` or `time_max`.
 
 ## Security and execution boundaries
 
-- All routes require the normal authenticated API session and derive owner identity from the verified bearer token.
+- All user-facing routes require the normal authenticated API session and derive owner identity from the verified bearer token.
 - Credentials are retrieved server-side for the authenticated owner; OAuth tokens and sync cursors are not returned to the client.
 - The existing refresh-token flow is used when the access token needs refreshing.
 - Event snapshots and cursor state are stored in service-role-only tables with RLS enabled and no direct client grants or policies.
@@ -40,4 +57,4 @@ A request with `sync_token` must not include `time_min` or `time_max`.
 
 ## Remaining P5-13 acceptance
 
-This slice adds persistent event snapshots and incremental cursor state with bounded pagination and expired-token recovery. Scheduled/background synchronization, approval-gated event updates, conflict resolution, live-account acceptance and cross-owner integration acceptance remain separate work and are not claimed complete.
+Scheduled/background sync implementation is added in this branch. It still requires CI and local Supabase migration acceptance, then deployment/configuration and live-account acceptance in a separately approved environment. Approval-gated Calendar event updates and conflict resolution remain separate work and are not claimed complete.
