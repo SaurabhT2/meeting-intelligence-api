@@ -48,3 +48,34 @@ def test_meeting_audio_paths_include_owner_scoped_jobs_and_clips():
         assert request.url.params.get("meeting_id") == f"eq.{MEETING}"
 
     client.close()
+
+
+
+def test_delete_meeting_also_removes_transcription_job_history():
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        if request.method == "DELETE" and request.url.path.endswith("/meetings"):
+            return httpx.Response(200, json=[{"id": MEETING}])
+        if request.method == "DELETE" and request.url.path.endswith("/transcription_jobs"):
+            return httpx.Response(204)
+        raise AssertionError(f"Unexpected request: {request.method} {request.url}")
+
+    client = httpx.Client(
+        base_url="https://supabase.test/rest/v1",
+        transport=httpx.MockTransport(handler),
+    )
+    repository = LibraryRepository("https://supabase.test", "service-role-test", client=client)
+
+    assert repository.delete_meeting(OWNER, MEETING) is True
+    assert [request.url.path.rsplit("/", 1)[-1] for request in requests] == [
+        "meetings",
+        "transcription_jobs",
+    ]
+    for request in requests:
+        assert request.url.params.get("id") == f"eq.{MEETING}" if request.url.path.endswith("/meetings") else True
+        assert request.url.params.get("owner_id") == f"eq.{OWNER}"
+    assert requests[1].url.params.get("meeting_id") == f"eq.{MEETING}"
+
+    client.close()
