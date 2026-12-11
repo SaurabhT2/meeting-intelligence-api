@@ -11,6 +11,7 @@ from app.services.meeting_embeddings import (
     fuse_evidence,
 )
 from app.services.meeting_qa import MeetingQAService, rank_evidence
+from app.worker.errors import NonRetryableJobError
 
 logger = logging.getLogger(__name__)
 
@@ -73,7 +74,7 @@ class MeetingAssistantWorker:
             for meeting_id in claimed.meeting_ids:
                 meeting = self.meetings.get_meeting(claimed.owner_id, meeting_id)
                 if meeting is None:
-                    raise ValueError("MEETING_NOT_FOUND")
+                    raise NonRetryableJobError("MEETING_NOT_FOUND")
                 chunks = build_meeting_chunks(meeting)
                 total_chunk_count += len(chunks)
                 if claimed.operation != "index":
@@ -165,10 +166,10 @@ class MeetingAssistantWorker:
             logger.error("Worker %s lost assistant job lease %s", self.worker_id, claimed.job_id)
             return True
         if processing_error is not None:
-            retryable = not isinstance(processing_error, ValueError)
+            retryable = not isinstance(processing_error, NonRetryableJobError)
             code = (
-                "MEETING_NOT_FOUND"
-                if isinstance(processing_error, ValueError)
+                str(processing_error)[:100]
+                if isinstance(processing_error, NonRetryableJobError)
                 else "MEETING_ASSISTANT_INFERENCE_FAILED"
             )
             logger.error(
