@@ -121,7 +121,7 @@ def test_claim_transcription_returns_short_lived_signed_url(monkeypatch):
 
 
 def test_complete_requires_current_job_lease(monkeypatch):
-    claimed = object()
+    claimed = SimpleNamespace(job=SimpleNamespace(meeting_id=None))
     jobs, _ = configure(monkeypatch, jobs=FakeJobs(claimed))
     client = TestClient(create_app())
 
@@ -180,6 +180,7 @@ def test_transcription_completion_automatically_queues_meeting_intelligence(monk
         local_worker,
         "get_settings",
         lambda: SimpleNamespace(
+            local_agent_token=TOKEN,
             supabase_url="https://project.supabase.co",
             supabase_service_role_key="server-secret",
             feature_meeting_notes_enabled=True,
