@@ -148,3 +148,32 @@ def test_notes_worker_marks_empty_transcript_non_retryable(monkeypatch):
         "MEETING_TRANSCRIPT_EMPTY",
     )
     assert queue.failed[0][3] is False
+
+
+def test_notes_worker_retries_model_validation_errors(monkeypatch):
+    from app.worker import meeting_notes
+
+    monkeypatch.setattr(
+        meeting_notes,
+        "get_settings",
+        lambda: SimpleNamespace(
+            worker_lease_seconds=300,
+            worker_heartbeat_seconds=60,
+            worker_retry_delay_seconds=30,
+            meeting_notes_chunk_chars=16000,
+            meeting_notes_max_chunks=40,
+        ),
+    )
+
+    class InvalidModelResponse:
+        def generate_chunked(self, **kwargs: Any):
+            raise ValueError("Model returned malformed JSON")
+
+    queue = FakeQueue(_claimed())
+    worker = MeetingNotesWorker(
+        queue, FakeMeetingRepository(), InvalidModelResponse(), worker_id="worker-1"
+    )
+
+    assert worker.run_once() is True
+    assert queue.failed[0][2] == "Model returned malformed JSON"
+    assert queue.failed[0][3] is True
