@@ -9,6 +9,7 @@ from app.jobs.executive_memory_repository import ExecutiveMemoryRepository
 from app.jobs.meeting_notes_repository import MeetingNotesJobRepository
 from app.jobs.supabase_repository import SupabaseJobRepository
 from app.services.meeting_notes import MeetingNotesService
+from app.worker.errors import NonRetryableJobError
 
 logger = logging.getLogger(__name__)
 
@@ -64,16 +65,16 @@ class MeetingNotesWorker:
         try:
             meeting = self.meetings.get_meeting(claimed.owner_id, claimed.meeting_id)
             if meeting is None:
-                raise ValueError("MEETING_NOT_FOUND")
+                raise NonRetryableJobError("MEETING_NOT_FOUND")
             transcript = meeting.get("transcript") or ""
             if not transcript.strip():
-                raise ValueError("MEETING_TRANSCRIPT_EMPTY")
+                raise NonRetryableJobError("MEETING_TRANSCRIPT_EMPTY")
             human_notes = self.queue.get_human_notes(claimed.owner_id, claimed.meeting_id)
             template = None
             if claimed.template_id:
                 template = self.queue.get_template(claimed.owner_id, claimed.template_id)
                 if template is None:
-                    raise ValueError("MEETING_NOTES_TEMPLATE_NOT_FOUND")
+                    raise NonRetryableJobError("MEETING_NOTES_TEMPLATE_NOT_FOUND")
             result = self.service.generate_chunked(
                 transcript=transcript,
                 segments=meeting.get("segments") or [],
@@ -101,7 +102,7 @@ class MeetingNotesWorker:
             return True
 
         if processing_error is not None:
-            retryable = not isinstance(processing_error, ValueError)
+            retryable = not isinstance(processing_error, NonRetryableJobError)
             error_code = str(processing_error)[:100] or "MEETING_NOTES_GENERATION_FAILED"
             logger.error(
                 "Meeting notes generation failed for job %s (%s)",
