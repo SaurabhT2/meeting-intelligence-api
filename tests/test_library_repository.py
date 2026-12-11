@@ -74,7 +74,8 @@ def test_delete_meeting_also_removes_transcription_job_history():
         "transcription_jobs",
     ]
     for request in requests:
-        assert request.url.params.get("id") == f"eq.{MEETING}" if request.url.path.endswith("/meetings") else True
+        if request.url.path.endswith("/meetings"):
+            assert request.url.params.get("id") == f"eq.{MEETING}"
         assert request.url.params.get("owner_id") == f"eq.{OWNER}"
     assert requests[1].url.params.get("meeting_id") == f"eq.{MEETING}"
 
