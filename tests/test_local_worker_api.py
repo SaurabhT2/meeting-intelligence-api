@@ -170,7 +170,6 @@ def test_api_rejects_short_local_agent_token():
         Settings(_env_file=None, local_agent_token="too-short")
 
 
-
 def test_transcription_completion_automatically_queues_meeting_intelligence(monkeypatch):
     claimed = SimpleNamespace(
         job=SimpleNamespace(job_id="job-1", meeting_id="meeting-1"),
