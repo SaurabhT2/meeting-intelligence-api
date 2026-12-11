@@ -7,6 +7,7 @@ short-lived audio URLs and performs only machine-local inference.
 from __future__ import annotations
 
 import hmac
+import logging
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Header, HTTPException, status
@@ -14,12 +15,15 @@ from pydantic import Field
 
 from app.core.config import get_settings
 from app.jobs.live_chunk_repository import ClaimedLiveChunk, LiveChunkLeaseLost, LiveChunkRepository
+from app.jobs.library_repository import LibraryRepository
+from app.jobs.meeting_notes_repository import MeetingNotesJobRepository
 from app.jobs.supabase_repository import JobLeaseLost, SupabaseJobRepository
 from app.jobs.worker_heartbeat_repository import WorkerHeartbeatRepository
 from app.schemas.common import APIModel
 from app.storage.supabase import SupabaseStorage
 
 router = APIRouter(tags=["local-worker"])
+logger = logging.getLogger(__name__)
 
 
 class ClaimRequest(APIModel):
@@ -229,6 +233,39 @@ def complete_task(payload: CompleteRequest) -> dict[str, bool]:
             if claimed is None:
                 raise HTTPException(status_code=409, detail={"code": "WORKER_LEASE_LOST"})
             jobs.complete(claimed, payload.worker_id, payload.provider_id, payload.result)
+            settings = get_settings()
+            if (
+                claimed.job.meeting_id
+                and settings.feature_meeting_notes_enabled
+                and settings.supabase_url
+                and settings.supabase_service_role_key
+            ):
+                try:
+                    preferences = LibraryRepository(
+                        settings.supabase_url,
+                        settings.supabase_service_role_key,
+                    ).get_preferences(claimed.owner_id)
+                    notes_queue = MeetingNotesJobRepository(
+                        settings.supabase_url,
+                        settings.supabase_service_role_key,
+                    )
+                    notes_job = notes_queue.enqueue(
+                        owner_id=claimed.owner_id,
+                        meeting_id=str(claimed.job.meeting_id),
+                        template_id=preferences.get("default_template_id"),
+                    )
+                    logger.info(
+                        "Automatically queued meeting intelligence for meeting %s (job %s)",
+                        claimed.job.meeting_id,
+                        notes_job.get("id"),
+                    )
+                except Exception:
+                    # Transcription is already committed. Keep it successful and log
+                    # the intelligence enqueue failure for worker-side recovery/monitoring.
+                    logger.exception(
+                        "Automatic meeting intelligence enqueue failed for meeting %s",
+                        claimed.job.meeting_id,
+                    )
     except (JobLeaseLost, LiveChunkLeaseLost):
         raise HTTPException(status_code=409, detail={"code": "WORKER_LEASE_LOST"}) from None
     return {"ok": True}
