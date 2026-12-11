@@ -234,9 +234,10 @@ def complete_task(payload: CompleteRequest) -> dict[str, bool]:
                 raise HTTPException(status_code=409, detail={"code": "WORKER_LEASE_LOST"})
             jobs.complete(claimed, payload.worker_id, payload.provider_id, payload.result)
             settings = get_settings()
+            meeting_id = getattr(claimed.job, "meeting_id", None)
             if (
-                claimed.job.meeting_id
-                and settings.feature_meeting_notes_enabled
+                meeting_id
+                and getattr(settings, "feature_meeting_notes_enabled", False)
                 and settings.supabase_url
                 and settings.supabase_service_role_key
             ):
@@ -251,12 +252,12 @@ def complete_task(payload: CompleteRequest) -> dict[str, bool]:
                     )
                     notes_job = notes_queue.enqueue(
                         owner_id=claimed.owner_id,
-                        meeting_id=str(claimed.job.meeting_id),
+                        meeting_id=str(meeting_id),
                         template_id=preferences.get("default_template_id"),
                     )
                     logger.info(
                         "Automatically queued meeting intelligence for meeting %s (job %s)",
-                        claimed.job.meeting_id,
+                        meeting_id,
                         notes_job.get("id"),
                     )
                 except Exception:
@@ -264,7 +265,7 @@ def complete_task(payload: CompleteRequest) -> dict[str, bool]:
                     # the intelligence enqueue failure for worker-side recovery/monitoring.
                     logger.exception(
                         "Automatic meeting intelligence enqueue failed for meeting %s",
-                        claimed.job.meeting_id,
+                        meeting_id,
                     )
     except (JobLeaseLost, LiveChunkLeaseLost):
         raise HTTPException(status_code=409, detail={"code": "WORKER_LEASE_LOST"}) from None
