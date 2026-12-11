@@ -115,3 +115,44 @@ def test_assistant_worker_does_not_expose_inference_exception_details(monkeypatc
     assert worker.run_once() is True
     assert queue.failed[0][2] == "MEETING_ASSISTANT_INFERENCE_FAILED"
     assert "secret-bearing" not in queue.failed[0][2]
+
+
+def test_assistant_worker_retries_model_validation_errors(monkeypatch):
+    from app.worker import meeting_assistant
+
+    monkeypatch.setattr(
+        meeting_assistant,
+        "get_settings",
+        lambda: SimpleNamespace(
+            worker_lease_seconds=300,
+            worker_heartbeat_seconds=60,
+            worker_retry_delay_seconds=30,
+        ),
+    )
+
+    class InvalidModelResponse:
+        def answer(self, question, evidence, model_override=None):
+            raise ValueError("Model returned malformed JSON")
+
+    queue = FakeQueue(
+        ClaimedMeetingAssistantJob(
+            job_id="job-invalid-response",
+            owner_id="owner-1",
+            meeting_ids=["meeting-1"],
+            question="When will we ship?",
+            requested_model=None,
+            attempt_count=1,
+            max_attempts=3,
+        )
+    )
+    worker = MeetingAssistantWorker(
+        queue,
+        FakeMeetings(),
+        InvalidModelResponse(),
+        owner_id="owner-1",
+        worker_id="worker-invalid-response",
+    )
+
+    assert worker.run_once() is True
+    assert queue.failed[0][2] == "MEETING_ASSISTANT_INFERENCE_FAILED"
+    assert queue.failed[0][3] is True
