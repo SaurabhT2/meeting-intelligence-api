@@ -119,14 +119,12 @@ class JobWorker:
             if self.notes_queue and claimed.job.meeting_id:
                 try:
                     preferences = self.repository.get_auto_notes_preferences(claimed.owner_id)
-                    # Meeting intelligence is a core part of a completed transcription.
-                    # The user's selected template remains configurable, but generation
-                    # is no longer gated by an optional auto-generation preference.
-                    self.notes_queue.enqueue(
-                        owner_id=claimed.owner_id,
-                        meeting_id=str(claimed.job.meeting_id),
-                        template_id=preferences.get("default_template_id"),
-                    )
+                    if preferences.get("auto_generate_notes"):
+                        self.notes_queue.enqueue(
+                            owner_id=claimed.owner_id,
+                            meeting_id=str(claimed.job.meeting_id),
+                            template_id=preferences.get("default_template_id"),
+                        )
                 except Exception:
                     logger.exception(
                         "Automatic notes enqueue failed for meeting %s",
