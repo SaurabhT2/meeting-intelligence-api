@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Keep LF endings: CR characters break Bash heredoc terminators in WSL.
 set -Eeuo pipefail
 
 REPO_DIR="${1:?Usage: start-worker-wsl.sh /mnt/c/path/to/whisper-platform-api}"
