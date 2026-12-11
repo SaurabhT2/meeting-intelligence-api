@@ -146,8 +146,11 @@ def test_assistant_worker_retries_model_validation_errors(monkeypatch):
         )
     )
     worker = MeetingAssistantWorker(
-        queue, FakeMeetings(), InvalidModelResponse(),
-        owner_id="owner-1", worker_id="worker-invalid-response"
+        queue,
+        FakeMeetings(),
+        InvalidModelResponse(),
+        owner_id="owner-1",
+        worker_id="worker-invalid-response",
     )
 
     assert worker.run_once() is True
