@@ -50,7 +50,6 @@ def test_meeting_audio_paths_include_owner_scoped_jobs_and_clips():
     client.close()
 
 
-
 def test_delete_meeting_also_removes_transcription_job_history():
     requests: list[httpx.Request] = []
 
