@@ -1,12 +1,26 @@
 $ErrorActionPreference = "Stop"
 
-$bundleRoot = $PSScriptRoot
+$launcherDir = $PSScriptRoot
+
+# Support both layouts:
+# 1) Git-free package: launcher and worker files are in one extracted directory.
+# 2) Source checkout: this launcher lives in <repo>\scripts while the worker
+#    package root (pyproject.toml, app/, src/) is the parent directory.
+if (Test-Path (Join-Path $launcherDir "pyproject.toml") -PathType Leaf) {
+    $bundleRoot = $launcherDir
+    $scriptDir = $launcherDir
+} elseif (Test-Path (Join-Path (Split-Path $launcherDir -Parent) "pyproject.toml") -PathType Leaf) {
+    $bundleRoot = Split-Path $launcherDir -Parent
+    $scriptDir = $launcherDir
+} else {
+    throw "Could not locate pyproject.toml beside the launcher or in its parent directory. Run this script from a complete source checkout or extracted worker package."
+}
 $expectedFiles = @(
     (Join-Path $bundleRoot "pyproject.toml"),
     (Join-Path $bundleRoot "app\worker\runner.py"),
     (Join-Path $bundleRoot "src\transcription_engine.py"),
-    (Join-Path $bundleRoot "start-worker-wsl.sh"),
-    (Join-Path $bundleRoot "ollama-wsl-relay.py")
+    (Join-Path $scriptDir "start-worker-wsl.sh"),
+    (Join-Path $scriptDir "ollama-wsl-relay.py")
 )
 foreach ($path in $expectedFiles) {
     if (-not (Test-Path $path -PathType Leaf)) {
@@ -66,7 +80,7 @@ if ($hostGateway -notmatch '^\d{1,3}(\.\d{1,3}){3}$') {
 $workspaceDir = Join-Path $env:USERPROFILE ".meeting-workspace"
 New-Item -ItemType Directory -Force -Path $workspaceDir | Out-Null
 $relayLog = Join-Path $workspaceDir "ollama-relay.log"
-$relayScript = Join-Path $bundleRoot "ollama-wsl-relay.py"
+$relayScript = Join-Path $scriptDir "ollama-wsl-relay.py"
 $relayPort = 11436
 $relayProcess = $null
 
@@ -103,7 +117,7 @@ try {
     }
 
     $wslBundle = ($bundleRoot -replace '\\', '/')
-    $wslScript = (Join-Path $bundleRoot "start-worker-wsl.sh") -replace '\\', '/'
+    $wslScript = (Join-Path $scriptDir "start-worker-wsl.sh") -replace '\\', '/'
     $wslBundlePath = (& wsl.exe --distribution $distro -- wslpath -a $wslBundle | Out-String).Trim()
     $wslScriptPath = (& wsl.exe --distribution $distro -- wslpath -a $wslScript | Out-String).Trim()
     if ($LASTEXITCODE -ne 0 -or -not $wslBundlePath -or -not $wslScriptPath) {
