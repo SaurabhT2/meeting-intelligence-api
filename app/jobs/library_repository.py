@@ -280,7 +280,17 @@ class LibraryRepository:
             params={"id": f"eq.{meeting_id}", "owner_id": f"eq.{owner_id}"},
             headers={"Prefer": "return=representation"},
         )
-        return bool(rows)
+        if not rows:
+            return False
+        # Transcription jobs are intentionally not FK-cascaded from meetings:
+        # remove their history too, so deleted meetings do not remain in Prior Meetings.
+        self._request(
+            "DELETE",
+            "/transcription_jobs",
+            params={"meeting_id": f"eq.{meeting_id}", "owner_id": f"eq.{owner_id}"},
+            headers={"Prefer": "return=minimal"},
+        )
+        return True
 
     def update_meeting_title(
         self, owner_id: str, meeting_id: str, title: str
