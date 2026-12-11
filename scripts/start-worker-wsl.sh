@@ -137,29 +137,16 @@ path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 path.chmod(0o600)
 PY
 
-# Safely import the private env file into this shell without printing secrets.
-eval "$("$VENV_DIR/bin/python" - "$ENV_FILE" <<'PY'
-import shlex
-import sys
-from dotenv import dotenv_values
+# Load the private worker configuration without printing its values.
+# The launcher writes this file with one KEY=value entry per line.
+set -a
+# shellcheck disable=SC1090
+source "$ENV_FILE"
+set +a
 
-values = dotenv_values(sys.argv[1])
-for name, value in values.items():
-    if value is not None:
-        print(f"export {name}={shlex.quote(value)}")
-PY
-)"
-
-export LD_LIBRARY_PATH="$("$VENV_DIR/bin/python" - <<'PY'
-import os
-import nvidia.cublas
-import nvidia.cudnn
-
-cublas = os.path.dirname(nvidia.cublas.__path__[0]) + "/cublas/lib"
-cudnn = os.path.dirname(nvidia.cudnn.__path__[0]) + "/cudnn/lib"
-print(cublas + ":" + cudnn)
-PY
-):${LD_LIBRARY_PATH:-}"
+# Add the CUDA runtime libraries installed in the worker virtual environment.
+CUDA_LIBRARY_PATH="$("$VENV_DIR/bin/python" -c 'import os, nvidia.cublas, nvidia.cudnn; print(os.path.dirname(nvidia.cublas.__path__[0]) + "/cublas/lib:" + os.path.dirname(nvidia.cudnn.__path__[0]) + "/cudnn/lib")')"
+export LD_LIBRARY_PATH="$CUDA_LIBRARY_PATH:${LD_LIBRARY_PATH:-}"
 
 echo
 echo "Checking the local Ollama connection through the private Windows/WSL relay..."
