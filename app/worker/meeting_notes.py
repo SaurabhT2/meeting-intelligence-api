@@ -87,7 +87,8 @@ class MeetingNotesWorker:
                     "output_language": claimed.output_language,
                     "tone": claimed.tone,
                     "requested_model": claimed.requested_model,
-                    "effective_model": claimed.requested_model or getattr(self.service, "model", None),
+                    "effective_model": claimed.requested_model
+                    or getattr(self.service, "model", None),
                     "prompt_version": "2",
                     "schema_version": "2",
                 },
