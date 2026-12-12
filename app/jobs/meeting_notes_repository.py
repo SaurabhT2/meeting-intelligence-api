@@ -306,16 +306,16 @@ class MeetingNotesJobRepository:
         self,
         owner_id: str,
         meeting_id: str,
-        transcript_hash: str,
+        source_fingerprint: str,
     ) -> dict[str, Any] | None:
         rows = self._request(
             "GET",
             "/meeting_intelligence_versions",
             params={
-                "select": "id,version,content,generated_by,transcript_hash,created_at",
+                "select": "id,version,content,generated_by,source_fingerprint,created_at",
                 "owner_id": f"eq.{owner_id}",
                 "meeting_id": f"eq.{meeting_id}",
-                "transcript_hash": f"eq.{transcript_hash}",
+                "source_fingerprint": f"eq.{source_fingerprint}",
                 "order": "created_at.desc",
                 "limit": "1",
             },
@@ -327,7 +327,7 @@ class MeetingNotesJobRepository:
         owner_id: str,
         meeting_id: str,
         transcript_id: str | None,
-        transcript_hash: str,
+        source_fingerprint: str,
         intelligence: dict[str, Any],
         generated_by: str,
     ) -> dict[str, Any]:
@@ -340,7 +340,7 @@ class MeetingNotesJobRepository:
                 "owner_id": owner_id,
                 "meeting_id": meeting_id,
                 "transcript_id": transcript_id,
-                "transcript_hash": transcript_hash,
+                "source_fingerprint": source_fingerprint,
                 "content": intelligence,
                 "generated_by": generated_by,
             },
