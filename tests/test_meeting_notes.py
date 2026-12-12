@@ -212,6 +212,7 @@ def test_template_notes_build_summary_from_section_evidence() -> None:
 
     assert notes.executive_summary == "The discussion covered The team will prioritize the pilot."
 
+
 def test_meeting_notes_rejects_empty_model_output() -> None:
     def handler(_: httpx.Request) -> httpx.Response:
         return httpx.Response(
