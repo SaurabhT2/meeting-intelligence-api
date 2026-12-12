@@ -19,7 +19,8 @@ explicitly agreed or assigned in action_items; put useful but unagreed next step
 in suggested_actions. Extract recurring themes, material risks, opportunities,
 stakeholder positions and evidence-grounded recommendations into their own
 collections. Capture sentiment only when a participant explicitly expresses it
-in words; do not infer sentiment from voice tone, speaking volume or model intuition. Preserve technical names and numbers. Keep the executive summary concise. When
+in words; do not infer sentiment from voice tone, speaking volume or model
+intuition. Preserve technical names and numbers. Keep the executive summary concise. When
 transcript segments with timestamps are supplied, attach the closest
 supporting start timestamp to each extracted evidence item, including key points,
 decisions, actions, questions, themes, risks, opportunities, stakeholder positions,
