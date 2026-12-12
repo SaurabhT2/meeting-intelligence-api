@@ -495,7 +495,6 @@ def test_template_transform_uses_canonical_intelligence_and_preserves_evidence()
     assert rendered.sections[0].key == "decisions"
 
 
-
 def test_meeting_notes_extracts_distinct_insights_and_suggested_actions() -> None:
     content = {
         "title": "Product review",
@@ -573,7 +572,6 @@ def test_chunk_merge_preserves_new_intelligence_collections() -> None:
         "Run a rollback rehearsal",
         "Confirm support coverage",
     ]
-
 
 
 def test_long_meeting_synthesis_failure_falls_back_to_chunk_evidence() -> None:
