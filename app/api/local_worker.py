@@ -145,19 +145,38 @@ def claim_task(
         return {"job_type": queue, "job": None}
     jobs, live_chunks, storage = _runtime()
     if queue == "meeting_notes":
-        notes_queue = MeetingNotesJobRepository(settings.supabase_url, settings.supabase_service_role_key)
+        notes_queue = MeetingNotesJobRepository(
+            settings.supabase_url, settings.supabase_service_role_key
+        )
         claimed_notes = notes_queue.claim_next(payload.worker_id, payload.lease_seconds)
         if claimed_notes is None:
             return {"job_type": queue, "job": None}
         meeting = jobs.get_meeting(claimed_notes.owner_id, claimed_notes.meeting_id)
         if meeting is None or not (meeting.get("transcript") or "").strip():
-            notes_queue.fail(claimed_notes.job_id, payload.worker_id,
-                             "MEETING_TRANSCRIPT_EMPTY" if meeting else "MEETING_NOT_FOUND", False, 0)
+            notes_queue.fail(
+                claimed_notes.job_id,
+                payload.worker_id,
+                "MEETING_TRANSCRIPT_EMPTY" if meeting else "MEETING_NOT_FOUND",
+                False,
+                0,
+            )
             return {"job_type": queue, "job": None}
-        human_notes = notes_queue.get_human_notes(claimed_notes.owner_id, claimed_notes.meeting_id)
-        template = notes_queue.get_template(claimed_notes.owner_id, claimed_notes.template_id) if claimed_notes.template_id else None
+        human_notes = notes_queue.get_human_notes(
+            claimed_notes.owner_id, claimed_notes.meeting_id
+        )
+        template = (
+            notes_queue.get_template(claimed_notes.owner_id, claimed_notes.template_id)
+            if claimed_notes.template_id
+            else None
+        )
         if claimed_notes.template_id and template is None:
-            notes_queue.fail(claimed_notes.job_id, payload.worker_id, "MEETING_NOTES_TEMPLATE_NOT_FOUND", False, 0)
+            notes_queue.fail(
+                claimed_notes.job_id,
+                payload.worker_id,
+                "MEETING_NOTES_TEMPLATE_NOT_FOUND",
+                False,
+                0,
+            )
             return {"job_type": queue, "job": None}
         return {
             "job_type": queue,
@@ -265,7 +284,9 @@ def complete_task(payload: CompleteRequest) -> dict[str, bool]:
     try:
         if payload.job_type == "meeting_notes":
             if not payload.job_id:
-                raise HTTPException(status_code=422, detail={"code": "MEETING_NOTES_JOB_ID_REQUIRED"})
+                raise HTTPException(
+                    status_code=422, detail={"code": "MEETING_NOTES_JOB_ID_REQUIRED"}
+                )
             settings = get_settings()
             try:
                 validated_notes = MeetingNotes.model_validate(payload.result)
