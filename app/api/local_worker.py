@@ -43,7 +43,7 @@ class HeartbeatRequest(APIModel):
 
 
 class CompleteRequest(APIModel):
-    job_type: Literal["transcription", "live_chunk"]
+    job_type: Literal["transcription", "live_chunk", "meeting_notes"]
     worker_id: str = Field(min_length=1, max_length=128)
     job_id: str | None = Field(default=None, min_length=1, max_length=128)
     session_id: str | None = Field(default=None, min_length=1, max_length=128)
@@ -53,7 +53,7 @@ class CompleteRequest(APIModel):
 
 
 class FailRequest(APIModel):
-    job_type: Literal["transcription", "live_chunk"]
+    job_type: Literal["transcription", "live_chunk", "meeting_notes"]
     worker_id: str = Field(min_length=1, max_length=128)
     job_id: str | None = Field(default=None, min_length=1, max_length=128)
     session_id: str | None = Field(default=None, min_length=1, max_length=128)
