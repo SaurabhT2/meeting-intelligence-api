@@ -143,7 +143,6 @@ def _normalise_point(value: object, field: str) -> dict[str, object] | None:
     return result
 
 
-
 def _ensure_executive_summary(notes: MeetingNotes) -> MeetingNotes:
     """Fill a missing summary from extracted evidence without inventing facts."""
     if notes.executive_summary.strip():
@@ -163,11 +162,7 @@ def _ensure_executive_summary(notes: MeetingNotes) -> MeetingNotes:
         "suggested_actions",
         "sentiment_observations",
     ):
-        evidence.extend(
-            item.text.strip()
-            for item in getattr(notes, field)
-            if item.text.strip()
-        )
+        evidence.extend(item.text.strip() for item in getattr(notes, field) if item.text.strip())
     if not evidence:
         evidence = [
             item.text.strip()
