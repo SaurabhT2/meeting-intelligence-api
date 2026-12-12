@@ -18,18 +18,20 @@ not explicit. Distinguish a proposal from an agreed decision. Only put actions
 explicitly agreed or assigned in action_items; put useful but unagreed next steps
 in suggested_actions. Extract recurring themes, material risks, opportunities,
 stakeholder positions and evidence-grounded recommendations into their own
-collections. Do not infer sentiment, intent or stakeholder agreement from tone
-alone. Preserve technical names and numbers. Keep the executive summary concise. When
+collections. Capture sentiment only when a participant explicitly expresses it
+in words; do not infer sentiment from voice tone, speaking volume or model intuition. Preserve technical names and numbers. Keep the executive summary concise. When
 transcript segments with timestamps are supplied, attach the closest
-supporting start timestamp to each key point, decision, action, or question.
+supporting start timestamp to each extracted evidence item, including key points,
+decisions, actions, questions, themes, risks, opportunities, stakeholder positions,
+sentiment observations and recommendations.
 If speakers are labelled, use those labels when identifying participants or
 action owners; never infer a person's real name from a speaker label."""
 
 
 _LIST_FIELDS = (
     "key_points", "decisions", "action_items", "open_questions", "themes",
-    "risks", "opportunities", "stakeholder_positions", "recommendations",
-    "suggested_actions",
+    "risks", "opportunities", "stakeholder_positions", "sentiment_observations",
+    "recommendations", "suggested_actions",
 )
 _EMPTY_VALUES = {"", "none", "null", "n/a", "na", "[]", "no items", "not applicable"}
 _TEXT_ALIASES = {
@@ -41,6 +43,7 @@ _TEXT_ALIASES = {
     "risks": ("risk", "blocker", "text"),
     "opportunities": ("opportunity", "text"),
     "stakeholder_positions": ("position", "viewpoint", "text"),
+    "sentiment_observations": ("sentiment", "concern", "reaction", "text"),
     "recommendations": ("recommendation", "text"),
     "suggested_actions": ("action", "suggestion", "text"),
 }
@@ -264,7 +267,7 @@ class MeetingNotesService:
             output_contract = (
                 "Return exactly one JSON object with fields: title, executive_summary, "
                 "key_points, decisions, open_questions, themes, risks, opportunities, "
-                "stakeholder_positions, recommendations and suggested_actions (arrays of "
+                "stakeholder_positions, sentiment_observations, recommendations and suggested_actions (arrays of "
                 "text,start_seconds objects); decisions may also include rationale. "
                 "action_items must contain only explicitly agreed or assigned actions "
                 "(array of text,owner,due_date,status,start_seconds objects). Keep "
@@ -488,6 +491,9 @@ class MeetingNotesService:
             stakeholder_positions=unique(
                 [point for item in partials for point in item.stakeholder_positions]
             ),
+            sentiment_observations=unique(
+                [point for item in partials for point in item.sentiment_observations]
+            ),
             recommendations=unique(
                 [point for item in partials for point in item.recommendations]
             ),
@@ -517,14 +523,14 @@ class MeetingNotesService:
             + "\n\nYou are synthesizing structured, chunk-level meeting extractions, "
             "not a raw transcript. Produce one coherent meeting-level executive summary "
             "and identify only cross-chunk themes, risks, opportunities, stakeholder "
-            "positions, recommendations and suggested actions supported by the supplied "
+            "positions, explicit sentiment observations, recommendations and suggested actions supported by the supplied "
             "evidence. Do not create new decisions, commitments, owners, dates or facts. "
             "Do not repeat the chunk summaries verbatim. Preserve source timestamps for "
             "insights when available. An empty collection is correct when evidence is absent."
         )
         contract = (
             "Return one JSON object with title, executive_summary, themes, risks, "
-            "opportunities, stakeholder_positions, recommendations and suggested_actions. "
+            "opportunities, stakeholder_positions, sentiment_observations, recommendations and suggested_actions. "
             "Each insight collection is an array of objects with text and optional "
             "start_seconds. Return [] for unsupported collections."
         )
@@ -594,6 +600,9 @@ class MeetingNotesService:
                 "opportunities": unique(intelligence.opportunities + synthesized.opportunities),
                 "stakeholder_positions": unique(
                     intelligence.stakeholder_positions + synthesized.stakeholder_positions
+                ),
+                "sentiment_observations": unique(
+                    intelligence.sentiment_observations + synthesized.sentiment_observations
                 ),
                 "recommendations": unique(
                     intelligence.recommendations + synthesized.recommendations
