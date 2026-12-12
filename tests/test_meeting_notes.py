@@ -564,12 +564,13 @@ def test_chunk_merge_preserves_new_intelligence_collections() -> None:
 def test_long_meeting_synthesis_failure_falls_back_to_chunk_evidence() -> None:
     calls = 0
 
-    def handler(_: httpx.Request) -> httpx.Response:
+    def handler(request: httpx.Request) -> httpx.Response:
         nonlocal calls
         calls += 1
-        if calls == 1:
-            return _response("Planning", "Chunk summary", "Launch pilot")
-        return httpx.Response(503, json={"error": "local model temporarily unavailable"})
+        payload = json.loads(request.content)
+        if "Structured chunk extractions JSON" in payload["messages"][1]["content"]:
+            return httpx.Response(503, json={"error": "local model temporarily unavailable"})
+        return _response("Planning", "Chunk summary", f"Launch pilot {calls}")
 
     client = httpx.Client(
         base_url="http://local/v1",
@@ -585,4 +586,4 @@ def test_long_meeting_synthesis_failure_falls_back_to_chunk_evidence() -> None:
     assert calls > 1
     assert model == "test-model"
     assert notes.executive_summary.startswith("Chunk summary")
-    assert any(point.text == "Launch pilot" for point in notes.key_points)
+    assert any(point.text.startswith("Launch pilot") for point in notes.key_points)
