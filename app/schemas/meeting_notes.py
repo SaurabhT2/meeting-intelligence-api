@@ -48,6 +48,7 @@ class MeetingNotes(APIModel):
     risks: list[EvidencePoint] = Field(default_factory=list)
     opportunities: list[EvidencePoint] = Field(default_factory=list)
     stakeholder_positions: list[EvidencePoint] = Field(default_factory=list)
+    sentiment_observations: list[EvidencePoint] = Field(default_factory=list)
     recommendations: list[EvidencePoint] = Field(default_factory=list)
     suggested_actions: list[EvidencePoint] = Field(default_factory=list)
     participants: list[str] = Field(default_factory=list)
