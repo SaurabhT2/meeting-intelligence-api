@@ -9,7 +9,7 @@ from app.schemas.meeting_notes import MeetingNotes
 
 logger = logging.getLogger(__name__)
 
-_NUMBERED_ITEM = re.compile(r"(?m)^\\s*(?:\\d{1,2}[.)]|[-•])\\s+")
+_NUMBERED_ITEM = re.compile(r"(?m)^\s*(?:\d{1,2}[.)]|[-•])\s+")
 
 SYSTEM_PROMPT = """You create accurate, useful meeting notes from a transcript.
 Return only one JSON object matching the requested schema. Every collection
