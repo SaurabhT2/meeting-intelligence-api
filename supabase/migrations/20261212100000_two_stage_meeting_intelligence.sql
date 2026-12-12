@@ -4,6 +4,7 @@ create table if not exists public.meeting_intelligence_versions (
     owner_id uuid not null references auth.users(id) on delete cascade,
     meeting_id uuid not null,
     transcript_id uuid,
+    transcript_hash text not null,
     version integer generated always as identity,
     content jsonb not null,
     generated_by text not null,
