@@ -18,12 +18,18 @@ class FakeJobs:
         self.completed = []
         self.failed = []
         self.renewed = []
+        self.persisted_job = None
+        self.get_calls = []
 
     def claim_next(self, worker_id, lease_seconds):
         return self.claimed
 
     def get_claimed_for_worker(self, job_id, worker_id):
         return self.claimed
+
+    def get(self, owner_id, job_id):
+        self.get_calls.append((owner_id, job_id))
+        return self.persisted_job
 
     def renew_lease(self, job_id, worker_id, lease_seconds):
         self.renewed.append((job_id, worker_id, lease_seconds))
@@ -172,10 +178,12 @@ def test_api_rejects_short_local_agent_token():
 
 def test_transcription_completion_automatically_queues_meeting_intelligence(monkeypatch):
     claimed = SimpleNamespace(
-        job=SimpleNamespace(job_id="job-1", meeting_id="meeting-1"),
+        job=SimpleNamespace(job_id="job-1", meeting_id=None),
         owner_id="owner-1",
     )
-    jobs, _ = configure(monkeypatch, jobs=FakeJobs(claimed))
+    fake_jobs = FakeJobs(claimed)
+    fake_jobs.persisted_job = SimpleNamespace(meeting_id="meeting-1")
+    jobs, _ = configure(monkeypatch, jobs=fake_jobs)
     monkeypatch.setattr(
         local_worker,
         "get_settings",
@@ -222,6 +230,7 @@ def test_transcription_completion_automatically_queues_meeting_intelligence(monk
 
     assert response.status_code == 200
     assert len(jobs.completed) == 1
+    assert jobs.get_calls == [("owner-1", "job-1")]
     assert queue.enqueued == [
         {
             "owner_id": "owner-1",
@@ -233,10 +242,12 @@ def test_transcription_completion_automatically_queues_meeting_intelligence(monk
 
 def test_automatic_notes_enqueue_uses_web_default_template_when_no_preference(monkeypatch):
     claimed = SimpleNamespace(
-        job=SimpleNamespace(job_id="job-2", meeting_id="meeting-2"),
+        job=SimpleNamespace(job_id="job-2", meeting_id=None),
         owner_id="owner-2",
     )
-    jobs, _ = configure(monkeypatch, jobs=FakeJobs(claimed))
+    fake_jobs = FakeJobs(claimed)
+    fake_jobs.persisted_job = SimpleNamespace(meeting_id="meeting-2")
+    jobs, _ = configure(monkeypatch, jobs=fake_jobs)
     monkeypatch.setattr(
         local_worker,
         "get_settings",
@@ -283,6 +294,7 @@ def test_automatic_notes_enqueue_uses_web_default_template_when_no_preference(mo
 
     assert response.status_code == 200
     assert len(jobs.completed) == 1
+    assert jobs.get_calls == [("owner-2", "job-2")]
     assert queue.enqueued == [
         {
             "owner_id": "owner-2",
