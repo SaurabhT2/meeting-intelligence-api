@@ -679,8 +679,8 @@ def test_numbered_model_output_is_split_into_atomic_points_and_actions() -> None
         "key_points": [
             {
                 "text": (
-                    "1. Build demonstrable high-tech assets.\\n"
-                    "2. Select 4-5 strategic customers.\\n"
+                    "1. Build demonstrable high-tech assets.\n"
+                    "2. Select 4-5 strategic customers.\n"
                     "3. Align capacity with sales priorities."
                 )
             }
@@ -688,7 +688,7 @@ def test_numbered_model_output_is_split_into_atomic_points_and_actions() -> None
         "action_items": [
             {
                 "text": (
-                    "1. Saurabh will identify 4-5 customers.\\n"
+                    "1. Saurabh will identify 4-5 customers.\n"
                     "2. Saurabh will report progress to leadership."
                 ),
                 "owner": "Saurabh",
