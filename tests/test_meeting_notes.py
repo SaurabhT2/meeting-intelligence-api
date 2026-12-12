@@ -248,10 +248,10 @@ def test_long_meeting_is_chunked_and_merged_without_duplicate_evidence() -> None
         max_chunks=10,
     )
 
-    assert calls > 1
+    assert calls > 2  # Chunk extraction calls plus one global synthesis call.
     assert model == "test-model"
     assert notes.title == "Planning"
-    assert len(notes.key_points) == calls
+    assert len(notes.key_points) == calls - 1  # Synthesis never replaces source evidence.
     assert notes.participants == ["Speaker 1"]
 
 
@@ -286,9 +286,10 @@ def test_long_meeting_preserves_timestamps_and_speaker_segments() -> None:
         max_chunks=10,
     )
 
-    assert len(captured) > 1
-    assert all("speaker_1" in prompt for prompt in captured)
-    assert all("Timestamped segments" in prompt for prompt in captured)
+    assert len(captured) > 2  # Chunk extraction plus global synthesis.
+    assert all("speaker_1" in prompt for prompt in captured[:-1])
+    assert all("Timestamped segments" in prompt for prompt in captured[:-1])
+    assert "Structured chunk extractions JSON" in captured[-1]
 
 
 def test_chunk_limit_fails_closed() -> None:
