@@ -309,8 +309,12 @@ def test_meeting_notes_job_claim_returns_transcript_context(monkeypatch):
 
     class FakeJobsWithMeeting(FakeJobs):
         def get_meeting(self, owner_id, meeting_id):
-            return {"transcript": "We agreed to launch.", "segments": [{"start": 1, "text": "launch"}],
-                    "speakers": [], "transcript_id": "transcript-1"}
+            return {
+                "transcript": "We agreed to launch.",
+                "segments": [{"start": 1, "text": "launch"}],
+                "speakers": [],
+                "transcript_id": "transcript-1",
+            }
 
     class FakeNotesQueue:
         def claim_next(self, worker_id, lease_seconds):
