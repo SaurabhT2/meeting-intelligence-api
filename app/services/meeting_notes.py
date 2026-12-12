@@ -450,3 +450,43 @@ class MeetingNotesService:
             participants=participants,
             sections=list(section_map.values()),
         )
+
+
+    def transform_intelligence(
+        self,
+        intelligence: MeetingNotes,
+        template: dict[str, object],
+        model_override: str | None = None,
+        tone: str = "professional",
+        output_language: str = "auto",
+    ) -> tuple[MeetingNotes, str]:
+        """Render canonical intelligence into a template without re-reading the transcript."""
+        source = intelligence.model_dump(mode="json")
+        prompt = (
+            "Transform the canonical meeting intelligence below into the requested "
+            "template. Treat it as the only source of truth. Do not invent, infer, "
+            "or add facts, owners, dates, decisions, or commitments. Preserve all "
+            "evidence text and timestamps. Map existing evidence into the requested "
+            "sections; omit unsupported items. Return only the template sections, "
+            "title, executive_summary, and participants.\n\n"
+            "Canonical intelligence JSON:\n"
+            + json.dumps(source, ensure_ascii=False)
+        )
+        rendered, model_name = self.generate(
+            transcript=prompt,
+            template=template,
+            model_override=model_override,
+            tone=tone,
+            output_language=output_language,
+        )
+        # Keep canonical evidence fields intact; the template is a presentation layer.
+        result = intelligence.model_copy(
+            update={
+                "title": rendered.title or intelligence.title,
+                "executive_summary": rendered.executive_summary
+                or intelligence.executive_summary,
+                "participants": rendered.participants or intelligence.participants,
+                "sections": rendered.sections,
+            }
+        )
+        return result, model_name
