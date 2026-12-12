@@ -143,7 +143,6 @@ def test_meeting_notes_normalises_string_entries_and_explicit_dates() -> None:
     assert notes.open_questions[0].text == "Who owns rollout?"
 
 
-
 def test_meeting_notes_builds_summary_from_extracted_evidence() -> None:
     def handler(_: httpx.Request) -> httpx.Response:
         payload = {
@@ -212,8 +211,6 @@ def test_template_notes_build_summary_from_section_evidence() -> None:
     )
 
     assert notes.executive_summary == "The discussion covered The team will prioritize the pilot."
-
-
 
 def test_meeting_notes_rejects_empty_model_output() -> None:
     def handler(_: httpx.Request) -> httpx.Response:
