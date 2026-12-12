@@ -1,9 +1,12 @@
 import json
+import logging
 from datetime import date, datetime
 
 import httpx
 
 from app.schemas.meeting_notes import MeetingNotes
+
+logger = logging.getLogger(__name__)
 
 SYSTEM_PROMPT = """You create accurate, useful meeting notes from a transcript.
 Return only one JSON object matching the requested schema. Every collection
@@ -380,15 +383,19 @@ class MeetingNotesService:
         merged = self._merge_partials(partials)
         if template is not None:
             return merged, selected_model
-        return (
-            self._synthesize_merged(
+        try:
+            synthesized = self._synthesize_merged(
                 merged,
                 model_override=selected_model,
                 tone=tone,
                 output_language=output_language,
-            ),
-            selected_model,
-        )
+            )
+            return synthesized, selected_model
+        except Exception:
+            # The synthesis pass is an enhancement, not a dependency for meeting
+            # completion. Preserve valid chunk-level evidence if it is unavailable.
+            logger.exception("Global meeting synthesis failed; using merged chunk evidence.")
+            return merged, selected_model
 
     @staticmethod
     def _build_chunks(
