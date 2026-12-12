@@ -377,7 +377,18 @@ class MeetingNotesService:
         if len(partials) == 1:
             return partials[0], selected_model
 
-        return self._merge_partials(partials), selected_model
+        merged = self._merge_partials(partials)
+        if template is not None:
+            return merged, selected_model
+        return (
+            self._synthesize_merged(
+                merged,
+                model_override=selected_model,
+                tone=tone,
+                output_language=output_language,
+            ),
+            selected_model,
+        )
 
     @staticmethod
     def _build_chunks(
@@ -478,6 +489,100 @@ class MeetingNotesService:
             ),
             participants=participants,
             sections=list(section_map.values()),
+        )
+
+    def _synthesize_merged(
+        self,
+        intelligence: MeetingNotes,
+        model_override: str | None = None,
+        tone: str = "professional",
+        output_language: str = "auto",
+    ) -> MeetingNotes:
+        """Create a coherent meeting-level synthesis from chunk extractions.
+
+        Source evidence collections remain authoritative and are never replaced by
+        the synthesis pass. The model may improve the summary and add cross-chunk
+        insights, but it cannot create commitments or overwrite evidence records.
+        """
+        selected_model = model_override or self.model
+        prompt = (
+            SYSTEM_PROMPT
+            + "\\n\\nYou are synthesizing structured, chunk-level meeting extractions, "
+            "not a raw transcript. Produce one coherent meeting-level executive summary "
+            "and identify only cross-chunk themes, risks, opportunities, stakeholder "
+            "positions, recommendations and suggested actions supported by the supplied "
+            "evidence. Do not create new decisions, commitments, owners, dates or facts. "
+            "Do not repeat the chunk summaries verbatim. Preserve source timestamps for "
+            "insights when available. An empty collection is correct when evidence is absent."
+        )
+        contract = (
+            "Return one JSON object with title, executive_summary, themes, risks, "
+            "opportunities, stakeholder_positions, recommendations and suggested_actions. "
+            "Each insight collection is an array of objects with text and optional "
+            "start_seconds. Return [] for unsupported collections."
+        )
+        language = (
+            "Write in the same language as the source extractions."
+            if output_language == "auto"
+            else f"Write all natural-language fields in { {'en': 'English', 'hi': 'Hindi', 'zh': 'Chinese', 'ja': 'Japanese', 'ko': 'Korean'}.get(output_language, 'English') }."
+        )
+        tone_text = {
+            "professional": "Use a clear, neutral business tone.",
+            "concise": "Use concise, high-signal wording.",
+            "warm": "Use a warm, approachable business tone.",
+            "executive": "Use an executive tone focused on outcomes and implications.",
+        }.get(tone, "Use a clear, neutral business tone.")
+        payload = {
+            "model": selected_model,
+            "temperature": 0.1,
+            "response_format": {"type": "json_object"},
+            "messages": [
+                {"role": "system", "content": prompt + "\\n\\n" + tone_text + " " + language},
+                {
+                    "role": "user",
+                    "content": (
+                        contract
+                        + "\\n\\nStructured chunk extractions JSON:\\n"
+                        + json.dumps(intelligence.model_dump(mode="json"), ensure_ascii=False)
+                    ),
+                },
+            ],
+        }
+        response = self._client.post(
+            f"{self.base_url}/chat/completions",
+            headers=self._headers,
+            json=payload,
+        )
+        response.raise_for_status()
+        body = response.json()
+        synthesized = _normalise_notes_payload(body["choices"][0]["message"]["content"])
+
+        def unique(items):
+            seen: set[str] = set()
+            result = []
+            for item in items:
+                key = item.text.strip().casefold()
+                if key and key not in seen:
+                    seen.add(key)
+                    result.append(item)
+            return result
+
+        return intelligence.model_copy(
+            update={
+                "executive_summary": synthesized.executive_summary or intelligence.executive_summary,
+                "themes": unique(intelligence.themes + synthesized.themes),
+                "risks": unique(intelligence.risks + synthesized.risks),
+                "opportunities": unique(intelligence.opportunities + synthesized.opportunities),
+                "stakeholder_positions": unique(
+                    intelligence.stakeholder_positions + synthesized.stakeholder_positions
+                ),
+                "recommendations": unique(
+                    intelligence.recommendations + synthesized.recommendations
+                ),
+                "suggested_actions": unique(
+                    intelligence.suggested_actions + synthesized.suggested_actions
+                ),
+            }
         )
 
     def transform_intelligence(
