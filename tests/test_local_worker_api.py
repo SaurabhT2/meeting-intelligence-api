@@ -230,6 +230,7 @@ def test_transcription_completion_automatically_queues_meeting_intelligence(monk
 
     assert response.status_code == 200
     assert len(jobs.completed) == 1
+    assert jobs.get_calls == [("owner-1", "job-1")]
     assert queue.enqueued == [
         {
             "owner_id": "owner-1",
@@ -293,6 +294,7 @@ def test_automatic_notes_enqueue_uses_web_default_template_when_no_preference(mo
 
     assert response.status_code == 200
     assert len(jobs.completed) == 1
+    assert jobs.get_calls == [("owner-2", "job-2")]
     assert queue.enqueued == [
         {
             "owner_id": "owner-2",
