@@ -300,3 +300,30 @@ class MeetingNotesJobRepository:
         )
         if not rows:
             raise RuntimeError(f"Worker {worker_id} no longer owns notes job {job_id}.")
+
+
+    def save_intelligence(
+        self,
+        owner_id: str,
+        meeting_id: str,
+        transcript_id: str | None,
+        intelligence: dict[str, Any],
+        generated_by: str,
+    ) -> dict[str, Any]:
+        """Append a versioned, template-independent canonical intelligence record."""
+        rows = self._request(
+            "POST",
+            "/meeting_intelligence_versions",
+            params={"select": "id,version,created_at"},
+            json={
+                "owner_id": owner_id,
+                "meeting_id": meeting_id,
+                "transcript_id": transcript_id,
+                "content": intelligence,
+                "generated_by": generated_by,
+            },
+            headers={"Prefer": "return=representation"},
+        )
+        if not rows:
+            raise RuntimeError("Canonical meeting intelligence was not persisted.")
+        return rows[0]
