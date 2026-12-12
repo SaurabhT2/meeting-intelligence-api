@@ -502,16 +502,27 @@ def test_meeting_notes_extracts_distinct_insights_and_suggested_actions() -> Non
         "executive_summary": "The team reviewed launch readiness.",
         "key_points": [{"text": "Launch depends on payment reliability.", "start_seconds": 18}],
         "decisions": [{"text": "Keep the pilot limited to two markets.", "start_seconds": 42}],
-        "action_items": [{"text": "Asha will publish the test report.", "owner": "Asha", "start_seconds": 55}],
+        "action_items": [
+            {"text": "Asha will publish the test report.", "owner": "Asha", "start_seconds": 55}
+        ],
         "open_questions": [],
         "themes": [{"theme": "Reliability is the dominant concern.", "start_seconds": 18}],
         "risks": [{"risk": "Payment failures could delay launch.", "start_seconds": 24}],
-        "opportunities": [{"opportunity": "Expand after two successful weeks.", "start_seconds": 70}],
-        "stakeholder_positions": [{"position": "Operations supports a limited pilot.", "start_seconds": 33}],
-        "sentiment_observations": [
-            {"sentiment": "Asha said she is concerned about payment reliability.", "start_seconds": 26}
+        "opportunities": [
+            {"opportunity": "Expand after two successful weeks.", "start_seconds": 70}
         ],
-        "recommendations": [{"recommendation": "Add a daily payment-health review.", "start_seconds": 80}],
+        "stakeholder_positions": [
+            {"position": "Operations supports a limited pilot.", "start_seconds": 33}
+        ],
+        "sentiment_observations": [
+            {
+                "sentiment": "Asha said she is concerned about payment reliability.",
+                "start_seconds": 26,
+            }
+        ],
+        "recommendations": [
+            {"recommendation": "Add a daily payment-health review.", "start_seconds": 80}
+        ],
         "suggested_actions": [{"action": "Consider a rollback rehearsal.", "start_seconds": 90}],
         "participants": ["Asha", "Speaker 2"],
     }
