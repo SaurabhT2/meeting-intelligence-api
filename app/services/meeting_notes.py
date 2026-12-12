@@ -521,10 +521,17 @@ class MeetingNotesService:
             "Each insight collection is an array of objects with text and optional "
             "start_seconds. Return [] for unsupported collections."
         )
+        language_names = {
+            "en": "English",
+            "hi": "Hindi",
+            "zh": "Chinese",
+            "ja": "Japanese",
+            "ko": "Korean",
+        }
         language = (
             "Write in the same language as the source extractions."
             if output_language == "auto"
-            else f"Write all natural-language fields in { {'en': 'English', 'hi': 'Hindi', 'zh': 'Chinese', 'ja': 'Japanese', 'ko': 'Korean'}.get(output_language, 'English') }."
+            else f"Write all natural-language fields in {language_names.get(output_language, 'English')}."
         )
         tone_text = {
             "professional": "Use a clear, neutral business tone.",
