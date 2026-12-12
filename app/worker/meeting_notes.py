@@ -75,18 +75,35 @@ class MeetingNotesWorker:
                 template = self.queue.get_template(claimed.owner_id, claimed.template_id)
                 if template is None:
                     raise NonRetryableJobError("MEETING_NOTES_TEMPLATE_NOT_FOUND")
-            result = self.service.generate_chunked(
+            canonical, canonical_model = self.service.generate_chunked(
                 transcript=transcript,
                 segments=meeting.get("segments") or [],
                 speakers=meeting.get("speakers") or [],
                 model_override=claimed.requested_model,
-                template=template,
+                template=None,
                 human_notes=human_notes,
                 tone=claimed.tone,
                 output_language=claimed.output_language,
                 chunk_chars=settings.meeting_notes_chunk_chars,
                 max_chunks=settings.meeting_notes_max_chunks,
             )
+            self.queue.save_intelligence(
+                owner_id=claimed.owner_id,
+                meeting_id=claimed.meeting_id,
+                transcript_id=meeting.get("transcript_id"),
+                intelligence=canonical.model_dump(mode="json"),
+                generated_by=canonical_model,
+            )
+            if template is not None:
+                result = self.service.transform_intelligence(
+                    intelligence=canonical,
+                    template=template,
+                    model_override=canonical_model,
+                    tone=claimed.tone,
+                    output_language=claimed.output_language,
+                )
+            else:
+                result = (canonical, canonical_model)
         except Exception as exc:
             processing_error = exc
         finally:
