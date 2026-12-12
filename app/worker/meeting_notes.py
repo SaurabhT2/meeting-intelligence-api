@@ -1,3 +1,4 @@
+import hashlib
 import logging
 from threading import Event, Thread
 from typing import Any
@@ -8,6 +9,7 @@ from app.jobs.commitment_repository import CommitmentRepository
 from app.jobs.executive_memory_repository import ExecutiveMemoryRepository
 from app.jobs.meeting_notes_repository import MeetingNotesJobRepository
 from app.jobs.supabase_repository import SupabaseJobRepository
+from app.schemas.meeting_notes import MeetingNotes
 from app.services.meeting_notes import MeetingNotesService
 from app.worker.errors import NonRetryableJobError
 
@@ -75,25 +77,36 @@ class MeetingNotesWorker:
                 template = self.queue.get_template(claimed.owner_id, claimed.template_id)
                 if template is None:
                     raise NonRetryableJobError("MEETING_NOTES_TEMPLATE_NOT_FOUND")
-            canonical, canonical_model = self.service.generate_chunked(
-                transcript=transcript,
-                segments=meeting.get("segments") or [],
-                speakers=meeting.get("speakers") or [],
-                model_override=claimed.requested_model,
-                template=None,
-                human_notes=human_notes,
-                tone=claimed.tone,
-                output_language=claimed.output_language,
-                chunk_chars=settings.meeting_notes_chunk_chars,
-                max_chunks=settings.meeting_notes_max_chunks,
-            )
-            self.queue.save_intelligence(
+            transcript_hash = hashlib.sha256(transcript.encode("utf-8")).hexdigest()
+            saved_intelligence = self.queue.get_latest_intelligence(
                 owner_id=claimed.owner_id,
                 meeting_id=claimed.meeting_id,
-                transcript_id=meeting.get("transcript_id"),
-                intelligence=canonical.model_dump(mode="json"),
-                generated_by=canonical_model,
+                transcript_hash=transcript_hash,
             )
+            if saved_intelligence is not None:
+                canonical = MeetingNotes.model_validate(saved_intelligence["content"])
+                canonical_model = saved_intelligence["generated_by"]
+            else:
+                canonical, canonical_model = self.service.generate_chunked(
+                    transcript=transcript,
+                    segments=meeting.get("segments") or [],
+                    speakers=meeting.get("speakers") or [],
+                    model_override=claimed.requested_model,
+                    template=None,
+                    human_notes=human_notes,
+                    tone=claimed.tone,
+                    output_language=claimed.output_language,
+                    chunk_chars=settings.meeting_notes_chunk_chars,
+                    max_chunks=settings.meeting_notes_max_chunks,
+                )
+                self.queue.save_intelligence(
+                    owner_id=claimed.owner_id,
+                    meeting_id=claimed.meeting_id,
+                    transcript_id=meeting.get("transcript_id"),
+                    transcript_hash=transcript_hash,
+                    intelligence=canonical.model_dump(mode="json"),
+                    generated_by=canonical_model,
+                )
             if template is not None:
                 result = self.service.transform_intelligence(
                     intelligence=canonical,
