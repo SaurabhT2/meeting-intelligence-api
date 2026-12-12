@@ -451,7 +451,6 @@ class MeetingNotesService:
             sections=list(section_map.values()),
         )
 
-
     def transform_intelligence(
         self,
         intelligence: MeetingNotes,
@@ -469,8 +468,7 @@ class MeetingNotesService:
             "evidence text and timestamps. Map existing evidence into the requested "
             "sections; omit unsupported items. Return only the template sections, "
             "title, executive_summary, and participants.\n\n"
-            "Canonical intelligence JSON:\n"
-            + json.dumps(source, ensure_ascii=False)
+            "Canonical intelligence JSON:\n" + json.dumps(source, ensure_ascii=False)
         )
         rendered, model_name = self.generate(
             transcript=prompt,
@@ -483,8 +481,7 @@ class MeetingNotesService:
         result = intelligence.model_copy(
             update={
                 "title": rendered.title or intelligence.title,
-                "executive_summary": rendered.executive_summary
-                or intelligence.executive_summary,
+                "executive_summary": rendered.executive_summary or intelligence.executive_summary,
                 "participants": rendered.participants or intelligence.participants,
                 "sections": rendered.sections,
             }
