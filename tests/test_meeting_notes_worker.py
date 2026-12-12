@@ -12,6 +12,15 @@ class FakeQueue:
         self.completed: list[tuple[Any, ...]] = []
         self.failed: list[tuple[Any, ...]] = []
         self.renewed: list[tuple[Any, ...]] = []
+        self.saved_intelligence: list[dict[str, Any]] = []
+        self.cached_intelligence: dict[str, Any] | None = None
+
+    def get_latest_intelligence(self, owner_id: str, meeting_id: str, source_fingerprint: str):
+        return self.cached_intelligence
+
+    def save_intelligence(self, **kwargs: Any):
+        self.saved_intelligence.append(kwargs)
+        return {"id": "intelligence-1", "version": 1}
 
     def claim_next(self, worker_id: str, lease_seconds: int):
         return self.claimed
@@ -47,12 +56,14 @@ class FakeMeetingRepository:
             "transcript": "We agreed to launch the pilot.",
             "segments": [{"start": 1, "end": 4, "text": "Launch the pilot"}],
             "speakers": [],
+            "transcript_id": "transcript-1",
         }
 
 
 class FakeNotesService:
     def __init__(self):
         self.kwargs: dict[str, Any] = {}
+        self.transform_called = False
 
     def generate_chunked(self, **kwargs: Any):
         self.kwargs = kwargs
@@ -64,6 +75,17 @@ class FakeNotesService:
             ),
             "qwen2.5:7b",
         )
+
+    def transform_intelligence(self, intelligence, template, **kwargs):
+        self.transform_called = True
+        assert template["name"] == "Project review"
+        return intelligence.model_copy(
+            update={
+                "sections": [
+                    {"key": "risks", "heading": "Risks", "items": [{"text": "No risks raised."}]}
+                ]
+            }
+        ), "qwen2.5:7b"
 
 
 def _claimed():
@@ -111,6 +133,10 @@ def test_notes_worker_persists_structured_notes(monkeypatch):
     assert service.kwargs["tone"] == "warm"
     assert service.kwargs["output_language"] == "hi"
     assert queue.completed[0][3] == "qwen2.5:7b"
+    assert len(queue.saved_intelligence) == 1
+    assert queue.saved_intelligence[0]["transcript_id"] == "transcript-1"
+    assert len(queue.saved_intelligence[0]["source_fingerprint"]) == 64
+    assert service.kwargs["template"] is None
     assert queue.failed == []
 
 
@@ -177,3 +203,52 @@ def test_notes_worker_retries_model_validation_errors(monkeypatch):
     assert worker.run_once() is True
     assert queue.failed[0][2] == "Model returned malformed JSON"
     assert queue.failed[0][3] is True
+
+
+def test_worker_reuses_canonical_intelligence_for_new_template(monkeypatch):
+    from app.worker import meeting_notes
+
+    monkeypatch.setattr(
+        meeting_notes,
+        "get_settings",
+        lambda: SimpleNamespace(
+            worker_lease_seconds=300,
+            worker_heartbeat_seconds=60,
+            worker_retry_delay_seconds=30,
+            meeting_notes_chunk_chars=16000,
+            meeting_notes_max_chunks=40,
+        ),
+    )
+    queue = FakeQueue(
+        ClaimedMeetingNotesJob(
+            job_id="notes-job-2",
+            owner_id="owner-1",
+            meeting_id="meeting-1",
+            requested_model=None,
+            attempt_count=1,
+            max_attempts=3,
+            template_id="template-1",
+        )
+    )
+    queue.cached_intelligence = {
+        "content": {
+            "title": "Canonical intelligence",
+            "executive_summary": "The pilot will launch.",
+            "key_points": [{"text": "Pilot approved", "start_seconds": 12}],
+        },
+        "generated_by": "qwen2.5:7b",
+    }
+    service = FakeNotesService()
+    worker = MeetingNotesWorker(
+        queue,
+        FakeMeetingRepository(),
+        service,
+        worker_id="worker-1",
+    )
+
+    assert worker.run_once() is True
+    assert service.kwargs == {}
+    assert service.transform_called is True
+    assert queue.saved_intelligence == []
+    assert queue.completed[0][2]["title"] == "Canonical intelligence"
+    assert queue.completed[0][2]["sections"][0]["key"] == "risks"

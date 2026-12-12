@@ -187,3 +187,48 @@ def test_get_template_is_scoped_to_builtin_or_current_owner():
     template = _repository(handler).get_template("owner-1", template_id)
     assert template is not None
     assert template["is_builtin"] is True
+
+
+def test_canonical_intelligence_lookup_and_version_insert_use_source_fingerprint():
+    calls = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request)
+        if request.method == "GET":
+            assert request.url.path.endswith("/meeting_intelligence_versions")
+            assert request.url.params["owner_id"] == "eq.owner-1"
+            assert request.url.params["meeting_id"] == "eq.meeting-1"
+            assert request.url.params["source_fingerprint"] == "eq.hash-1"
+            return httpx.Response(
+                200,
+                json=[
+                    {
+                        "id": "intelligence-1",
+                        "version": 1,
+                        "content": {"title": "Canonical"},
+                        "generated_by": "qwen2.5:7b",
+                    }
+                ],
+            )
+        assert request.method == "POST"
+        assert request.url.path.endswith("/meeting_intelligence_versions")
+        assert b'"source_fingerprint":"fingerprint-1"' in request.content
+        assert b'"content":{"title":"Canonical"}' in request.content
+        return httpx.Response(
+            201,
+            json=[{"id": "intelligence-2", "version": 2}],
+        )
+
+    repository = _repository(handler)
+    latest = repository.get_latest_intelligence("owner-1", "meeting-1", "fingerprint-1")
+    assert latest["id"] == "intelligence-1"
+    saved = repository.save_intelligence(
+        owner_id="owner-1",
+        meeting_id="meeting-1",
+        transcript_id="transcript-1",
+        source_fingerprint="fingerprint-1",
+        intelligence={"title": "Canonical"},
+        generated_by="qwen2.5:7b",
+    )
+    assert saved["version"] == 2
+    assert len(calls) == 2

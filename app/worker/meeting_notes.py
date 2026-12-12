@@ -1,3 +1,5 @@
+import hashlib
+import json
 import logging
 from threading import Event, Thread
 from typing import Any
@@ -8,6 +10,7 @@ from app.jobs.commitment_repository import CommitmentRepository
 from app.jobs.executive_memory_repository import ExecutiveMemoryRepository
 from app.jobs.meeting_notes_repository import MeetingNotesJobRepository
 from app.jobs.supabase_repository import SupabaseJobRepository
+from app.schemas.meeting_notes import MeetingNotes
 from app.services.meeting_notes import MeetingNotesService
 from app.worker.errors import NonRetryableJobError
 
@@ -75,18 +78,60 @@ class MeetingNotesWorker:
                 template = self.queue.get_template(claimed.owner_id, claimed.template_id)
                 if template is None:
                     raise NonRetryableJobError("MEETING_NOTES_TEMPLATE_NOT_FOUND")
-            result = self.service.generate_chunked(
-                transcript=transcript,
-                segments=meeting.get("segments") or [],
-                speakers=meeting.get("speakers") or [],
-                model_override=claimed.requested_model,
-                template=template,
-                human_notes=human_notes,
-                tone=claimed.tone,
-                output_language=claimed.output_language,
-                chunk_chars=settings.meeting_notes_chunk_chars,
-                max_chunks=settings.meeting_notes_max_chunks,
+            source_material = json.dumps(
+                {
+                    "transcript": transcript,
+                    "segments": meeting.get("segments") or [],
+                    "speakers": meeting.get("speakers") or [],
+                    "human_notes": human_notes,
+                    "output_language": claimed.output_language,
+                    "requested_model": claimed.requested_model,
+                },
+                ensure_ascii=False,
+                sort_keys=True,
             )
+            source_fingerprint = hashlib.sha256(
+                source_material.encode("utf-8")
+            ).hexdigest()
+            saved_intelligence = self.queue.get_latest_intelligence(
+                owner_id=claimed.owner_id,
+                meeting_id=claimed.meeting_id,
+                source_fingerprint=source_fingerprint,
+            )
+            if saved_intelligence is not None:
+                canonical = MeetingNotes.model_validate(saved_intelligence["content"])
+                canonical_model = saved_intelligence["generated_by"]
+            else:
+                canonical, canonical_model = self.service.generate_chunked(
+                    transcript=transcript,
+                    segments=meeting.get("segments") or [],
+                    speakers=meeting.get("speakers") or [],
+                    model_override=claimed.requested_model,
+                    template=None,
+                    human_notes=human_notes,
+                    tone=claimed.tone,
+                    output_language=claimed.output_language,
+                    chunk_chars=settings.meeting_notes_chunk_chars,
+                    max_chunks=settings.meeting_notes_max_chunks,
+                )
+                self.queue.save_intelligence(
+                    owner_id=claimed.owner_id,
+                    meeting_id=claimed.meeting_id,
+                    transcript_id=meeting.get("transcript_id"),
+                    source_fingerprint=source_fingerprint,
+                    intelligence=canonical.model_dump(mode="json"),
+                    generated_by=canonical_model,
+                )
+            if template is not None:
+                result = self.service.transform_intelligence(
+                    intelligence=canonical,
+                    template=template,
+                    model_override=canonical_model,
+                    tone=claimed.tone,
+                    output_language=claimed.output_language,
+                )
+            else:
+                result = (canonical, canonical_model)
         except Exception as exc:
             processing_error = exc
         finally:
