@@ -20,6 +20,7 @@ from app.jobs.meeting_notes_repository import MeetingNotesJobRepository
 from app.jobs.supabase_repository import JobLeaseLost, SupabaseJobRepository
 from app.jobs.worker_heartbeat_repository import WorkerHeartbeatRepository
 from app.schemas.common import APIModel
+from app.schemas.meeting_notes import MeetingNotes
 from app.storage.supabase import SupabaseStorage
 
 router = APIRouter(tags=["local-worker"])
@@ -33,7 +34,7 @@ class ClaimRequest(APIModel):
 
 
 class HeartbeatRequest(APIModel):
-    job_type: Literal["transcription", "live_chunk"]
+    job_type: Literal["transcription", "live_chunk", "meeting_notes"]
     worker_id: str = Field(min_length=1, max_length=128)
     lease_seconds: int = Field(default=300, ge=30, le=900)
     job_id: str | None = Field(default=None, min_length=1, max_length=128)
@@ -135,7 +136,7 @@ def local_agent_health() -> dict[str, Any]:
 
 @router.post("/claim", dependencies=[Depends(require_local_agent)])
 def claim_task(
-    payload: ClaimRequest, queue: Literal["transcription", "live_chunk"]
+    payload: ClaimRequest, queue: Literal["transcription", "live_chunk", "meeting_notes"]
 ) -> dict[str, Any]:
     settings = get_settings()
     if queue == "live_chunk" and not settings.feature_live_transcription_enabled:
@@ -143,6 +144,39 @@ def claim_task(
     if queue == "transcription" and not settings.feature_shared_gpu_transcription_enabled:
         return {"job_type": queue, "job": None}
     jobs, live_chunks, storage = _runtime()
+    if queue == "meeting_notes":
+        notes_queue = MeetingNotesJobRepository(settings.supabase_url, settings.supabase_service_role_key)
+        claimed_notes = notes_queue.claim_next(payload.worker_id, payload.lease_seconds)
+        if claimed_notes is None:
+            return {"job_type": queue, "job": None}
+        meeting = jobs.get_meeting(claimed_notes.owner_id, claimed_notes.meeting_id)
+        if meeting is None or not (meeting.get("transcript") or "").strip():
+            notes_queue.fail(claimed_notes.job_id, payload.worker_id,
+                             "MEETING_TRANSCRIPT_EMPTY" if meeting else "MEETING_NOT_FOUND", False, 0)
+            return {"job_type": queue, "job": None}
+        human_notes = notes_queue.get_human_notes(claimed_notes.owner_id, claimed_notes.meeting_id)
+        template = notes_queue.get_template(claimed_notes.owner_id, claimed_notes.template_id) if claimed_notes.template_id else None
+        if claimed_notes.template_id and template is None:
+            notes_queue.fail(claimed_notes.job_id, payload.worker_id, "MEETING_NOTES_TEMPLATE_NOT_FOUND", False, 0)
+            return {"job_type": queue, "job": None}
+        return {
+            "job_type": queue,
+            "job": {
+                "job_id": claimed_notes.job_id,
+                "owner_id": claimed_notes.owner_id,
+                "meeting_id": claimed_notes.meeting_id,
+                "transcript": meeting.get("transcript") or "",
+                "segments": meeting.get("segments") or [],
+                "speakers": meeting.get("speakers") or [],
+                "human_notes": human_notes,
+                "template": template,
+                "requested_model": claimed_notes.requested_model,
+                "tone": claimed_notes.tone,
+                "output_language": claimed_notes.output_language,
+                "attempt_count": claimed_notes.attempt_count,
+                "max_attempts": claimed_notes.max_attempts,
+            },
+        }
     if queue == "live_chunk":
         claimed = live_chunks.claim_next(payload.worker_id, payload.lease_seconds)
         if claimed is None:
@@ -196,7 +230,14 @@ def claim_task(
 def heartbeat(payload: HeartbeatRequest) -> dict[str, bool]:
     jobs, live_chunks, _ = _runtime()
     try:
-        if payload.job_type == "live_chunk":
+        if payload.job_type == "meeting_notes":
+            if not payload.job_id:
+                raise HTTPException(status_code=422, detail={"code": "MEETING_NOTES_JOB_ID_REQUIRED"})
+            settings = get_settings()
+            MeetingNotesJobRepository(settings.supabase_url, settings.supabase_service_role_key).renew_lease(
+                payload.job_id, payload.worker_id, payload.lease_seconds
+            )
+        elif payload.job_type == "live_chunk":
             live_chunks.renew_lease(
                 _live_identity(payload.session_id, payload.chunk_index),
                 payload.worker_id,
@@ -217,7 +258,18 @@ def heartbeat(payload: HeartbeatRequest) -> dict[str, bool]:
 def complete_task(payload: CompleteRequest) -> dict[str, bool]:
     jobs, live_chunks, _ = _runtime()
     try:
-        if payload.job_type == "live_chunk":
+        if payload.job_type == "meeting_notes":
+            if not payload.job_id:
+                raise HTTPException(status_code=422, detail={"code": "MEETING_NOTES_JOB_ID_REQUIRED"})
+            settings = get_settings()
+            try:
+                validated_notes = MeetingNotes.model_validate(payload.result)
+            except Exception as exc:
+                raise HTTPException(status_code=422, detail={"code": "MEETING_NOTES_INVALID_RESULT"}) from exc
+            MeetingNotesJobRepository(settings.supabase_url, settings.supabase_service_role_key).complete(
+                payload.job_id, payload.worker_id, validated_notes.model_dump(mode="json"), payload.provider_id
+            )
+        elif payload.job_type == "live_chunk":
             claimed = _live_identity(payload.session_id, payload.chunk_index)
             live_chunks.complete(
                 claimed,
@@ -300,7 +352,15 @@ def complete_task(payload: CompleteRequest) -> dict[str, bool]:
 def fail_task(payload: FailRequest) -> dict[str, bool]:
     jobs, live_chunks, _ = _runtime()
     try:
-        if payload.job_type == "live_chunk":
+        if payload.job_type == "meeting_notes":
+            if not payload.job_id:
+                raise HTTPException(status_code=422, detail={"code": "MEETING_NOTES_JOB_ID_REQUIRED"})
+            settings = get_settings()
+            MeetingNotesJobRepository(settings.supabase_url, settings.supabase_service_role_key).fail(
+                payload.job_id, payload.worker_id, payload.error_code, payload.retryable,
+                payload.retry_delay_seconds,
+            )
+        elif payload.job_type == "live_chunk":
             live_chunks.fail(
                 _live_identity(payload.session_id, payload.chunk_index),
                 payload.worker_id,
