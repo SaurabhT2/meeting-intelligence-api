@@ -14,9 +14,9 @@ from fastapi import APIRouter, Depends, Header, HTTPException, status
 from pydantic import Field
 
 from app.core.config import get_settings
-from app.jobs.library_repository import LibraryRepository
 from app.jobs.commitment_repository import CommitmentRepository
 from app.jobs.executive_memory_repository import ExecutiveMemoryRepository
+from app.jobs.library_repository import LibraryRepository
 from app.jobs.live_chunk_repository import ClaimedLiveChunk, LiveChunkLeaseLost, LiveChunkRepository
 from app.jobs.meeting_notes_repository import MeetingNotesJobRepository
 from app.jobs.supabase_repository import JobLeaseLost, SupabaseJobRepository
@@ -424,7 +424,10 @@ def fail_task(payload: FailRequest) -> dict[str, bool]:
     try:
         if payload.job_type == "meeting_notes":
             if not payload.job_id:
-                raise HTTPException(status_code=422, detail={"code": "MEETING_NOTES_JOB_ID_REQUIRED"})
+                raise HTTPException(
+                    status_code=422,
+                    detail={"code": "MEETING_NOTES_JOB_ID_REQUIRED"},
+                )
             settings = get_settings()
             notes_queue = MeetingNotesJobRepository(
                 settings.supabase_url, settings.supabase_service_role_key
