@@ -267,7 +267,8 @@ class MeetingNotesService:
             output_contract = (
                 "Return exactly one JSON object with fields: title, executive_summary, "
                 "key_points, decisions, open_questions, themes, risks, opportunities, "
-                "stakeholder_positions, sentiment_observations, recommendations and suggested_actions (arrays of "
+                "stakeholder_positions, sentiment_observations, recommendations, "
+                "and suggested_actions (arrays of "
                 "text,start_seconds objects); decisions may also include rationale. "
                 "action_items must contain only explicitly agreed or assigned actions "
                 "(array of text,owner,due_date,status,start_seconds objects). Keep "
@@ -523,14 +524,16 @@ class MeetingNotesService:
             + "\n\nYou are synthesizing structured, chunk-level meeting extractions, "
             "not a raw transcript. Produce one coherent meeting-level executive summary "
             "and identify only cross-chunk themes, risks, opportunities, stakeholder "
-            "positions, explicit sentiment observations, recommendations and suggested actions supported by the supplied "
+            "positions, explicit sentiment observations, recommendations and "
+            "suggested actions supported by the supplied "
             "evidence. Do not create new decisions, commitments, owners, dates or facts. "
             "Do not repeat the chunk summaries verbatim. Preserve source timestamps for "
             "insights when available. An empty collection is correct when evidence is absent."
         )
         contract = (
             "Return one JSON object with title, executive_summary, themes, risks, "
-            "opportunities, stakeholder_positions, sentiment_observations, recommendations and suggested_actions. "
+            "opportunities, stakeholder_positions, sentiment_observations, "
+            "recommendations and suggested_actions. "
             "Each insight collection is an array of objects with text and optional "
             "start_seconds. Return [] for unsupported collections."
         )
@@ -560,12 +563,12 @@ class MeetingNotesService:
             "temperature": 0.1,
             "response_format": {"type": "json_object"},
             "messages": [
-                {"role": "system", "content": prompt + "\n\\n" + tone_text + " " + language},
+                {"role": "system", "content": prompt + "\n\n" + tone_text + " " + language},
                 {
                     "role": "user",
                     "content": (
                         contract
-                        + "\\n\\nStructured chunk extractions JSON:\\n"
+                        + "\n\nStructured chunk extractions JSON:\n"
                         + json.dumps(intelligence.model_dump(mode="json"), ensure_ascii=False)
                     ),
                 },
