@@ -173,7 +173,9 @@ def _ensure_executive_summary(notes: MeetingNotes) -> MeetingNotes:
     if not evidence:
         return notes
 
-    summary = "The discussion covered " + "; ".join(evidence[:3]) + "."
+    summary = "The discussion covered " + "; ".join(evidence[:3]).rstrip()
+    if not summary.endswith((".", "!", "?")):
+        summary += "."
     return notes.model_copy(update={"executive_summary": summary})
 
 
