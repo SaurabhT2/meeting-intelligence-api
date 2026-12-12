@@ -189,7 +189,7 @@ def test_get_template_is_scoped_to_builtin_or_current_owner():
     assert template["is_builtin"] is True
 
 
-def test_canonical_intelligence_lookup_and_version_insert_use_transcript_hash():
+def test_canonical_intelligence_lookup_and_version_insert_use_source_fingerprint():
     calls = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -198,7 +198,7 @@ def test_canonical_intelligence_lookup_and_version_insert_use_transcript_hash():
             assert request.url.path.endswith("/meeting_intelligence_versions")
             assert request.url.params["owner_id"] == "eq.owner-1"
             assert request.url.params["meeting_id"] == "eq.meeting-1"
-            assert request.url.params["transcript_hash"] == "eq.hash-1"
+            assert request.url.params["source_fingerprint"] == "eq.hash-1"
             return httpx.Response(
                 200,
                 json=[
@@ -212,7 +212,7 @@ def test_canonical_intelligence_lookup_and_version_insert_use_transcript_hash():
             )
         assert request.method == "POST"
         assert request.url.path.endswith("/meeting_intelligence_versions")
-        assert b'"transcript_hash":"hash-1"' in request.content
+        assert b'"source_fingerprint":"fingerprint-1"' in request.content
         assert b'"content":{"title":"Canonical"}' in request.content
         return httpx.Response(
             201,
@@ -220,13 +220,13 @@ def test_canonical_intelligence_lookup_and_version_insert_use_transcript_hash():
         )
 
     repository = _repository(handler)
-    latest = repository.get_latest_intelligence("owner-1", "meeting-1", "hash-1")
+    latest = repository.get_latest_intelligence("owner-1", "meeting-1", "fingerprint-1")
     assert latest["id"] == "intelligence-1"
     saved = repository.save_intelligence(
         owner_id="owner-1",
         meeting_id="meeting-1",
         transcript_id="transcript-1",
-        transcript_hash="hash-1",
+        source_fingerprint="fingerprint-1",
         intelligence={"title": "Canonical"},
         generated_by="qwen2.5:7b",
     )
