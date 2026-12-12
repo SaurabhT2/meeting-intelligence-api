@@ -229,7 +229,7 @@ class MeetingNotesService:
             template_sections = template.get("sections") or []
             system_prompt = (
                 SYSTEM_PROMPT
-                + f"\\n\\nUse the following meeting-notes template: {template_name}. "
+                + f"\n\nUse the following meeting-notes template: {template_name}. "
                 + template_prompt
             )
             output_contract = (
@@ -237,7 +237,7 @@ class MeetingNotesService:
                 "participants (array of strings), and sections (array of objects with key, "
                 "heading and items; each item has text and optional start_seconds, owner, "
                 "due_date, rationale and status). Use the exact section keys and headings "
-                "from this template. Use [] for empty collections and never invent facts. "
+                "from this template. Populate sections supported by the transcript. Do not return an entirely empty notes object when discussion is present. Use [] only for genuinely unsupported sections; never invent facts. "
                 f"Template sections: {json.dumps(template_sections, ensure_ascii=False)}."
             )
         else:
@@ -297,12 +297,12 @@ class MeetingNotesService:
                     "content": (
                         "Create accurate meeting notes from this source data. "
                         + output_contract
-                        + " Do not add markdown fences.\\n\\n"
-                        f"Speakers: {json.dumps(speakers or [], ensure_ascii=False)}\\n"
-                        f"Timestamped segments: {json.dumps(segments or [], ensure_ascii=False)}\\n"
+                        + " Do not add markdown fences.\n\n"
+                        f"Speakers: {json.dumps(speakers or [], ensure_ascii=False)}\n"
+                        f"Timestamped segments: {json.dumps(segments or [], ensure_ascii=False)}\n"
                         "User notes (context only; not transcript evidence): "
-                        f"{json.dumps(human_notes or [], ensure_ascii=False)}\\n"
-                        f"Transcript:\\n{transcript}"
+                        f"{json.dumps(human_notes or [], ensure_ascii=False)}\n"
+                        f"Transcript:\n{transcript}"
                     ),
                 },
             ],
