@@ -508,6 +508,7 @@ def test_meeting_notes_extracts_distinct_insights_and_suggested_actions() -> Non
         "risks": [{"risk": "Payment failures could delay launch.", "start_seconds": 24}],
         "opportunities": [{"opportunity": "Expand after two successful weeks.", "start_seconds": 70}],
         "stakeholder_positions": [{"position": "Operations supports a limited pilot.", "start_seconds": 33}],
+        "sentiment_observations": [{"sentiment": "Asha said she is concerned about payment reliability.", "start_seconds": 26}],
         "recommendations": [{"recommendation": "Add a daily payment-health review.", "start_seconds": 80}],
         "suggested_actions": [{"action": "Consider a rollback rehearsal.", "start_seconds": 90}],
         "participants": ["Asha", "Speaker 2"],
@@ -530,6 +531,7 @@ def test_meeting_notes_extracts_distinct_insights_and_suggested_actions() -> Non
     assert notes.themes[0].start_seconds == 18
     assert notes.opportunities[0].text.startswith("Expand")
     assert notes.stakeholder_positions[0].text.startswith("Operations")
+    assert notes.sentiment_observations[0].text.startswith("Asha said")
     assert notes.recommendations[0].text.startswith("Add")
     assert notes.action_items[0].owner == "Asha"
     assert notes.suggested_actions[0].text == "Consider a rollback rehearsal."
