@@ -229,3 +229,64 @@ def test_transcription_completion_automatically_queues_meeting_intelligence(monk
             "template_id": "template-1",
         }
     ]
+
+
+def test_automatic_notes_enqueue_uses_web_default_template_when_no_preference(monkeypatch):
+    claimed = SimpleNamespace(
+        job=SimpleNamespace(job_id="job-2", meeting_id="meeting-2"),
+        owner_id="owner-2",
+    )
+    jobs, _ = configure(monkeypatch, jobs=FakeJobs(claimed))
+    monkeypatch.setattr(
+        local_worker,
+        "get_settings",
+        lambda: SimpleNamespace(
+            local_agent_token=TOKEN,
+            supabase_url="https://project.supabase.co",
+            supabase_service_role_key="server-secret",
+            feature_meeting_notes_enabled=True,
+        ),
+    )
+
+    class FakeLibrary:
+        def __init__(self, *args):
+            pass
+
+        def get_preferences(self, owner_id):
+            assert owner_id == "owner-2"
+            return {"default_template_id": None}
+
+    class FakeNotesQueue:
+        def __init__(self, *args):
+            self.enqueued = []
+
+        def enqueue(self, **kwargs):
+            self.enqueued.append(kwargs)
+            return {"id": "notes-job-2"}
+
+    queue = FakeNotesQueue()
+    monkeypatch.setattr(local_worker, "LibraryRepository", FakeLibrary)
+    monkeypatch.setattr(local_worker, "MeetingNotesJobRepository", lambda *args: queue)
+    client = TestClient(create_app())
+
+    response = client.post(
+        "/api/v1/local-worker/complete",
+        headers=HEADERS,
+        json={
+            "job_type": "transcription",
+            "worker_id": "pc-worker",
+            "job_id": "job-2",
+            "provider_id": "faster-whisper-local",
+            "result": {"segments": [], "speakers": []},
+        },
+    )
+
+    assert response.status_code == 200
+    assert len(jobs.completed) == 1
+    assert queue.enqueued == [
+        {
+            "owner_id": "owner-2",
+            "meeting_id": "meeting-2",
+            "template_id": "00000000-0000-0000-0000-000000000001",
+        }
+    ]

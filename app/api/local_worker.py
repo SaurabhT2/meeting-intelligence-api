@@ -24,6 +24,7 @@ from app.storage.supabase import SupabaseStorage
 
 router = APIRouter(tags=["local-worker"])
 logger = logging.getLogger(__name__)
+DEFAULT_NOTES_TEMPLATE_ID = "00000000-0000-0000-0000-000000000001"
 
 
 class ClaimRequest(APIModel):
@@ -250,10 +251,15 @@ def complete_task(payload: CompleteRequest) -> dict[str, bool]:
                         settings.supabase_url,
                         settings.supabase_service_role_key,
                     )
+                    # Match the web client's default template when the owner has not
+                    # explicitly selected a preferred template. A NULL template_id creates
+                    # a queue row that the default-template status endpoint cannot find.
                     notes_job = notes_queue.enqueue(
                         owner_id=claimed.owner_id,
                         meeting_id=str(meeting_id),
-                        template_id=preferences.get("default_template_id"),
+                        template_id=(
+                            preferences.get("default_template_id") or DEFAULT_NOTES_TEMPLATE_ID
+                        ),
                     )
                     logger.info(
                         "Automatically queued meeting intelligence for meeting %s (job %s)",
@@ -267,6 +273,12 @@ def complete_task(payload: CompleteRequest) -> dict[str, bool]:
                         "Automatic meeting intelligence enqueue failed for meeting %s",
                         meeting_id,
                     )
+            elif meeting_id and not settings.feature_meeting_notes_enabled:
+                logger.warning(
+                    "Automatic meeting intelligence was not queued for meeting %s: "
+                    "FEATURE_MEETING_NOTES_ENABLED is disabled",
+                    meeting_id,
+                )
     except (JobLeaseLost, LiveChunkLeaseLost):
         raise HTTPException(status_code=409, detail={"code": "WORKER_LEASE_LOST"}) from None
     return {"ok": True}
