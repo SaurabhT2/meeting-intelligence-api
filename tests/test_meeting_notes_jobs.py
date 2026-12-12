@@ -198,7 +198,7 @@ def test_canonical_intelligence_lookup_and_version_insert_use_source_fingerprint
             assert request.url.path.endswith("/meeting_intelligence_versions")
             assert request.url.params["owner_id"] == "eq.owner-1"
             assert request.url.params["meeting_id"] == "eq.meeting-1"
-            assert request.url.params["source_fingerprint"] == "eq.hash-1"
+            assert request.url.params["source_fingerprint"] == "eq.fingerprint-1"
             return httpx.Response(
                 200,
                 json=[
