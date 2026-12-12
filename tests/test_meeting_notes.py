@@ -143,6 +143,80 @@ def test_meeting_notes_normalises_string_entries_and_explicit_dates() -> None:
     assert notes.open_questions[0].text == "Who owns rollout?"
 
 
+def test_meeting_notes_rejects_empty_model_output() -> None:
+    def handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {
+                        "message": {
+                            "content": json.dumps(
+                                {
+                                    "title": "Meeting notes",
+                                    "executive_summary": "",
+                                    "key_points": [],
+                                    "decisions": [],
+                                    "action_items": [],
+                                    "open_questions": [],
+                                    "participants": [],
+                                }
+                            )
+                        }
+                    }
+                ]
+            },
+        )
+
+    client = httpx.Client(
+        base_url="http://local/v1",
+        transport=httpx.MockTransport(handler),
+    )
+    service = MeetingNotesService("http://local/v1", "qwen2.5:7b", client=client)
+
+    with pytest.raises(ValueError, match="MEETING_NOTES_EMPTY_MODEL_OUTPUT"):
+        service.generate("The team reviewed the launch plan and agreed next steps.")
+
+
+def test_template_generation_rejects_empty_sections_and_summary() -> None:
+    def handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {
+                        "message": {
+                            "content": json.dumps(
+                                {
+                                    "title": "Meeting notes",
+                                    "executive_summary": "",
+                                    "participants": [],
+                                    "sections": [{"key": "risks", "heading": "Risks", "items": []}],
+                                }
+                            )
+                        }
+                    }
+                ]
+            },
+        )
+
+    client = httpx.Client(
+        base_url="http://local/v1",
+        transport=httpx.MockTransport(handler),
+    )
+    service = MeetingNotesService("http://local/v1", "qwen2.5:7b", client=client)
+
+    with pytest.raises(ValueError, match="MEETING_NOTES_EMPTY_MODEL_OUTPUT"):
+        service.generate(
+            "The team reviewed the launch plan.",
+            template={
+                "name": "Review",
+                "prompt": "Capture risks.",
+                "sections": [{"key": "risks", "heading": "Risks"}],
+            },
+        )
+
+
 def test_meeting_notes_rejects_empty_transcript() -> None:
     service = MeetingNotesService("http://local/v1", "model")
     with pytest.raises(ValueError, match="non-empty transcript"):
