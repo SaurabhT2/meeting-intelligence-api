@@ -143,6 +143,78 @@ def test_meeting_notes_normalises_string_entries_and_explicit_dates() -> None:
     assert notes.open_questions[0].text == "Who owns rollout?"
 
 
+
+def test_meeting_notes_builds_summary_from_extracted_evidence() -> None:
+    def handler(_: httpx.Request) -> httpx.Response:
+        payload = {
+            "title": "Planning",
+            "executive_summary": "",
+            "key_points": [
+                {"text": "Build capability for high-tech clients"},
+                {"text": "Focus on selected strategic accounts"},
+            ],
+            "decisions": [],
+            "action_items": [],
+            "open_questions": [],
+            "participants": [],
+        }
+        return httpx.Response(
+            200,
+            json={"choices": [{"message": {"content": json.dumps(payload)}}]},
+        )
+
+    client = httpx.Client(
+        base_url="http://local/v1",
+        transport=httpx.MockTransport(handler),
+    )
+    service = MeetingNotesService("http://local/v1", "qwen2.5:7b", client=client)
+
+    notes, _ = service.generate("Build capability and focus on strategic accounts.")
+
+    assert notes.executive_summary == (
+        "The discussion covered Build capability for high-tech clients; "
+        "Focus on selected strategic accounts."
+    )
+
+
+def test_template_notes_build_summary_from_section_evidence() -> None:
+    def handler(_: httpx.Request) -> httpx.Response:
+        payload = {
+            "title": "Review",
+            "executive_summary": "",
+            "participants": [],
+            "sections": [
+                {
+                    "key": "key_points",
+                    "heading": "Key points",
+                    "items": [{"text": "The team will prioritize the pilot."}],
+                }
+            ],
+        }
+        return httpx.Response(
+            200,
+            json={"choices": [{"message": {"content": json.dumps(payload)}}]},
+        )
+
+    client = httpx.Client(
+        base_url="http://local/v1",
+        transport=httpx.MockTransport(handler),
+    )
+    service = MeetingNotesService("http://local/v1", "qwen2.5:7b", client=client)
+
+    notes, _ = service.generate(
+        "The team will prioritize the pilot.",
+        template={
+            "name": "Review",
+            "prompt": "Capture key points.",
+            "sections": [{"key": "key_points", "heading": "Key points"}],
+        },
+    )
+
+    assert notes.executive_summary == "The discussion covered The team will prioritize the pilot."
+
+
+
 def test_meeting_notes_rejects_empty_model_output() -> None:
     def handler(_: httpx.Request) -> httpx.Response:
         return httpx.Response(
