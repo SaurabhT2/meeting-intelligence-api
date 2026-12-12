@@ -149,18 +149,36 @@ def _ensure_executive_summary(notes: MeetingNotes) -> MeetingNotes:
     if notes.executive_summary.strip():
         return notes
 
-    evidence = [item.text.strip() for item in notes.key_points if item.text.strip()]
+    evidence: list[str] = []
+    for field in (
+        "key_points",
+        "decisions",
+        "themes",
+        "risks",
+        "opportunities",
+        "stakeholder_positions",
+        "recommendations",
+        "open_questions",
+        "action_items",
+        "suggested_actions",
+        "sentiment_observations",
+    ):
+        evidence.extend(
+            item.text.strip()
+            for item in getattr(notes, field)
+            if item.text.strip()
+        )
     if not evidence:
-        evidence = [item.text.strip() for item in notes.decisions if item.text.strip()]
-    if not evidence:
-        evidence = [item.text.strip() for item in notes.sections[0].items if item.text.strip()] if notes.sections else []
-    if not evidence:
-        evidence = [item.text.strip() for item in notes.action_items if item.text.strip()]
+        evidence = [
+            item.text.strip()
+            for section in notes.sections
+            for item in section.items
+            if item.text.strip()
+        ]
     if not evidence:
         return notes
 
-    selected = evidence[:3]
-    summary = "The discussion covered " + "; ".join(selected) + "."
+    summary = "The discussion covered " + "; ".join(evidence[:3]) + "."
     return notes.model_copy(update={"executive_summary": summary})
 
 
