@@ -1,4 +1,5 @@
 import hashlib
+import json
 import logging
 from threading import Event, Thread
 from typing import Any
@@ -77,11 +78,25 @@ class MeetingNotesWorker:
                 template = self.queue.get_template(claimed.owner_id, claimed.template_id)
                 if template is None:
                     raise NonRetryableJobError("MEETING_NOTES_TEMPLATE_NOT_FOUND")
-            transcript_hash = hashlib.sha256(transcript.encode("utf-8")).hexdigest()
+            source_material = json.dumps(
+                {
+                    "transcript": transcript,
+                    "segments": meeting.get("segments") or [],
+                    "speakers": meeting.get("speakers") or [],
+                    "human_notes": human_notes,
+                    "output_language": claimed.output_language,
+                    "requested_model": claimed.requested_model,
+                },
+                ensure_ascii=False,
+                sort_keys=True,
+            )
+            source_fingerprint = hashlib.sha256(
+                source_material.encode("utf-8")
+            ).hexdigest()
             saved_intelligence = self.queue.get_latest_intelligence(
                 owner_id=claimed.owner_id,
                 meeting_id=claimed.meeting_id,
-                transcript_hash=transcript_hash,
+                source_fingerprint=source_fingerprint,
             )
             if saved_intelligence is not None:
                 canonical = MeetingNotes.model_validate(saved_intelligence["content"])
@@ -103,7 +118,7 @@ class MeetingNotesWorker:
                     owner_id=claimed.owner_id,
                     meeting_id=claimed.meeting_id,
                     transcript_id=meeting.get("transcript_id"),
-                    transcript_hash=transcript_hash,
+                    source_fingerprint=source_fingerprint,
                     intelligence=canonical.model_dump(mode="json"),
                     generated_by=canonical_model,
                 )
