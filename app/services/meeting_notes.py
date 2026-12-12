@@ -1,5 +1,6 @@
 import json
 import logging
+import re
 from datetime import date, datetime
 
 import httpx
@@ -7,6 +8,8 @@ import httpx
 from app.schemas.meeting_notes import MeetingNotes
 
 logger = logging.getLogger(__name__)
+
+_NUMBERED_ITEM = re.compile(r"(?m)(?:^|(?<=\\n))\\s*(?:\\d{1,2}[.)]|[-•])\\s+")
 
 SYSTEM_PROMPT = """You create accurate, useful meeting notes from a transcript.
 Return only one JSON object matching the requested schema. Every collection
@@ -24,7 +27,15 @@ intuition. Preserve technical names and numbers. Keep the executive summary conc
 transcript segments with timestamps are supplied, attach the closest
 supporting start timestamp to each extracted evidence item, including key points,
 decisions, actions, questions, themes, risks, opportunities, stakeholder positions,
-sentiment observations and recommendations.
+sentiment observations and recommendations. Each collection entry must contain exactly
+one atomic point, decision, question, theme, risk, opportunity, recommendation or action.
+Never combine multiple points into a numbered or bulleted list inside one text field.
+Split separate commitments into separate action_items, with one action per item. Keep
+key_points concise and independently understandable. Do not duplicate the same statement
+across categories. If no explicit decision or commitment exists, return an empty array.
+If output language is auto, identify the dominant language of the transcript and write
+ALL natural-language output fields consistently in that language; do not mix languages.
+Preserve proper nouns, product names, acronyms and short quoted terms in their original form.
 If speakers are labelled, use those labels when identifying participants or
 action owners; never infer a person's real name from a speaker label."""
 
@@ -103,6 +114,23 @@ def _normalise_due_date(value: object) -> str | None:
         except ValueError:
             continue
     return None
+
+
+def _split_compound_text(value: str) -> list[str]:
+    """Split model-returned numbered/bulleted lists into atomic evidence entries."""
+    text = value.strip()
+    if not text:
+        return []
+    matches = list(_NUMBERED_ITEM.finditer(text))
+    if len(matches) < 2:
+        return [text]
+    parts: list[str] = []
+    for index, match in enumerate(matches):
+        end = matches[index + 1].start() if index + 1 < len(matches) else len(text)
+        item = text[match.end():end].strip()
+        if item:
+            parts.append(item)
+    return parts or [text]
 
 
 def _normalise_point(value: object, field: str) -> dict[str, object] | None:
@@ -213,8 +241,21 @@ def _normalise_notes_payload(content: str) -> MeetingNotes:
 
     for field in _LIST_FIELDS:
         values = _collection_items(payload.get(field), field)
+        expanded_values: list[object] = []
+        for item in values:
+            if isinstance(item, str):
+                expanded_values.extend(_split_compound_text(item))
+            elif isinstance(item, dict) and isinstance(item.get("text"), str):
+                split_texts = _split_compound_text(item["text"])
+                if len(split_texts) > 1:
+                    expanded_values.extend({**item, "text": part} for part in split_texts)
+                else:
+                    expanded_values.append(item)
+            else:
+                expanded_values.append(item)
         normalised[field] = [
-            point for item in values if (point := _normalise_point(item, field)) is not None
+            point for item in expanded_values
+            if (point := _normalise_point(item, field)) is not None
         ]
 
     participants = _collection_items(payload.get("participants"), "participants")
