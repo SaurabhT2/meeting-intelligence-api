@@ -44,6 +44,12 @@ class MeetingNotes(APIModel):
     decisions: list[MeetingDecision] = Field(default_factory=list)
     action_items: list[MeetingActionItem] = Field(default_factory=list)
     open_questions: list[EvidencePoint] = Field(default_factory=list)
+    themes: list[EvidencePoint] = Field(default_factory=list)
+    risks: list[EvidencePoint] = Field(default_factory=list)
+    opportunities: list[EvidencePoint] = Field(default_factory=list)
+    stakeholder_positions: list[EvidencePoint] = Field(default_factory=list)
+    recommendations: list[EvidencePoint] = Field(default_factory=list)
+    suggested_actions: list[EvidencePoint] = Field(default_factory=list)
     participants: list[str] = Field(default_factory=list)
     sections: list[MeetingNotesSection] = Field(default_factory=list)
     generation_tone: Literal["professional", "concise", "warm", "executive"] = "professional"
