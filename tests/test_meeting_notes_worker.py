@@ -257,7 +257,6 @@ def test_worker_reuses_canonical_intelligence_for_new_template(monkeypatch):
     assert queue.completed[0][2]["sections"][0]["key"] == "risks"
 
 
-
 def test_cache_fingerprint_changes_when_generation_tone_changes(monkeypatch):
     from app.worker import meeting_notes
 
