@@ -240,6 +240,7 @@ def complete_task(payload: CompleteRequest) -> dict[str, bool]:
                 and settings.supabase_url
                 and settings.supabase_service_role_key
             ):
+                meeting_id = None
                 try:
                     # The completion RPC creates/links the meeting while persisting the
                     # transcript. The claimed job is a pre-completion snapshot and can
@@ -282,7 +283,7 @@ def complete_task(payload: CompleteRequest) -> dict[str, bool]:
                     # the intelligence enqueue failure for worker-side recovery/monitoring.
                     logger.exception(
                         "Automatic meeting intelligence enqueue failed for meeting %s",
-                        meeting_id,
+                        meeting_id or "unknown",
                     )
             elif not getattr(settings, "feature_meeting_notes_enabled", False):
                 logger.warning(
