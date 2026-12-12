@@ -706,8 +706,7 @@ def test_numbered_model_output_is_split_into_atomic_points_and_actions() -> None
         base_url="http://local/v1",
         transport=httpx.MockTransport(handler),
     )
-    service = MeetingNotesService("http://local/v1", "qwen2.5:7b")
-    service._client = client
+    service = MeetingNotesService("http://local/v1", "qwen2.5:7b", client=client)
 
     notes, _ = service.generate("Build demonstrable assets and select strategic customers.")
 
