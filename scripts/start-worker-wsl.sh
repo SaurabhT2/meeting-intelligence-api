@@ -138,6 +138,7 @@ path.chmod(0o600)
 PY
 
 # Load the private worker configuration without printing its values.
+# Keep this script checked out with LF endings; heredoc terminators require exact matches.
 # The launcher writes this file with one KEY=value entry per line.
 set -a
 # shellcheck disable=SC1090
