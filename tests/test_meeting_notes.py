@@ -427,3 +427,68 @@ def test_generation_preferences_are_added_to_the_model_instructions() -> None:
     assert "executive tone" in captured["system"].lower()
     assert "in Hindi" in captured["system"]
     assert notes.executive_summary == "पायलट स्वीकृत हुआ।"
+
+
+def test_template_transform_uses_canonical_intelligence_and_preserves_evidence() -> None:
+    captured = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        payload = json.loads(request.content)
+        captured["user"] = payload["messages"][1]["content"]
+        return httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {
+                        "message": {
+                            "content": json.dumps(
+                                {
+                                    "title": "Executive review",
+                                    "executive_summary": "The pilot is approved.",
+                                    "participants": ["Speaker 1"],
+                                    "sections": [
+                                        {
+                                            "key": "decisions",
+                                            "heading": "Decisions",
+                                            "items": [
+                                                {
+                                                    "text": "Pilot approved",
+                                                    "start_seconds": 12,
+                                                }
+                                            ],
+                                        }
+                                    ],
+                                }
+                            )
+                        }
+                    }
+                ]
+            },
+        )
+
+    client = httpx.Client(
+        base_url="http://local/v1",
+        transport=httpx.MockTransport(handler),
+    )
+    service = MeetingNotesService("http://local/v1", "test-model", client=client)
+    canonical = MeetingNotes(
+        title="Canonical",
+        executive_summary="Approval discussion.",
+        key_points=[{"text": "Pilot approved", "start_seconds": 12}],
+    )
+
+    rendered, model = service.transform_intelligence(
+        canonical,
+        {
+            "name": "Executive review",
+            "prompt": "Highlight decisions.",
+            "sections": [{"key": "decisions", "heading": "Decisions"}],
+        },
+    )
+
+    assert model == "test-model"
+    assert "Canonical intelligence JSON" in captured["user"]
+    assert "Pilot approved" in captured["user"]
+    assert rendered.title == "Executive review"
+    assert rendered.key_points[0].text == "Pilot approved"
+    assert rendered.sections[0].key == "decisions"
