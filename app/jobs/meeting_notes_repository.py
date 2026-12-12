@@ -302,11 +302,32 @@ class MeetingNotesJobRepository:
             raise RuntimeError(f"Worker {worker_id} no longer owns notes job {job_id}.")
 
 
+    def get_latest_intelligence(
+        self,
+        owner_id: str,
+        meeting_id: str,
+        transcript_hash: str,
+    ) -> dict[str, Any] | None:
+        rows = self._request(
+            "GET",
+            "/meeting_intelligence_versions",
+            params={
+                "select": "id,version,content,generated_by,transcript_hash,created_at",
+                "owner_id": f"eq.{owner_id}",
+                "meeting_id": f"eq.{meeting_id}",
+                "transcript_hash": f"eq.{transcript_hash}",
+                "order": "created_at.desc",
+                "limit": "1",
+            },
+        )
+        return rows[0] if rows else None
+
     def save_intelligence(
         self,
         owner_id: str,
         meeting_id: str,
         transcript_id: str | None,
+        transcript_hash: str,
         intelligence: dict[str, Any],
         generated_by: str,
     ) -> dict[str, Any]:
@@ -319,6 +340,7 @@ class MeetingNotesJobRepository:
                 "owner_id": owner_id,
                 "meeting_id": meeting_id,
                 "transcript_id": transcript_id,
+                "transcript_hash": transcript_hash,
                 "content": intelligence,
                 "generated_by": generated_by,
             },
