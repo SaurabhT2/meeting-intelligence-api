@@ -237,7 +237,9 @@ class MeetingNotesService:
                 "participants (array of strings), and sections (array of objects with key, "
                 "heading and items; each item has text and optional start_seconds, owner, "
                 "due_date, rationale and status). Use the exact section keys and headings "
-                "from this template. Populate sections supported by the transcript. Do not return an entirely empty notes object when discussion is present. Use [] only for genuinely unsupported sections; never invent facts. "
+                "from this template. Populate sections supported by the transcript. "
+                "Do not return an entirely empty notes object when discussion is present. "
+                "Use [] only for genuinely unsupported sections; never invent facts. "
                 f"Template sections: {json.dumps(template_sections, ensure_ascii=False)}."
             )
         else:
