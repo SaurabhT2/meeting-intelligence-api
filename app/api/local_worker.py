@@ -257,7 +257,9 @@ def complete_task(payload: CompleteRequest) -> dict[str, bool]:
                     notes_job = notes_queue.enqueue(
                         owner_id=claimed.owner_id,
                         meeting_id=str(meeting_id),
-                        template_id=preferences.get("default_template_id") or DEFAULT_NOTES_TEMPLATE_ID,
+                        template_id=(
+                            preferences.get("default_template_id") or DEFAULT_NOTES_TEMPLATE_ID
+                        ),
                     )
                     logger.info(
                         "Automatically queued meeting intelligence for meeting %s (job %s)",
