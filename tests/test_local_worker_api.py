@@ -230,6 +230,7 @@ def test_transcription_completion_automatically_queues_meeting_intelligence(monk
         }
     ]
 
+
 def test_automatic_notes_enqueue_uses_web_default_template_when_no_preference(monkeypatch):
     claimed = SimpleNamespace(
         job=SimpleNamespace(job_id="job-2", meeting_id="meeting-2"),
