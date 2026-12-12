@@ -301,7 +301,6 @@ class MeetingNotesJobRepository:
         if not rows:
             raise RuntimeError(f"Worker {worker_id} no longer owns notes job {job_id}.")
 
-
     def get_latest_intelligence(
         self,
         owner_id: str,
