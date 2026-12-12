@@ -670,3 +670,74 @@ def test_long_meeting_synthesis_failure_falls_back_to_chunk_evidence() -> None:
     assert model == "test-model"
     assert notes.executive_summary.startswith("Chunk summary")
     assert any(point.text.startswith("Launch pilot") for point in notes.key_points)
+
+
+def test_numbered_model_output_is_split_into_atomic_points_and_actions() -> None:
+    content = {
+        "title": "Leadership discussion",
+        "executive_summary": "The discussion focused on high-tech growth priorities.",
+        "key_points": [
+            {
+                "text": (
+                    "1. Build demonstrable high-tech assets.\\n"
+                    "2. Select 4-5 strategic customers.\\n"
+                    "3. Align capacity with sales priorities."
+                )
+            }
+        ],
+        "action_items": [
+            {
+                "text": (
+                    "1. Saurabh will identify 4-5 customers.\\n"
+                    "2. Saurabh will report progress to leadership."
+                ),
+                "owner": "Saurabh",
+            }
+        ],
+    }
+
+    def handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={"choices": [{"message": {"content": json.dumps(content)}}]},
+        )
+
+    client = httpx.Client(
+        base_url="http://local/v1",
+        transport=httpx.MockTransport(handler),
+    )
+    service = MeetingNotesService("http://local/v1", "qwen2.5:7b")
+    service._client = client
+
+    notes, _ = service.generate("Build demonstrable assets and select strategic customers.")
+
+    assert [item.text for item in notes.key_points] == [
+        "Build demonstrable high-tech assets.",
+        "Select 4-5 strategic customers.",
+        "Align capacity with sales priorities.",
+    ]
+    assert [item.text for item in notes.action_items] == [
+        "Saurabh will identify 4-5 customers.",
+        "Saurabh will report progress to leadership.",
+    ]
+    assert all(item.owner == "Saurabh" for item in notes.action_items)
+
+
+def test_auto_language_prompt_requires_one_dominant_output_language() -> None:
+    captured: dict[str, str] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        payload = json.loads(request.content)
+        captured["system"] = payload["messages"][0]["content"]
+        return _response("Planning", "The team reviewed the plan.", "Select customers.")
+
+    client = httpx.Client(
+        base_url="http://local/v1",
+        transport=httpx.MockTransport(handler),
+    )
+    service = MeetingNotesService("http://local/v1", "qwen2.5:7b", client=client)
+    service.generate("The team reviewed the plan and selected customers.")
+
+    assert "identify the dominant language of the transcript" in captured["system"]
+    assert "do not mix languages" in captured["system"]
+    assert "exactly one atomic point" in captured["system"]
