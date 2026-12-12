@@ -5,7 +5,7 @@ create table if not exists public.meeting_intelligence_versions (
     meeting_id uuid not null,
     transcript_id uuid,
     transcript_hash text not null,
-    version integer generated always as identity,
+    version integer not null,
     content jsonb not null,
     generated_by text not null,
     created_at timestamptz not null default now(),
@@ -22,3 +22,29 @@ alter table public.meeting_intelligence_versions enable row level security;
 revoke all privileges on public.meeting_intelligence_versions
     from public, anon, authenticated;
 grant select, insert on public.meeting_intelligence_versions to service_role;
+
+create or replace function public.assign_meeting_intelligence_version()
+returns trigger
+language plpgsql
+set search_path = pg_catalog, public, pg_temp
+as $$
+begin
+    perform pg_advisory_xact_lock(
+        hashtextextended(
+            new.owner_id::text || ':' || new.meeting_id::text || ':' || new.transcript_hash,
+            0
+        )
+    );
+    select coalesce(max(version), 0) + 1
+      into new.version
+      from public.meeting_intelligence_versions
+     where owner_id = new.owner_id
+       and meeting_id = new.meeting_id
+       and transcript_hash = new.transcript_hash;
+    return new;
+end;
+$$;
+
+create trigger meeting_intelligence_versions_assign_version
+before insert on public.meeting_intelligence_versions
+for each row execute function public.assign_meeting_intelligence_version();
