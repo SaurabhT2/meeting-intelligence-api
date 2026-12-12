@@ -492,3 +492,68 @@ def test_template_transform_uses_canonical_intelligence_and_preserves_evidence()
     assert rendered.title == "Executive review"
     assert rendered.key_points[0].text == "Pilot approved"
     assert rendered.sections[0].key == "decisions"
+
+
+
+def test_meeting_notes_extracts_distinct_insights_and_suggested_actions() -> None:
+    content = {
+        "title": "Product review",
+        "executive_summary": "The team reviewed launch readiness.",
+        "key_points": [{"text": "Launch depends on payment reliability.", "start_seconds": 18}],
+        "decisions": [{"text": "Keep the pilot limited to two markets.", "start_seconds": 42}],
+        "action_items": [{"text": "Asha will publish the test report.", "owner": "Asha", "start_seconds": 55}],
+        "open_questions": [],
+        "themes": [{"theme": "Reliability is the dominant concern.", "start_seconds": 18}],
+        "risks": [{"risk": "Payment failures could delay launch.", "start_seconds": 24}],
+        "opportunities": [{"opportunity": "Expand after two successful weeks.", "start_seconds": 70}],
+        "stakeholder_positions": [{"position": "Operations supports a limited pilot.", "start_seconds": 33}],
+        "recommendations": [{"recommendation": "Add a daily payment-health review.", "start_seconds": 80}],
+        "suggested_actions": [{"action": "Consider a rollback rehearsal.", "start_seconds": 90}],
+        "participants": ["Asha", "Speaker 2"],
+    }
+
+    def handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={"choices": [{"message": {"content": json.dumps(content)}}]},
+        )
+
+    client = httpx.Client(
+        base_url="http://local/v1",
+        transport=httpx.MockTransport(handler),
+    )
+    service = MeetingNotesService("http://local/v1", "qwen2.5:7b", client=client)
+    notes, _ = service.generate("The team reviewed launch readiness.")
+
+    assert notes.risks[0].text == "Payment failures could delay launch."
+    assert notes.themes[0].start_seconds == 18
+    assert notes.opportunities[0].text.startswith("Expand")
+    assert notes.stakeholder_positions[0].text.startswith("Operations")
+    assert notes.recommendations[0].text.startswith("Add")
+    assert notes.action_items[0].owner == "Asha"
+    assert notes.suggested_actions[0].text == "Consider a rollback rehearsal."
+    assert len(notes.action_items) == 1
+    assert len(notes.suggested_actions) == 1
+
+
+def test_chunk_merge_preserves_new_intelligence_collections() -> None:
+    first = MeetingNotes(
+        title="Review",
+        executive_summary="First half.",
+        risks=[{"text": "Payment risk", "start_seconds": 10}],
+        suggested_actions=[{"text": "Run a rollback rehearsal", "start_seconds": 20}],
+    )
+    second = MeetingNotes(
+        title="Review",
+        executive_summary="Second half.",
+        risks=[{"text": "Payment risk", "start_seconds": 10}, {"text": "Staffing risk"}],
+        suggested_actions=[{"text": "Confirm support coverage"}],
+    )
+
+    merged = MeetingNotesService._merge_partials([first, second])
+
+    assert [item.text for item in merged.risks] == ["Payment risk", "Staffing risk"]
+    assert [item.text for item in merged.suggested_actions] == [
+        "Run a rollback rehearsal",
+        "Confirm support coverage",
+    ]
