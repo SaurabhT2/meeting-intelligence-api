@@ -90,9 +90,7 @@ class MeetingNotesWorker:
                 ensure_ascii=False,
                 sort_keys=True,
             )
-            source_fingerprint = hashlib.sha256(
-                source_material.encode("utf-8")
-            ).hexdigest()
+            source_fingerprint = hashlib.sha256(source_material.encode("utf-8")).hexdigest()
             saved_intelligence = self.queue.get_latest_intelligence(
                 owner_id=claimed.owner_id,
                 meeting_id=claimed.meeting_id,
