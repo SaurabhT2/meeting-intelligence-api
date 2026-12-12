@@ -558,3 +558,31 @@ def test_chunk_merge_preserves_new_intelligence_collections() -> None:
         "Run a rollback rehearsal",
         "Confirm support coverage",
     ]
+
+
+
+def test_long_meeting_synthesis_failure_falls_back_to_chunk_evidence() -> None:
+    calls = 0
+
+    def handler(_: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            return _response("Planning", "Chunk summary", "Launch pilot")
+        return httpx.Response(503, json={"error": "local model temporarily unavailable"})
+
+    client = httpx.Client(
+        base_url="http://local/v1",
+        transport=httpx.MockTransport(handler),
+    )
+    service = MeetingNotesService("http://local/v1", "test-model", client=client)
+    notes, model = service.generate_chunked(
+        "First section " * 100 + " Second section " * 100,
+        chunk_chars=1000,
+        max_chunks=10,
+    )
+
+    assert calls > 1
+    assert model == "test-model"
+    assert notes.executive_summary.startswith("Chunk summary")
+    assert any(point.text == "Launch pilot" for point in notes.key_points)
