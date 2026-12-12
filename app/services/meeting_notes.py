@@ -30,9 +30,17 @@ action owners; never infer a person's real name from a speaker label."""
 
 
 _LIST_FIELDS = (
-    "key_points", "decisions", "action_items", "open_questions", "themes",
-    "risks", "opportunities", "stakeholder_positions", "sentiment_observations",
-    "recommendations", "suggested_actions",
+    "key_points",
+    "decisions",
+    "action_items",
+    "open_questions",
+    "themes",
+    "risks",
+    "opportunities",
+    "stakeholder_positions",
+    "sentiment_observations",
+    "recommendations",
+    "suggested_actions",
 )
 _EMPTY_VALUES = {"", "none", "null", "n/a", "na", "[]", "no items", "not applicable"}
 _TEXT_ALIASES = {
@@ -496,9 +504,7 @@ class MeetingNotesService:
             sentiment_observations=unique(
                 [point for item in partials for point in item.sentiment_observations]
             ),
-            recommendations=unique(
-                [point for item in partials for point in item.recommendations]
-            ),
+            recommendations=unique([point for item in partials for point in item.recommendations]),
             suggested_actions=unique(
                 [point for item in partials for point in item.suggested_actions]
             ),
@@ -521,8 +527,7 @@ class MeetingNotesService:
         """
         selected_model = model_override or self.model
         prompt = (
-            SYSTEM_PROMPT
-            + "\n\nYou are synthesizing structured, chunk-level meeting extractions, "
+            SYSTEM_PROMPT + "\n\nYou are synthesizing structured, chunk-level meeting extractions, "
             "not a raw transcript. Produce one coherent meeting-level executive summary "
             "and identify only cross-chunk themes, risks, opportunities, stakeholder "
             "positions, explicit sentiment observations, recommendations and "
