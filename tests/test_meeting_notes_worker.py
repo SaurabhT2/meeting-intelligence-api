@@ -15,7 +15,7 @@ class FakeQueue:
         self.saved_intelligence: list[dict[str, Any]] = []
         self.cached_intelligence: dict[str, Any] | None = None
 
-    def get_latest_intelligence(self, owner_id: str, meeting_id: str, transcript_hash: str):
+    def get_latest_intelligence(self, owner_id: str, meeting_id: str, source_fingerprint: str):
         return self.cached_intelligence
 
     def save_intelligence(self, **kwargs: Any):
@@ -135,7 +135,7 @@ def test_notes_worker_persists_structured_notes(monkeypatch):
     assert queue.completed[0][3] == "qwen2.5:7b"
     assert len(queue.saved_intelligence) == 1
     assert queue.saved_intelligence[0]["transcript_id"] == "transcript-1"
-    assert len(queue.saved_intelligence[0]["transcript_hash"]) == 64
+    assert len(queue.saved_intelligence[0]["source_fingerprint"]) == 64
     assert service.kwargs["template"] is None
     assert queue.failed == []
 
