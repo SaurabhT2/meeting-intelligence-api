@@ -143,7 +143,6 @@ def test_meeting_notes_normalises_string_entries_and_explicit_dates() -> None:
     assert notes.open_questions[0].text == "Who owns rollout?"
 
 
-
 def test_meeting_notes_rejects_empty_model_output() -> None:
     def handler(_: httpx.Request) -> httpx.Response:
         return httpx.Response(
@@ -192,9 +191,7 @@ def test_template_generation_rejects_empty_sections_and_summary() -> None:
                                     "title": "Meeting notes",
                                     "executive_summary": "",
                                     "participants": [],
-                                    "sections": [
-                                        {"key": "risks", "heading": "Risks", "items": []}
-                                    ],
+                                    "sections": [{"key": "risks", "heading": "Risks", "items": []}],
                                 }
                             )
                         }
