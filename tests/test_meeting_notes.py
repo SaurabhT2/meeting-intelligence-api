@@ -687,7 +687,10 @@ def test_numbered_model_output_is_split_into_atomic_points_and_actions() -> None
         "action_items": [
             {
                 "text": (
-                    "1. Saurabh will identify 4-5 customers. 2. Saurabh will report progress to leadership."
+                    (
+                    "1. Saurabh will identify 4-5 customers. "
+                    "2. Saurabh will report progress to leadership."
+                )
                 ),
                 "owner": "Saurabh",
             }
