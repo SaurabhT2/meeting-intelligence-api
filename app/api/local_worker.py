@@ -232,9 +232,14 @@ def heartbeat(payload: HeartbeatRequest) -> dict[str, bool]:
     try:
         if payload.job_type == "meeting_notes":
             if not payload.job_id:
-                raise HTTPException(status_code=422, detail={"code": "MEETING_NOTES_JOB_ID_REQUIRED"})
+                raise HTTPException(
+                    status_code=422, detail={"code": "MEETING_NOTES_JOB_ID_REQUIRED"}
+                )
             settings = get_settings()
-            MeetingNotesJobRepository(settings.supabase_url, settings.supabase_service_role_key).renew_lease(
+            notes_queue = MeetingNotesJobRepository(
+                settings.supabase_url, settings.supabase_service_role_key
+            )
+            notes_queue.renew_lease(
                 payload.job_id, payload.worker_id, payload.lease_seconds
             )
         elif payload.job_type == "live_chunk":
@@ -265,9 +270,17 @@ def complete_task(payload: CompleteRequest) -> dict[str, bool]:
             try:
                 validated_notes = MeetingNotes.model_validate(payload.result)
             except Exception as exc:
-                raise HTTPException(status_code=422, detail={"code": "MEETING_NOTES_INVALID_RESULT"}) from exc
-            MeetingNotesJobRepository(settings.supabase_url, settings.supabase_service_role_key).complete(
-                payload.job_id, payload.worker_id, validated_notes.model_dump(mode="json"), payload.provider_id
+                raise HTTPException(
+                    status_code=422, detail={"code": "MEETING_NOTES_INVALID_RESULT"}
+                ) from exc
+            notes_queue = MeetingNotesJobRepository(
+                settings.supabase_url, settings.supabase_service_role_key
+            )
+            notes_queue.complete(
+                payload.job_id,
+                payload.worker_id,
+                validated_notes.model_dump(mode="json"),
+                payload.provider_id,
             )
         elif payload.job_type == "live_chunk":
             claimed = _live_identity(payload.session_id, payload.chunk_index)
@@ -356,8 +369,14 @@ def fail_task(payload: FailRequest) -> dict[str, bool]:
             if not payload.job_id:
                 raise HTTPException(status_code=422, detail={"code": "MEETING_NOTES_JOB_ID_REQUIRED"})
             settings = get_settings()
-            MeetingNotesJobRepository(settings.supabase_url, settings.supabase_service_role_key).fail(
-                payload.job_id, payload.worker_id, payload.error_code, payload.retryable,
+            notes_queue = MeetingNotesJobRepository(
+                settings.supabase_url, settings.supabase_service_role_key
+            )
+            notes_queue.fail(
+                payload.job_id,
+                payload.worker_id,
+                payload.error_code,
+                payload.retryable,
                 payload.retry_delay_seconds,
             )
         elif payload.job_type == "live_chunk":
