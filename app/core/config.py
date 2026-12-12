@@ -102,6 +102,7 @@ class Settings(BaseSettings):
     diarization_device: Literal["cuda", "cpu"] = "cpu"
     diarization_min_speakers: int | None = None
     diarization_max_speakers: int | None = None
+    meeting_notes_api_worker_enabled: bool = True
     meeting_notes_base_url: str | None = None
     meeting_notes_api_key: str | None = None
     meeting_notes_model: str = "qwen2.5:7b"
