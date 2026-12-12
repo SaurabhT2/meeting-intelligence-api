@@ -14,8 +14,10 @@ class FakeQueue:
         self.renewed: list[tuple[Any, ...]] = []
         self.saved_intelligence: list[dict[str, Any]] = []
         self.cached_intelligence: dict[str, Any] | None = None
+        self.source_fingerprints: list[str] = []
 
     def get_latest_intelligence(self, owner_id: str, meeting_id: str, source_fingerprint: str):
+        self.source_fingerprints.append(source_fingerprint)
         return self.cached_intelligence
 
     def save_intelligence(self, **kwargs: Any):
@@ -62,6 +64,7 @@ class FakeMeetingRepository:
 
 class FakeNotesService:
     def __init__(self):
+        self.model = "qwen2.5:7b"
         self.kwargs: dict[str, Any] = {}
         self.transform_called = False
 
@@ -252,3 +255,44 @@ def test_worker_reuses_canonical_intelligence_for_new_template(monkeypatch):
     assert queue.saved_intelligence == []
     assert queue.completed[0][2]["title"] == "Canonical intelligence"
     assert queue.completed[0][2]["sections"][0]["key"] == "risks"
+
+
+
+def test_cache_fingerprint_changes_when_generation_tone_changes(monkeypatch):
+    from app.worker import meeting_notes
+
+    monkeypatch.setattr(
+        meeting_notes,
+        "get_settings",
+        lambda: SimpleNamespace(
+            worker_lease_seconds=300,
+            worker_heartbeat_seconds=60,
+            worker_retry_delay_seconds=30,
+            meeting_notes_chunk_chars=16000,
+            meeting_notes_max_chunks=40,
+        ),
+    )
+
+    fingerprints = []
+    for tone in ("warm", "executive"):
+        claimed = ClaimedMeetingNotesJob(
+            job_id=f"notes-job-{tone}",
+            owner_id="owner-1",
+            meeting_id="meeting-1",
+            requested_model=None,
+            attempt_count=1,
+            max_attempts=3,
+            tone=tone,
+            output_language="en",
+        )
+        queue = FakeQueue(claimed)
+        worker = MeetingNotesWorker(
+            queue,
+            FakeMeetingRepository(),
+            FakeNotesService(),
+            worker_id="worker-1",
+        )
+        assert worker.run_once() is True
+        fingerprints.append(queue.source_fingerprints[0])
+
+    assert fingerprints[0] != fingerprints[1]
