@@ -143,6 +143,27 @@ def _normalise_point(value: object, field: str) -> dict[str, object] | None:
     return result
 
 
+
+def _ensure_executive_summary(notes: MeetingNotes) -> MeetingNotes:
+    """Fill a missing summary from extracted evidence without inventing facts."""
+    if notes.executive_summary.strip():
+        return notes
+
+    evidence = [item.text.strip() for item in notes.key_points if item.text.strip()]
+    if not evidence:
+        evidence = [item.text.strip() for item in notes.decisions if item.text.strip()]
+    if not evidence:
+        evidence = [item.text.strip() for item in notes.sections[0].items if item.text.strip()] if notes.sections else []
+    if not evidence:
+        evidence = [item.text.strip() for item in notes.action_items if item.text.strip()]
+    if not evidence:
+        return notes
+
+    selected = evidence[:3]
+    summary = "The discussion covered " + "; ".join(selected) + "."
+    return notes.model_copy(update={"executive_summary": summary})
+
+
 def _normalise_notes_payload(content: str) -> MeetingNotes:
     """Normalise frequent local-model JSON variations, then enforce the API schema."""
     candidate = content.strip()
@@ -216,6 +237,11 @@ def _normalise_notes_payload(content: str) -> MeetingNotes:
     if not notes.executive_summary.strip() and not has_evidence:
         raise ValueError(
             "MEETING_NOTES_EMPTY_MODEL_OUTPUT: model returned no summary or evidence items."
+        )
+    notes = _ensure_executive_summary(notes)
+    if not notes.executive_summary.strip():
+        raise ValueError(
+            "MEETING_NOTES_SUMMARY_MISSING: generated notes have evidence but no usable summary."
         )
     return notes
 
