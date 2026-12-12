@@ -507,7 +507,7 @@ class MeetingNotesService:
         selected_model = model_override or self.model
         prompt = (
             SYSTEM_PROMPT
-            + "\\n\\nYou are synthesizing structured, chunk-level meeting extractions, "
+            + "\n\nYou are synthesizing structured, chunk-level meeting extractions, "
             "not a raw transcript. Produce one coherent meeting-level executive summary "
             "and identify only cross-chunk themes, risks, opportunities, stakeholder "
             "positions, recommendations and suggested actions supported by the supplied "
@@ -544,7 +544,7 @@ class MeetingNotesService:
             "temperature": 0.1,
             "response_format": {"type": "json_object"},
             "messages": [
-                {"role": "system", "content": prompt + "\\n\\n" + tone_text + " " + language},
+                {"role": "system", "content": prompt + "\n\\n" + tone_text + " " + language},
                 {
                     "role": "user",
                     "content": (
