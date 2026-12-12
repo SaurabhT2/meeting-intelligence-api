@@ -4,7 +4,7 @@ create table if not exists public.meeting_intelligence_versions (
     owner_id uuid not null references auth.users(id) on delete cascade,
     meeting_id uuid not null,
     transcript_id uuid,
-    transcript_hash text not null,
+    source_fingerprint text not null,
     version integer not null,
     content jsonb not null,
     generated_by text not null,
@@ -31,7 +31,7 @@ as $$
 begin
     perform pg_advisory_xact_lock(
         hashtextextended(
-            new.owner_id::text || ':' || new.meeting_id::text || ':' || new.transcript_hash,
+            new.owner_id::text || ':' || new.meeting_id::text || ':' || new.source_fingerprint,
             0
         )
     );
@@ -40,7 +40,7 @@ begin
       from public.meeting_intelligence_versions
      where owner_id = new.owner_id
        and meeting_id = new.meeting_id
-       and transcript_hash = new.transcript_hash;
+       and source_fingerprint = new.source_fingerprint;
     return new;
 end;
 $$;
