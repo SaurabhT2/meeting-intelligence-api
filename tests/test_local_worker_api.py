@@ -302,3 +302,53 @@ def test_automatic_notes_enqueue_uses_web_default_template_when_no_preference(mo
             "template_id": "00000000-0000-0000-0000-000000000001",
         }
     ]
+
+
+def test_meeting_notes_job_claim_returns_transcript_context(monkeypatch):
+    configure(monkeypatch)
+
+    class FakeJobsWithMeeting(FakeJobs):
+        def get_meeting(self, owner_id, meeting_id):
+            return {"transcript": "We agreed to launch.", "segments": [{"start": 1, "text": "launch"}],
+                    "speakers": [], "transcript_id": "transcript-1"}
+
+    class FakeNotesQueue:
+        def claim_next(self, worker_id, lease_seconds):
+            return SimpleNamespace(job_id="notes-1", owner_id="owner-1", meeting_id="meeting-1",
+                                   requested_model="qwen2.5:7b", attempt_count=1, max_attempts=3,
+                                   template_id=None, tone="executive", output_language="en")
+        def get_human_notes(self, owner_id, meeting_id):
+            return [{"body": "Focus on launch risk"}]
+        def get_template(self, owner_id, template_id):
+            return None
+
+    jobs = FakeJobsWithMeeting()
+    monkeypatch.setattr(local_worker, "_runtime", lambda: (jobs, FakeLiveChunks(), FakeStorage()))
+    monkeypatch.setattr(local_worker, "MeetingNotesJobRepository", lambda *args: FakeNotesQueue())
+    client = TestClient(create_app())
+    response = client.post("/api/v1/local-worker/claim?queue=meeting_notes", headers=HEADERS,
+                           json={"worker_id": "pc-worker", "lease_seconds": 300})
+    assert response.status_code == 200
+    assert response.json()["job"]["transcript"] == "We agreed to launch."
+    assert response.json()["job"]["human_notes"][0]["body"] == "Focus on launch risk"
+
+
+def test_meeting_notes_complete_validates_and_persists_result(monkeypatch):
+    configure(monkeypatch)
+    completed = []
+
+    class FakeNotesQueue:
+        def complete(self, job_id, worker_id, notes, generated_by):
+            completed.append((job_id, worker_id, notes, generated_by))
+            return {"id": job_id}
+
+    monkeypatch.setattr(local_worker, "MeetingNotesJobRepository", lambda *args: FakeNotesQueue())
+    client = TestClient(create_app())
+    response = client.post("/api/v1/local-worker/complete", headers=HEADERS, json={
+        "job_type": "meeting_notes", "worker_id": "pc-worker", "job_id": "notes-1",
+        "provider_id": "qwen2.5:7b",
+        "result": {"title": "Planning", "executive_summary": "Launch approved."},
+    })
+    assert response.status_code == 200
+    assert completed[0][0:2] == ("notes-1", "pc-worker")
+    assert completed[0][3] == "qwen2.5:7b"
