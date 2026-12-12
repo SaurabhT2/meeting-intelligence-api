@@ -192,21 +192,26 @@ def run_forever(processor: TranscriptionProcessor | None = None) -> None:
             api_key=settings.meeting_notes_api_key,
             timeout_seconds=settings.meeting_notes_timeout_seconds,
         )
-        memory_repository = ExecutiveMemoryRepository(
-            settings.supabase_url,
-            settings.supabase_service_role_key,
-        )
-        commitment_repository = CommitmentRepository(
-            settings.supabase_url,
-            settings.supabase_service_role_key,
-        )
-        notes_worker = MeetingNotesWorker(
-            notes_queue,
-            repository,
-            notes_service,
-            memory_repository=memory_repository,
-            commitment_repository=commitment_repository,
-        )
+        if settings.meeting_notes_api_worker_enabled:
+            memory_repository = ExecutiveMemoryRepository(
+                settings.supabase_url,
+                settings.supabase_service_role_key,
+            )
+            commitment_repository = CommitmentRepository(
+                settings.supabase_url,
+                settings.supabase_service_role_key,
+            )
+            notes_worker = MeetingNotesWorker(
+                notes_queue,
+                repository,
+                notes_service,
+                memory_repository=memory_repository,
+                commitment_repository=commitment_repository,
+            )
+        else:
+            logger.info(
+                "API-side meeting notes execution disabled; Local Agent owns Ollama notes jobs."
+            )
 
         assistant_queue = MeetingAssistantJobRepository(
             settings.supabase_url,
@@ -240,7 +245,7 @@ def run_forever(processor: TranscriptionProcessor | None = None) -> None:
         logger.info(
             "API-owned local model services enabled (model=%s, notes=%s, assistant=%s)",
             settings.meeting_notes_model,
-            notes_worker.worker_id,
+            notes_worker.worker_id if notes_worker else "disabled",
             assistant_worker.worker_id if assistant_worker else "disabled",
         )
     else:
