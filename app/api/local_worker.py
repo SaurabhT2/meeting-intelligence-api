@@ -305,20 +305,15 @@ def complete_task(payload: CompleteRequest) -> dict[str, bool]:
                 validated_notes.model_dump(mode="json"),
                 payload.provider_id,
             )
-            # Preserve the post-generation business workflows previously run by
-            # MeetingNotesWorker; inference itself stays on the Local Agent.
-            try:
-                jobs, _, _ = _runtime()
-                completed_job = notes_queue.get(
-                    "", "", payload.job_id
-                )
-                owner_id = completed_job.get("owner_id") if completed_job else None
-                meeting_id = completed_job.get("meeting_id") if completed_job else None
-                if owner_id and meeting_id:
-                    meeting = jobs.get_meeting(owner_id, meeting_id)
-                    if meeting is not None:
-                        notes_payload = validated_notes.model_dump(mode="json")
-                        artifact_id = completed.get("artifact_id") if completed else None
+            # Preserve post-generation workflows from the former API worker.
+            owner_id = completed.get("owner_id") if completed else None
+            meeting_id = completed.get("meeting_id") if completed else None
+            if owner_id and meeting_id:
+                meeting = jobs.get_meeting(owner_id, meeting_id)
+                if meeting is not None:
+                    notes_payload = validated_notes.model_dump(mode="json")
+                    artifact_id = completed.get("artifact_id") if completed else None
+                    try:
                         ExecutiveMemoryRepository(
                             settings.supabase_url, settings.supabase_service_role_key
                         ).ingest_meeting_notes(
@@ -330,6 +325,9 @@ def complete_task(payload: CompleteRequest) -> dict[str, bool]:
                             generated_by=payload.provider_id,
                             artifact_id=artifact_id,
                         )
+                    except Exception:
+                        logger.exception("Meeting memory ingestion failed for %s", meeting_id)
+                    try:
                         CommitmentRepository(
                             settings.supabase_url, settings.supabase_service_role_key
                         ).ingest_action_items(
@@ -339,8 +337,8 @@ def complete_task(payload: CompleteRequest) -> dict[str, bool]:
                             artifact_id=artifact_id,
                             notes=notes_payload,
                         )
-            except Exception:
-                logger.exception("Post-generation memory/commitment ingestion failed")
+                    except Exception:
+                        logger.exception("Commitment ingestion failed for %s", meeting_id)
         elif payload.job_type == "live_chunk":
             claimed = _live_identity(payload.session_id, payload.chunk_index)
             live_chunks.complete(
