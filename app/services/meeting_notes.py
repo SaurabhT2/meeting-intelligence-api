@@ -180,7 +180,15 @@ def _normalise_notes_payload(content: str) -> MeetingNotes:
         sections.append({"key": key, "heading": heading, "items": section_items})
     normalised["sections"] = sections
 
-    return MeetingNotes.model_validate(normalised)
+    notes = MeetingNotes.model_validate(normalised)
+    has_evidence = any(getattr(notes, field) for field in _LIST_FIELDS) or any(
+        section.items for section in notes.sections
+    )
+    if not notes.executive_summary.strip() and not has_evidence:
+        raise ValueError(
+            "MEETING_NOTES_EMPTY_MODEL_OUTPUT: model returned no summary or evidence items."
+        )
+    return notes
 
 
 class MeetingNotesService:
