@@ -192,7 +192,7 @@ def run_forever(processor: TranscriptionProcessor | None = None) -> None:
             api_key=settings.meeting_notes_api_key,
             timeout_seconds=settings.meeting_notes_timeout_seconds,
         )
-        if settings.meeting_notes_api_worker_enabled:
+        if getattr(settings, "meeting_notes_api_worker_enabled", True):
             memory_repository = ExecutiveMemoryRepository(
                 settings.supabase_url,
                 settings.supabase_service_role_key,
