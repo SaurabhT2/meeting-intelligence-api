@@ -107,8 +107,23 @@ jobs:
           version: 3.4.0
       - name: Clean up any stale local Supabase stack
         run: supabase stop --no-backup || true
-      - name: Start local Supabase
-        run: supabase start
+      - name: Start local Supabase (retry transient registry failures)
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3 4 5; do
+            if supabase start; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 5 ]; then
+              echo "Supabase failed to start after 5 attempts."
+              exit 1
+            fi
+            delay=$((attempt * 20))
+            echo "Supabase start failed (often transient image-registry throttling); cleaning up and retrying in ${delay}s."
+            supabase stop --no-backup || true
+            sleep "$delay"
+          done
       - name: Apply migrations and seed synthetic identities
         run: supabase db reset
       - name: Install PostgreSQL client
@@ -157,8 +172,23 @@ jobs:
         run: python scripts/acceptance/check_migration_versions.py
       - name: Clean up any stale local Supabase stack
         run: supabase stop --no-backup || true
-      - name: Start local Supabase
-        run: supabase start
+      - name: Start local Supabase (retry transient registry failures)
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3 4 5; do
+            if supabase start; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 5 ]; then
+              echo "Supabase failed to start after 5 attempts."
+              exit 1
+            fi
+            delay=$((attempt * 20))
+            echo "Supabase start failed (often transient image-registry throttling); cleaning up and retrying in ${delay}s."
+            supabase stop --no-backup || true
+            sleep "$delay"
+          done
       - name: Apply migrations and seed synthetic identities
         run: supabase db reset
       - name: Install PostgreSQL client
