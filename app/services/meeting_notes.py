@@ -11,21 +11,35 @@ field must always be a JSON array, including empty arrays when there is no
 content; never use null or an object for a requested collection, including
 template-defined sections and participants. Do not invent facts, attendees, owners, dates,
 decisions, or commitments. Use null when an owner, due date, or timestamp is
-not explicit. Distinguish a proposal from an agreed decision. Preserve
-technical names and numbers. Keep the executive summary concise. When
+not explicit. Distinguish a proposal from an agreed decision. Only put actions
+explicitly agreed or assigned in action_items; put useful but unagreed next steps
+in suggested_actions. Extract recurring themes, material risks, opportunities,
+stakeholder positions and evidence-grounded recommendations into their own
+collections. Do not infer sentiment, intent or stakeholder agreement from tone
+alone. Preserve technical names and numbers. Keep the executive summary concise. When
 transcript segments with timestamps are supplied, attach the closest
 supporting start timestamp to each key point, decision, action, or question.
 If speakers are labelled, use those labels when identifying participants or
 action owners; never infer a person's real name from a speaker label."""
 
 
-_LIST_FIELDS = ("key_points", "decisions", "action_items", "open_questions")
+_LIST_FIELDS = (
+    "key_points", "decisions", "action_items", "open_questions", "themes",
+    "risks", "opportunities", "stakeholder_positions", "recommendations",
+    "suggested_actions",
+)
 _EMPTY_VALUES = {"", "none", "null", "n/a", "na", "[]", "no items", "not applicable"}
 _TEXT_ALIASES = {
     "key_points": ("point", "key_point", "insight", "summary"),
     "decisions": ("decision", "text"),
     "action_items": ("action", "task", "item", "text"),
     "open_questions": ("question", "text"),
+    "themes": ("theme", "text"),
+    "risks": ("risk", "blocker", "text"),
+    "opportunities": ("opportunity", "text"),
+    "stakeholder_positions": ("position", "viewpoint", "text"),
+    "recommendations": ("recommendation", "text"),
+    "suggested_actions": ("action", "suggestion", "text"),
 }
 
 
@@ -246,11 +260,14 @@ class MeetingNotesService:
             system_prompt = SYSTEM_PROMPT
             output_contract = (
                 "Return exactly one JSON object with fields: title, executive_summary, "
-                "key_points (array of text,start_seconds objects), decisions (array of "
-                "text,rationale,start_seconds objects), action_items (array of "
-                "text,owner,due_date,status,start_seconds objects), open_questions "
-                "(array of text,start_seconds objects), participants (array of strings). "
-                "Use [] for every empty collection, never null."
+                "key_points, decisions, open_questions, themes, risks, opportunities, "
+                "stakeholder_positions, recommendations and suggested_actions (arrays of "
+                "text,start_seconds objects); decisions may also include rationale. "
+                "action_items must contain only explicitly agreed or assigned actions "
+                "(array of text,owner,due_date,status,start_seconds objects). Keep "
+                "unagreed next steps in suggested_actions, not action_items. "
+                "participants is an array of strings. Include only evidence-supported "
+                "insights. Use [] for every empty collection, never null."
             )
 
         tone_instructions = {
@@ -447,6 +464,18 @@ class MeetingNotesService:
             decisions=unique([point for item in partials for point in item.decisions]),
             action_items=unique([point for item in partials for point in item.action_items]),
             open_questions=unique([point for item in partials for point in item.open_questions]),
+            themes=unique([point for item in partials for point in item.themes]),
+            risks=unique([point for item in partials for point in item.risks]),
+            opportunities=unique([point for item in partials for point in item.opportunities]),
+            stakeholder_positions=unique(
+                [point for item in partials for point in item.stakeholder_positions]
+            ),
+            recommendations=unique(
+                [point for item in partials for point in item.recommendations]
+            ),
+            suggested_actions=unique(
+                [point for item in partials for point in item.suggested_actions]
+            ),
             participants=participants,
             sections=list(section_map.values()),
         )
