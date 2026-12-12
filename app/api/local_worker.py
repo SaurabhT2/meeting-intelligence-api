@@ -15,6 +15,8 @@ from pydantic import Field
 
 from app.core.config import get_settings
 from app.jobs.library_repository import LibraryRepository
+from app.jobs.commitment_repository import CommitmentRepository
+from app.jobs.executive_memory_repository import ExecutiveMemoryRepository
 from app.jobs.live_chunk_repository import ClaimedLiveChunk, LiveChunkLeaseLost, LiveChunkRepository
 from app.jobs.meeting_notes_repository import MeetingNotesJobRepository
 from app.jobs.supabase_repository import JobLeaseLost, SupabaseJobRepository
@@ -297,12 +299,48 @@ def complete_task(payload: CompleteRequest) -> dict[str, bool]:
             notes_queue = MeetingNotesJobRepository(
                 settings.supabase_url, settings.supabase_service_role_key
             )
-            notes_queue.complete(
+            completed = notes_queue.complete(
                 payload.job_id,
                 payload.worker_id,
                 validated_notes.model_dump(mode="json"),
                 payload.provider_id,
             )
+            # Preserve the post-generation business workflows previously run by
+            # MeetingNotesWorker; inference itself stays on the Local Agent.
+            try:
+                jobs, _, _ = _runtime()
+                completed_job = notes_queue.get(
+                    "", "", payload.job_id
+                )
+                owner_id = completed_job.get("owner_id") if completed_job else None
+                meeting_id = completed_job.get("meeting_id") if completed_job else None
+                if owner_id and meeting_id:
+                    meeting = jobs.get_meeting(owner_id, meeting_id)
+                    if meeting is not None:
+                        notes_payload = validated_notes.model_dump(mode="json")
+                        artifact_id = completed.get("artifact_id") if completed else None
+                        ExecutiveMemoryRepository(
+                            settings.supabase_url, settings.supabase_service_role_key
+                        ).ingest_meeting_notes(
+                            owner_id=owner_id,
+                            meeting_id=meeting_id,
+                            transcript_id=meeting.get("transcript_id"),
+                            occurred_at=meeting.get("started_at") or meeting.get("created_at"),
+                            notes=notes_payload,
+                            generated_by=payload.provider_id,
+                            artifact_id=artifact_id,
+                        )
+                        CommitmentRepository(
+                            settings.supabase_url, settings.supabase_service_role_key
+                        ).ingest_action_items(
+                            owner_id=owner_id,
+                            meeting_id=meeting_id,
+                            transcript_id=meeting.get("transcript_id"),
+                            artifact_id=artifact_id,
+                            notes=notes_payload,
+                        )
+            except Exception:
+                logger.exception("Post-generation memory/commitment ingestion failed")
         elif payload.job_type == "live_chunk":
             claimed = _live_identity(payload.session_id, payload.chunk_index)
             live_chunks.complete(
