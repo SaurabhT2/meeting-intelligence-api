@@ -12,6 +12,14 @@ class FakeQueue:
         self.completed: list[tuple[Any, ...]] = []
         self.failed: list[tuple[Any, ...]] = []
         self.renewed: list[tuple[Any, ...]] = []
+        self.saved_intelligence: list[dict[str, Any]] = []
+
+    def get_latest_intelligence(self, owner_id: str, meeting_id: str, transcript_hash: str):
+        return None
+
+    def save_intelligence(self, **kwargs: Any):
+        self.saved_intelligence.append(kwargs)
+        return {"id": "intelligence-1", "version": 1}
 
     def claim_next(self, worker_id: str, lease_seconds: int):
         return self.claimed
@@ -47,6 +55,7 @@ class FakeMeetingRepository:
             "transcript": "We agreed to launch the pilot.",
             "segments": [{"start": 1, "end": 4, "text": "Launch the pilot"}],
             "speakers": [],
+            "transcript_id": "transcript-1",
         }
 
 
@@ -111,6 +120,10 @@ def test_notes_worker_persists_structured_notes(monkeypatch):
     assert service.kwargs["tone"] == "warm"
     assert service.kwargs["output_language"] == "hi"
     assert queue.completed[0][3] == "qwen2.5:7b"
+    assert len(queue.saved_intelligence) == 1
+    assert queue.saved_intelligence[0]["transcript_id"] == "transcript-1"
+    assert len(queue.saved_intelligence[0]["transcript_hash"]) == 64
+    assert service.kwargs["template"] is None
     assert queue.failed == []
 
 
