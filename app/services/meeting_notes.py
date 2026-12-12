@@ -538,7 +538,10 @@ class MeetingNotesService:
         language = (
             "Write in the same language as the source extractions."
             if output_language == "auto"
-            else f"Write all natural-language fields in {language_names.get(output_language, 'English')}."
+            else (
+                "Write all natural-language fields in "
+                f"{language_names.get(output_language, 'English')}."
+            )
         )
         tone_text = {
             "professional": "Use a clear, neutral business tone.",
@@ -583,7 +586,9 @@ class MeetingNotesService:
 
         return intelligence.model_copy(
             update={
-                "executive_summary": synthesized.executive_summary or intelligence.executive_summary,
+                "executive_summary": (
+                    synthesized.executive_summary or intelligence.executive_summary
+                ),
                 "themes": unique(intelligence.themes + synthesized.themes),
                 "risks": unique(intelligence.risks + synthesized.risks),
                 "opportunities": unique(intelligence.opportunities + synthesized.opportunities),
