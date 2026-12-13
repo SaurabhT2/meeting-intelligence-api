@@ -363,9 +363,7 @@ class MeetingIntelligenceWorkflowExecutor:
                 if inference_job is None:
                     raise ValueError("LOCAL_INFERENCE_JOB_NOT_FOUND")
                 if inference_job.get("status") not in {"succeeded", "failed", "cancelled"}:
-                    self.notes.release_workflow_lease(
-                        workflow.notes_job_id, self.worker_id
-                    )
+                    self.notes.release_workflow_lease(workflow.notes_job_id, self.worker_id)
                     self.workflows.wait_for_inference(
                         workflow.workflow_id,
                         self.worker_id,
