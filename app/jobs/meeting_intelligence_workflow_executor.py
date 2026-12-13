@@ -472,7 +472,9 @@ class MeetingIntelligenceWorkflowExecutor:
                         notes_job.get("output_language") or "auto",
                     )
                     state["stage"] = "extract_chunk"
-                    return self._enqueue(workflow.workflow_id, workflow.notes_job_id, "extract_chunk", request, state)
+                    return self._enqueue(
+                        workflow.workflow_id, workflow.notes_job_id, "extract_chunk", request, state
+                    )
                 partials = [MeetingNotes.model_validate(item) for item in state.get("partials", [])]
                 if not partials:
                     raise ValueError("MEETING_NOTES_EMPTY_EXTRACTION")
@@ -491,7 +493,9 @@ class MeetingIntelligenceWorkflowExecutor:
                         notes_job.get("output_language") or "auto",
                     )
                     state["stage"] = "synthesize"
-                    return self._enqueue(workflow.workflow_id, workflow.notes_job_id, "synthesize", request, state)
+                    return self._enqueue(
+                        workflow.workflow_id, workflow.notes_job_id, "synthesize", request, state
+                    )
             canonical = MeetingNotes.model_validate(state["canonical"])
             if not state.get("canonical_saved"):
                 existing_canonical = self.notes.get_latest_intelligence(
@@ -517,7 +521,9 @@ class MeetingIntelligenceWorkflowExecutor:
                     notes_job.get("output_language") or "auto",
                 )
                 state["stage"] = "render_template"
-                return self._enqueue(workflow.workflow_id, workflow.notes_job_id, "render_template", request, state)
+                return self._enqueue(
+                    workflow.workflow_id, workflow.notes_job_id, "render_template", request, state
+                )
 
             final_notes = MeetingNotes.model_validate(
                 state.get("final_notes") or canonical.model_dump(mode="json")
