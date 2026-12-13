@@ -361,6 +361,10 @@ def fail_task(payload: FailRequest) -> dict[str, bool]:
                 payload.retryable,
                 payload.retry_delay_seconds,
             )
+            try:
+                run_meeting_intelligence_workflow_once()
+            except Exception:
+                logger.exception("Unable to advance meeting-intelligence workflow after inference failure")
         elif payload.job_type == "live_chunk":
             live_chunks.fail(
                 _live_identity(payload.session_id, payload.chunk_index),
