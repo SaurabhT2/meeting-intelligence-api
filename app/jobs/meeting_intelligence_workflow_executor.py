@@ -24,6 +24,15 @@ WORKFLOW_PROMPT_VERSION = "3"
 WORKFLOW_SCHEMA_VERSION = "3"
 
 
+def _meeting_notes_json_schema() -> dict[str, Any]:
+    schema = MeetingNotes.model_json_schema()
+    schema["required"] = list(schema["properties"])
+    for definition in schema.get("$defs", {}).values():
+        if isinstance(definition, dict) and isinstance(definition.get("properties"), dict):
+            definition["required"] = list(definition["properties"])
+    return schema
+
+
 def _tone_language(tone: str, language: str) -> str:
     tones = {
         "professional": "Use a clear, neutral, professional business tone.",
@@ -144,7 +153,7 @@ class MeetingIntelligenceWorkflowExecutor:
                 "type": "json_schema",
                 "json_schema": {
                     "name": "meeting_intelligence",
-                    "schema": MeetingNotes.model_json_schema(),
+                    "schema": _meeting_notes_json_schema(),
                     "strict": True,
                 },
             },
