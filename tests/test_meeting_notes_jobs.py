@@ -234,7 +234,6 @@ def test_canonical_intelligence_lookup_and_version_insert_use_source_fingerprint
     assert len(calls) == 2
 
 
-
 def test_release_workflow_lease_uses_exact_job_and_worker_rpc():
     def handler(request: httpx.Request) -> httpx.Response:
         assert request.url.path.endswith("/rpc/release_meeting_notes_job_workflow_lease")
