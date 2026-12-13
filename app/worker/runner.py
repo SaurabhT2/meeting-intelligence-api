@@ -11,10 +11,12 @@ from app.jobs.commitment_repository import CommitmentRepository
 from app.jobs.executive_memory_repository import ExecutiveMemoryRepository
 from app.jobs.live_chunk_retention_repository import LiveChunkRetentionRepository
 from app.jobs.meeting_notes_repository import MeetingNotesJobRepository
+from app.jobs.local_inference_repository import LocalInferenceJobRepository
 from app.jobs.supabase_repository import SupabaseJobRepository
 from app.jobs.worker_heartbeat_repository import WorkerHeartbeatRepository
 from app.services.meeting_embeddings import OllamaEmbeddingService
 from app.services.meeting_notes import MeetingNotesService
+from app.services.local_inference_client import LocalInferenceHTTPClient
 from app.services.meeting_qa import MeetingQAService
 from app.storage.supabase import SupabaseStorage
 from app.worker.live_chunk_retention import LiveChunkRetentionWorker
@@ -171,8 +173,7 @@ def run_forever(processor: TranscriptionProcessor | None = None) -> None:
         settings.supabase_service_role_key,
         settings.audio_storage_bucket,
     )
-    # Transcription and live-chunk inference are executed only by the Windows Local Agent.
-    # This API-side runner owns the non-ASR local-model workflows (notes and assistant Q&A).
+    # API owns all application workflows; the Local Agent is only the Whisper/Ollama executor.
     repository = SupabaseJobRepository(
         settings.supabase_url,
         settings.supabase_service_role_key,
@@ -181,16 +182,23 @@ def run_forever(processor: TranscriptionProcessor | None = None) -> None:
     notes_queue = None
     notes_worker = None
     assistant_worker = None
-    if settings.meeting_notes_base_url:
+    if settings.supabase_url and settings.supabase_service_role_key:
+        inference_repository = LocalInferenceJobRepository(
+            settings.supabase_url, settings.supabase_service_role_key
+        )
+        inference_client = LocalInferenceHTTPClient(
+            inference_repository, timeout_seconds=settings.meeting_notes_timeout_seconds
+        )
         notes_queue = MeetingNotesJobRepository(
             settings.supabase_url,
             settings.supabase_service_role_key,
         )
         notes_service = MeetingNotesService(
-            base_url=settings.meeting_notes_base_url,
+            base_url="http://local/v1",
             model=settings.meeting_notes_model,
-            api_key=settings.meeting_notes_api_key,
+            api_key=None,
             timeout_seconds=settings.meeting_notes_timeout_seconds,
+            client=inference_client,
         )
         if getattr(settings, "meeting_notes_api_worker_enabled", True):
             memory_repository = ExecutiveMemoryRepository(
@@ -218,15 +226,17 @@ def run_forever(processor: TranscriptionProcessor | None = None) -> None:
             settings.supabase_service_role_key,
         )
         assistant_service = MeetingQAService(
-            base_url=settings.meeting_notes_base_url,
+            base_url="http://local/v1",
             model=settings.meeting_notes_model,
-            api_key=settings.meeting_notes_api_key,
+            api_key=None,
             timeout_seconds=settings.meeting_notes_timeout_seconds,
+            client=inference_client,
         )
         embedding_service = OllamaEmbeddingService(
-            base_url=settings.meeting_notes_base_url,
+            base_url="http://local/v1",
             model=settings.meeting_embedding_model,
             timeout_seconds=settings.meeting_notes_timeout_seconds,
+            client=inference_client,
         )
         if settings.meeting_assistant_owner_id:
             assistant_worker = MeetingAssistantWorker(
@@ -250,8 +260,7 @@ def run_forever(processor: TranscriptionProcessor | None = None) -> None:
         )
     else:
         logger.warning(
-            "Meeting-notes and assistant workers are disabled because "
-            "MEETING_NOTES_BASE_URL is not configured."
+            "Meeting-notes and assistant workers are disabled because Supabase is not configured."
         )
 
     worker_id = (
@@ -318,7 +327,7 @@ def run_forever(processor: TranscriptionProcessor | None = None) -> None:
     else:
         logger.info("Live chunk retention is disabled; no live audio objects will be deleted.")
 
-    # API-owned local model tasks are serialized to avoid competing for the local Ollama runtime.
+    # API-owned model workflows are serialized while awaiting Local Agent inference results.
     scheduler = PriorityWorkerScheduler([assistant_worker, notes_worker])
 
     # Signed upload URLs live for two hours. Sweep stale upload sessions every
