@@ -28,7 +28,7 @@ create index if not exists local_inference_jobs_lease_idx
   on public.local_inference_jobs(locked_until) where status='processing';
 
 create or replace function public.enqueue_local_inference_job(
-  p_provider text, p_operation text, p_request jsonb, p_max_attempts integer default 3
+  p_provider text, p_operation text, p_request jsonb, p_idempotency_key text, p_max_attempts integer default 3
 ) returns setof public.local_inference_jobs
 language plpgsql security invoker set search_path=pg_catalog,public,pg_temp as $$
 begin
@@ -109,7 +109,7 @@ revoke all on function public.claim_local_inference_job(text,integer) from publi
 revoke all on function public.renew_local_inference_job_lease(uuid,text,integer) from public, anon, authenticated;
 revoke all on function public.complete_local_inference_job(uuid,text,jsonb) from public, anon, authenticated;
 revoke all on function public.fail_local_inference_job(uuid,text,text,boolean,integer) from public, anon, authenticated;
-grant execute on function public.enqueue_local_inference_job(text,text,jsonb,integer) to service_role;
+grant execute on function public.enqueue_local_inference_job(text,text,jsonb,text,integer) to service_role;
 grant execute on function public.claim_local_inference_job(text,integer) to service_role;
 grant execute on function public.renew_local_inference_job_lease(uuid,text,integer) to service_role;
 grant execute on function public.complete_local_inference_job(uuid,text,jsonb) to service_role;
