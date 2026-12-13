@@ -34,9 +34,7 @@ class ClaimRequest(APIModel):
 
 
 class HeartbeatRequest(APIModel):
-    job_type: Literal[
-        "transcription", "live_chunk", "ollama_inference"
-    ]
+    job_type: Literal["transcription", "live_chunk", "ollama_inference"]
     worker_id: str = Field(min_length=1, max_length=128)
     lease_seconds: int = Field(default=300, ge=30, le=900)
     job_id: str | None = Field(default=None, min_length=1, max_length=128)
@@ -139,9 +137,7 @@ def local_agent_health() -> dict[str, Any]:
 @router.post("/claim", dependencies=[Depends(require_local_agent)])
 def claim_task(
     payload: ClaimRequest,
-    queue: Literal[
-        "transcription", "live_chunk", "ollama_inference"
-    ],
+    queue: Literal["transcription", "live_chunk", "ollama_inference"],
 ) -> dict[str, Any]:
     settings = get_settings()
     if queue == "live_chunk" and not settings.feature_live_transcription_enabled:
@@ -156,11 +152,17 @@ def claim_task(
         claimed = inference.claim_next(payload.worker_id, payload.lease_seconds)
         if claimed is None:
             return {"job_type": queue, "job": None}
-        return {"job_type": queue, "job": {
-            "job_id": claimed.job_id, "provider": claimed.provider,
-            "operation": claimed.operation, "request": claimed.request,
-            "attempt_count": claimed.attempt_count, "max_attempts": claimed.max_attempts,
-        }}
+        return {
+            "job_type": queue,
+            "job": {
+                "job_id": claimed.job_id,
+                "provider": claimed.provider,
+                "operation": claimed.operation,
+                "request": claimed.request,
+                "attempt_count": claimed.attempt_count,
+                "max_attempts": claimed.max_attempts,
+            },
+        }
     if queue == "live_chunk":
         claimed = live_chunks.claim_next(payload.worker_id, payload.lease_seconds)
         if claimed is None:
@@ -220,9 +222,7 @@ def heartbeat(payload: HeartbeatRequest) -> dict[str, bool]:
             settings = get_settings()
             LocalInferenceJobRepository(
                 settings.supabase_url, settings.supabase_service_role_key
-            ).renew_lease(
-                payload.job_id, payload.worker_id, payload.lease_seconds
-            )
+            ).renew_lease(payload.job_id, payload.worker_id, payload.lease_seconds)
         elif payload.job_type == "live_chunk":
             live_chunks.renew_lease(
                 _live_identity(payload.session_id, payload.chunk_index),
@@ -250,9 +250,7 @@ def complete_task(payload: CompleteRequest) -> dict[str, bool]:
             settings = get_settings()
             LocalInferenceJobRepository(
                 settings.supabase_url, settings.supabase_service_role_key
-            ).complete(
-                payload.job_id, payload.worker_id, payload.result
-            )
+            ).complete(payload.job_id, payload.worker_id, payload.result)
         elif payload.job_type == "live_chunk":
             claimed = _live_identity(payload.session_id, payload.chunk_index)
             live_chunks.complete(
@@ -343,8 +341,11 @@ def fail_task(payload: FailRequest) -> dict[str, bool]:
             LocalInferenceJobRepository(
                 settings.supabase_url, settings.supabase_service_role_key
             ).fail(
-                payload.job_id, payload.worker_id, payload.error_code,
-                payload.retryable, payload.retry_delay_seconds
+                payload.job_id,
+                payload.worker_id,
+                payload.error_code,
+                payload.retryable,
+                payload.retry_delay_seconds,
             )
         elif payload.job_type == "live_chunk":
             live_chunks.fail(
