@@ -70,7 +70,9 @@ def test_calendar_ics_exports_owner_scoped_meetings_and_confirmed_commitments(mo
 
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/calendar")
-    assert response.headers["content-disposition"] == 'attachment; filename="meeting-intelligence.ics"'
+    assert response.headers["content-disposition"] == (
+        'attachment; filename="meeting-intelligence.ics"'
+    )
     body = response.text
     assert body.startswith("BEGIN:VCALENDAR\r\n")
     assert body.endswith("END:VCALENDAR\r\n")
