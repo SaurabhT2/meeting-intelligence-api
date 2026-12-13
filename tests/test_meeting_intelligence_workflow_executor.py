@@ -51,6 +51,7 @@ class FakeNotesRepository:
         self.released = []
         self.events = []
         self.claimable = True
+        self.failures = []
 
     def _request(self, method, path, **kwargs):
         if path == "/meeting_notes_jobs":
@@ -94,7 +95,8 @@ class FakeNotesRepository:
         return {"artifact_id": "artifact-1"}
 
     def fail(self, *args, **kwargs):
-        raise AssertionError(f"Unexpected notes failure: {args} {kwargs}")
+        self.failures.append((args, kwargs))
+        return None
 
 
 class FakeMeetingsRepository:
@@ -249,3 +251,39 @@ def test_unclaimable_notes_job_retries_without_corrupting_its_active_lease():
     assert workflows.failed[0][2:] == ("MEETING_NOTES_JOB_NOT_CLAIMABLE", True, 120)
     assert notes.completed is None
     assert notes.released == []
+
+def test_terminal_inference_failure_fails_notes_job_and_workflow():
+    workflows = FakeWorkflowRepository()
+    notes = FakeNotesRepository()
+    inference = FakeInferenceRepository()
+    executor = MeetingIntelligenceWorkflowExecutor(
+        workflows,
+        notes,
+        FakeMeetingsRepository(),
+        inference,
+        model="qwen2.5:7b",
+        chunk_chars=16000,
+        max_chunks=40,
+    )
+
+    queued = executor.run_once()
+    assert queued["status"] == "waiting_inference"
+
+    inference.result = {
+        "status": "failed",
+        "error_code": "LOCAL_MODEL_TIMEOUT",
+    }
+    failed = executor.run_once()
+
+    assert failed == {
+        "advanced": True,
+        "status": "failed",
+        "error_code": "LOCAL_MODEL_TIMEOUT",
+    }
+    assert notes.failures
+    assert notes.failures[0][0][2] == "LOCAL_MODEL_TIMEOUT"
+    assert notes.failures[0][0][3] is False
+    assert workflows.failed is not None
+    assert workflows.failed[0][2] == "LOCAL_MODEL_TIMEOUT"
+    assert workflows.failed[0][3] is False
+
