@@ -79,3 +79,22 @@ def test_workflow_repository_returns_none_when_queue_is_empty():
     repo = MeetingIntelligenceWorkflowRepository("https://db.example.com", "service-role", client)
     assert repo.claim_next("vercel-api") is None
     assert repo.resume_after_inference("unknown-inference") is None
+
+
+def test_workflow_repository_validates_cron_token_with_vault_rpc():
+    calls = []
+
+    def handler(request):
+        calls.append((request.url.path, json.loads(request.content)))
+        return httpx.Response(200, json=True)
+
+    client = httpx.Client(
+        base_url="https://db.example.com/rest/v1",
+        transport=httpx.MockTransport(handler),
+    )
+    repo = MeetingIntelligenceWorkflowRepository("https://db.example.com", "service-role", client)
+
+    assert repo.validate_worker_token("cron-token") is True
+    assert calls == [
+        ("/rpc/validate_workflow_worker_token", {"p_token": "cron-token"})
+    ]
