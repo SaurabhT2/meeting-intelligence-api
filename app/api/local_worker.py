@@ -288,7 +288,6 @@ def heartbeat(payload: HeartbeatRequest) -> dict[str, bool]:
     return {"ok": True}
 
 
-@router.post("/complete", dependencies=[Depends(require_local_agent)])
 def _sanitize_transcription_result(result: dict[str, Any]) -> dict[str, Any]:
     """Drop impossible Whisper repetition loops before persisting transcript evidence."""
     segments = result.get("segments")
@@ -347,6 +346,7 @@ def _sanitize_transcription_result(result: dict[str, Any]) -> dict[str, Any]:
     return cleaned
 
 
+@router.post("/complete", dependencies=[Depends(require_local_agent)])
 def complete_task(payload: CompleteRequest) -> dict[str, bool]:
     jobs, live_chunks, _ = _runtime()
     try:
