@@ -323,7 +323,10 @@ def complete_task(payload: CompleteRequest) -> dict[str, bool]:
     try:
         if payload.job_type == "meeting_intelligence":
             if not payload.job_id:
-                raise HTTPException(status_code=422, detail={"code": "MEETING_INTELLIGENCE_TASK_ID_REQUIRED"})
+                raise HTTPException(
+                    status_code=422,
+                    detail={"code": "MEETING_INTELLIGENCE_TASK_ID_REQUIRED"},
+                )
             settings = get_settings()
             MeetingIntelligenceTaskRepository(
                 settings.supabase_url, settings.supabase_service_role_key
@@ -468,7 +471,10 @@ def fail_task(payload: FailRequest) -> dict[str, bool]:
     try:
         if payload.job_type == "meeting_intelligence":
             if not payload.job_id:
-                raise HTTPException(status_code=422, detail={"code": "MEETING_INTELLIGENCE_TASK_ID_REQUIRED"})
+                raise HTTPException(
+                    status_code=422,
+                    detail={"code": "MEETING_INTELLIGENCE_TASK_ID_REQUIRED"},
+                )
             settings = get_settings()
             MeetingIntelligenceTaskRepository(
                 settings.supabase_url, settings.supabase_service_role_key
