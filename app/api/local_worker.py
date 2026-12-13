@@ -17,8 +17,8 @@ from app.core.config import get_settings
 from app.jobs.library_repository import LibraryRepository
 from app.jobs.live_chunk_repository import ClaimedLiveChunk, LiveChunkLeaseLost, LiveChunkRepository
 from app.jobs.local_inference_repository import LocalInferenceJobRepository
-from app.jobs.meeting_intelligence_workflow_repository import MeetingIntelligenceWorkflowRepository
 from app.jobs.meeting_intelligence_workflow_executor import run_meeting_intelligence_workflow_once
+from app.jobs.meeting_intelligence_workflow_repository import MeetingIntelligenceWorkflowRepository
 from app.jobs.meeting_notes_repository import MeetingNotesJobRepository
 from app.jobs.supabase_repository import JobLeaseLost, SupabaseJobRepository
 from app.jobs.worker_heartbeat_repository import WorkerHeartbeatRepository
