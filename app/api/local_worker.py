@@ -44,7 +44,7 @@ class HeartbeatRequest(APIModel):
 
 
 class CompleteRequest(APIModel):
-    job_type: Literal["transcription", "live_chunk", "meeting_notes", "meeting_intelligence"]
+    job_type: Literal["transcription", "live_chunk", "ollama_inference"]
     worker_id: str = Field(min_length=1, max_length=128)
     job_id: str | None = Field(default=None, min_length=1, max_length=128)
     session_id: str | None = Field(default=None, min_length=1, max_length=128)
@@ -139,7 +139,7 @@ def local_agent_health() -> dict[str, Any]:
 def claim_task(
     payload: ClaimRequest,
     queue: Literal[
-        "transcription", "live_chunk", "meeting_notes", "meeting_intelligence", "ollama_inference"
+        "transcription", "live_chunk", "ollama_inference"
     ],
 ) -> dict[str, Any]:
     settings = get_settings()
@@ -222,7 +222,7 @@ def heartbeat(payload: HeartbeatRequest) -> dict[str, bool]:
             ).renew_lease(
                 payload.job_id, payload.worker_id, payload.lease_seconds
             )
-                elif payload.job_type == "live_chunk":
+        elif payload.job_type == "live_chunk":
             live_chunks.renew_lease(
                 _live_identity(payload.session_id, payload.chunk_index),
                 payload.worker_id,
