@@ -306,6 +306,12 @@ def test_automatic_notes_enqueue_uses_web_default_template_when_no_preference(mo
 
 def test_ollama_inference_claim_returns_api_authored_request(monkeypatch):
     configure(monkeypatch)
+    advanced = []
+    monkeypatch.setattr(
+        local_worker,
+        "run_meeting_intelligence_workflow_once",
+        lambda: advanced.append(True),
+    )
 
     class FakeInferenceQueue:
         def claim_next(self, worker_id, lease_seconds, capabilities=None):
@@ -340,6 +346,7 @@ def test_ollama_inference_claim_returns_api_authored_request(monkeypatch):
     )
     assert response.status_code == 200
     assert response.json()["job"]["request"]["messages"][0]["content"] == "API prompt"
+    assert advanced == [True]
 
 
 def test_ollama_inference_completion_and_lease_renewal_are_api_owned(monkeypatch):
