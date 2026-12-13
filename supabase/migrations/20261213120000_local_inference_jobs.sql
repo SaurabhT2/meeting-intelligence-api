@@ -5,6 +5,7 @@ create table if not exists public.local_inference_jobs (
     provider text not null check (provider in ('ollama')),
     operation text not null check (operation in ('chat_completions', 'embeddings')),
     request jsonb not null,
+    idempotency_key text not null unique,
     result jsonb,
     status text not null default 'queued'
       check (status in ('queued','processing','succeeded','failed','cancelled')),
@@ -33,11 +34,13 @@ language plpgsql security invoker set search_path=pg_catalog,public,pg_temp as $
 begin
   if p_provider <> 'ollama' or p_operation not in ('chat_completions','embeddings')
      or p_request is null or jsonb_typeof(p_request) <> 'object'
+     or nullif(trim(p_idempotency_key), '') is null
      or p_max_attempts not between 1 and 10 then
     raise exception 'Invalid local inference request';
   end if;
-  return query insert into public.local_inference_jobs(provider,operation,request,max_attempts)
-    values(p_provider,p_operation,p_request,p_max_attempts) returning *;
+  return query insert into public.local_inference_jobs(provider,operation,request,idempotency_key,max_attempts)
+    values(p_provider,p_operation,p_request,p_idempotency_key,p_max_attempts)
+    on conflict (idempotency_key) do update set idempotency_key=excluded.idempotency_key returning *;
 end; $$;
 
 create or replace function public.claim_local_inference_job(
@@ -101,7 +104,7 @@ begin
   return next current_job;
 end; $$;
 
-revoke all on function public.enqueue_local_inference_job(text,text,jsonb,integer) from public, anon, authenticated;
+revoke all on function public.enqueue_local_inference_job(text,text,jsonb,text,integer) from public, anon, authenticated;
 revoke all on function public.claim_local_inference_job(text,integer) from public, anon, authenticated;
 revoke all on function public.renew_local_inference_job_lease(uuid,text,integer) from public, anon, authenticated;
 revoke all on function public.complete_local_inference_job(uuid,text,jsonb) from public, anon, authenticated;
