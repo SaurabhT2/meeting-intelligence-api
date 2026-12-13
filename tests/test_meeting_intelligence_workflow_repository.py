@@ -95,6 +95,4 @@ def test_workflow_repository_validates_cron_token_with_vault_rpc():
     repo = MeetingIntelligenceWorkflowRepository("https://db.example.com", "service-role", client)
 
     assert repo.validate_worker_token("cron-token") is True
-    assert calls == [
-        ("/rpc/validate_workflow_worker_token", {"p_token": "cron-token"})
-    ]
+    assert calls == [("/rpc/validate_workflow_worker_token", {"p_token": "cron-token"})]
