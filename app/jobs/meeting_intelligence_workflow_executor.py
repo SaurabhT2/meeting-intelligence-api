@@ -161,10 +161,10 @@ class MeetingIntelligenceWorkflowExecutor:
                     "role": "system",
                     "content": (
                         SYSTEM_PROMPT
-                        + "\n\nSynthesize chunk-level extractions into a coherent executive summary "
+                        + "\n\nSynthesize chunk-level extractions into a coherent summary "
                         "and cross-chunk themes, risks, opportunities, stakeholder positions, "
                         "sentiment, "
-                        "recommendations and suggested actions. Do not create new decisions, commitments, "
+                        "recommendations and suggested actions. Do not create decisions or commitments, "
                         "owners, dates or facts. Preserve evidence and timestamps. "
                         + _tone_language(tone, language)
                     ),
@@ -176,7 +176,7 @@ class MeetingIntelligenceWorkflowExecutor:
                         "opportunities, "
                         "stakeholder_positions, sentiment_observations, recommendations "
                         "and suggested_actions. "
-                        "Each insight is an object with text and optional start_seconds. Use [] when unsupported.\n\n"
+                        "Each insight has text and optional start_seconds. Use [] when unsupported.\n\n"
                         + json.dumps(canonical.model_dump(mode="json"), ensure_ascii=False)
                     ),
                 },
@@ -331,7 +331,13 @@ class MeetingIntelligenceWorkflowExecutor:
                     "failed",
                     "cancelled",
                 }:
-                    self.workflows.fail(workflow.workflow_id, WORKFLOW_WORKER_ID, "INFERENCE_RESULT_NOT_READY", True, 15)
+                    self.workflows.fail(
+                        workflow.workflow_id,
+                        WORKFLOW_WORKER_ID,
+                        "INFERENCE_RESULT_NOT_READY",
+                        True,
+                        15,
+                    )
                     return {"advanced": True, "status": "retry_scheduled"}
                 if inference_job["status"] != "succeeded":
                     raise ValueError(
