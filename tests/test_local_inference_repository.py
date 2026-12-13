@@ -67,8 +67,4 @@ def test_identical_requests_get_distinct_keys_unless_retry_key_is_supplied():
 
     repo.enqueue(request, idempotency_key="workflow-retry-123")
     repo.enqueue(request, idempotency_key="workflow-retry-123")
-    assert (
-        calls[2]["p_idempotency_key"]
-        == calls[3]["p_idempotency_key"]
-        == "workflow-retry-123"
-    )
+    assert calls[2]["p_idempotency_key"] == calls[3]["p_idempotency_key"] == "workflow-retry-123"
