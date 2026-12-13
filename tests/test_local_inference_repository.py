@@ -1,0 +1,32 @@
+import json
+
+import httpx
+
+from app.jobs.local_inference_repository import LocalInferenceJobRepository
+
+
+def test_local_inference_repository_enqueues_claims_and_completes():
+    calls = []
+    def handler(request):
+        body = json.loads(request.content) if request.content else None
+        calls.append((request.url.path, body))
+        if request.url.path.endswith("enqueue_local_inference_job"):
+            return httpx.Response(200, json=[{"id": "job-1"}])
+        if request.url.path.endswith("claim_local_inference_job"):
+            return httpx.Response(200, json=[{"id": "job-2", "provider": "ollama",
+                "operation": "chat_completions", "request": {"model": "qwen2.5:7b"},
+                "attempt_count": 1, "max_attempts": 3}])
+        return httpx.Response(200, json=[{"id": "job-2"}])
+
+    client = httpx.Client(base_url="https://db.example.com/rest/v1",
+                          transport=httpx.MockTransport(handler))
+    repo = LocalInferenceJobRepository("https://db.example.com", "service-role", client)
+    assert repo.enqueue({"model": "qwen2.5:7b"}) == "job-1"
+    claimed = repo.claim_next("agent-1", 300)
+    assert claimed and claimed.job_id == "job-2" and claimed.request["model"] == "qwen2.5:7b"
+    repo.renew_lease("job-2", "agent-1", 300)
+    repo.complete("job-2", "agent-1", {"response": {"choices": []}})
+    assert [path.rsplit("/", 1)[-1] for path, _ in calls] == [
+        "enqueue_local_inference_job", "claim_local_inference_job",
+        "renew_local_inference_job_lease", "complete_local_inference_job"]
+    assert calls[-1][1]["p_result"]["response"]["choices"] == []
