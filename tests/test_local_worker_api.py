@@ -375,3 +375,46 @@ def test_meeting_notes_complete_validates_and_persists_result(monkeypatch):
     assert response.status_code == 200
     assert completed[0][0:2] == ("notes-1", "pc-worker")
     assert completed[0][3] == "qwen2.5:7b"
+
+
+def test_meeting_intelligence_claim_joins_window_segments_with_newlines(monkeypatch):
+    configure(monkeypatch)
+
+    class FakeJobsWithMeeting(FakeJobs):
+        def get_meeting(self, owner_id, meeting_id):
+            return {
+                "segments": [
+                    {"start": 1, "end": 2, "text": "First point"},
+                    {"start": 3, "end": 4, "text": "Second point"},
+                    {"start": 11, "end": 12, "text": "Outside window"},
+                ],
+            }
+
+    class FakeTaskQueue:
+        def claim_next(self, worker_id, lease_seconds):
+            return SimpleNamespace(
+                task_id="task-1",
+                owner_id="owner-1",
+                meeting_id="meeting-1",
+                task_type="extract",
+                window_start_seconds=0,
+                window_end_seconds=5,
+                transcript_revision="revision-1",
+                attempt_count=1,
+                max_attempts=3,
+            )
+
+    jobs = FakeJobsWithMeeting()
+    monkeypatch.setattr(local_worker, "_runtime", lambda: (jobs, FakeLiveChunks(), FakeStorage()))
+    monkeypatch.setattr(local_worker, "MeetingIntelligenceTaskRepository", lambda *args: FakeTaskQueue())
+    client = TestClient(create_app())
+
+    response = client.post(
+        "/api/v1/local-worker/claim?queue=meeting_intelligence",
+        headers=HEADERS,
+        json={"worker_id": "pc-worker", "lease_seconds": 300},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["job"]["transcript"] == "First point\\nSecond point"
+    assert len(response.json()["job"]["segments"]) == 2
