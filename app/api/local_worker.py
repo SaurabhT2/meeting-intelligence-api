@@ -18,8 +18,8 @@ from app.jobs.commitment_repository import CommitmentRepository
 from app.jobs.executive_memory_repository import ExecutiveMemoryRepository
 from app.jobs.library_repository import LibraryRepository
 from app.jobs.live_chunk_repository import ClaimedLiveChunk, LiveChunkLeaseLost, LiveChunkRepository
-from app.jobs.meeting_notes_repository import MeetingNotesJobRepository
 from app.jobs.meeting_intelligence_task_repository import MeetingIntelligenceTaskRepository
+from app.jobs.meeting_notes_repository import MeetingNotesJobRepository
 from app.jobs.supabase_repository import JobLeaseLost, SupabaseJobRepository
 from app.jobs.worker_heartbeat_repository import WorkerHeartbeatRepository
 from app.schemas.common import APIModel
@@ -139,7 +139,8 @@ def local_agent_health() -> dict[str, Any]:
 
 @router.post("/claim", dependencies=[Depends(require_local_agent)])
 def claim_task(
-    payload: ClaimRequest, queue: Literal["transcription", "live_chunk", "meeting_notes", "meeting_intelligence"]
+    payload: ClaimRequest,
+    queue: Literal["transcription", "live_chunk", "meeting_notes", "meeting_intelligence"],
 ) -> dict[str, Any]:
     settings = get_settings()
     if queue == "live_chunk" and not settings.feature_live_transcription_enabled:
@@ -281,7 +282,10 @@ def heartbeat(payload: HeartbeatRequest) -> dict[str, bool]:
     try:
         if payload.job_type == "meeting_intelligence":
             if not payload.job_id:
-                raise HTTPException(status_code=422, detail={"code": "MEETING_INTELLIGENCE_TASK_ID_REQUIRED"})
+                raise HTTPException(
+                    status_code=422,
+                    detail={"code": "MEETING_INTELLIGENCE_TASK_ID_REQUIRED"},
+                )
             settings = get_settings()
             MeetingIntelligenceTaskRepository(
                 settings.supabase_url, settings.supabase_service_role_key
