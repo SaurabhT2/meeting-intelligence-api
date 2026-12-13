@@ -65,11 +65,14 @@ class MeetingIntelligenceWorkflowRepository:
         """Validate the shared cron-to-API token against the existing Supabase Vault secret."""
         if not token:
             return False
-        return self._request(
-            "POST",
-            "/rpc/validate_workflow_worker_token",
-            json={"p_token": token},
-        ) is True
+        return (
+            self._request(
+                "POST",
+                "/rpc/validate_workflow_worker_token",
+                json={"p_token": token},
+            )
+            is True
+        )
 
     def enqueue(self, notes_job_id: str) -> dict[str, Any]:
         rows = self._request(
