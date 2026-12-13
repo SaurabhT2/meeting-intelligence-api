@@ -139,8 +139,15 @@ class MeetingIntelligenceWorkflowExecutor:
         )
         return {
             "model": model,
-            "temperature": 0.1,
-            "response_format": {"type": "json_object"},
+            "temperature": 0.0,
+            "response_format": {
+                "type": "json_schema",
+                "json_schema": {
+                    "name": "meeting_intelligence",
+                    "schema": MeetingNotes.model_json_schema(),
+                    "strict": True,
+                },
+            },
             "messages": [
                 {
                     "role": "system",
