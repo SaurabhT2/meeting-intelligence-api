@@ -168,6 +168,11 @@ def test_workflow_queues_inference_then_persists_canonical_and_notes():
         "recommendations",
         "suggested_actions",
     }.issubset(schema_fields)
+    schema = response_format["json_schema"]["schema"]
+    assert set(schema["required"]) == set(schema_fields)
+    for definition in schema.get("$defs", {}).values():
+        if "properties" in definition:
+            assert set(definition["required"]) == set(definition["properties"])
     assert notes.completed is None
     assert len(notes.released) == 1
     assert notes.released[0][0] == "notes-1"
