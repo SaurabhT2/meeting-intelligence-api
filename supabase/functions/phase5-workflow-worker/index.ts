@@ -693,7 +693,7 @@ async function reconcileGmailBounce(
 
 async function processMeetingIntelligence(token: string) {
   const apiBaseUrl = (Deno.env.get("MEETING_INTELLIGENCE_API_URL") ??
-    "https://whisper-platform-api.vercel.app").replace(/\\/+$/, "");
+    "https://whisper-platform-api.vercel.app").replace(/\/+$/, "");
   const response = await fetch(
     `${apiBaseUrl}/api/v1/local-worker/meeting-intelligence/advance`,
     {
