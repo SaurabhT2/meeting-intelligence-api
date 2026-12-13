@@ -150,6 +150,13 @@ def claim_task(
         return {"job_type": queue, "job": None}
     jobs, live_chunks, storage = _runtime()
     if queue == "ollama_inference":
+        # The Local Agent only polls for inference jobs. The API uses that request
+        # as a wake-up signal to advance its own durable workflow before claiming
+        # any newly queued Ollama work.
+        try:
+            run_meeting_intelligence_workflow_once()
+        except Exception:
+            logger.exception("Unable to advance API workflow during inference-job polling")
         inference = LocalInferenceJobRepository(
             settings.supabase_url, settings.supabase_service_role_key
         )
