@@ -185,13 +185,12 @@ def run_forever(processor: TranscriptionProcessor | None = None) -> None:
         inference_client = LocalInferenceHTTPClient(
             inference_repository, timeout_seconds=settings.meeting_notes_timeout_seconds
         )
-        notes_queue = MeetingNotesJobRepository(
-            settings.supabase_url,
-            settings.supabase_service_role_key,
-        )
         # Meeting notes are advanced by the API request/callback state machine.
         # Do not run a synchronous notes worker in this long-lived process.
-        logger.info("Legacy synchronous meeting-notes worker disabled; API workflow executor owns notes.")
+        logger.info(
+            "Legacy synchronous meeting-notes worker disabled; "
+            "API workflow executor owns notes."
+        )
 
         assistant_queue = MeetingAssistantJobRepository(
             settings.supabase_url,
