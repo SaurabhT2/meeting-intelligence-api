@@ -44,6 +44,7 @@ class FakeNotesRepository:
     def __init__(self):
         self.saved = None
         self.completed = None
+        self.released = []
 
     def _request(self, method, path, **kwargs):
         if path == "/meeting_notes_jobs":
@@ -60,6 +61,9 @@ class FakeNotesRepository:
         if path == "/rpc/claim_meeting_notes_job_for_workflow":
             return [{"id": "notes-1"}]
         raise AssertionError(path)
+
+    def release_workflow_lease(self, job_id, worker_id):
+        self.released.append((job_id, worker_id))
 
     def get_human_notes(self, owner_id, meeting_id):
         return []
@@ -136,6 +140,8 @@ def test_workflow_queues_inference_then_persists_canonical_and_notes():
     assert inference.enqueued[0]["operation"] == "chat_completions"
     assert inference.enqueued[0]["idempotency_key"] == "workflow-1:extract_chunk:0"
     assert notes.completed is None
+    assert len(notes.released) == 1
+    assert notes.released[0][0] == "notes-1"
 
     inference.result = {
         "status": "succeeded",
