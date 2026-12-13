@@ -148,7 +148,6 @@ def claim_task(
         return {"job_type": queue, "job": None}
     if queue == "transcription" and not settings.feature_shared_gpu_transcription_enabled:
         return {"job_type": queue, "job": None}
-    jobs, live_chunks, storage = _runtime()
     if queue == "ollama_inference":
         inference = LocalInferenceJobRepository(
             settings.supabase_url, settings.supabase_service_role_key
@@ -180,6 +179,7 @@ def claim_task(
                 "max_attempts": claimed.max_attempts,
             },
         }
+    jobs, live_chunks, storage = _runtime()
     if queue == "live_chunk":
         claimed = live_chunks.claim_next(payload.worker_id, payload.lease_seconds)
         if claimed is None:
