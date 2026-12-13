@@ -175,7 +175,6 @@ def run_forever(processor: TranscriptionProcessor | None = None) -> None:
         settings.supabase_service_role_key,
     )
 
-    notes_queue = None
     notes_worker = None
     assistant_worker = None
     if settings.supabase_url and settings.supabase_service_role_key:
