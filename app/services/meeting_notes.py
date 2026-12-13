@@ -437,7 +437,7 @@ def _ground_notes_to_source(
         return item.model_copy(update=updates) if updates else item
 
     def grounded_stakeholder_position(point) -> bool:
-        names = re.findall(r"\\b[A-Z][a-z]{2,}\\b", point.text)
+        names = re.findall(r"\b[A-Z][a-z]{2,}\b", point.text)
         return all(name.casefold() in source for name in names)
 
     participants = [
