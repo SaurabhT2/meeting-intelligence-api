@@ -151,7 +151,7 @@ class MeetingIntelligenceWorkflowExecutor:
                     "role": "system",
                     "content": (
                         SYSTEM_PROMPT
-                        + "\\n\\nSynthesize these chunk-level extractions into a coherent executive summary "
+                        + "\n\nSynthesize these chunk-level extractions into a coherent executive summary "
                         "and cross-chunk themes, risks, opportunities, stakeholder positions, sentiment, "
                         "recommendations and suggested actions. Do not create new decisions, commitments, "
                         "owners, dates or facts. Preserve evidence and timestamps. "
@@ -163,7 +163,7 @@ class MeetingIntelligenceWorkflowExecutor:
                     "content": (
                         "Return one JSON object with title, executive_summary, themes, risks, opportunities, "
                         "stakeholder_positions, sentiment_observations, recommendations and suggested_actions. "
-                        "Each insight is an object with text and optional start_seconds. Use [] when unsupported.\\n\\n"
+                        "Each insight is an object with text and optional start_seconds. Use [] when unsupported.\n\n"
                         + json.dumps(canonical.model_dump(mode="json"), ensure_ascii=False)
                     ),
                 },
