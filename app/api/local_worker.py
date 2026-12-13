@@ -18,8 +18,8 @@ from app.jobs.commitment_repository import CommitmentRepository
 from app.jobs.executive_memory_repository import ExecutiveMemoryRepository
 from app.jobs.library_repository import LibraryRepository
 from app.jobs.live_chunk_repository import ClaimedLiveChunk, LiveChunkLeaseLost, LiveChunkRepository
-from app.jobs.meeting_intelligence_task_repository import MeetingIntelligenceTaskRepository
 from app.jobs.local_inference_repository import LocalInferenceJobRepository
+from app.jobs.meeting_intelligence_task_repository import MeetingIntelligenceTaskRepository
 from app.jobs.meeting_notes_repository import MeetingNotesJobRepository
 from app.jobs.supabase_repository import JobLeaseLost, SupabaseJobRepository
 from app.jobs.worker_heartbeat_repository import WorkerHeartbeatRepository
@@ -38,7 +38,9 @@ class ClaimRequest(APIModel):
 
 
 class HeartbeatRequest(APIModel):
-    job_type: Literal["transcription", "live_chunk", "meeting_notes", "meeting_intelligence", "ollama_inference"]
+    job_type: Literal[
+        "transcription", "live_chunk", "meeting_notes", "meeting_intelligence", "ollama_inference"
+    ]
     worker_id: str = Field(min_length=1, max_length=128)
     lease_seconds: int = Field(default=300, ge=30, le=900)
     job_id: str | None = Field(default=None, min_length=1, max_length=128)
@@ -141,7 +143,9 @@ def local_agent_health() -> dict[str, Any]:
 @router.post("/claim", dependencies=[Depends(require_local_agent)])
 def claim_task(
     payload: ClaimRequest,
-    queue: Literal["transcription", "live_chunk", "meeting_notes", "meeting_intelligence", "ollama_inference"],
+    queue: Literal[
+        "transcription", "live_chunk", "meeting_notes", "meeting_intelligence", "ollama_inference"
+    ],
 ) -> dict[str, Any]:
     settings = get_settings()
     if queue == "live_chunk" and not settings.feature_live_transcription_enabled:
@@ -150,7 +154,9 @@ def claim_task(
         return {"job_type": queue, "job": None}
     jobs, live_chunks, storage = _runtime()
     if queue == "ollama_inference":
-        inference = LocalInferenceJobRepository(settings.supabase_url, settings.supabase_service_role_key)
+        inference = LocalInferenceJobRepository(
+            settings.supabase_url, settings.supabase_service_role_key
+        )
         claimed = inference.claim_next(payload.worker_id, payload.lease_seconds)
         if claimed is None:
             return {"job_type": queue, "job": None}
@@ -300,7 +306,9 @@ def heartbeat(payload: HeartbeatRequest) -> dict[str, bool]:
             if not payload.job_id:
                 raise HTTPException(status_code=422, detail={"code": "INFERENCE_JOB_ID_REQUIRED"})
             settings = get_settings()
-            LocalInferenceJobRepository(settings.supabase_url, settings.supabase_service_role_key).renew_lease(
+            LocalInferenceJobRepository(
+                settings.supabase_url, settings.supabase_service_role_key
+            ).renew_lease(
                 payload.job_id, payload.worker_id, payload.lease_seconds
             )
         elif payload.job_type == "meeting_intelligence":
@@ -348,7 +356,9 @@ def complete_task(payload: CompleteRequest) -> dict[str, bool]:
             if not payload.job_id:
                 raise HTTPException(status_code=422, detail={"code": "INFERENCE_JOB_ID_REQUIRED"})
             settings = get_settings()
-            LocalInferenceJobRepository(settings.supabase_url, settings.supabase_service_role_key).complete(
+            LocalInferenceJobRepository(
+                settings.supabase_url, settings.supabase_service_role_key
+            ).complete(
                 payload.job_id, payload.worker_id, payload.result
             )
         elif payload.job_type == "meeting_intelligence":
@@ -503,7 +513,9 @@ def fail_task(payload: FailRequest) -> dict[str, bool]:
             if not payload.job_id:
                 raise HTTPException(status_code=422, detail={"code": "INFERENCE_JOB_ID_REQUIRED"})
             settings = get_settings()
-            LocalInferenceJobRepository(settings.supabase_url, settings.supabase_service_role_key).fail(
+            LocalInferenceJobRepository(
+                settings.supabase_url, settings.supabase_service_role_key
+            ).fail(
                 payload.job_id, payload.worker_id, payload.error_code,
                 payload.retryable, payload.retry_delay_seconds
             )
