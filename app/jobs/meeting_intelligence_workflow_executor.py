@@ -30,9 +30,7 @@ def _meeting_notes_json_schema() -> dict[str, Any]:
         schema["properties"].pop(field, None)
     schema["required"] = list(schema["properties"])
     for definition in schema.get("$defs", {}).values():
-        if isinstance(definition, dict) and isinstance(
-            definition.get("properties"), dict
-        ):
+        if isinstance(definition, dict) and isinstance(definition.get("properties"), dict):
             definition["required"] = list(definition["properties"])
     return schema
 
