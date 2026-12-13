@@ -141,7 +141,7 @@ begin
     end if;
     return query
     update public.meeting_intelligence_workflows
-       set status = 'queued', current_inference_job_id = null,
+       set status = 'queued',
            available_at = now(), updated_at = now()
      where current_inference_job_id = p_inference_job_id
        and status = 'waiting_inference'
