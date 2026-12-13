@@ -280,6 +280,11 @@ def test_run_forever_publishes_startup_periodic_and_shutdown_status(monkeypatch:
         whisper_compute_type="int8",
         whisper_default_language=None,
         meeting_notes_base_url=None,
+        meeting_notes_timeout_seconds=240,
+        meeting_notes_model="qwen2.5:7b",
+        meeting_embedding_model="nomic-embed-text",
+        meeting_notes_api_worker_enabled=False,
+        meeting_assistant_owner_id=None,
         worker_poll_interval_seconds=1,
     )
     monkeypatch.setattr(runner, "get_settings", lambda: settings)
