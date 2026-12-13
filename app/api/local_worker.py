@@ -54,7 +54,7 @@ class CompleteRequest(APIModel):
 
 
 class FailRequest(APIModel):
-    job_type: Literal["transcription", "live_chunk", "meeting_notes", "meeting_intelligence"]
+    job_type: Literal["transcription", "live_chunk", "ollama_inference"]
     worker_id: str = Field(min_length=1, max_length=128)
     job_id: str | None = Field(default=None, min_length=1, max_length=128)
     session_id: str | None = Field(default=None, min_length=1, max_length=128)
@@ -252,7 +252,7 @@ def complete_task(payload: CompleteRequest) -> dict[str, bool]:
             ).complete(
                 payload.job_id, payload.worker_id, payload.result
             )
-                elif payload.job_type == "live_chunk":
+        elif payload.job_type == "live_chunk":
             claimed = _live_identity(payload.session_id, payload.chunk_index)
             live_chunks.complete(
                 claimed,
@@ -345,7 +345,7 @@ def fail_task(payload: FailRequest) -> dict[str, bool]:
                 payload.job_id, payload.worker_id, payload.error_code,
                 payload.retryable, payload.retry_delay_seconds
             )
-                elif payload.job_type == "live_chunk":
+        elif payload.job_type == "live_chunk":
             live_chunks.fail(
                 _live_identity(payload.session_id, payload.chunk_index),
                 payload.worker_id,
