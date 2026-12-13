@@ -47,14 +47,16 @@ class FakeNotesRepository:
 
     def _request(self, method, path, **kwargs):
         if path == "/meeting_notes_jobs":
-            return [{
-                "id": "notes-1",
-                "requested_model": None,
-                "template_id": None,
-                "tone": "professional",
-                "output_language": "auto",
-                "status": "queued",
-            }]
+            return [
+                {
+                    "id": "notes-1",
+                    "requested_model": None,
+                    "template_id": None,
+                    "tone": "professional",
+                    "output_language": "auto",
+                    "status": "queued",
+                }
+            ]
         if path == "/rpc/claim_meeting_notes_job_for_workflow":
             return [{"id": "notes-1"}]
         raise AssertionError(path)
@@ -100,12 +102,14 @@ class FakeInferenceRepository:
         self.result = None
 
     def enqueue(self, request, operation, idempotency_key, priority):
-        self.enqueued.append({
-            "request": request,
-            "operation": operation,
-            "idempotency_key": idempotency_key,
-            "priority": priority,
-        })
+        self.enqueued.append(
+            {
+                "request": request,
+                "operation": operation,
+                "idempotency_key": idempotency_key,
+                "priority": priority,
+            }
+        )
         return "inference-1"
 
     def get(self, job_id):
@@ -140,16 +144,21 @@ def test_workflow_queues_inference_then_persists_canonical_and_notes():
             "operation": "chat_completions",
             "model": "qwen2.5:7b",
             "response": {
-                "choices": [{
-                    "message": {
-                        "content": json.dumps({
-                            "title": "Product launch",
-                            "executive_summary": "The product launch is planned for next month.",
-                            "key_points": [
-                                {"text": "The product launch is planned for next month."}],
-                        })
+                "choices": [
+                    {
+                        "message": {
+                            "content": json.dumps(
+                                {
+                                    "title": "Product launch",
+                                    "executive_summary": "The product launch is planned for next month.",
+                                    "key_points": [
+                                        {"text": "The product launch is planned for next month."}
+                                    ],
+                                }
+                            )
+                        }
                     }
-                }]
+                ]
             },
         },
     }
