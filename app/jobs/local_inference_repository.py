@@ -48,10 +48,15 @@ class LocalInferenceJobRepository:
         request: dict[str, Any],
         operation: str = "chat_completions",
         idempotency_key: str | None = None,
+        priority: int = 100,
     ) -> str:
         # Identical prompts can be legitimate independent calls across meetings.
         # Deduplicate only when the API workflow supplies a stable retry key.
         idempotency_key = idempotency_key or str(uuid4())
+        model = request.get("model")
+        required_capabilities: dict[str, Any] = {"operations": [operation]}
+        if isinstance(model, str) and model:
+            required_capabilities["models"] = [model]
         rows = self._request(
             "POST",
             "/rpc/enqueue_local_inference_job",
@@ -60,17 +65,28 @@ class LocalInferenceJobRepository:
                 "p_operation": operation,
                 "p_request": request,
                 "p_idempotency_key": idempotency_key,
+                "p_required_capabilities": required_capabilities,
+                "p_priority": priority,
             },
         )
         if not rows:
             raise RuntimeError("Local inference job was not enqueued.")
         return str(rows[0]["id"])
 
-    def claim_next(self, worker_id: str, lease_seconds: int) -> ClaimedLocalInferenceJob | None:
+    def claim_next(
+        self,
+        worker_id: str,
+        lease_seconds: int,
+        capabilities: dict[str, Any] | None = None,
+    ) -> ClaimedLocalInferenceJob | None:
         rows = self._request(
             "POST",
             "/rpc/claim_local_inference_job",
-            json={"p_worker_id": worker_id, "p_lease_seconds": lease_seconds},
+            json={
+                "p_worker_id": worker_id,
+                "p_lease_seconds": lease_seconds,
+                "p_capabilities": capabilities or {},
+            },
         )
         if not rows:
             return None
