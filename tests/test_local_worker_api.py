@@ -304,119 +304,50 @@ def test_automatic_notes_enqueue_uses_web_default_template_when_no_preference(mo
     ]
 
 
-def test_meeting_notes_job_claim_returns_transcript_context(monkeypatch):
+
+def test_ollama_inference_claim_returns_api_authored_request(monkeypatch):
     configure(monkeypatch)
 
-    class FakeJobsWithMeeting(FakeJobs):
-        def get_meeting(self, owner_id, meeting_id):
-            return {
-                "transcript": "We agreed to launch.",
-                "segments": [{"start": 1, "text": "launch"}],
-                "speakers": [],
-                "transcript_id": "transcript-1",
-            }
-
-    class FakeNotesQueue:
+    class FakeInferenceQueue:
         def claim_next(self, worker_id, lease_seconds):
             return SimpleNamespace(
-                job_id="notes-1",
-                owner_id="owner-1",
-                meeting_id="meeting-1",
-                requested_model="qwen2.5:7b",
-                attempt_count=1,
-                max_attempts=3,
-                template_id=None,
-                tone="executive",
-                output_language="en",
+                job_id="infer-1", provider="ollama", operation="chat_completions",
+                request={"model": "qwen2.5:7b", "messages": [{"role": "user", "content": "API prompt"}]},
+                attempt_count=1, max_attempts=3,
             )
 
-        def get_human_notes(self, owner_id, meeting_id):
-            return [{"body": "Focus on launch risk"}]
-
-        def get_template(self, owner_id, template_id):
-            return None
-
-    jobs = FakeJobsWithMeeting()
-    monkeypatch.setattr(local_worker, "_runtime", lambda: (jobs, FakeLiveChunks(), FakeStorage()))
-    monkeypatch.setattr(local_worker, "MeetingNotesJobRepository", lambda *args: FakeNotesQueue())
+    monkeypatch.setattr(local_worker, "LocalInferenceJobRepository", lambda *args: FakeInferenceQueue())
     client = TestClient(create_app())
     response = client.post(
-        "/api/v1/local-worker/claim?queue=meeting_notes",
+        "/api/v1/local-worker/claim?queue=ollama_inference",
         headers=HEADERS,
         json={"worker_id": "pc-worker", "lease_seconds": 300},
     )
     assert response.status_code == 200
-    assert response.json()["job"]["transcript"] == "We agreed to launch."
-    assert response.json()["job"]["human_notes"][0]["body"] == "Focus on launch risk"
+    assert response.json()["job"]["request"]["messages"][0]["content"] == "API prompt"
 
 
-def test_meeting_notes_complete_validates_and_persists_result(monkeypatch):
+def test_ollama_inference_completion_and_lease_renewal_are_api_owned(monkeypatch):
     configure(monkeypatch)
-    completed = []
+    calls = []
 
-    class FakeNotesQueue:
-        def complete(self, job_id, worker_id, notes, generated_by):
-            completed.append((job_id, worker_id, notes, generated_by))
-            return {"id": job_id}
+    class FakeInferenceQueue:
+        def renew_lease(self, job_id, worker_id, lease_seconds):
+            calls.append(("renew", job_id, worker_id, lease_seconds))
 
-    monkeypatch.setattr(local_worker, "MeetingNotesJobRepository", lambda *args: FakeNotesQueue())
+        def complete(self, job_id, worker_id, result):
+            calls.append(("complete", job_id, worker_id, result))
+
+    monkeypatch.setattr(local_worker, "LocalInferenceJobRepository", lambda *args: FakeInferenceQueue())
     client = TestClient(create_app())
-    response = client.post(
-        "/api/v1/local-worker/complete",
-        headers=HEADERS,
-        json={
-            "job_type": "meeting_notes",
-            "worker_id": "pc-worker",
-            "job_id": "notes-1",
-            "provider_id": "qwen2.5:7b",
-            "result": {"title": "Planning", "executive_summary": "Launch approved."},
-        },
+    heartbeat = client.post(
+        "/api/v1/local-worker/heartbeat", headers=HEADERS,
+        json={"job_type": "ollama_inference", "job_id": "infer-1", "worker_id": "pc-worker"},
     )
-    assert response.status_code == 200
-    assert completed[0][0:2] == ("notes-1", "pc-worker")
-    assert completed[0][3] == "qwen2.5:7b"
-
-
-def test_meeting_intelligence_claim_joins_window_segments_with_newlines(monkeypatch):
-    configure(monkeypatch)
-
-    class FakeJobsWithMeeting(FakeJobs):
-        def get_meeting(self, owner_id, meeting_id):
-            return {
-                "segments": [
-                    {"start": 1, "end": 2, "text": "First point"},
-                    {"start": 3, "end": 4, "text": "Second point"},
-                    {"start": 11, "end": 12, "text": "Outside window"},
-                ],
-            }
-
-    class FakeTaskQueue:
-        def claim_next(self, worker_id, lease_seconds):
-            return SimpleNamespace(
-                task_id="task-1",
-                owner_id="owner-1",
-                meeting_id="meeting-1",
-                task_type="extract",
-                window_start_seconds=0,
-                window_end_seconds=5,
-                transcript_revision="revision-1",
-                attempt_count=1,
-                max_attempts=3,
-            )
-
-    jobs = FakeJobsWithMeeting()
-    monkeypatch.setattr(local_worker, "_runtime", lambda: (jobs, FakeLiveChunks(), FakeStorage()))
-    monkeypatch.setattr(
-        local_worker, "MeetingIntelligenceTaskRepository", lambda *args: FakeTaskQueue()
+    completed = client.post(
+        "/api/v1/local-worker/complete", headers=HEADERS,
+        json={"job_type": "ollama_inference", "job_id": "infer-1", "worker_id": "pc-worker",
+              "provider_id": "ollama-local", "result": {"response": {"choices": []}}},
     )
-    client = TestClient(create_app())
-
-    response = client.post(
-        "/api/v1/local-worker/claim?queue=meeting_intelligence",
-        headers=HEADERS,
-        json={"worker_id": "pc-worker", "lease_seconds": 300},
-    )
-
-    assert response.status_code == 200
-    assert response.json()["job"]["transcript"] == "First point\nSecond point"
-    assert len(response.json()["job"]["segments"]) == 2
+    assert heartbeat.status_code == completed.status_code == 200
+    assert calls[0][0] == "renew" and calls[1][0] == "complete"
