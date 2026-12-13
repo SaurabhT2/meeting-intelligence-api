@@ -177,7 +177,7 @@ class MeetingIntelligenceWorkflowExecutor:
                         "opportunities, "
                         "stakeholder_positions, sentiment_observations, recommendations "
                         "and suggested_actions. "
-                        "Each insight has text and optional start_seconds. Use [] when unsupported.\n\n"
+                        "Insights use text and optional start_seconds; use [] when unsupported.\\n\\n"
                         + json.dumps(canonical.model_dump(mode="json"), ensure_ascii=False)
                     ),
                 },
