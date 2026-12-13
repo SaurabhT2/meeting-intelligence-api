@@ -74,7 +74,10 @@ class MeetingIntelligenceWorkflowExecutor:
             return
         meeting = self.meetings.get_meeting(owner_id, meeting_id)
         if meeting is None:
-            logger.warning("Cannot ingest meeting intelligence without meeting provenance: %s", meeting_id)
+            logger.warning(
+                "Cannot ingest meeting intelligence without meeting provenance: %s",
+                meeting_id,
+            )
             return
         if self.memory_repository is not None:
             try:
@@ -125,15 +128,20 @@ class MeetingIntelligenceWorkflowExecutor:
             "temperature": 0.1,
             "response_format": {"type": "json_object"},
             "messages": [
-                {"role": "system", "content": SYSTEM_PROMPT + "\n\n" + _tone_language(tone, language)},
+                {
+                    "role": "system",
+                    "content": SYSTEM_PROMPT + "\n\n" + _tone_language(tone, language),
+                },
                 {
                     "role": "user",
                     "content": (
                         "Create accurate meeting intelligence from this source. "
                         + contract
                         + "\nSpeakers: " + json.dumps(speakers, ensure_ascii=False)
-                        + "\nTimestamped segments: " + json.dumps(segments, ensure_ascii=False)
-                        + "\nUser notes (context only): " + json.dumps(human_notes, ensure_ascii=False)
+                        + "\nTimestamped segments: "
+                        + json.dumps(segments, ensure_ascii=False)
+                        + "\nUser notes (context only): "
+                        + json.dumps(human_notes, ensure_ascii=False)
                         + "\nTranscript:\n" + transcript
                     ),
                 },
@@ -141,7 +149,9 @@ class MeetingIntelligenceWorkflowExecutor:
         }
 
     @staticmethod
-    def _synthesis_payload(canonical: MeetingNotes, model: str, tone: str, language: str) -> dict[str, Any]:
+    def _synthesis_payload(
+        canonical: MeetingNotes, model: str, tone: str, language: str
+    ) -> dict[str, Any]:
         return {
             "model": model,
             "temperature": 0.1,
@@ -151,8 +161,9 @@ class MeetingIntelligenceWorkflowExecutor:
                     "role": "system",
                     "content": (
                         SYSTEM_PROMPT
-                        + "\n\nSynthesize these chunk-level extractions into a coherent executive summary "
-                        "and cross-chunk themes, risks, opportunities, stakeholder positions, sentiment, "
+                        + "\n\nSynthesize chunk-level extractions into a coherent executive summary "
+                        "and cross-chunk themes, risks, opportunities, stakeholder positions, "
+                        "sentiment, "
                         "recommendations and suggested actions. Do not create new decisions, commitments, "
                         "owners, dates or facts. Preserve evidence and timestamps. "
                         + _tone_language(tone, language)
@@ -161,8 +172,10 @@ class MeetingIntelligenceWorkflowExecutor:
                 {
                     "role": "user",
                     "content": (
-                        "Return one JSON object with title, executive_summary, themes, risks, opportunities, "
-                        "stakeholder_positions, sentiment_observations, recommendations and suggested_actions. "
+                        "Return one JSON object with title, executive_summary, themes, risks, "
+                        "opportunities, "
+                        "stakeholder_positions, sentiment_observations, recommendations "
+                        "and suggested_actions. "
                         "Each insight is an object with text and optional start_seconds. Use [] when unsupported.\n\n"
                         + json.dumps(canonical.model_dump(mode="json"), ensure_ascii=False)
                     ),
@@ -231,7 +244,10 @@ class MeetingIntelligenceWorkflowExecutor:
                 "GET",
                 "/meeting_notes_jobs",
                 params={
-                    "select": "id,requested_model,template_id,tone,output_language,status,artifact_id,generated_by",
+                    "select": (
+                    "id,requested_model,template_id,tone,output_language,status,"
+                    "artifact_id,generated_by"
+                ),
                     "id": f"eq.{workflow.notes_job_id}",
                     "owner_id": f"eq.{workflow.owner_id}",
                     "limit": "1",
@@ -280,7 +296,11 @@ class MeetingIntelligenceWorkflowExecutor:
             if meeting is None or not (meeting.get("transcript") or "").strip():
                 raise ValueError("MEETING_TRANSCRIPT_EMPTY")
             human_notes = self.notes.get_human_notes(workflow.owner_id, workflow.meeting_id)
-            template = self.notes.get_template(workflow.owner_id, notes_job["template_id"]) if notes_job.get("template_id") else None
+            template = (
+                self.notes.get_template(workflow.owner_id, notes_job["template_id"])
+                if notes_job.get("template_id")
+                else None
+            )
             if notes_job.get("template_id") and template is None:
                 raise ValueError("MEETING_NOTES_TEMPLATE_NOT_FOUND")
 
@@ -306,7 +326,11 @@ class MeetingIntelligenceWorkflowExecutor:
             # A resumed invocation first consumes the terminal Local Agent result.
             if state.get("awaiting_inference"):
                 inference_job = self.inference.get(str(state["inference_job_id"]))
-                if not inference_job or inference_job.get("status") not in {"succeeded", "failed", "cancelled"}:
+                if not inference_job or inference_job.get("status") not in {
+                    "succeeded",
+                    "failed",
+                    "cancelled",
+                }:
                     self.workflows.fail(workflow.workflow_id, WORKFLOW_WORKER_ID, "INFERENCE_RESULT_NOT_READY", True, 15)
                     return {"advanced": True, "status": "retry_scheduled"}
                 if inference_job["status"] != "succeeded":
@@ -338,14 +362,26 @@ class MeetingIntelligenceWorkflowExecutor:
 
                     canonical = canonical.model_copy(
                         update={
-                            "executive_summary": parsed.executive_summary or canonical.executive_summary,
+                            "executive_summary": (
+                                parsed.executive_summary or canonical.executive_summary
+                            ),
                             "themes": merge_unique(canonical.themes, parsed.themes),
                             "risks": merge_unique(canonical.risks, parsed.risks),
-                            "opportunities": merge_unique(canonical.opportunities, parsed.opportunities),
-                            "stakeholder_positions": merge_unique(canonical.stakeholder_positions, parsed.stakeholder_positions),
-                            "sentiment_observations": merge_unique(canonical.sentiment_observations, parsed.sentiment_observations),
-                            "recommendations": merge_unique(canonical.recommendations, parsed.recommendations),
-                            "suggested_actions": merge_unique(canonical.suggested_actions, parsed.suggested_actions),
+                            "opportunities": merge_unique(
+                                canonical.opportunities, parsed.opportunities
+                            ),
+                            "stakeholder_positions": merge_unique(
+                                canonical.stakeholder_positions, parsed.stakeholder_positions
+                            ),
+                            "sentiment_observations": merge_unique(
+                                canonical.sentiment_observations, parsed.sentiment_observations
+                            ),
+                            "recommendations": merge_unique(
+                                canonical.recommendations, parsed.recommendations
+                            ),
+                            "suggested_actions": merge_unique(
+                                canonical.suggested_actions, parsed.suggested_actions
+                            ),
                         }
                     )
                     state["canonical"] = canonical.model_dump(mode="json")
@@ -357,7 +393,9 @@ class MeetingIntelligenceWorkflowExecutor:
                     final_notes = canonical.model_copy(
                         update={
                             "title": rendered.title or canonical.title,
-                            "executive_summary": rendered.executive_summary or canonical.executive_summary,
+                            "executive_summary": (
+                                rendered.executive_summary or canonical.executive_summary
+                            ),
                             "participants": rendered.participants or canonical.participants,
                             "sections": rendered.sections,
                         }
@@ -407,7 +445,11 @@ class MeetingIntelligenceWorkflowExecutor:
                 partials = [MeetingNotes.model_validate(item) for item in state.get("partials", [])]
                 if not partials:
                     raise ValueError("MEETING_NOTES_EMPTY_EXTRACTION")
-                canonical = partials[0] if len(partials) == 1 else MeetingNotesService._merge_partials(partials)
+                canonical = (
+                    partials[0]
+                    if len(partials) == 1
+                    else MeetingNotesService._merge_partials(partials)
+                )
                 state["canonical"] = canonical.model_dump(mode="json")
                 state["canonical_model"] = effective_model
                 if len(partials) > 1:
@@ -446,7 +488,9 @@ class MeetingIntelligenceWorkflowExecutor:
                 state["stage"] = "render_template"
                 return self._enqueue(workflow.workflow_id, "render_template", request, state)
 
-            final_notes = MeetingNotes.model_validate(state.get("final_notes") or canonical.model_dump(mode="json"))
+            final_notes = MeetingNotes.model_validate(
+                state.get("final_notes") or canonical.model_dump(mode="json")
+            )
             final_notes = final_notes.model_copy(
                 update={
                     "generation_tone": notes_job.get("tone") or "professional",
@@ -471,7 +515,11 @@ class MeetingIntelligenceWorkflowExecutor:
                 WORKFLOW_WORKER_ID,
                 {**state, "artifact_id": completed.get("artifact_id"), "stage": "completed"},
             )
-            return {"advanced": True, "status": "succeeded", "artifact_id": completed.get("artifact_id")}
+            return {
+                "advanced": True,
+                "status": "succeeded",
+                "artifact_id": completed.get("artifact_id"),
+            }
         except Exception as exc:
             logger.exception("Meeting-intelligence workflow %s failed", workflow.workflow_id)
             try:
@@ -506,9 +554,15 @@ def run_meeting_intelligence_workflow_once() -> dict[str, Any]:
     workflows = MeetingIntelligenceWorkflowRepository(
         settings.supabase_url, settings.supabase_service_role_key
     )
-    notes = MeetingNotesJobRepository(settings.supabase_url, settings.supabase_service_role_key)
-    meetings = SupabaseJobRepository(settings.supabase_url, settings.supabase_service_role_key)
-    inference = LocalInferenceJobRepository(settings.supabase_url, settings.supabase_service_role_key)
+    notes = MeetingNotesJobRepository(
+        settings.supabase_url, settings.supabase_service_role_key
+    )
+    meetings = SupabaseJobRepository(
+        settings.supabase_url, settings.supabase_service_role_key
+    )
+    inference = LocalInferenceJobRepository(
+        settings.supabase_url, settings.supabase_service_role_key
+    )
     memory_repository = ExecutiveMemoryRepository(
         settings.supabase_url, settings.supabase_service_role_key
     )
