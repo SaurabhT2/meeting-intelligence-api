@@ -160,3 +160,39 @@ def test_workflow_queues_inference_then_persists_canonical_and_notes():
     assert notes.completed is not None
     assert notes.completed["notes"]["executive_summary"]
     assert workflows.completed is True
+
+
+def test_latest_notes_status_poll_advances_one_api_workflow_transition(monkeypatch):
+    from uuid import UUID
+    from types import SimpleNamespace
+
+    from app.api import meetings as meetings_api
+
+    advanced = []
+    monkeypatch.setattr(
+        meetings_api,
+        "run_meeting_intelligence_workflow_once",
+        lambda: advanced.append(True),
+    )
+
+    class NotesQueue:
+        def get_latest(self, owner_id, meeting_id, template_id, tone, output_language):
+            assert owner_id == "owner-1"
+            assert meeting_id == str(UUID("00000000-0000-0000-0000-000000000001"))
+            return {
+                "id": "notes-job-1",
+                "status": "processing",
+                "template_id": template_id,
+                "tone": tone,
+                "output_language": output_language,
+            }
+
+    response = meetings_api.get_latest_meeting_notes_status(
+        meeting_id=UUID("00000000-0000-0000-0000-000000000001"),
+        account=SimpleNamespace(user_id="owner-1"),
+        notes_queue=NotesQueue(),
+    )
+
+    assert response.status == "processing"
+    assert response.job_id == "notes-job-1"
+    assert advanced == [True]
