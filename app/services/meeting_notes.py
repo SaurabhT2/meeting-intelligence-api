@@ -353,8 +353,27 @@ def _ground_notes_to_source(
 ) -> MeetingNotes:
     source = source_text.casefold()
     stopwords = {
-        "a", "an", "and", "are", "as", "at", "be", "by", "for", "from", "in",
-        "is", "it", "of", "on", "or", "the", "to", "was", "were", "with",
+        "a",
+        "an",
+        "and",
+        "are",
+        "as",
+        "at",
+        "be",
+        "by",
+        "for",
+        "from",
+        "in",
+        "is",
+        "it",
+        "of",
+        "on",
+        "or",
+        "the",
+        "to",
+        "was",
+        "were",
+        "with",
     }
 
     def tokens(value: str) -> set[str]:
@@ -482,9 +501,7 @@ def _ground_notes_to_source(
             "risks": [ground_point(item) for item in notes.risks],
             "opportunities": [ground_point(item) for item in notes.opportunities],
             "stakeholder_positions": [ground_point(item) for item in stakeholder_positions],
-            "sentiment_observations": [
-                ground_point(item) for item in notes.sentiment_observations
-            ],
+            "sentiment_observations": [ground_point(item) for item in notes.sentiment_observations],
             "recommendations": [ground_point(item) for item in notes.recommendations],
             "suggested_actions": [ground_point(item) for item in notes.suggested_actions],
             "sections": sections,
