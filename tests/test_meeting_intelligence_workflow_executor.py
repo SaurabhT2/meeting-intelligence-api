@@ -1,3 +1,4 @@
+import hashlib
 import json
 from types import SimpleNamespace
 from uuid import UUID
@@ -52,6 +53,7 @@ class FakeNotesRepository:
         self.events = []
         self.claimable = True
         self.failures = []
+        self.fingerprints = []
 
     def _request(self, method, path, **kwargs):
         if path == "/meeting_notes_jobs":
@@ -80,6 +82,7 @@ class FakeNotesRepository:
         return None
 
     def get_latest_intelligence(self, owner_id, meeting_id, source_fingerprint):
+        self.fingerprints.append(source_fingerprint)
         return None
 
     def save_intelligence(self, **kwargs):
@@ -152,6 +155,26 @@ def test_workflow_queues_inference_then_persists_canonical_and_notes():
     assert notes.completed is None
     assert len(notes.released) == 1
     assert notes.released[0][0] == "notes-1"
+    expected_fingerprint_source = json.dumps(
+        {
+            "transcript": "We will launch the product next month.",
+            "segments": [],
+            "speakers": [],
+            "human_notes": [],
+            "output_language": "auto",
+            "tone": "professional",
+            "requested_model": None,
+            "effective_model": "qwen2.5:7b",
+            "prompt_version": "3",
+            "schema_version": "3",
+        },
+        ensure_ascii=False,
+        sort_keys=True,
+    )
+    expected_fingerprint = hashlib.sha256(
+        expected_fingerprint_source.encode("utf-8")
+    ).hexdigest()
+    assert notes.fingerprints == [expected_fingerprint]
     assert workflows.events[:2] == ["release", "wait"]
 
     inference.result = {"status": "processing"}
