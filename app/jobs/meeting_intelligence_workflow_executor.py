@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+from uuid import uuid4
 from typing import Any
 
 from app.core.config import get_settings
@@ -18,7 +19,7 @@ from app.schemas.meeting_notes import MeetingNotes
 from app.services.meeting_notes import SYSTEM_PROMPT, MeetingNotesService, _normalise_notes_payload
 
 logger = logging.getLogger(__name__)
-WORKFLOW_WORKER_ID = "meeting-intelligence-api"
+self.worker_id_PREFIX = "meeting-intelligence-api"
 
 
 def _tone_language(tone: str, language: str) -> str:
@@ -61,6 +62,9 @@ class MeetingIntelligenceWorkflowExecutor:
         self.max_chunks = max_chunks
         self.memory_repository = memory_repository
         self.commitment_repository = commitment_repository
+        # Each API invocation gets a distinct lease identity so overlapping Vercel
+        # requests cannot accidentally act as the same worker after lease expiry.
+        self.worker_id = f"{self.worker_id_PREFIX}:{uuid4()}"
 
     def _ingest_secondary_intelligence(
         self,
@@ -227,7 +231,7 @@ class MeetingIntelligenceWorkflowExecutor:
         )
         self.workflows.wait_for_inference(
             workflow_id,
-            WORKFLOW_WORKER_ID,
+            self.worker_id,
             job_id,
             stage,
             {**state, "awaiting_inference": True, "inference_job_id": job_id},
@@ -235,7 +239,7 @@ class MeetingIntelligenceWorkflowExecutor:
         return {"advanced": True, "status": "waiting_inference", "inference_job_id": job_id}
 
     def run_once(self) -> dict[str, Any]:
-        workflow = self.workflows.claim_next(WORKFLOW_WORKER_ID, lease_seconds=240)
+        workflow = self.workflows.claim_next(self.worker_id, lease_seconds=240)
         if workflow is None:
             return {"advanced": False, "status": "idle"}
 
@@ -271,7 +275,7 @@ class MeetingIntelligenceWorkflowExecutor:
                     )
                 self.workflows.complete(
                     workflow.workflow_id,
-                    WORKFLOW_WORKER_ID,
+                    self.worker_id,
                     {**state, "artifact_id": notes_job.get("artifact_id"), "stage": "completed"},
                 )
                 return {
@@ -286,7 +290,7 @@ class MeetingIntelligenceWorkflowExecutor:
                 "/rpc/claim_meeting_notes_job_for_workflow",
                 json={
                     "p_job_id": workflow.notes_job_id,
-                    "p_worker_id": WORKFLOW_WORKER_ID,
+                    "p_worker_id": self.worker_id,
                     "p_lease_seconds": 240,
                 },
             )
@@ -345,7 +349,7 @@ class MeetingIntelligenceWorkflowExecutor:
                 }:
                     self.workflows.fail(
                         workflow.workflow_id,
-                        WORKFLOW_WORKER_ID,
+                        self.worker_id,
                         "INFERENCE_RESULT_NOT_READY",
                         True,
                         15,
@@ -518,7 +522,7 @@ class MeetingIntelligenceWorkflowExecutor:
             )
             completed = self.notes.complete(
                 workflow.notes_job_id,
-                WORKFLOW_WORKER_ID,
+                self.worker_id,
                 final_notes.model_dump(mode="json"),
                 str(state.get("canonical_model") or effective_model),
             )
@@ -531,7 +535,7 @@ class MeetingIntelligenceWorkflowExecutor:
             )
             self.workflows.complete(
                 workflow.workflow_id,
-                WORKFLOW_WORKER_ID,
+                self.worker_id,
                 {**state, "artifact_id": completed.get("artifact_id"), "stage": "completed"},
             )
             return {
@@ -544,7 +548,7 @@ class MeetingIntelligenceWorkflowExecutor:
             try:
                 self.notes.fail(
                     workflow.notes_job_id,
-                    WORKFLOW_WORKER_ID,
+                    self.worker_id,
                     str(exc)[:100],
                     not isinstance(exc, ValueError),
                     30,
@@ -554,7 +558,7 @@ class MeetingIntelligenceWorkflowExecutor:
             try:
                 self.workflows.fail(
                     workflow.workflow_id,
-                    WORKFLOW_WORKER_ID,
+                    self.worker_id,
                     str(exc)[:100] or "MEETING_INTELLIGENCE_FAILED",
                     not isinstance(exc, ValueError),
                     30,
