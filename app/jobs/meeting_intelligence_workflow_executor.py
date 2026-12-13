@@ -186,7 +186,7 @@ class MeetingIntelligenceWorkflowExecutor:
                 "GET",
                 "/meeting_notes_jobs",
                 params={
-                    "select": "id,requested_model,template_id,tone,output_language,status",
+                    "select": "id,requested_model,template_id,tone,output_language,status,artifact_id,generated_by",
                     "id": f"eq.{workflow.notes_job_id}",
                     "owner_id": f"eq.{workflow.owner_id}",
                     "limit": "1",
