@@ -125,9 +125,7 @@ class MeetingIntelligenceWorkflowRepository:
         )
         return rows[0] if rows else None
 
-    def complete(
-        self, workflow_id: str, worker_id: str, state: dict[str, Any]
-    ) -> dict[str, Any]:
+    def complete(self, workflow_id: str, worker_id: str, state: dict[str, Any]) -> dict[str, Any]:
         rows = self._request(
             "POST",
             "/rpc/complete_meeting_intelligence_workflow",
