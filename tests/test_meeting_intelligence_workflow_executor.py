@@ -171,9 +171,7 @@ def test_workflow_queues_inference_then_persists_canonical_and_notes():
         ensure_ascii=False,
         sort_keys=True,
     )
-    expected_fingerprint = hashlib.sha256(
-        expected_fingerprint_source.encode("utf-8")
-    ).hexdigest()
+    expected_fingerprint = hashlib.sha256(expected_fingerprint_source.encode("utf-8")).hexdigest()
     assert notes.fingerprints == [expected_fingerprint]
     assert workflows.events[:2] == ["release", "wait"]
 
