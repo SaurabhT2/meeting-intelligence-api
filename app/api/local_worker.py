@@ -314,6 +314,13 @@ def complete_task(payload: CompleteRequest) -> dict[str, bool]:
                         settings.supabase_url,
                         settings.supabase_service_role_key,
                     ).get_preferences(claimed.owner_id)
+                    if not preferences.get("auto_generate_notes", False):
+                        logger.info(
+                            "Automatic meeting intelligence is disabled for owner %s; "
+                            "transcription completed without enqueueing notes",
+                            claimed.owner_id,
+                        )
+                        return {"ok": True}
                     notes_queue = MeetingNotesJobRepository(
                         settings.supabase_url,
                         settings.supabase_service_role_key,
