@@ -19,6 +19,7 @@ from app.jobs.executive_memory_repository import ExecutiveMemoryRepository
 from app.jobs.library_repository import LibraryRepository
 from app.jobs.live_chunk_repository import ClaimedLiveChunk, LiveChunkLeaseLost, LiveChunkRepository
 from app.jobs.meeting_notes_repository import MeetingNotesJobRepository
+from app.jobs.meeting_intelligence_task_repository import MeetingIntelligenceTaskRepository
 from app.jobs.supabase_repository import JobLeaseLost, SupabaseJobRepository
 from app.jobs.worker_heartbeat_repository import WorkerHeartbeatRepository
 from app.schemas.common import APIModel
@@ -36,7 +37,7 @@ class ClaimRequest(APIModel):
 
 
 class HeartbeatRequest(APIModel):
-    job_type: Literal["transcription", "live_chunk", "meeting_notes"]
+    job_type: Literal["transcription", "live_chunk", "meeting_notes", "meeting_intelligence"]
     worker_id: str = Field(min_length=1, max_length=128)
     lease_seconds: int = Field(default=300, ge=30, le=900)
     job_id: str | None = Field(default=None, min_length=1, max_length=128)
@@ -45,7 +46,7 @@ class HeartbeatRequest(APIModel):
 
 
 class CompleteRequest(APIModel):
-    job_type: Literal["transcription", "live_chunk", "meeting_notes"]
+    job_type: Literal["transcription", "live_chunk", "meeting_notes", "meeting_intelligence"]
     worker_id: str = Field(min_length=1, max_length=128)
     job_id: str | None = Field(default=None, min_length=1, max_length=128)
     session_id: str | None = Field(default=None, min_length=1, max_length=128)
@@ -55,7 +56,7 @@ class CompleteRequest(APIModel):
 
 
 class FailRequest(APIModel):
-    job_type: Literal["transcription", "live_chunk", "meeting_notes"]
+    job_type: Literal["transcription", "live_chunk", "meeting_notes", "meeting_intelligence"]
     worker_id: str = Field(min_length=1, max_length=128)
     job_id: str | None = Field(default=None, min_length=1, max_length=128)
     session_id: str | None = Field(default=None, min_length=1, max_length=128)
@@ -138,7 +139,7 @@ def local_agent_health() -> dict[str, Any]:
 
 @router.post("/claim", dependencies=[Depends(require_local_agent)])
 def claim_task(
-    payload: ClaimRequest, queue: Literal["transcription", "live_chunk", "meeting_notes"]
+    payload: ClaimRequest, queue: Literal["transcription", "live_chunk", "meeting_notes", "meeting_intelligence"]
 ) -> dict[str, Any]:
     settings = get_settings()
     if queue == "live_chunk" and not settings.feature_live_transcription_enabled:
@@ -196,6 +197,35 @@ def claim_task(
                 "max_attempts": claimed_notes.max_attempts,
             },
         }
+    if queue == "meeting_intelligence":
+        task_queue = MeetingIntelligenceTaskRepository(
+            settings.supabase_url, settings.supabase_service_role_key
+        )
+        task = task_queue.claim_next(payload.worker_id, payload.lease_seconds)
+        if task is None:
+            return {"job_type": queue, "job": None}
+        meeting = jobs.get_meeting(task.owner_id, task.meeting_id)
+        if meeting is None:
+            task_queue.fail(task.task_id, payload.worker_id, "MEETING_NOT_FOUND", False, 0)
+            return {"job_type": queue, "job": None}
+        segments = [
+            segment for segment in (meeting.get("segments") or [])
+            if float(segment.get("end", segment.get("start", 0)) or 0) >= task.window_start_seconds
+            and float(segment.get("start", 0) or 0) <= task.window_end_seconds
+        ]
+        transcript = "\\n".join(str(segment.get("text", "")) for segment in segments).strip()
+        return {
+            "job_type": queue,
+            "job": {
+                "task_id": task.task_id, "owner_id": task.owner_id,
+                "meeting_id": task.meeting_id, "task_type": task.task_type,
+                "window_start_seconds": task.window_start_seconds,
+                "window_end_seconds": task.window_end_seconds,
+                "transcript_revision": task.transcript_revision,
+                "transcript": transcript, "segments": segments,
+                "attempt_count": task.attempt_count, "max_attempts": task.max_attempts,
+            },
+        }
     if queue == "live_chunk":
         claimed = live_chunks.claim_next(payload.worker_id, payload.lease_seconds)
         if claimed is None:
@@ -249,7 +279,14 @@ def claim_task(
 def heartbeat(payload: HeartbeatRequest) -> dict[str, bool]:
     jobs, live_chunks, _ = _runtime()
     try:
-        if payload.job_type == "meeting_notes":
+        if payload.job_type == "meeting_intelligence":
+            if not payload.job_id:
+                raise HTTPException(status_code=422, detail={"code": "MEETING_INTELLIGENCE_TASK_ID_REQUIRED"})
+            settings = get_settings()
+            MeetingIntelligenceTaskRepository(
+                settings.supabase_url, settings.supabase_service_role_key
+            ).renew_lease(payload.job_id, payload.worker_id, payload.lease_seconds)
+        elif payload.job_type == "meeting_notes":
             if not payload.job_id:
                 raise HTTPException(
                     status_code=422, detail={"code": "MEETING_NOTES_JOB_ID_REQUIRED"}
@@ -280,7 +317,14 @@ def heartbeat(payload: HeartbeatRequest) -> dict[str, bool]:
 def complete_task(payload: CompleteRequest) -> dict[str, bool]:
     jobs, live_chunks, _ = _runtime()
     try:
-        if payload.job_type == "meeting_notes":
+        if payload.job_type == "meeting_intelligence":
+            if not payload.job_id:
+                raise HTTPException(status_code=422, detail={"code": "MEETING_INTELLIGENCE_TASK_ID_REQUIRED"})
+            settings = get_settings()
+            MeetingIntelligenceTaskRepository(
+                settings.supabase_url, settings.supabase_service_role_key
+            ).complete(payload.job_id, payload.worker_id, payload.result)
+        elif payload.job_type == "meeting_notes":
             if not payload.job_id:
                 raise HTTPException(
                     status_code=422, detail={"code": "MEETING_NOTES_JOB_ID_REQUIRED"}
@@ -418,7 +462,17 @@ def complete_task(payload: CompleteRequest) -> dict[str, bool]:
 def fail_task(payload: FailRequest) -> dict[str, bool]:
     jobs, live_chunks, _ = _runtime()
     try:
-        if payload.job_type == "meeting_notes":
+        if payload.job_type == "meeting_intelligence":
+            if not payload.job_id:
+                raise HTTPException(status_code=422, detail={"code": "MEETING_INTELLIGENCE_TASK_ID_REQUIRED"})
+            settings = get_settings()
+            MeetingIntelligenceTaskRepository(
+                settings.supabase_url, settings.supabase_service_role_key
+            ).fail(
+                payload.job_id, payload.worker_id, payload.error_code,
+                payload.retryable, payload.retry_delay_seconds,
+            )
+        elif payload.job_type == "meeting_notes":
             if not payload.job_id:
                 raise HTTPException(
                     status_code=422,
