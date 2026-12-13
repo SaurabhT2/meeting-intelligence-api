@@ -155,10 +155,12 @@ def test_successful_transcription_enqueues_owner_scoped_deduplicated_notificatio
         if request.url.path.endswith("/rpc/complete_transcription_job"):
             return httpx.Response(
                 200,
-                json=[{
-                    "id": "job-terminal",
-                    "meeting_id": "00000000-0000-4000-8000-000000000001",
-                }],
+                json=[
+                    {
+                        "id": "job-terminal",
+                        "meeting_id": "00000000-0000-4000-8000-000000000001",
+                    }
+                ],
             )
         if request.url.path.endswith("/rpc/enqueue_default_meeting_intelligence"):
             body = __import__("json").loads(request.content)
