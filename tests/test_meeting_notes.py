@@ -4,7 +4,7 @@ import httpx
 import pytest
 
 from app.schemas.meeting_notes import MeetingNotes
-from app.services.meeting_notes import MeetingNotesService
+from app.services.meeting_notes import MeetingNotesService, _normalise_notes_payload
 
 
 def _response(title: str, summary: str, point: str) -> httpx.Response:
