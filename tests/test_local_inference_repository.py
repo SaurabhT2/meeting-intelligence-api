@@ -34,7 +34,10 @@ def test_local_inference_repository_enqueues_claims_and_completes():
     )
     repo = LocalInferenceJobRepository("https://db.example.com", "service-role", client)
     assert repo.enqueue({"model": "qwen2.5:7b"}) == "job-1"
-    claimed = repo.claim_next("agent-1", 300)
+    claimed = repo.claim_next(
+        "agent-1", 300,
+        capabilities={"operations": ["chat_completions"], "models": ["qwen2.5:7b"]},
+    )
     assert claimed and claimed.job_id == "job-2" and claimed.request["model"] == "qwen2.5:7b"
     repo.renew_lease("job-2", "agent-1", 300)
     repo.complete("job-2", "agent-1", {"response": {"choices": []}})
@@ -44,6 +47,13 @@ def test_local_inference_repository_enqueues_claims_and_completes():
         "renew_local_inference_job_lease",
         "complete_local_inference_job",
     ]
+    assert calls[0][1]["p_required_capabilities"] == {
+        "operations": ["chat_completions"], "models": ["qwen2.5:7b"]
+    }
+    assert calls[0][1]["p_priority"] == 100
+    assert calls[1][1]["p_capabilities"] == {
+        "operations": ["chat_completions"], "models": ["qwen2.5:7b"]
+    }
     assert calls[-1][1]["p_result"]["response"]["choices"] == []
 
 
