@@ -314,8 +314,14 @@ def test_ollama_inference_claim_returns_api_authored_request(monkeypatch):
     )
 
     class FakeInferenceQueue:
+        def __init__(self):
+            self.claim_count = 0
+
         def claim_next(self, worker_id, lease_seconds, capabilities=None):
             assert capabilities == {"operations": ["chat_completions"], "models": ["qwen2.5:7b"]}
+            self.claim_count += 1
+            if self.claim_count == 1:
+                return None
             return SimpleNamespace(
                 job_id="infer-1",
                 provider="ollama",
