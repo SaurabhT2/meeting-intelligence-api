@@ -110,4 +110,4 @@ grant execute on function public.enqueue_local_inference_job(text,text,jsonb,int
 grant execute on function public.claim_local_inference_job(text,integer) to service_role;
 grant execute on function public.renew_local_inference_job_lease(uuid,text,integer) to service_role;
 grant execute on function public.complete_local_inference_job(uuid,text,jsonb) to service_role;
-grant execute on function public.fail_local_inference_job(uuid,text,boolean,integer) to service_role;
+grant execute on function public.fail_local_inference_job(uuid,text,text,boolean,integer) to service_role;
