@@ -1,0 +1,346 @@
+"""One-transition-at-a-time API executor for durable meeting-intelligence workflows."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import logging
+from typing import Any
+
+from app.core.config import get_settings
+from app.jobs.local_inference_repository import LocalInferenceJobRepository
+from app.jobs.meeting_intelligence_workflow_repository import MeetingIntelligenceWorkflowRepository
+from app.jobs.meeting_notes_repository import MeetingNotesJobRepository
+from app.jobs.supabase_repository import SupabaseJobRepository
+from app.schemas.meeting_notes import MeetingNotes
+from app.services.meeting_notes import SYSTEM_PROMPT, MeetingNotesService, _normalise_notes_payload
+
+logger = logging.getLogger(__name__)
+WORKFLOW_WORKER_ID = "meeting-intelligence-api"
+
+
+def _tone_language(tone: str, language: str) -> str:
+    tones = {
+        "professional": "Use a clear, neutral, professional business tone.",
+        "concise": "Use concise, high-signal wording without dropping evidence.",
+        "warm": "Use a warm, approachable business tone.",
+        "executive": "Focus on outcomes, decisions, risks and accountable actions.",
+    }
+    languages = {"en": "English", "hi": "Hindi", "zh": "Chinese", "ja": "Japanese", "ko": "Korean"}
+    language_instruction = (
+        "Write in the same language as the source."
+        if language == "auto"
+        else f"Write all natural-language fields in {languages.get(language, 'English')}."
+    )
+    return f"{tones.get(tone, tones['professional'])} {language_instruction}"
+
+
+class MeetingIntelligenceWorkflowExecutor:
+    """Advances one durable workflow transition; never waits for local inference."""
+
+    def __init__(
+        self,
+        workflows: MeetingIntelligenceWorkflowRepository,
+        notes: MeetingNotesJobRepository,
+        meetings: SupabaseJobRepository,
+        inference: LocalInferenceJobRepository,
+        model: str,
+        chunk_chars: int = 16000,
+        max_chunks: int = 40,
+    ) -> None:
+        self.workflows = workflows
+        self.notes = notes
+        self.meetings = meetings
+        self.inference = inference
+        self.model = model
+        self.chunk_chars = chunk_chars
+        self.max_chunks = max_chunks
+
+    @staticmethod
+    def _extract_payload(
+        transcript: str,
+        segments: list[dict[str, Any]],
+        speakers: list[dict[str, Any]],
+        human_notes: list[dict[str, Any]],
+        model: str,
+        tone: str,
+        language: str,
+    ) -> dict[str, Any]:
+        contract = (
+            "Return exactly one JSON object with title, executive_summary, key_points, "
+            "decisions, action_items, open_questions, themes, risks, opportunities, "
+            "stakeholder_positions, sentiment_observations, recommendations, "
+            "suggested_actions and participants. Evidence collections must be arrays "
+            "of objects with text and optional start_seconds. action_items may also "
+            "contain owner, due_date and status. Include only evidence-supported facts; "
+            "never invent commitments. Use [] for empty collections."
+        )
+        return {
+            "model": model,
+            "temperature": 0.1,
+            "response_format": {"type": "json_object"},
+            "messages": [
+                {"role": "system", "content": SYSTEM_PROMPT + "\n\n" + _tone_language(tone, language)},
+                {
+                    "role": "user",
+                    "content": (
+                        "Create accurate meeting intelligence from this source. "
+                        + contract
+                        + "\nSpeakers: " + json.dumps(speakers, ensure_ascii=False)
+                        + "\nTimestamped segments: " + json.dumps(segments, ensure_ascii=False)
+                        + "\nUser notes (context only): " + json.dumps(human_notes, ensure_ascii=False)
+                        + "\nTranscript:\n" + transcript
+                    ),
+                },
+            ],
+        }
+
+    @staticmethod
+    def _template_payload(
+        canonical: MeetingNotes, template: dict[str, Any], model: str, tone: str, language: str
+    ) -> dict[str, Any]:
+        sections = template.get("sections") or []
+        system = (
+            SYSTEM_PROMPT
+            + "\n\nRender canonical meeting intelligence into template "
+            + str(template.get("name") or "Meeting notes")
+            + ". "
+            + str(template.get("prompt") or "")
+            + " Do not invent facts, owners, dates, decisions or commitments. "
+            + "Preserve evidence and timestamps. Use only the supplied sections: "
+            + json.dumps(sections, ensure_ascii=False)
+            + ". Return one JSON object with title, executive_summary, participants, "
+            + "and sections (key, heading, items)."
+            + "\n\n" + _tone_language(tone, language)
+        )
+        return {
+            "model": model,
+            "temperature": 0.1,
+            "response_format": {"type": "json_object"},
+            "messages": [
+                {"role": "system", "content": system},
+                {
+                    "role": "user",
+                    "content": "Canonical intelligence JSON:\n"
+                    + json.dumps(canonical.model_dump(mode="json"), ensure_ascii=False),
+                },
+            ],
+        }
+
+    def _enqueue(
+        self, workflow_id: str, stage: str, request: dict[str, Any], state: dict[str, Any]
+    ) -> dict[str, Any]:
+        job_id = self.inference.enqueue(
+            request,
+            operation="chat_completions",
+            idempotency_key=f"{workflow_id}:{stage}:{state.get('chunk_index', 0)}",
+            priority=80,
+        )
+        self.workflows.wait_for_inference(
+            workflow_id,
+            WORKFLOW_WORKER_ID,
+            job_id,
+            stage,
+            {**state, "awaiting_inference": True, "inference_job_id": job_id},
+        )
+        return {"advanced": True, "status": "waiting_inference", "inference_job_id": job_id}
+
+    def run_once(self) -> dict[str, Any]:
+        workflow = self.workflows.claim_next(WORKFLOW_WORKER_ID, lease_seconds=240)
+        if workflow is None:
+            return {"advanced": False, "status": "idle"}
+
+        try:
+            state = dict(workflow.state or {})
+            job_rows = self.notes._request(
+                "GET",
+                "/meeting_notes_jobs",
+                params={
+                    "select": "id,requested_model,template_id,tone,output_language,status",
+                    "id": f"eq.{workflow.notes_job_id}",
+                    "owner_id": f"eq.{workflow.owner_id}",
+                    "limit": "1",
+                },
+            )
+            if not job_rows:
+                raise ValueError("MEETING_NOTES_JOB_NOT_FOUND")
+            notes_job = job_rows[0]
+            claimed_job = self.notes._request(
+                "POST",
+                "/rpc/claim_meeting_notes_job_for_workflow",
+                json={
+                    "p_job_id": workflow.notes_job_id,
+                    "p_worker_id": WORKFLOW_WORKER_ID,
+                    "p_lease_seconds": 240,
+                },
+            )
+            if not claimed_job:
+                raise RuntimeError("MEETING_NOTES_JOB_CLAIM_FAILED")
+
+            meeting = self.meetings.get_meeting(workflow.owner_id, workflow.meeting_id)
+            if meeting is None or not (meeting.get("transcript") or "").strip():
+                raise ValueError("MEETING_TRANSCRIPT_EMPTY")
+            human_notes = self.notes.get_human_notes(workflow.owner_id, workflow.meeting_id)
+            template = self.notes.get_template(workflow.owner_id, notes_job["template_id"]) if notes_job.get("template_id") else None
+            if notes_job.get("template_id") and template is None:
+                raise ValueError("MEETING_NOTES_TEMPLATE_NOT_FOUND")
+
+            effective_model = notes_job.get("requested_model") or self.model
+            fingerprint_source = json.dumps(
+                {
+                    "transcript": meeting.get("transcript") or "",
+                    "segments": meeting.get("segments") or [],
+                    "speakers": meeting.get("speakers") or [],
+                    "human_notes": human_notes,
+                    "output_language": notes_job.get("output_language") or "auto",
+                    "tone": notes_job.get("tone") or "professional",
+                    "requested_model": notes_job.get("requested_model"),
+                    "effective_model": effective_model,
+                    "prompt_version": "2",
+                    "schema_version": "2",
+                },
+                ensure_ascii=False,
+                sort_keys=True,
+            )
+            fingerprint = hashlib.sha256(fingerprint_source.encode("utf-8")).hexdigest()
+
+            # A resumed invocation first consumes the terminal Local Agent result.
+            if state.get("awaiting_inference"):
+                inference_job = self.inference.get(str(state["inference_job_id"]))
+                if not inference_job or inference_job.get("status") not in {"succeeded", "failed", "cancelled"}:
+                    self.workflows.fail(workflow.workflow_id, WORKFLOW_WORKER_ID, "INFERENCE_RESULT_NOT_READY", True, 15)
+                    return {"advanced": True, "status": "retry_scheduled"}
+                if inference_job["status"] != "succeeded":
+                    raise RuntimeError(str(inference_job.get("error_code") or "LOCAL_INFERENCE_FAILED"))
+                body = inference_job.get("result") or {}
+                content = body.get("choices", [{}])[0].get("message", {}).get("content")
+                parsed = _normalise_notes_payload(content)
+                if state["stage"] == "extract_chunk":
+                    partials = list(state.get("partials") or [])
+                    partials.append(parsed.model_dump(mode="json"))
+                    state["partials"] = partials
+                    state["chunk_index"] = int(state.get("chunk_index", 0)) + 1
+                    state["awaiting_inference"] = False
+                    state.pop("inference_job_id", None)
+                elif state["stage"] == "render_template":
+                    canonical = MeetingNotes.model_validate(state["canonical"])
+                    rendered = parsed
+                    final_notes = canonical.model_copy(
+                        update={
+                            "title": rendered.title or canonical.title,
+                            "executive_summary": rendered.executive_summary or canonical.executive_summary,
+                            "participants": rendered.participants or canonical.participants,
+                            "sections": rendered.sections,
+                        }
+                    )
+                    state["final_notes"] = final_notes.model_dump(mode="json")
+                    state["awaiting_inference"] = False
+                    state.pop("inference_job_id", None)
+
+            if not state.get("fingerprint"):
+                state["fingerprint"] = fingerprint
+                state["chunk_index"] = 0
+                cached = self.notes.get_latest_intelligence(
+                    workflow.owner_id, workflow.meeting_id, fingerprint
+                )
+                if cached:
+                    state["canonical"] = cached["content"]
+                    state["canonical_model"] = cached["generated_by"]
+                    state["partials"] = []
+                else:
+                    chunks = MeetingNotesService._build_chunks(
+                        meeting.get("transcript") or "",
+                        meeting.get("segments") or [],
+                        self.chunk_chars,
+                    )
+                    if len(chunks) > self.max_chunks:
+                        raise ValueError("TRANSCRIPT_EXCEEDS_MEETING_NOTES_CHUNK_LIMIT")
+                    state["chunk_count"] = len(chunks)
+
+            if "canonical" not in state:
+                chunks = MeetingNotesService._build_chunks(
+                    meeting.get("transcript") or "", meeting.get("segments") or [], self.chunk_chars
+                )
+                index = int(state.get("chunk_index", 0))
+                if index < len(chunks):
+                    chunk_text, chunk_segments = chunks[index]
+                    request = self._extract_payload(
+                        chunk_text,
+                        chunk_segments,
+                        meeting.get("speakers") or [],
+                        human_notes,
+                        effective_model,
+                        notes_job.get("tone") or "professional",
+                        notes_job.get("output_language") or "auto",
+                    )
+                    state["stage"] = "extract_chunk"
+                    return self._enqueue(workflow.workflow_id, "extract_chunk", request, state)
+                partials = [MeetingNotes.model_validate(item) for item in state.get("partials", [])]
+                if not partials:
+                    raise ValueError("MEETING_NOTES_EMPTY_EXTRACTION")
+                canonical = partials[0] if len(partials) == 1 else MeetingNotesService._merge_partials(partials)
+                state["canonical"] = canonical.model_dump(mode="json")
+                state["canonical_model"] = effective_model
+                self.notes.save_intelligence(
+                    workflow.owner_id,
+                    workflow.meeting_id,
+                    meeting.get("transcript_id"),
+                    fingerprint,
+                    canonical.model_dump(mode="json"),
+                    effective_model,
+                )
+
+            canonical = MeetingNotes.model_validate(state["canonical"])
+            if template is not None and "final_notes" not in state:
+                request = self._template_payload(
+                    canonical,
+                    template,
+                    str(state.get("canonical_model") or effective_model),
+                    notes_job.get("tone") or "professional",
+                    notes_job.get("output_language") or "auto",
+                )
+                state["stage"] = "render_template"
+                return self._enqueue(workflow.workflow_id, "render_template", request, state)
+
+            final_notes = MeetingNotes.model_validate(state.get("final_notes") or canonical.model_dump(mode="json"))
+            final_notes = final_notes.model_copy(
+                update={
+                    "generation_tone": notes_job.get("tone") or "professional",
+                    "generation_language": notes_job.get("output_language") or "auto",
+                }
+            )
+            completed = self.notes.complete(
+                workflow.notes_job_id,
+                WORKFLOW_WORKER_ID,
+                final_notes.model_dump(mode="json"),
+                str(state.get("canonical_model") or effective_model),
+            )
+            self.workflows.complete(
+                workflow.workflow_id,
+                WORKFLOW_WORKER_ID,
+                {**state, "artifact_id": completed.get("artifact_id"), "stage": "completed"},
+            )
+            return {"advanced": True, "status": "succeeded", "artifact_id": completed.get("artifact_id")}
+        except Exception as exc:
+            logger.exception("Meeting-intelligence workflow %s failed", workflow.workflow_id)
+            try:
+                self.notes.fail(
+                    workflow.notes_job_id,
+                    WORKFLOW_WORKER_ID,
+                    str(exc)[:100],
+                    not isinstance(exc, ValueError),
+                    30,
+                )
+            except Exception:
+                logger.exception("Unable to update notes job after workflow failure")
+            try:
+                self.workflows.fail(
+                    workflow.workflow_id,
+                    WORKFLOW_WORKER_ID,
+                    str(exc)[:100] or "MEETING_INTELLIGENCE_FAILED",
+                    not isinstance(exc, ValueError),
+                    30,
+                )
+            except Exception:
+                logger.exception("Unable to release failed meeting-intelligence workflow")
+            return {"advanced": True, "status": "failed", "error_code": str(exc)[:100]}
