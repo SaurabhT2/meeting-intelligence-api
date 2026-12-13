@@ -512,12 +512,12 @@ class MeetingIntelligenceWorkflowExecutor:
                 )
                 if existing_canonical is None:
                     self.notes.save_intelligence(
-                        workflow.owner_id,
-                        workflow.meeting_id,
-                        meeting.get("transcript_id"),
-                        fingerprint,
-                        canonical.model_dump(mode="json"),
-                        str(state.get("canonical_model") or effective_model),
+                        owner_id=workflow.owner_id,
+                        meeting_id=workflow.meeting_id,
+                        transcript_id=meeting.get("transcript_id"),
+                        source_fingerprint=fingerprint,
+                        intelligence=canonical.model_dump(mode="json"),
+                        generated_by=str(state.get("canonical_model") or effective_model),
                     )
                 state["canonical_saved"] = True
 
