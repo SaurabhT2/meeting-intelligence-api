@@ -836,8 +836,17 @@ Deno.serve(async (request: Request) => {
   let webhooks = 0;
   let calendarSync: Awaited<ReturnType<typeof processCalendarSync>>;
   let gmailSync: Awaited<ReturnType<typeof processGmailDeliverySync>>;
+  let meetingIntelligence: Record<string, unknown> = { ok: false, skipped: true };
 
   try {
+    // Dispatch meeting intelligence first so slower calendar/Gmail work cannot
+    // consume the Edge Function invocation budget before the API is reached.
+    try {
+      meetingIntelligence = await processMeetingIntelligence(body.token);
+    } catch (error) {
+      meetingIntelligence = { ok: false, error: String(error).slice(0, 500) };
+      console.error("Meeting-intelligence API advancement failed", meetingIntelligence);
+    }
     for (let index = 0; index < 5; index += 1) {
       if (!(await processAction(workerId))) break;
       actions += 1;
@@ -848,13 +857,6 @@ Deno.serve(async (request: Request) => {
     }
     calendarSync = await processCalendarSync(workerId);
     gmailSync = await processGmailDeliverySync(workerId);
-    let meetingIntelligence: Record<string, unknown>;
-    try {
-      meetingIntelligence = await processMeetingIntelligence(body.token);
-    } catch (error) {
-      meetingIntelligence = { ok: false, error: String(error).slice(0, 500) };
-      console.error("Meeting-intelligence API advancement failed", meetingIntelligence);
-    }
     return new Response(
       JSON.stringify({
         ok: true,
