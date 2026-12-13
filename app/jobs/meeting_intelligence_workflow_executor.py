@@ -344,3 +344,27 @@ class MeetingIntelligenceWorkflowExecutor:
             except Exception:
                 logger.exception("Unable to release failed meeting-intelligence workflow")
             return {"advanced": True, "status": "failed", "error_code": str(exc)[:100]}
+
+
+
+def run_meeting_intelligence_workflow_once() -> dict[str, Any]:
+    """Create API-owned adapters and advance one workflow transition."""
+    settings = get_settings()
+    if not settings.supabase_url or not settings.supabase_service_role_key:
+        return {"advanced": False, "status": "storage_unavailable"}
+    workflows = MeetingIntelligenceWorkflowRepository(
+        settings.supabase_url, settings.supabase_service_role_key
+    )
+    notes = MeetingNotesJobRepository(settings.supabase_url, settings.supabase_service_role_key)
+    meetings = SupabaseJobRepository(settings.supabase_url, settings.supabase_service_role_key)
+    inference = LocalInferenceJobRepository(settings.supabase_url, settings.supabase_service_role_key)
+    executor = MeetingIntelligenceWorkflowExecutor(
+        workflows,
+        notes,
+        meetings,
+        inference,
+        settings.meeting_notes_model,
+        settings.meeting_notes_chunk_chars,
+        settings.meeting_notes_max_chunks,
+    )
+    return executor.run_once()
