@@ -37,7 +37,7 @@ revoke all on function public.resume_meeting_intelligence_after_checkpoint()
 drop trigger if exists workflow_checkpoint_resumes_terminal_inference
     on public.meeting_intelligence_workflows;
 create trigger workflow_checkpoint_resumes_terminal_inference
-after insert or update of status, current_inference_job_id
+after insert or update
 on public.meeting_intelligence_workflows
 for each row
 execute function public.resume_meeting_intelligence_after_checkpoint();
