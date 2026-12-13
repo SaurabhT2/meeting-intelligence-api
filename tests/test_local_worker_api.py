@@ -377,3 +377,39 @@ def test_ollama_inference_completion_and_lease_renewal_are_api_owned(monkeypatch
     )
     assert heartbeat.status_code == completed.status_code == 200
     assert calls[0][0] == "renew" and calls[1][0] == "complete"
+
+
+def test_ollama_inference_failure_advances_api_owned_workflow(monkeypatch):
+    configure(monkeypatch)
+    calls = []
+
+    class FakeInferenceQueue:
+        def fail(self, job_id, worker_id, error_code, retryable, retry_delay_seconds):
+            calls.append(("fail", job_id, worker_id, error_code, retryable, retry_delay_seconds))
+
+    monkeypatch.setattr(
+        local_worker, "LocalInferenceJobRepository", lambda *args: FakeInferenceQueue()
+    )
+    monkeypatch.setattr(
+        local_worker,
+        "run_meeting_intelligence_workflow_once",
+        lambda: calls.append(("advance",)),
+    )
+    client = TestClient(create_app())
+
+    response = client.post(
+        "/api/v1/local-worker/fail",
+        headers=HEADERS,
+        json={
+            "job_type": "ollama_inference",
+            "job_id": "infer-2",
+            "worker_id": "pc-worker",
+            "error_code": "OLLAMA_TIMEOUT",
+            "retryable": True,
+            "retry_delay_seconds": 10,
+        },
+    )
+
+    assert response.status_code == 200
+    assert calls[0] == ("fail", "infer-2", "pc-worker", "OLLAMA_TIMEOUT", True, 10)
+    assert calls[1] == ("advance",)
