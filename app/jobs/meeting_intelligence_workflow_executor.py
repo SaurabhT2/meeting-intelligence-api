@@ -96,6 +96,36 @@ class MeetingIntelligenceWorkflowExecutor:
         }
 
     @staticmethod
+    def _synthesis_payload(canonical: MeetingNotes, model: str, tone: str, language: str) -> dict[str, Any]:
+        return {
+            "model": model,
+            "temperature": 0.1,
+            "response_format": {"type": "json_object"},
+            "messages": [
+                {
+                    "role": "system",
+                    "content": (
+                        SYSTEM_PROMPT
+                        + "\\n\\nSynthesize these chunk-level extractions into a coherent executive summary "
+                        "and cross-chunk themes, risks, opportunities, stakeholder positions, sentiment, "
+                        "recommendations and suggested actions. Do not create new decisions, commitments, "
+                        "owners, dates or facts. Preserve evidence and timestamps. "
+                        + _tone_language(tone, language)
+                    ),
+                },
+                {
+                    "role": "user",
+                    "content": (
+                        "Return one JSON object with title, executive_summary, themes, risks, opportunities, "
+                        "stakeholder_positions, sentiment_observations, recommendations and suggested_actions. "
+                        "Each insight is an object with text and optional start_seconds. Use [] when unsupported.\\n\\n"
+                        + json.dumps(canonical.model_dump(mode="json"), ensure_ascii=False)
+                    ),
+                },
+            ],
+        }
+
+    @staticmethod
     def _template_payload(
         canonical: MeetingNotes, template: dict[str, Any], model: str, tone: str, language: str
     ) -> dict[str, Any]:
@@ -222,6 +252,32 @@ class MeetingIntelligenceWorkflowExecutor:
                     state["chunk_index"] = int(state.get("chunk_index", 0)) + 1
                     state["awaiting_inference"] = False
                     state.pop("inference_job_id", None)
+                elif state["stage"] == "synthesize":
+                    canonical = MeetingNotes.model_validate(state["canonical"])
+
+                    def merge_unique(existing, additions):
+                        seen = {item.text.strip().casefold() for item in existing}
+                        return existing + [
+                            item for item in additions
+                            if item.text.strip().casefold() not in seen
+                            and not seen.add(item.text.strip().casefold())
+                        ]
+
+                    canonical = canonical.model_copy(
+                        update={
+                            "executive_summary": parsed.executive_summary or canonical.executive_summary,
+                            "themes": merge_unique(canonical.themes, parsed.themes),
+                            "risks": merge_unique(canonical.risks, parsed.risks),
+                            "opportunities": merge_unique(canonical.opportunities, parsed.opportunities),
+                            "stakeholder_positions": merge_unique(canonical.stakeholder_positions, parsed.stakeholder_positions),
+                            "sentiment_observations": merge_unique(canonical.sentiment_observations, parsed.sentiment_observations),
+                            "recommendations": merge_unique(canonical.recommendations, parsed.recommendations),
+                            "suggested_actions": merge_unique(canonical.suggested_actions, parsed.suggested_actions),
+                        }
+                    )
+                    state["canonical"] = canonical.model_dump(mode="json")
+                    state["awaiting_inference"] = False
+                    state.pop("inference_job_id", None)
                 elif state["stage"] == "render_template":
                     canonical = MeetingNotes.model_validate(state["canonical"])
                     rendered = parsed
@@ -281,6 +337,15 @@ class MeetingIntelligenceWorkflowExecutor:
                 canonical = partials[0] if len(partials) == 1 else MeetingNotesService._merge_partials(partials)
                 state["canonical"] = canonical.model_dump(mode="json")
                 state["canonical_model"] = effective_model
+                if len(partials) > 1:
+                    request = self._synthesis_payload(
+                        canonical,
+                        effective_model,
+                        notes_job.get("tone") or "professional",
+                        notes_job.get("output_language") or "auto",
+                    )
+                    state["stage"] = "synthesize"
+                    return self._enqueue(workflow.workflow_id, "synthesize", request, state)
                 self.notes.save_intelligence(
                     workflow.owner_id,
                     workflow.meeting_id,
