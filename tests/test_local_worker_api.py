@@ -406,7 +406,9 @@ def test_meeting_intelligence_claim_joins_window_segments_with_newlines(monkeypa
 
     jobs = FakeJobsWithMeeting()
     monkeypatch.setattr(local_worker, "_runtime", lambda: (jobs, FakeLiveChunks(), FakeStorage()))
-    monkeypatch.setattr(local_worker, "MeetingIntelligenceTaskRepository", lambda *args: FakeTaskQueue())
+    monkeypatch.setattr(
+        local_worker, "MeetingIntelligenceTaskRepository", lambda *args: FakeTaskQueue()
+    )
     client = TestClient(create_app())
 
     response = client.post(
