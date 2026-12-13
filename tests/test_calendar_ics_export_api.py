@@ -70,18 +70,18 @@ def test_calendar_ics_exports_owner_scoped_meetings_and_confirmed_commitments(mo
 
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/calendar")
-    assert 'attachment; filename="meeting-intelligence.ics"' == response.headers["content-disposition"]
+    assert response.headers["content-disposition"] == 'attachment; filename="meeting-intelligence.ics"'
     body = response.text
-    assert body.startswith("BEGIN:VCALENDAR\\r\\n")
-    assert body.endswith("END:VCALENDAR\\r\\n")
-    assert "BEGIN:VEVENT\\r\\n" in body
-    assert "SUMMARY:Quarterly\\, planning\\; review\\r\\n" in body
-    assert "DTSTART:20261213T043000Z\\r\\n" in body
-    assert "DTEND:20261213T051500Z\\r\\n" in body
-    assert "BEGIN:VTODO\\r\\n" in body
-    assert "DUE;VALUE=DATE:20261220\\r\\n" in body
-    assert "SUMMARY:Send roadmap\\, risks\\; and owners\\r\\n" in body
-    assert "DESCRIPTION:Meeting: meeting-1\\r\\n" in body
+    assert body.startswith("BEGIN:VCALENDAR\r\n")
+    assert body.endswith("END:VCALENDAR\r\n")
+    assert "BEGIN:VEVENT\r\n" in body
+    assert "SUMMARY:Quarterly\\, planning\\; review\r\n" in body
+    assert "DTSTART:20261213T043000Z\r\n" in body
+    assert "DTEND:20261213T051500Z\r\n" in body
+    assert "BEGIN:VTODO\r\n" in body
+    assert "DUE;VALUE=DATE:20261220\r\n" in body
+    assert "SUMMARY:Send roadmap\\, risks\\; and owners\r\n" in body
+    assert "DESCRIPTION:Meeting: meeting-1\r\n" in body
 
 
 def test_calendar_ics_requires_durable_supabase_store(monkeypatch):
