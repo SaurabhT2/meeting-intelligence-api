@@ -472,6 +472,24 @@ class SupabaseJobRepository(JobRepository):
         )
         if not rows:
             raise JobLeaseLost(f"Worker {worker_id} no longer owns job {claimed.job.job_id}.")
+        completed_meeting_id = rows[0].get("meeting_id") or claimed.job.meeting_id
+        if completed_meeting_id:
+            try:
+                self._request(
+                    "POST",
+                    "/rpc/enqueue_default_meeting_intelligence",
+                    json={
+                        "p_owner_id": claimed.owner_id,
+                        "p_meeting_id": str(completed_meeting_id),
+                    },
+                )
+            except Exception:
+                # Transcription is already durable; an intelligence enqueue failure
+                # must be visible in API logs without reversing the completed audio job.
+                logger.exception(
+                    "Unable to enqueue automatic meeting intelligence for meeting %s",
+                    completed_meeting_id,
+                )
         self._enqueue_terminal_notification(claimed, TranscriptionStatus.SUCCEEDED.value)
 
     def fail(
