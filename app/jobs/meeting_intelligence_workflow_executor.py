@@ -26,6 +26,8 @@ WORKFLOW_SCHEMA_VERSION = "3"
 
 def _meeting_notes_json_schema() -> dict[str, Any]:
     schema = MeetingNotes.model_json_schema()
+    for field in ("sections", "generation_tone", "generation_language"):
+        schema["properties"].pop(field, None)
     schema["required"] = list(schema["properties"])
     for definition in schema.get("$defs", {}).values():
         if isinstance(definition, dict) and isinstance(
