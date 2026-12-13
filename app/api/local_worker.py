@@ -215,7 +215,7 @@ def claim_task(
             if float(segment.get("end", segment.get("start", 0)) or 0) >= task.window_start_seconds
             and float(segment.get("start", 0) or 0) <= task.window_end_seconds
         ]
-        transcript = "\\n".join(str(segment.get("text", "")) for segment in segments).strip()
+        transcript = "\n".join(str(segment.get("text", "")) for segment in segments).strip()
         return {
             "job_type": queue,
             "job": {
