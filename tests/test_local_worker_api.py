@@ -343,7 +343,11 @@ def test_ollama_inference_completion_and_lease_renewal_are_api_owned(monkeypatch
         def complete(self, job_id, worker_id, result):
             calls.append(("complete", job_id, worker_id, result))
 
-    monkeypatch.setattr(local_worker, "LocalInferenceJobRepository", lambda *args: FakeInferenceQueue())
+    monkeypatch.setattr(
+        local_worker,
+        "LocalInferenceJobRepository",
+        lambda *args: FakeInferenceQueue(),
+    )
     client = TestClient(create_app())
     heartbeat = client.post(
         "/api/v1/local-worker/heartbeat", headers=HEADERS,
