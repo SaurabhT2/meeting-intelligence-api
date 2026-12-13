@@ -164,7 +164,10 @@ def test_successful_transcription_enqueues_owner_scoped_deduplicated_notificatio
             body = __import__("json").loads(request.content)
             assert body["p_owner_id"] == "owner-1"
             assert body["p_meeting_id"] == "00000000-0000-4000-8000-000000000001"
-            return httpx.Response(200, json=[{"notes_job_id": "notes-1", "workflow_id": "workflow-1"}])
+            return httpx.Response(
+                200,
+                json=[{"notes_job_id": "notes-1", "workflow_id": "workflow-1"}],
+            )
         assert request.method == "POST"
         assert request.url.path.endswith("/notifications")
         assert request.url.params["on_conflict"] == "owner_id,dedupe_key"
