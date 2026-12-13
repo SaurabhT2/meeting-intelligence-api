@@ -568,6 +568,7 @@ class MeetingIntelligenceWorkflowExecutor:
             }
         except Exception as exc:
             logger.exception("Meeting-intelligence workflow %s failed", workflow.workflow_id)
+            notes_job_updated = False
             try:
                 self.notes.fail(
                     workflow.notes_job_id,
@@ -576,19 +577,26 @@ class MeetingIntelligenceWorkflowExecutor:
                     not isinstance(exc, ValueError),
                     30,
                 )
+                notes_job_updated = True
             except Exception:
                 logger.exception("Unable to update notes job after workflow failure")
+            retryable = not isinstance(exc, ValueError) or not notes_job_updated
+            retry_delay = 30 if notes_job_updated else 120
             try:
                 self.workflows.fail(
                     workflow.workflow_id,
                     self.worker_id,
                     str(exc)[:100] or "MEETING_INTELLIGENCE_FAILED",
-                    not isinstance(exc, ValueError),
-                    30,
+                    retryable,
+                    retry_delay,
                 )
             except Exception:
                 logger.exception("Unable to release failed meeting-intelligence workflow")
-            return {"advanced": True, "status": "failed", "error_code": str(exc)[:100]}
+            return {
+                "advanced": True,
+                "status": "retry_scheduled" if retryable else "failed",
+                "error_code": str(exc)[:100],
+            }
 
 
 def run_meeting_intelligence_workflow_once() -> dict[str, Any]:
