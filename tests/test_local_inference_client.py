@@ -1,4 +1,3 @@
-import httpx
 import pytest
 
 from app.services.local_inference_client import LocalInferenceHTTPClient
