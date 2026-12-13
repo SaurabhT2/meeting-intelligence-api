@@ -229,7 +229,8 @@ def test_transcription_completion_automatically_queues_meeting_intelligence(monk
     )
     workflow_advances = []
     monkeypatch.setattr(
-        local_worker, "run_meeting_intelligence_workflow_once",
+        local_worker,
+        "run_meeting_intelligence_workflow_once",
         lambda: workflow_advances.append(True),
     )
     client = TestClient(create_app())
@@ -304,7 +305,8 @@ def test_transcription_completion_respects_disabled_auto_notes_preference(monkey
     )
     workflow_advances = []
     monkeypatch.setattr(
-        local_worker, "run_meeting_intelligence_workflow_once",
+        local_worker,
+        "run_meeting_intelligence_workflow_once",
         lambda: workflow_advances.append(True),
     )
     client = TestClient(create_app())
@@ -373,7 +375,8 @@ def test_automatic_notes_enqueue_uses_web_default_template_when_no_preference(mo
     )
     workflow_advances = []
     monkeypatch.setattr(
-        local_worker, "run_meeting_intelligence_workflow_once",
+        local_worker,
+        "run_meeting_intelligence_workflow_once",
         lambda: workflow_advances.append(True),
     )
     client = TestClient(create_app())
