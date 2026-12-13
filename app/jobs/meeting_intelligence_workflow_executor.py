@@ -306,7 +306,14 @@ class MeetingIntelligenceWorkflowExecutor:
                 },
             )
             if not claimed_job:
-                raise ValueError("MEETING_NOTES_JOB_NOT_CLAIMABLE")
+                self.workflows.fail(
+                    workflow.workflow_id,
+                    self.worker_id,
+                    "MEETING_NOTES_JOB_NOT_CLAIMABLE",
+                    True,
+                    120,
+                )
+                return {"advanced": True, "status": "retry_scheduled"}
 
             meeting = self.meetings.get_meeting(workflow.owner_id, workflow.meeting_id)
             if meeting is None or not (meeting.get("transcript") or "").strip():
