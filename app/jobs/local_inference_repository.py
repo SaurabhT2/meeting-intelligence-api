@@ -51,6 +51,13 @@ class LocalInferenceJobRepository:
         return ClaimedLocalInferenceJob(row["id"], row["provider"], row["operation"],
             row["request"], row["attempt_count"], row["max_attempts"])
 
+    def get(self, job_id: str) -> dict[str, Any] | None:
+        rows = self._request("GET", "/local_inference_jobs", params={
+            "select": "id,status,result,error_code,provider,operation",
+            "id": f"eq.{job_id}", "limit": "1",
+        })
+        return rows[0] if rows else None
+
     def renew_lease(self, job_id: str, worker_id: str, lease_seconds: int) -> None:
         rows = self._request("POST", "/rpc/renew_local_inference_job_lease",
             json={"p_job_id": job_id, "p_worker_id": worker_id, "p_lease_seconds": lease_seconds})
