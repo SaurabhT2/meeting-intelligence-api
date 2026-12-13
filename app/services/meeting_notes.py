@@ -287,6 +287,39 @@ def _normalise_notes_payload(content: str) -> MeetingNotes:
         sections.append({"key": key, "heading": heading, "items": section_items})
     normalised["sections"] = sections
 
+    # Some local models return the requested taxonomy as named sections even when
+    # the canonical top-level collections were requested. Promote those section
+    # items into the canonical fields so downstream consumers see one consistent
+    # intelligence shape; never synthesize evidence that the model did not return.
+    section_aliases = {
+        "key_points": {"key_points", "key points", "highlights", "discussion points"},
+        "decisions": {"decisions", "decision"},
+        "action_items": {"action_items", "action items", "actions", "commitments", "next steps"},
+        "open_questions": {"open_questions", "open questions", "questions"},
+        "themes": {"themes", "theme"},
+        "risks": {"risks", "risk", "blockers"},
+        "opportunities": {"opportunities", "opportunity"},
+        "stakeholder_positions": {"stakeholder_positions", "stakeholder positions", "positions"},
+        "sentiment_observations": {"sentiment_observations", "sentiment observations", "sentiment"},
+        "recommendations": {"recommendations", "recommendation"},
+        "suggested_actions": {"suggested_actions", "suggested actions", "follow-ups", "follow ups"},
+    }
+    for field, aliases in section_aliases.items():
+        if normalised[field]:
+            continue
+        matching_items = []
+        for section in sections:
+            section_key = str(section["key"]).strip().casefold().replace("-", "_")
+            section_heading = str(section["heading"]).strip().casefold()
+            normalized_aliases = {alias.replace(" ", "_").replace("-", "_") for alias in aliases}
+            if section_key in normalized_aliases or section_heading in aliases:
+                matching_items.extend(section["items"])
+        normalised[field] = [
+            point
+            for item in matching_items
+            if (point := _normalise_point(item, field)) is not None
+        ]
+
     notes = MeetingNotes.model_validate(normalised)
     has_evidence = any(getattr(notes, field) for field in _LIST_FIELDS) or any(
         section.items for section in notes.sections
