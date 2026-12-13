@@ -210,7 +210,8 @@ def claim_task(
             task_queue.fail(task.task_id, payload.worker_id, "MEETING_NOT_FOUND", False, 0)
             return {"job_type": queue, "job": None}
         segments = [
-            segment for segment in (meeting.get("segments") or [])
+            segment
+            for segment in (meeting.get("segments") or [])
             if float(segment.get("end", segment.get("start", 0)) or 0) >= task.window_start_seconds
             and float(segment.get("start", 0) or 0) <= task.window_end_seconds
         ]
@@ -218,13 +219,17 @@ def claim_task(
         return {
             "job_type": queue,
             "job": {
-                "task_id": task.task_id, "owner_id": task.owner_id,
-                "meeting_id": task.meeting_id, "task_type": task.task_type,
+                "task_id": task.task_id,
+                "owner_id": task.owner_id,
+                "meeting_id": task.meeting_id,
+                "task_type": task.task_type,
                 "window_start_seconds": task.window_start_seconds,
                 "window_end_seconds": task.window_end_seconds,
                 "transcript_revision": task.transcript_revision,
-                "transcript": transcript, "segments": segments,
-                "attempt_count": task.attempt_count, "max_attempts": task.max_attempts,
+                "transcript": transcript,
+                "segments": segments,
+                "attempt_count": task.attempt_count,
+                "max_attempts": task.max_attempts,
             },
         }
     if queue == "live_chunk":
@@ -479,8 +484,11 @@ def fail_task(payload: FailRequest) -> dict[str, bool]:
             MeetingIntelligenceTaskRepository(
                 settings.supabase_url, settings.supabase_service_role_key
             ).fail(
-                payload.job_id, payload.worker_id, payload.error_code,
-                payload.retryable, payload.retry_delay_seconds,
+                payload.job_id,
+                payload.worker_id,
+                payload.error_code,
+                payload.retryable,
+                payload.retry_delay_seconds,
             )
         elif payload.job_type == "meeting_notes":
             if not payload.job_id:
