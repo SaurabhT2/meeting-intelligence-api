@@ -170,9 +170,7 @@ def _normalise_point(value: object, field: str) -> dict[str, object] | None:
             or _optional_text(point.get("assignee"))
             or _optional_text(point.get("responsible_party"))
         )
-        result["due_date"] = _normalise_due_date(
-            point.get("due_date") or point.get("deadline")
-        )
+        result["due_date"] = _normalise_due_date(point.get("due_date") or point.get("deadline"))
         result["status"] = _optional_text(point.get("status")) or "open"
 
     return result
