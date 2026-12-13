@@ -141,12 +141,14 @@ class MeetingIntelligenceWorkflowExecutor:
                     "content": (
                         "Create accurate meeting intelligence from this source. "
                         + contract
-                        + "\nSpeakers: " + json.dumps(speakers, ensure_ascii=False)
+                        + "\nSpeakers: "
+                        + json.dumps(speakers, ensure_ascii=False)
                         + "\nTimestamped segments: "
                         + json.dumps(segments, ensure_ascii=False)
                         + "\nUser notes (context only): "
                         + json.dumps(human_notes, ensure_ascii=False)
-                        + "\nTranscript:\n" + transcript
+                        + "\nTranscript:\n"
+                        + transcript
                     ),
                 },
             ],
@@ -204,7 +206,8 @@ class MeetingIntelligenceWorkflowExecutor:
             + json.dumps(sections, ensure_ascii=False)
             + ". Return one JSON object with title, executive_summary, participants, "
             + "and sections (key, heading, items)."
-            + "\n\n" + _tone_language(tone, language)
+            + "\n\n"
+            + _tone_language(tone, language)
         )
         return {
             "model": model,
@@ -250,9 +253,9 @@ class MeetingIntelligenceWorkflowExecutor:
                 "/meeting_notes_jobs",
                 params={
                     "select": (
-                    "id,requested_model,template_id,tone,output_language,status,"
-                    "artifact_id,generated_by"
-                ),
+                        "id,requested_model,template_id,tone,output_language,status,"
+                        "artifact_id,generated_by"
+                    ),
                     "id": f"eq.{workflow.notes_job_id}",
                     "owner_id": f"eq.{workflow.owner_id}",
                     "limit": "1",
@@ -568,7 +571,6 @@ class MeetingIntelligenceWorkflowExecutor:
             return {"advanced": True, "status": "failed", "error_code": str(exc)[:100]}
 
 
-
 def run_meeting_intelligence_workflow_once() -> dict[str, Any]:
     """Create API-owned adapters and advance one workflow transition."""
     settings = get_settings()
@@ -577,12 +579,8 @@ def run_meeting_intelligence_workflow_once() -> dict[str, Any]:
     workflows = MeetingIntelligenceWorkflowRepository(
         settings.supabase_url, settings.supabase_service_role_key
     )
-    notes = MeetingNotesJobRepository(
-        settings.supabase_url, settings.supabase_service_role_key
-    )
-    meetings = SupabaseJobRepository(
-        settings.supabase_url, settings.supabase_service_role_key
-    )
+    notes = MeetingNotesJobRepository(settings.supabase_url, settings.supabase_service_role_key)
+    meetings = SupabaseJobRepository(settings.supabase_url, settings.supabase_service_role_key)
     inference = LocalInferenceJobRepository(
         settings.supabase_url, settings.supabase_service_role_key
     )
