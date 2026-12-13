@@ -164,7 +164,8 @@ class MeetingIntelligenceWorkflowExecutor:
                         + "\n\nSynthesize chunk-level extractions into a coherent summary "
                         "and cross-chunk themes, risks, opportunities, stakeholder positions, "
                         "sentiment, "
-                        "recommendations and suggested actions. Do not create decisions or commitments, "
+                        "recommendations and suggested actions. Do not create decisions "
+                        "or commitments, "
                         "owners, dates or facts. Preserve evidence and timestamps. "
                         + _tone_language(tone, language)
                     ),
