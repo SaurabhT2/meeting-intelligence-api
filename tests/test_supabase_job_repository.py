@@ -153,7 +153,18 @@ def test_successful_transcription_enqueues_owner_scoped_deduplicated_notificatio
     def handler(request: httpx.Request) -> httpx.Response:
         calls.append(request)
         if request.url.path.endswith("/rpc/complete_transcription_job"):
-            return httpx.Response(200, json=[{"id": "job-terminal"}])
+            return httpx.Response(
+                200,
+                json=[{
+                    "id": "job-terminal",
+                    "meeting_id": "00000000-0000-4000-8000-000000000001",
+                }],
+            )
+        if request.url.path.endswith("/rpc/enqueue_default_meeting_intelligence"):
+            body = __import__("json").loads(request.content)
+            assert body["p_owner_id"] == "owner-1"
+            assert body["p_meeting_id"] == "00000000-0000-4000-8000-000000000001"
+            return httpx.Response(200, json=[{"notes_job_id": "notes-1", "workflow_id": "workflow-1"}])
         assert request.method == "POST"
         assert request.url.path.endswith("/notifications")
         assert request.url.params["on_conflict"] == "owner_id,dedupe_key"
@@ -172,6 +183,7 @@ def test_successful_transcription_enqueues_owner_scoped_deduplicated_notificatio
     repository.complete(make_claimed_job(), "worker-1", "faster-whisper-local", {"text": "done"})
     assert [call.url.path.rsplit("/", 1)[-1] for call in calls] == [
         "complete_transcription_job",
+        "enqueue_default_meeting_intelligence",
         "notifications",
     ]
 
