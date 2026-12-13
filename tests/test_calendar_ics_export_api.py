@@ -7,7 +7,6 @@ from fastapi.testclient import TestClient
 from app.api import calendar
 from app.api.dependencies import get_current_account
 from app.api.transcriptions import get_job_repository
-from app.core import config
 from app.main import app
 from app.schemas.account import AuthenticatedAccount
 
@@ -48,7 +47,7 @@ class FakeCommitmentRepository:
 
 def test_calendar_ics_exports_owner_scoped_meetings_and_confirmed_commitments(monkeypatch):
     monkeypatch.setattr(
-        config,
+        calendar,
         "get_settings",
         lambda: SimpleNamespace(
             supabase_url="https://supabase.example",
@@ -88,7 +87,7 @@ def test_calendar_ics_exports_owner_scoped_meetings_and_confirmed_commitments(mo
 
 def test_calendar_ics_requires_durable_supabase_store(monkeypatch):
     monkeypatch.setattr(
-        config,
+        calendar,
         "get_settings",
         lambda: SimpleNamespace(
             supabase_url="",
