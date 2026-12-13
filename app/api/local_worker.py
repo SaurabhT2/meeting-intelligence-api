@@ -26,6 +26,7 @@ from app.storage.supabase import SupabaseStorage
 router = APIRouter(tags=["local-worker"])
 logger = logging.getLogger(__name__)
 
+
 class ClaimRequest(APIModel):
     worker_id: str = Field(min_length=1, max_length=128)
     lease_seconds: int = Field(default=300, ge=30, le=900)
