@@ -20,8 +20,8 @@ from app.services.meeting_notes import SYSTEM_PROMPT, MeetingNotesService, _norm
 
 logger = logging.getLogger(__name__)
 WORKFLOW_WORKER_ID_PREFIX = "meeting-intelligence-api"
-WORKFLOW_PROMPT_VERSION = "3"
-WORKFLOW_SCHEMA_VERSION = "3"
+WORKFLOW_PROMPT_VERSION = "4"
+WORKFLOW_SCHEMA_VERSION = "4"
 
 
 def _meeting_notes_json_schema() -> dict[str, Any]:
