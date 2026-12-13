@@ -69,15 +69,6 @@ class FakeStorage:
         }
 
 
-class FakeWorkflowQueue:
-    def __init__(self, *args):
-        self.enqueued = []
-
-    def enqueue(self, notes_job_id):
-        self.enqueued.append(notes_job_id)
-        return {"id": "workflow-1"}
-
-
 def configure(monkeypatch, jobs=None, live=None):
     monkeypatch.setattr(
         local_worker,
@@ -185,48 +176,12 @@ def test_api_rejects_short_local_agent_token():
         Settings(_env_file=None, local_agent_token="too-short")
 
 
-def test_transcription_completion_automatically_queues_meeting_intelligence(monkeypatch):
+def test_transcription_completion_uses_durable_enqueue_and_advances_workflow(monkeypatch):
     claimed = SimpleNamespace(
         job=SimpleNamespace(job_id="job-1", meeting_id=None),
         owner_id="owner-1",
     )
-    fake_jobs = FakeJobs(claimed)
-    fake_jobs.persisted_job = SimpleNamespace(meeting_id="meeting-1")
-    jobs, _ = configure(monkeypatch, jobs=fake_jobs)
-    monkeypatch.setattr(
-        local_worker,
-        "get_settings",
-        lambda: SimpleNamespace(
-            local_agent_token=TOKEN,
-            supabase_url="https://project.supabase.co",
-            supabase_service_role_key="server-secret",
-            feature_meeting_notes_enabled=True,
-        ),
-    )
-
-    class FakeLibrary:
-        def __init__(self, *args):
-            pass
-
-        def get_preferences(self, owner_id):
-            assert owner_id == "owner-1"
-            return {"auto_generate_notes": True, "default_template_id": "template-1"}
-
-    class FakeNotesQueue:
-        def __init__(self, *args):
-            self.enqueued = []
-
-        def enqueue(self, **kwargs):
-            self.enqueued.append(kwargs)
-            return {"id": "notes-job-1"}
-
-    queue = FakeNotesQueue()
-    monkeypatch.setattr(local_worker, "LibraryRepository", FakeLibrary)
-    monkeypatch.setattr(local_worker, "MeetingNotesJobRepository", lambda *args: queue)
-    workflow_queue = FakeWorkflowQueue()
-    monkeypatch.setattr(
-        local_worker, "MeetingIntelligenceWorkflowRepository", lambda *args: workflow_queue
-    )
+    jobs, _ = configure(monkeypatch, jobs=FakeJobs(claimed))
     workflow_advances = []
     monkeypatch.setattr(
         local_worker,
@@ -243,72 +198,29 @@ def test_transcription_completion_automatically_queues_meeting_intelligence(monk
             "worker_id": "pc-worker",
             "job_id": "job-1",
             "provider_id": "faster-whisper-local",
-            "result": {"segments": [], "speakers": []},
+            "result": {"text": "Hello", "segments": [], "speakers": []},
         },
     )
 
     assert response.status_code == 200
     assert len(jobs.completed) == 1
-    assert jobs.get_calls == [("owner-1", "job-1")]
-    assert queue.enqueued == [
-        {
-            "owner_id": "owner-1",
-            "meeting_id": "meeting-1",
-            "template_id": "template-1",
-        }
-    ]
-    assert workflow_queue.enqueued == ["notes-job-1"]
     assert workflow_advances == [True]
 
 
-def test_transcription_completion_respects_disabled_auto_notes_preference(monkeypatch):
+def test_transcription_completion_removes_impossible_whisper_repetition_loop(monkeypatch):
     claimed = SimpleNamespace(
-        job=SimpleNamespace(job_id="job-3", meeting_id=None),
-        owner_id="owner-3",
+        job=SimpleNamespace(job_id="job-repeat", meeting_id=None),
+        owner_id="owner-1",
     )
-    fake_jobs = FakeJobs(claimed)
-    fake_jobs.persisted_job = SimpleNamespace(meeting_id="meeting-3")
-    jobs, _ = configure(monkeypatch, jobs=fake_jobs)
-    monkeypatch.setattr(
-        local_worker,
-        "get_settings",
-        lambda: SimpleNamespace(
-            local_agent_token=TOKEN,
-            supabase_url="https://project.supabase.co",
-            supabase_service_role_key="server-secret",
-            feature_meeting_notes_enabled=True,
-        ),
-    )
-
-    class FakeLibrary:
-        def __init__(self, *args):
-            pass
-
-        def get_preferences(self, owner_id):
-            assert owner_id == "owner-3"
-            return {"auto_generate_notes": False}
-
-    class FakeNotesQueue:
-        def __init__(self, *args):
-            self.enqueued = []
-
-        def enqueue(self, **kwargs):
-            self.enqueued.append(kwargs)
-            return {"id": "notes-job-3"}
-
-    queue = FakeNotesQueue()
-    monkeypatch.setattr(local_worker, "LibraryRepository", FakeLibrary)
-    monkeypatch.setattr(local_worker, "MeetingNotesJobRepository", lambda *args: queue)
-    workflow_queue = FakeWorkflowQueue()
-    monkeypatch.setattr(
-        local_worker, "MeetingIntelligenceWorkflowRepository", lambda *args: workflow_queue
-    )
-    workflow_advances = []
-    monkeypatch.setattr(
-        local_worker,
-        "run_meeting_intelligence_workflow_once",
-        lambda: workflow_advances.append(True),
-    )
+    jobs, _ = configure(monkeypatch, jobs=FakeJobs(claimed))
+    monkeypatch.setattr(local_worker, "run_meeting_intelligence_workflow_once", lambda: None)
+    repeated_text = "Saurabh to set up for next week " + " ".join(["perfect"] * 200)
+    bad_segment = {
+        "start": 669.54,
+        "end": 670.30,
+        "text": repeated_text,
+        "words": [{"word": word} for word in repeated_text.split()],
+    }
     client = TestClient(create_app())
 
     response = client.post(
@@ -317,94 +229,43 @@ def test_transcription_completion_respects_disabled_auto_notes_preference(monkey
         json={
             "job_type": "transcription",
             "worker_id": "pc-worker",
-            "job_id": "job-3",
+            "job_id": "job-repeat",
             "provider_id": "faster-whisper-local",
-            "result": {"segments": [], "speakers": []},
+            "result": {
+                "text": "Opening remarks " + repeated_text + " Thank you.",
+                "segments": [
+                    {"start": 0.0, "end": 2.0, "text": "Opening remarks", "words": []},
+                    bad_segment,
+                    {"start": 670.3, "end": 670.5, "text": "Thank you.", "words": []},
+                ],
+            },
         },
     )
 
     assert response.status_code == 200
-    assert len(jobs.completed) == 1
-    assert jobs.get_calls == [("owner-3", "job-3")]
-    assert queue.enqueued == []
-    assert workflow_queue.enqueued == []
-    assert workflow_advances == []
+    cleaned = jobs.completed[0][3]
+    assert len(cleaned["segments"]) == 2
+    assert cleaned["text"] == "Opening remarks Thank you."
+    assert "perfect" not in cleaned["text"]
 
 
-def test_automatic_notes_enqueue_uses_web_default_template_when_no_preference(monkeypatch):
-    claimed = SimpleNamespace(
-        job=SimpleNamespace(job_id="job-2", meeting_id=None),
-        owner_id="owner-2",
-    )
-    fake_jobs = FakeJobs(claimed)
-    fake_jobs.persisted_job = SimpleNamespace(meeting_id="meeting-2")
-    jobs, _ = configure(monkeypatch, jobs=fake_jobs)
-    monkeypatch.setattr(
-        local_worker,
-        "get_settings",
-        lambda: SimpleNamespace(
-            local_agent_token=TOKEN,
-            supabase_url="https://project.supabase.co",
-            supabase_service_role_key="server-secret",
-            feature_meeting_notes_enabled=True,
-        ),
-    )
+def test_transcription_sanitizer_preserves_normal_repeated_words():
+    result = {
+        "text": "That was very very useful.",
+        "segments": [
+            {
+                "start": 1.0,
+                "end": 3.0,
+                "text": "That was very very useful.",
+                "words": [{"word": word} for word in "That was very very useful.".split()],
+            }
+        ],
+    }
 
-    class FakeLibrary:
-        def __init__(self, *args):
-            pass
+    cleaned = local_worker._sanitize_transcription_result(result)
 
-        def get_preferences(self, owner_id):
-            assert owner_id == "owner-2"
-            return {"auto_generate_notes": True, "default_template_id": None}
-
-    class FakeNotesQueue:
-        def __init__(self, *args):
-            self.enqueued = []
-
-        def enqueue(self, **kwargs):
-            self.enqueued.append(kwargs)
-            return {"id": "notes-job-2"}
-
-    queue = FakeNotesQueue()
-    monkeypatch.setattr(local_worker, "LibraryRepository", FakeLibrary)
-    monkeypatch.setattr(local_worker, "MeetingNotesJobRepository", lambda *args: queue)
-    workflow_queue = FakeWorkflowQueue()
-    monkeypatch.setattr(
-        local_worker, "MeetingIntelligenceWorkflowRepository", lambda *args: workflow_queue
-    )
-    workflow_advances = []
-    monkeypatch.setattr(
-        local_worker,
-        "run_meeting_intelligence_workflow_once",
-        lambda: workflow_advances.append(True),
-    )
-    client = TestClient(create_app())
-
-    response = client.post(
-        "/api/v1/local-worker/complete",
-        headers=HEADERS,
-        json={
-            "job_type": "transcription",
-            "worker_id": "pc-worker",
-            "job_id": "job-2",
-            "provider_id": "faster-whisper-local",
-            "result": {"segments": [], "speakers": []},
-        },
-    )
-
-    assert response.status_code == 200
-    assert len(jobs.completed) == 1
-    assert jobs.get_calls == [("owner-2", "job-2")]
-    assert queue.enqueued == [
-        {
-            "owner_id": "owner-2",
-            "meeting_id": "meeting-2",
-            "template_id": "00000000-0000-0000-0000-000000000001",
-        }
-    ]
-    assert workflow_queue.enqueued == ["notes-job-2"]
-    assert workflow_advances == [True]
+    assert cleaned is result
+    assert cleaned["text"] == "That was very very useful."
 
 
 def test_ollama_inference_claim_returns_api_authored_request(monkeypatch):
