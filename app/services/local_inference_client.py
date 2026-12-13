@@ -19,7 +19,9 @@ class LocalInferenceHTTPClient:
     """
 
     def __init__(
-        self, repository: LocalInferenceJobRepository, timeout_seconds: float = 240.0,
+        self,
+        repository: LocalInferenceJobRepository,
+        timeout_seconds: float = 240.0,
         poll_interval_seconds: float = 1.0,
     ) -> None:
         self.repository = repository
