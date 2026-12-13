@@ -45,7 +45,7 @@ class LibraryRepository:
             return rows[0]
         return {
             "owner_id": owner_id,
-            "auto_generate_notes": False,
+            "auto_generate_notes": True,
             "default_template_id": "00000000-0000-0000-0000-000000000001",
             "updated_at": datetime.now(UTC).isoformat(),
         }

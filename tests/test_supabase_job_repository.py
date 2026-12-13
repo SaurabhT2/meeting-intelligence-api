@@ -153,7 +153,23 @@ def test_successful_transcription_enqueues_owner_scoped_deduplicated_notificatio
     def handler(request: httpx.Request) -> httpx.Response:
         calls.append(request)
         if request.url.path.endswith("/rpc/complete_transcription_job"):
-            return httpx.Response(200, json=[{"id": "job-terminal"}])
+            return httpx.Response(
+                200,
+                json=[
+                    {
+                        "id": "job-terminal",
+                        "meeting_id": "00000000-0000-4000-8000-000000000001",
+                    }
+                ],
+            )
+        if request.url.path.endswith("/rpc/enqueue_default_meeting_intelligence"):
+            body = __import__("json").loads(request.content)
+            assert body["p_owner_id"] == "owner-1"
+            assert body["p_meeting_id"] == "00000000-0000-4000-8000-000000000001"
+            return httpx.Response(
+                200,
+                json=[{"notes_job_id": "notes-1", "workflow_id": "workflow-1"}],
+            )
         assert request.method == "POST"
         assert request.url.path.endswith("/notifications")
         assert request.url.params["on_conflict"] == "owner_id,dedupe_key"
@@ -172,6 +188,7 @@ def test_successful_transcription_enqueues_owner_scoped_deduplicated_notificatio
     repository.complete(make_claimed_job(), "worker-1", "faster-whisper-local", {"text": "done"})
     assert [call.url.path.rsplit("/", 1)[-1] for call in calls] == [
         "complete_transcription_job",
+        "enqueue_default_meeting_intelligence",
         "notifications",
     ]
 
@@ -222,6 +239,8 @@ def test_notification_insert_failure_does_not_fail_completed_transcription() -> 
         calls += 1
         if request.url.path.endswith("/rpc/complete_transcription_job"):
             return httpx.Response(200, json=[{"id": "job-terminal"}])
+        if request.url.path.endswith("/rpc/enqueue_default_meeting_intelligence"):
+            return httpx.Response(200, json=[])
         return httpx.Response(503, json={"message": "notifications unavailable"})
 
     client = httpx.Client(
@@ -230,7 +249,7 @@ def test_notification_insert_failure_does_not_fail_completed_transcription() -> 
     )
     repository = SupabaseJobRepository("https://project.supabase.co", "secret", client)
     repository.complete(make_claimed_job(), "worker-1", "faster-whisper-local", {"text": "done"})
-    assert calls == 2
+    assert calls == 3
 
 
 def test_opted_in_owner_receives_fcm_push_for_new_terminal_notification(monkeypatch) -> None:
@@ -262,6 +281,8 @@ def test_opted_in_owner_receives_fcm_push_for_new_terminal_notification(monkeypa
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.path.endswith("/rpc/complete_transcription_job"):
             return httpx.Response(200, json=[{"id": "job-terminal"}])
+        if request.url.path.endswith("/rpc/enqueue_default_meeting_intelligence"):
+            return httpx.Response(200, json=[])
         if request.url.path.endswith("/notifications"):
             return httpx.Response(201, json=[{"id": "notification-1"}])
         if request.url.path.endswith("/notification_preferences"):
@@ -416,6 +437,8 @@ def test_complete_persists_word_timestamps_and_optional_probability() -> None:
             assert body["p_segments"] == segments
             assert body["p_result"]["segments"] == segments
             return httpx.Response(200, json=[{"id": "job-terminal"}])
+        if request.url.path.endswith("/rpc/enqueue_default_meeting_intelligence"):
+            return httpx.Response(200, json=[])
         assert request.url.path.endswith("/notifications")
         return httpx.Response(201)
 
@@ -434,6 +457,7 @@ def test_complete_persists_word_timestamps_and_optional_probability() -> None:
 
     assert [call.url.path.rsplit("/", 1)[-1] for call in calls] == [
         "complete_transcription_job",
+        "enqueue_default_meeting_intelligence",
         "notifications",
     ]
 

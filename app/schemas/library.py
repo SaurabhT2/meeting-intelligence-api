@@ -117,7 +117,7 @@ class TranscriptUpdateResponse(APIModel):
 
 class MeetingIntelligencePreferences(APIModel):
     owner_id: UUID
-    auto_generate_notes: bool = False
+    auto_generate_notes: bool = True
     default_template_id: UUID | None = None
     updated_at: datetime
 
