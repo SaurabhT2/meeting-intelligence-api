@@ -195,6 +195,19 @@ class MeetingIntelligenceWorkflowExecutor:
             if not job_rows:
                 raise ValueError("MEETING_NOTES_JOB_NOT_FOUND")
             notes_job = job_rows[0]
+            if notes_job.get("status") == "succeeded":
+                self.workflows.complete(
+                    workflow.workflow_id,
+                    WORKFLOW_WORKER_ID,
+                    {**state, "artifact_id": notes_job.get("artifact_id"), "stage": "completed"},
+                )
+                return {
+                    "advanced": True,
+                    "status": "succeeded",
+                    "artifact_id": notes_job.get("artifact_id"),
+                }
+            if notes_job.get("status") in {"failed", "cancelled"}:
+                raise ValueError("MEETING_NOTES_JOB_TERMINAL")
             claimed_job = self.notes._request(
                 "POST",
                 "/rpc/claim_meeting_notes_job_for_workflow",
@@ -205,7 +218,7 @@ class MeetingIntelligenceWorkflowExecutor:
                 },
             )
             if not claimed_job:
-                raise RuntimeError("MEETING_NOTES_JOB_CLAIM_FAILED")
+                raise ValueError("MEETING_NOTES_JOB_NOT_CLAIMABLE")
 
             meeting = self.meetings.get_meeting(workflow.owner_id, workflow.meeting_id)
             if meeting is None or not (meeting.get("transcript") or "").strip():
