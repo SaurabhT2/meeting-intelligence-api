@@ -201,7 +201,7 @@ def test_transcription_completion_automatically_queues_meeting_intelligence(monk
 
         def get_preferences(self, owner_id):
             assert owner_id == "owner-1"
-            return {"default_template_id": "template-1"}
+            return {"auto_generate_notes": True, "default_template_id": "template-1"}
 
     class FakeNotesQueue:
         def __init__(self, *args):
@@ -265,7 +265,7 @@ def test_automatic_notes_enqueue_uses_web_default_template_when_no_preference(mo
 
         def get_preferences(self, owner_id):
             assert owner_id == "owner-2"
-            return {"default_template_id": None}
+            return {"auto_generate_notes": True, "default_template_id": None}
 
     class FakeNotesQueue:
         def __init__(self, *args):
