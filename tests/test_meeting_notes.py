@@ -750,12 +750,16 @@ def test_meeting_notes_promotes_named_section_items_into_canonical_fields() -> N
             {
                 "key": "key_points",
                 "heading": "Key points",
-                "items": [{"text": "Build demo solutions for priority accounts.", "start_seconds": 18}],
+                "items": [
+                    {"text": "Build demo solutions for priority accounts.", "start_seconds": 18}
+                ],
             },
             {
                 "key": "decisions",
                 "heading": "Decisions",
-                "items": [{"text": "Prioritise physical AI for high-tech accounts.", "start_seconds": 42}],
+                "items": [
+                    {"text": "Prioritise physical AI for high-tech accounts.", "start_seconds": 42}
+                ],
             },
             {
                 "key": "action_items",
@@ -782,11 +786,19 @@ def test_meeting_notes_promotes_named_section_items_into_canonical_fields() -> N
     )
     service = MeetingNotesService("http://local/v1", "qwen2.5:7b", client=client)
 
-    notes, _ = service.generate("We agreed to prioritise physical AI and arrange a Gartner session.")
+    notes, _ = service.generate(
+        "We agreed to prioritise physical AI and arrange a Gartner session."
+    )
 
-    assert [item.text for item in notes.key_points] == ["Build demo solutions for priority accounts."]
+    assert [item.text for item in notes.key_points] == [
+        "Build demo solutions for priority accounts."
+    ]
     assert notes.key_points[0].start_seconds == 18
-    assert [item.text for item in notes.decisions] == ["Prioritise physical AI for high-tech accounts."]
-    assert [item.text for item in notes.action_items] == ["Arrange a working session with Gartner experts."]
+    assert [item.text for item in notes.decisions] == [
+        "Prioritise physical AI for high-tech accounts."
+    ]
+    assert [item.text for item in notes.action_items] == [
+        "Arrange a working session with Gartner experts."
+    ]
     assert notes.action_items[0].owner == "Speaker 2"
     assert notes.action_items[0].status == "open"
