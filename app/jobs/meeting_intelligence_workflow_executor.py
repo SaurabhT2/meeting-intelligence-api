@@ -356,6 +356,21 @@ class MeetingIntelligenceWorkflowExecutor:
                 )
 
             canonical = MeetingNotes.model_validate(state["canonical"])
+            if not state.get("canonical_saved"):
+                existing_canonical = self.notes.get_latest_intelligence(
+                    workflow.owner_id, workflow.meeting_id, fingerprint
+                )
+                if existing_canonical is None:
+                    self.notes.save_intelligence(
+                        workflow.owner_id,
+                        workflow.meeting_id,
+                        meeting.get("transcript_id"),
+                        fingerprint,
+                        canonical.model_dump(mode="json"),
+                        str(state.get("canonical_model") or effective_model),
+                    )
+                state["canonical_saved"] = True
+
             if template is not None and "final_notes" not in state:
                 request = self._template_payload(
                     canonical,
