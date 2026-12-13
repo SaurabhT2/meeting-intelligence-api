@@ -287,6 +287,37 @@ def _normalise_notes_payload(content: str) -> MeetingNotes:
         sections.append({"key": key, "heading": heading, "items": section_items})
     normalised["sections"] = sections
 
+    # Some local models return the requested taxonomy as named sections even when
+    # the canonical top-level collections were requested. Promote those section
+    # items into the canonical fields so downstream consumers see one consistent
+    # intelligence shape; never synthesize evidence that the model did not return.
+    section_aliases = {
+        "key_points": {"key_points", "key points", "highlights", "discussion points"},
+        "decisions": {"decisions", "decision"},
+        "action_items": {"action_items", "action items", "actions", "commitments", "next steps"},
+        "open_questions": {"open_questions", "open questions", "questions"},
+        "themes": {"themes", "theme"},
+        "risks": {"risks", "risk", "blockers"},
+        "opportunities": {"opportunities", "opportunity"},
+        "stakeholder_positions": {"stakeholder_positions", "stakeholder positions", "positions"},
+        "sentiment_observations": {"sentiment_observations", "sentiment observations", "sentiment"},
+        "recommendations": {"recommendations", "recommendation"},
+        "suggested_actions": {"suggested_actions", "suggested actions", "follow-ups", "follow ups"},
+    }
+    for field, aliases in section_aliases.items():
+        if normalised[field]:
+            continue
+        matching_items = []
+        for section in sections:
+            section_key = str(section["key"]).strip().casefold().replace("-", "_")
+            section_heading = str(section["heading"]).strip().casefold()
+            normalized_aliases = {alias.replace(" ", "_").replace("-", "_") for alias in aliases}
+            if section_key in normalized_aliases or section_heading in aliases:
+                matching_items.extend(section["items"])
+        normalised[field] = [
+            point for item in matching_items if (point := _normalise_point(item, field)) is not None
+        ]
+
     notes = MeetingNotes.model_validate(normalised)
     has_evidence = any(getattr(notes, field) for field in _LIST_FIELDS) or any(
         section.items for section in notes.sections
@@ -346,12 +377,18 @@ class MeetingNotesService:
             )
             output_contract = (
                 "Return exactly one JSON object with fields title, executive_summary, "
-                "participants (array of strings), and sections (array of objects with key, "
-                "heading and items; each item has text and optional start_seconds, owner, "
-                "due_date, rationale and status). Use the exact section keys and headings "
-                "from this template. Populate sections supported by the transcript. "
-                "Do not return an entirely empty notes object when discussion is present. "
-                "Use [] only for genuinely unsupported sections; never invent facts. "
+                "participants, key_points, decisions, action_items, open_questions, themes, "
+                "risks, opportunities, stakeholder_positions, sentiment_observations, "
+                "recommendations, suggested_actions, and sections. Every canonical collection "
+                "must be an array and must be populated independently from transcript evidence; "
+                "use [] only when that category is genuinely unsupported. The template sections "
+                "are an additional presentation of relevant evidence, not a replacement for the "
+                "canonical collections. Sections are arrays of objects with key, heading and "
+                "items; each item has text and optional start_seconds, owner, due_date, rationale "
+                "and status. Use the exact section keys and headings from this template. Populate "
+                "every canonical collection and each template section supported by the transcript. "
+                "Do not return an entirely empty notes object when discussion is present. Never "
+                "invent facts. "
                 f"Template sections: {json.dumps(template_sections, ensure_ascii=False)}."
             )
         else:

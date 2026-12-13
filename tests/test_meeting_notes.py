@@ -427,6 +427,20 @@ def test_template_generation_preserves_requested_sections_and_prompt() -> None:
     assert "Project review" in captured["system"]
     assert "delivery risks and owners" in captured["system"]
     assert '"key": "risks"' in captured["user"]
+    for field in (
+        "key_points",
+        "decisions",
+        "action_items",
+        "open_questions",
+        "themes",
+        "risks",
+        "opportunities",
+        "stakeholder_positions",
+        "sentiment_observations",
+        "recommendations",
+        "suggested_actions",
+    ):
+        assert field in captured["user"]
     assert notes.sections[0].key == "risks"
     assert notes.sections[0].items[0].text == "Test lab capacity is constrained."
     assert notes.sections[0].items[0].owner == "Speaker 1"
@@ -739,3 +753,68 @@ def test_auto_language_prompt_requires_one_dominant_output_language() -> None:
     assert "identify the dominant language of the transcript" in captured["system"]
     assert "do not mix languages" in captured["system"]
     assert "exactly one atomic point" in " ".join(captured["system"].split())
+
+
+def test_meeting_notes_promotes_named_section_items_into_canonical_fields() -> None:
+    content = {
+        "title": "High-tech strategy",
+        "executive_summary": "The team aligned on the physical AI focus.",
+        "participants": ["Speaker 1", "Speaker 2"],
+        "sections": [
+            {
+                "key": "key_points",
+                "heading": "Key points",
+                "items": [
+                    {"text": "Build demo solutions for priority accounts.", "start_seconds": 18}
+                ],
+            },
+            {
+                "key": "decisions",
+                "heading": "Decisions",
+                "items": [
+                    {"text": "Prioritise physical AI for high-tech accounts.", "start_seconds": 42}
+                ],
+            },
+            {
+                "key": "action_items",
+                "heading": "Action items",
+                "items": [
+                    {
+                        "text": "Arrange a working session with Gartner experts.",
+                        "owner": "Speaker 2",
+                        "status": "open",
+                        "start_seconds": 63,
+                    }
+                ],
+            },
+        ],
+    }
+
+    def handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={"choices": [{"message": {"content": json.dumps(content)}}]},
+        )
+
+    client = httpx.Client(
+        base_url="http://local/v1",
+        transport=httpx.MockTransport(handler),
+    )
+    service = MeetingNotesService("http://local/v1", "qwen2.5:7b", client=client)
+
+    notes, _ = service.generate(
+        "We agreed to prioritise physical AI and arrange a Gartner session."
+    )
+
+    assert [item.text for item in notes.key_points] == [
+        "Build demo solutions for priority accounts."
+    ]
+    assert notes.key_points[0].start_seconds == 18
+    assert [item.text for item in notes.decisions] == [
+        "Prioritise physical AI for high-tech accounts."
+    ]
+    assert [item.text for item in notes.action_items] == [
+        "Arrange a working session with Gartner experts."
+    ]
+    assert notes.action_items[0].owner == "Speaker 2"
+    assert notes.action_items[0].status == "open"
