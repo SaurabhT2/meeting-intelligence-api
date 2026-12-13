@@ -1,3 +1,4 @@
+import logging
 from typing import Literal
 from uuid import UUID
 
@@ -27,6 +28,7 @@ from app.schemas.meeting_notes import (
 )
 
 router = APIRouter(tags=["meetings"])
+logger = logging.getLogger(__name__)
 DEFAULT_NOTES_TEMPLATE_ID = "00000000-0000-0000-0000-000000000001"
 DEFAULT_NOTES_TEMPLATE_UUID = UUID(DEFAULT_NOTES_TEMPLATE_ID)
 account_dependency = Depends(get_current_account)
@@ -48,6 +50,14 @@ def get_notes_job_repository() -> MeetingNotesJobRepository | None:
 
 
 notes_queue_dependency = Depends(get_notes_job_repository)
+
+
+def _advance_meeting_intelligence_workflow() -> None:
+    """Best-effort queue advancement; durable state remains authoritative."""
+    try:
+        run_meeting_intelligence_workflow_once()
+    except Exception:
+        logger.exception("Unable to advance API-owned meeting-intelligence workflow")
 
 
 @router.post("/sync", response_model=MeetingSyncResponse)
@@ -169,7 +179,7 @@ def generate_meeting_notes(
         MeetingIntelligenceWorkflowRepository(
             settings.supabase_url, settings.supabase_service_role_key
         ).enqueue(job["id"])
-        run_meeting_intelligence_workflow_once()
+        _advance_meeting_intelligence_workflow()
     return MeetingNotesJobResponse(
         meeting_id=meeting_id_value,
         job_id=job["id"],
@@ -195,7 +205,7 @@ def get_meeting_notes_job(
 ) -> MeetingNotesJobResponse:
     if notes_queue is None:
         raise HTTPException(status_code=503, detail={"code": "DURABLE_NOTES_QUEUE_REQUIRED"})
-    run_meeting_intelligence_workflow_once()
+    _advance_meeting_intelligence_workflow()
     result = notes_queue.get(account.user_id, str(meeting_id), str(job_id))
     if result is None:
         raise HTTPException(status_code=404, detail={"code": "MEETING_NOTES_JOB_NOT_FOUND"})
@@ -284,6 +294,7 @@ def get_latest_meeting_notes_status(
 ) -> MeetingNotesJobResponse:
     if notes_queue is None:
         raise HTTPException(status_code=503, detail={"code": "DURABLE_NOTES_QUEUE_REQUIRED"})
+    _advance_meeting_intelligence_workflow()
     result = notes_queue.get_latest(
         account.user_id, str(meeting_id), str(template_id), tone, output_language
     )
