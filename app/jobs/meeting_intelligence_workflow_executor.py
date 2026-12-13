@@ -16,7 +16,12 @@ from app.jobs.meeting_intelligence_workflow_repository import MeetingIntelligenc
 from app.jobs.meeting_notes_repository import MeetingNotesJobRepository
 from app.jobs.supabase_repository import SupabaseJobRepository
 from app.schemas.meeting_notes import MeetingNotes
-from app.services.meeting_notes import SYSTEM_PROMPT, MeetingNotesService, _normalise_notes_payload
+from app.services.meeting_notes import (
+    SYSTEM_PROMPT,
+    MeetingNotesService,
+    _ground_notes_to_source,
+    _normalise_notes_payload,
+)
 
 logger = logging.getLogger(__name__)
 WORKFLOW_WORKER_ID_PREFIX = "meeting-intelligence-api"
