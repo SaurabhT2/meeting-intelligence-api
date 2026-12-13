@@ -691,6 +691,28 @@ async function reconcileGmailBounce(
   }
 }
 
+async function processMeetingIntelligence(token: string) {
+  const apiBaseUrl = (Deno.env.get("MEETING_INTELLIGENCE_API_URL") ??
+    "https://whisper-platform-api.vercel.app").replace(/\\/+$/, "");
+  const response = await fetch(
+    `${apiBaseUrl}/api/v1/local-worker/meeting-intelligence/advance`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Workflow-Worker-Token": token,
+      },
+      body: JSON.stringify({ max_steps: 3 }),
+      signal: AbortSignal.timeout(9000),
+    },
+  );
+  const body = await response.text();
+  if (!response.ok) {
+    throw new Error(`Meeting-intelligence API returned HTTP ${response.status}: ${body.slice(0, 400)}`);
+  }
+  return body ? JSON.parse(body) : { ok: true, steps: 0 };
+}
+
 async function processGmailDeliverySync(workerId: string) {
   const claimedValue = await rpc("claim_gmail_delivery_sync", { p_worker_id: workerId });
   const claimed = Array.isArray(claimedValue) ? claimedValue[0] : claimedValue;
@@ -826,6 +848,13 @@ Deno.serve(async (request: Request) => {
     }
     calendarSync = await processCalendarSync(workerId);
     gmailSync = await processGmailDeliverySync(workerId);
+    let meetingIntelligence: Record<string, unknown>;
+    try {
+      meetingIntelligence = await processMeetingIntelligence(body.token);
+    } catch (error) {
+      meetingIntelligence = { ok: false, error: String(error).slice(0, 500) };
+      console.error("Meeting-intelligence API advancement failed", meetingIntelligence);
+    }
     return new Response(
       JSON.stringify({
         ok: true,
@@ -833,6 +862,7 @@ Deno.serve(async (request: Request) => {
         webhooks_delivered: webhooks,
         calendar_sync: calendarSync,
         gmail_delivery_sync: gmailSync,
+        meeting_intelligence: meetingIntelligence,
       }),
       { headers: { "Content-Type": "application/json" } },
     );
