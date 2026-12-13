@@ -11,6 +11,7 @@ class FakeWorkflowRepository:
         self.stage = "load_source"
         self.completed = False
         self.events = []
+        self.failed = None
 
     def claim_next(self, worker_id, lease_seconds):
         if self.completed:
@@ -39,7 +40,8 @@ class FakeWorkflowRepository:
         return {}
 
     def fail(self, *args, **kwargs):
-        raise AssertionError(f"Unexpected workflow failure: {args} {kwargs}")
+        self.failed = (args, kwargs)
+        return {}
 
 
 class FakeNotesRepository:
@@ -48,6 +50,7 @@ class FakeNotesRepository:
         self.completed = None
         self.released = []
         self.events = []
+        self.claimable = True
 
     def _request(self, method, path, **kwargs):
         if path == "/meeting_notes_jobs":
@@ -62,7 +65,7 @@ class FakeNotesRepository:
                 }
             ]
         if path == "/rpc/claim_meeting_notes_job_for_workflow":
-            return [{"id": "notes-1"}]
+            return [{"id": "notes-1"}] if self.claimable else []
         raise AssertionError(path)
 
     def release_workflow_lease(self, job_id, worker_id):
@@ -223,3 +226,26 @@ def test_latest_notes_status_poll_advances_one_api_workflow_transition(monkeypat
     assert response.status == "processing"
     assert response.job_id == "notes-job-1"
     assert advanced == [True]
+
+
+def test_unclaimable_notes_job_retries_without_corrupting_its_active_lease():
+    workflows = FakeWorkflowRepository()
+    notes = FakeNotesRepository()
+    notes.claimable = False
+    executor = MeetingIntelligenceWorkflowExecutor(
+        workflows,
+        notes,
+        FakeMeetingsRepository(),
+        FakeInferenceRepository(),
+        model="qwen2.5:7b",
+        chunk_chars=16000,
+        max_chunks=40,
+    )
+
+    result = executor.run_once()
+
+    assert result == {"advanced": True, "status": "retry_scheduled"}
+    assert workflows.failed is not None
+    assert workflows.failed[0][2:] == ("MEETING_NOTES_JOB_NOT_CLAIMABLE", True, 120)
+    assert notes.completed is None
+    assert notes.released == []
