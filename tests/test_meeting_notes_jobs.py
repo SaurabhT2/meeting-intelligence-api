@@ -232,3 +232,14 @@ def test_canonical_intelligence_lookup_and_version_insert_use_source_fingerprint
     )
     assert saved["version"] == 2
     assert len(calls) == 2
+
+
+
+def test_release_workflow_lease_uses_exact_job_and_worker_rpc():
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path.endswith("/rpc/release_meeting_notes_job_workflow_lease")
+        assert b'"p_job_id":"job-5"' in request.content
+        assert b'"p_worker_id":"workflow-worker-1"' in request.content
+        return httpx.Response(200, json=[{"id": "job-5", "status": "processing"}])
+
+    _repository(handler).release_workflow_lease("job-5", "workflow-worker-1")
