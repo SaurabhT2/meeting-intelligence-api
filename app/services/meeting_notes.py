@@ -346,6 +346,169 @@ def _normalise_notes_payload(content: str) -> MeetingNotes:
     return notes
 
 
+def _ground_notes_to_source(
+    notes: MeetingNotes,
+    source_text: str,
+    segments: list[dict] | None = None,
+) -> MeetingNotes:
+    source = source_text.casefold()
+    stopwords = {
+        "a",
+        "an",
+        "and",
+        "are",
+        "as",
+        "at",
+        "be",
+        "by",
+        "for",
+        "from",
+        "in",
+        "is",
+        "it",
+        "of",
+        "on",
+        "or",
+        "the",
+        "to",
+        "was",
+        "were",
+        "with",
+    }
+
+    def tokens(value: str) -> set[str]:
+        return {
+            token
+            for token in re.findall(r"[a-z0-9]+", value.casefold())
+            if len(token) > 2 and token not in stopwords
+        }
+
+    def timestamp_is_supported(start_seconds: float | None, text: str) -> bool:
+        if start_seconds is None or not segments:
+            return True
+        nearest = None
+        nearest_distance = float("inf")
+        for segment in segments:
+            try:
+                segment_start = float(segment.get("start", segment.get("start_seconds", 0)))
+                segment_end = float(segment.get("end", segment.get("end_seconds", segment_start)))
+            except (TypeError, ValueError):
+                continue
+            if segment_start <= float(start_seconds) <= segment_end:
+                distance = 0.0
+            else:
+                distance = min(
+                    abs(float(start_seconds) - segment_start),
+                    abs(float(start_seconds) - segment_end),
+                )
+            if distance < nearest_distance:
+                nearest = segment
+                nearest_distance = distance
+        if nearest is None or nearest_distance > 15:
+            return False
+        segment_text = str(nearest.get("text") or "")
+        return bool(tokens(text) & tokens(segment_text))
+
+    def grounded_due_date(value: date | None) -> date | None:
+        if value is None:
+            return None
+        candidates = {
+            value.isoformat(),
+            value.strftime("%B %d, %Y"),
+            value.strftime("%b %d, %Y"),
+            value.strftime("%d %B %Y"),
+            value.strftime("%d %b %Y"),
+        }
+        return value if any(candidate.casefold() in source for candidate in candidates) else None
+
+    def grounded_owner(value: str | None) -> str | None:
+        return value if value and value.casefold() in source else None
+
+    def grounded_status(value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = value.strip().casefold().replace("-", "_").replace(" ", "_")
+        if normalized in {"not_started", "pending", "todo", "to_do", "open"}:
+            return "open"
+        if normalized in {"in_progress", "started", "active"}:
+            return "in_progress"
+        if normalized in {"done", "complete", "completed", "closed"}:
+            return "completed"
+        return normalized
+
+    def ground_point(point):
+        if point.start_seconds is None or timestamp_is_supported(point.start_seconds, point.text):
+            return point
+        return point.model_copy(update={"start_seconds": None})
+
+    def ground_action(item):
+        updates = {}
+        if item.owner and not grounded_owner(item.owner):
+            updates["owner"] = None
+        due_date = grounded_due_date(item.due_date)
+        if item.due_date is not None and due_date is None:
+            updates["due_date"] = None
+        status = grounded_status(item.status)
+        if status != item.status:
+            updates["status"] = status
+        if item.start_seconds is not None and not timestamp_is_supported(
+            item.start_seconds, item.text
+        ):
+            updates["start_seconds"] = None
+        return item.model_copy(update=updates) if updates else item
+
+    def grounded_stakeholder_position(point) -> bool:
+        names = re.findall(r"\b[A-Z][a-z]{2,}\b", point.text)
+        return all(name.casefold() in source for name in names)
+
+    participants = [
+        participant for participant in notes.participants if participant.casefold() in source
+    ]
+    stakeholder_positions = [
+        point for point in notes.stakeholder_positions if grounded_stakeholder_position(point)
+    ]
+    sections = [
+        section.model_copy(
+            update={
+                "items": [
+                    item.model_copy(
+                        update={
+                            "owner": grounded_owner(item.owner),
+                            "due_date": grounded_due_date(item.due_date),
+                            "status": grounded_status(item.status),
+                            "start_seconds": (
+                                item.start_seconds
+                                if timestamp_is_supported(item.start_seconds, item.text)
+                                else None
+                            ),
+                        }
+                    )
+                    for item in section.items
+                ]
+            }
+        )
+        for section in notes.sections
+    ]
+
+    return notes.model_copy(
+        update={
+            "participants": participants,
+            "key_points": [ground_point(item) for item in notes.key_points],
+            "decisions": [ground_point(item) for item in notes.decisions],
+            "action_items": [ground_action(item) for item in notes.action_items],
+            "open_questions": [ground_point(item) for item in notes.open_questions],
+            "themes": [ground_point(item) for item in notes.themes],
+            "risks": [ground_point(item) for item in notes.risks],
+            "opportunities": [ground_point(item) for item in notes.opportunities],
+            "stakeholder_positions": [ground_point(item) for item in stakeholder_positions],
+            "sentiment_observations": [ground_point(item) for item in notes.sentiment_observations],
+            "recommendations": [ground_point(item) for item in notes.recommendations],
+            "suggested_actions": [ground_point(item) for item in notes.suggested_actions],
+            "sections": sections,
+        }
+    )
+
+
 class MeetingNotesService:
     """OpenAI-compatible local LLM client (Ollama, LM Studio, or llama.cpp)."""
 

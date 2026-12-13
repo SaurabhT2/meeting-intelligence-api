@@ -4,7 +4,11 @@ import httpx
 import pytest
 
 from app.schemas.meeting_notes import MeetingNotes
-from app.services.meeting_notes import MeetingNotesService, _normalise_notes_payload
+from app.services.meeting_notes import (
+    MeetingNotesService,
+    _ground_notes_to_source,
+    _normalise_notes_payload,
+)
 
 
 def _response(title: str, summary: str, point: str) -> httpx.Response:
@@ -846,3 +850,61 @@ def test_normalise_legacy_highlights_and_action_owner_aliases() -> None:
     assert notes.action_items[0].text == "Research physical AI with Gartner experts"
     assert notes.action_items[0].owner == "Sarab and team"
     assert notes.executive_summary == "The team aligned on a physical AI focus."
+
+
+def test_ground_notes_removes_unsupported_dates_owners_and_timestamps() -> None:
+    notes = MeetingNotes.model_validate(
+        {
+            "title": "Strategy discussion",
+            "executive_summary": "The team discussed target accounts and physical AI.",
+            "participants": ["Sarap", "Boss"],
+            "action_items": [
+                {
+                    "text": "Define target customers",
+                    "owner": "Sarap",
+                    "due_date": "2023-10-01",
+                    "status": "Not Started",
+                    "start_seconds": 670.3,
+                },
+                {
+                    "text": "Develop the use case",
+                    "owner": "Team",
+                    "status": "In Progress",
+                    "start_seconds": 10.0,
+                },
+            ],
+            "stakeholder_positions": [
+                {"text": "Sarap is committed to the physical AI initiative."},
+                {"text": "Boss supports the focus on high-tech clients."},
+            ],
+            "suggested_actions": [
+                {
+                    "text": "Schedule a follow-up meeting to review progress",
+                    "start_seconds": 670.3,
+                }
+            ],
+        }
+    )
+    source = (
+        "Saurabh asked the team to develop the use case. "
+        "The boss agreed to set up meetings for next week."
+    )
+    segments = [
+        {"start": 10.0, "end": 15.0, "text": "team will develop the use case"},
+        {"start": 669.54, "end": 670.3, "text": "perfect perfect perfect"},
+    ]
+
+    grounded = _ground_notes_to_source(notes, source, segments)
+
+    assert grounded.participants == ["Boss"]
+    assert grounded.action_items[0].owner is None
+    assert grounded.action_items[0].due_date is None
+    assert grounded.action_items[0].status == "open"
+    assert grounded.action_items[0].start_seconds is None
+    assert grounded.action_items[1].owner == "Team"
+    assert grounded.action_items[1].status == "in_progress"
+    assert grounded.action_items[1].start_seconds == 10.0
+    assert [item.text for item in grounded.stakeholder_positions] == [
+        "Boss supports the focus on high-tech clients."
+    ]
+    assert grounded.suggested_actions[0].start_seconds is None
