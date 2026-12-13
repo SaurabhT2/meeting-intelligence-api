@@ -1,4 +1,5 @@
 """OpenAI-compatible HTTP facade backed by the API-owned local inference queue."""
+
 from __future__ import annotations
 
 import time
