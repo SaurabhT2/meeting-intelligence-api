@@ -645,9 +645,7 @@ class MeetingNotesService:
         response.raise_for_status()
         body = response.json()
         content = body["choices"][0]["message"]["content"]
-        return _ground_notes_to_source(
-            _normalise_notes_payload(content), transcript, segments or []
-        ), selected_model
+        return _normalise_notes_payload(content), selected_model
 
     def generate_chunked(
         self,
