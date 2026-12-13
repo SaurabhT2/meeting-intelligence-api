@@ -529,3 +529,74 @@ def test_ollama_inference_failure_advances_api_owned_workflow(monkeypatch):
     assert response.status_code == 200
     assert calls[0] == ("fail", "infer-2", "pc-worker", "OLLAMA_TIMEOUT", True, 10)
     assert calls[1] == ("advance",)
+
+
+def test_scheduled_workflow_endpoint_advances_api_work_without_local_agent(monkeypatch):
+    configure(monkeypatch)
+    monkeypatch.setattr(
+        local_worker,
+        "get_settings",
+        lambda: SimpleNamespace(
+            supabase_url="https://project.supabase.co",
+            supabase_service_role_key="server-secret",
+        ),
+    )
+
+    class FakeWorkflowRepository:
+        def __init__(self, *args):
+            pass
+
+        def validate_worker_token(self, token):
+            return token == "valid-cron-token"
+
+    monkeypatch.setattr(
+        local_worker, "MeetingIntelligenceWorkflowRepository", FakeWorkflowRepository
+    )
+    advanced = []
+    monkeypatch.setattr(
+        local_worker,
+        "run_meeting_intelligence_workflow_once",
+        lambda: advanced.append(True) or {"advanced": True, "status": "waiting_inference"},
+    )
+
+    client = TestClient(create_app())
+    response = client.post(
+        "/api/v1/local-worker/meeting-intelligence/advance",
+        headers={"X-Workflow-Worker-Token": "valid-cron-token"},
+        json={"max_steps": 3},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["steps"] == 1
+    assert response.json()["waiting_for_local_agent"] is True
+    assert len(advanced) == 1
+
+
+def test_scheduled_workflow_endpoint_rejects_invalid_cron_token(monkeypatch):
+    configure(monkeypatch)
+    monkeypatch.setattr(
+        local_worker,
+        "get_settings",
+        lambda: SimpleNamespace(
+            supabase_url="https://project.supabase.co",
+            supabase_service_role_key="server-secret",
+        ),
+    )
+
+    class FakeWorkflowRepository:
+        def __init__(self, *args):
+            pass
+
+        def validate_worker_token(self, token):
+            return False
+
+    monkeypatch.setattr(
+        local_worker, "MeetingIntelligenceWorkflowRepository", FakeWorkflowRepository
+    )
+    client = TestClient(create_app())
+    response = client.post(
+        "/api/v1/local-worker/meeting-intelligence/advance",
+        headers={"X-Workflow-Worker-Token": "invalid"},
+        json={"max_steps": 1},
+    )
+    assert response.status_code == 401
