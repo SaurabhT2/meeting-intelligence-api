@@ -9,7 +9,6 @@ from app.services.meeting_notes import (
     _ground_notes_to_source,
     _normalise_notes_payload,
 )
-from app.schemas.meeting_notes import MeetingNotes
 
 
 def _response(title: str, summary: str, point: str) -> httpx.Response:
