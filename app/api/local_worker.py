@@ -38,7 +38,7 @@ class ClaimRequest(APIModel):
 
 
 class WorkflowAdvanceRequest(APIModel):
-    max_steps: int = Field(default=3, ge=1, le=5)
+    max_steps: int = Field(default=1, ge=1, le=2)
 
 
 class HeartbeatRequest(APIModel):
