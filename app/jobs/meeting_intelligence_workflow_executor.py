@@ -355,7 +355,8 @@ class MeetingIntelligenceWorkflowExecutor:
                     raise ValueError(
                         str(inference_job.get("error_code") or "LOCAL_INFERENCE_TERMINAL_FAILURE")
                     )
-                body = inference_job.get("result") or {}
+                result = inference_job.get("result") or {}
+                body = result.get("response", result)
                 content = body.get("choices", [{}])[0].get("message", {}).get("content")
                 parsed = _normalise_notes_payload(content)
                 if state["stage"] == "extract_chunk":
