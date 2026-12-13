@@ -329,7 +329,14 @@ def test_ollama_inference_claim_returns_api_authored_request(monkeypatch):
     response = client.post(
         "/api/v1/local-worker/claim?queue=ollama_inference",
         headers=HEADERS,
-        json={"worker_id": "pc-worker", "lease_seconds": 300},
+        json={
+            "worker_id": "pc-worker",
+            "lease_seconds": 300,
+            "capabilities": {
+                "operations": ["chat_completions"],
+                "models": ["qwen2.5:7b"],
+            },
+        },
     )
     assert response.status_code == 200
     assert response.json()["job"]["request"]["messages"][0]["content"] == "API prompt"
