@@ -4,7 +4,7 @@ import httpx
 import pytest
 
 from app.schemas.meeting_notes import MeetingNotes
-from app.services.meeting_notes import MeetingNotesService
+from app.services.meeting_notes import MeetingNotesService, _normalise_notes_payload
 
 
 def _response(title: str, summary: str, point: str) -> httpx.Response:
@@ -818,3 +818,31 @@ def test_meeting_notes_promotes_named_section_items_into_canonical_fields() -> N
     ]
     assert notes.action_items[0].owner == "Speaker 2"
     assert notes.action_items[0].status == "open"
+
+
+def test_normalise_legacy_highlights_and_action_owner_aliases() -> None:
+    notes = _normalise_notes_payload(
+        json.dumps(
+            {
+                "summary": "The team aligned on a physical AI focus.",
+                "highlights": [
+                    "Focus on physical AI for high-tech clients",
+                    "Showcase experience through demo solutions",
+                ],
+                "action_items": [
+                    {
+                        "party": "Sarab and team",
+                        "task": "Research physical AI with Gartner experts",
+                    }
+                ],
+            }
+        )
+    )
+
+    assert [item.text for item in notes.key_points] == [
+        "Focus on physical AI for high-tech clients",
+        "Showcase experience through demo solutions",
+    ]
+    assert notes.action_items[0].text == "Research physical AI with Gartner experts"
+    assert notes.action_items[0].owner == "Sarab and team"
+    assert notes.executive_summary == "The team aligned on a physical AI focus."
