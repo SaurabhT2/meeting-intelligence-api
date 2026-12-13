@@ -384,7 +384,9 @@ def complete_task(payload: CompleteRequest) -> dict[str, bool]:
                 # workflow atomically. This call only advances API-owned orchestration.
                 run_meeting_intelligence_workflow_once()
             except Exception:
-                logger.exception("Unable to advance API-owned workflow after transcription completion")
+                logger.exception(
+                    "Unable to advance API-owned workflow after transcription completion"
+                )
     except (JobLeaseLost, LiveChunkLeaseLost):
         raise HTTPException(status_code=409, detail={"code": "WORKER_LEASE_LOST"}) from None
     return {"ok": True}
