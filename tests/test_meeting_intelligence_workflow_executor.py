@@ -10,6 +10,7 @@ class FakeWorkflowRepository:
         self.state = {}
         self.stage = "load_source"
         self.completed = False
+        self.events = []
 
     def claim_next(self, worker_id, lease_seconds):
         if self.completed:
@@ -27,6 +28,7 @@ class FakeWorkflowRepository:
         )
 
     def wait_for_inference(self, workflow_id, worker_id, inference_job_id, stage, state):
+        self.events.append("wait")
         self.stage = stage
         self.state = state
         return {}
@@ -45,6 +47,7 @@ class FakeNotesRepository:
         self.saved = None
         self.completed = None
         self.released = []
+        self.events = []
 
     def _request(self, method, path, **kwargs):
         if path == "/meeting_notes_jobs":
@@ -64,6 +67,7 @@ class FakeNotesRepository:
 
     def release_workflow_lease(self, job_id, worker_id):
         self.released.append((job_id, worker_id))
+        self.events.append("release")
 
     def get_human_notes(self, owner_id, meeting_id):
         return []
@@ -123,6 +127,7 @@ class FakeInferenceRepository:
 def test_workflow_queues_inference_then_persists_canonical_and_notes():
     workflows = FakeWorkflowRepository()
     notes = FakeNotesRepository()
+    notes.events = workflows.events
     inference = FakeInferenceRepository()
     executor = MeetingIntelligenceWorkflowExecutor(
         workflows,
@@ -142,11 +147,13 @@ def test_workflow_queues_inference_then_persists_canonical_and_notes():
     assert notes.completed is None
     assert len(notes.released) == 1
     assert notes.released[0][0] == "notes-1"
+    assert workflows.events[:2] == ["release", "wait"]
 
     inference.result = {"status": "processing"}
     waiting = executor.run_once()
     assert waiting["status"] == "waiting_inference"
     assert len(notes.released) == 2
+    assert workflows.events[-2:] == ["release", "wait"]
 
     inference.result = {
         "status": "succeeded",
