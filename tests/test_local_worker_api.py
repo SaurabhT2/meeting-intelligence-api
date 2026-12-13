@@ -304,19 +304,21 @@ def test_automatic_notes_enqueue_uses_web_default_template_when_no_preference(mo
     ]
 
 
-
 def test_ollama_inference_claim_returns_api_authored_request(monkeypatch):
     configure(monkeypatch)
 
     class FakeInferenceQueue:
         def claim_next(self, worker_id, lease_seconds):
             return SimpleNamespace(
-                job_id="infer-1", provider="ollama", operation="chat_completions",
+                job_id="infer-1",
+                provider="ollama",
+                operation="chat_completions",
                 request={
                     "model": "qwen2.5:7b",
                     "messages": [{"role": "user", "content": "API prompt"}],
                 },
-                attempt_count=1, max_attempts=3,
+                attempt_count=1,
+                max_attempts=3,
             )
 
     monkeypatch.setattr(
@@ -350,13 +352,20 @@ def test_ollama_inference_completion_and_lease_renewal_are_api_owned(monkeypatch
     )
     client = TestClient(create_app())
     heartbeat = client.post(
-        "/api/v1/local-worker/heartbeat", headers=HEADERS,
+        "/api/v1/local-worker/heartbeat",
+        headers=HEADERS,
         json={"job_type": "ollama_inference", "job_id": "infer-1", "worker_id": "pc-worker"},
     )
     completed = client.post(
-        "/api/v1/local-worker/complete", headers=HEADERS,
-        json={"job_type": "ollama_inference", "job_id": "infer-1", "worker_id": "pc-worker",
-              "provider_id": "ollama-local", "result": {"response": {"choices": []}}},
+        "/api/v1/local-worker/complete",
+        headers=HEADERS,
+        json={
+            "job_type": "ollama_inference",
+            "job_id": "infer-1",
+            "worker_id": "pc-worker",
+            "provider_id": "ollama-local",
+            "result": {"response": {"choices": []}},
+        },
     )
     assert heartbeat.status_code == completed.status_code == 200
     assert calls[0][0] == "renew" and calls[1][0] == "complete"
