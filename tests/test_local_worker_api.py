@@ -563,7 +563,7 @@ def test_scheduled_workflow_endpoint_advances_api_work_without_local_agent(monke
     response = client.post(
         "/api/v1/local-worker/meeting-intelligence/advance",
         headers={"X-Workflow-Worker-Token": "valid-cron-token"},
-        json={"max_steps": 3},
+        json={"max_steps": 2},
     )
 
     assert response.status_code == 200
