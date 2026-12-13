@@ -66,9 +66,7 @@ class LocalInferenceJobRepository:
             raise RuntimeError("Local inference job was not enqueued.")
         return str(rows[0]["id"])
 
-    def claim_next(
-        self, worker_id: str, lease_seconds: int
-    ) -> ClaimedLocalInferenceJob | None:
+    def claim_next(self, worker_id: str, lease_seconds: int) -> ClaimedLocalInferenceJob | None:
         rows = self._request(
             "POST",
             "/rpc/claim_local_inference_job",
