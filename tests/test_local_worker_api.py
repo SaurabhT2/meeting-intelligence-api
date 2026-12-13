@@ -416,5 +416,5 @@ def test_meeting_intelligence_claim_joins_window_segments_with_newlines(monkeypa
     )
 
     assert response.status_code == 200
-    assert response.json()["job"]["transcript"] == "First point\\nSecond point"
+    assert response.json()["job"]["transcript"] == "First point\nSecond point"
     assert len(response.json()["job"]["segments"]) == 2
