@@ -18,6 +18,7 @@ from app.jobs.library_repository import LibraryRepository
 from app.jobs.live_chunk_repository import ClaimedLiveChunk, LiveChunkLeaseLost, LiveChunkRepository
 from app.jobs.local_inference_repository import LocalInferenceJobRepository
 from app.jobs.meeting_intelligence_workflow_repository import MeetingIntelligenceWorkflowRepository
+from app.jobs.meeting_intelligence_workflow_executor import run_meeting_intelligence_workflow_once
 from app.jobs.meeting_notes_repository import MeetingNotesJobRepository
 from app.jobs.supabase_repository import JobLeaseLost, SupabaseJobRepository
 from app.jobs.worker_heartbeat_repository import WorkerHeartbeatRepository
@@ -256,6 +257,10 @@ def complete_task(payload: CompleteRequest) -> dict[str, bool]:
             LocalInferenceJobRepository(
                 settings.supabase_url, settings.supabase_service_role_key
             ).complete(payload.job_id, payload.worker_id, payload.result)
+            try:
+                run_meeting_intelligence_workflow_once()
+            except Exception:
+                logger.exception("Unable to advance API-owned meeting-intelligence workflow")
         elif payload.job_type == "live_chunk":
             claimed = _live_identity(payload.session_id, payload.chunk_index)
             live_chunks.complete(
@@ -315,6 +320,7 @@ def complete_task(payload: CompleteRequest) -> dict[str, bool]:
                     MeetingIntelligenceWorkflowRepository(
                         settings.supabase_url, settings.supabase_service_role_key
                     ).enqueue(notes_job["id"])
+                    run_meeting_intelligence_workflow_once()
                     logger.info(
                         "Automatically queued meeting intelligence for meeting %s (job %s)",
                         meeting_id,
