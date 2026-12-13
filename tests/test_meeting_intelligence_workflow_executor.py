@@ -135,15 +135,20 @@ def test_workflow_queues_inference_then_persists_canonical_and_notes():
     inference.result = {
         "status": "succeeded",
         "result": {
-            "choices": [{
-                "message": {
-                    "content": json.dumps({
-                        "title": "Product launch",
-                        "executive_summary": "The product launch is planned for next month.",
-                        "key_points": [{"text": "The product launch is planned for next month."}],
-                    })
-                }
-            }]
+            "provider": "ollama",
+            "operation": "chat_completions",
+            "model": "qwen2.5:7b",
+            "response": {
+                "choices": [{
+                    "message": {
+                        "content": json.dumps({
+                            "title": "Product launch",
+                            "executive_summary": "The product launch is planned for next month.",
+                            "key_points": [{"text": "The product launch is planned for next month."}],
+                        })
+                    }
+                }]
+            },
         },
     }
 
