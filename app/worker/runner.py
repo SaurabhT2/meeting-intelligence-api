@@ -14,8 +14,8 @@ from app.jobs.local_inference_repository import LocalInferenceJobRepository
 from app.jobs.meeting_notes_repository import MeetingNotesJobRepository
 from app.jobs.supabase_repository import SupabaseJobRepository
 from app.jobs.worker_heartbeat_repository import WorkerHeartbeatRepository
-from app.services.meeting_embeddings import OllamaEmbeddingService
 from app.services.local_inference_client import LocalInferenceHTTPClient
+from app.services.meeting_embeddings import OllamaEmbeddingService
 from app.services.meeting_notes import MeetingNotesService
 from app.services.meeting_qa import MeetingQAService
 from app.storage.supabase import SupabaseStorage
