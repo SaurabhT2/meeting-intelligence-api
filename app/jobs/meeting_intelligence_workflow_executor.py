@@ -20,8 +20,8 @@ from app.services.meeting_notes import SYSTEM_PROMPT, MeetingNotesService, _norm
 
 logger = logging.getLogger(__name__)
 WORKFLOW_WORKER_ID_PREFIX = "meeting-intelligence-api"
-WORKFLOW_PROMPT_VERSION = "4"
-WORKFLOW_SCHEMA_VERSION = "4"
+WORKFLOW_PROMPT_VERSION = "5"
+WORKFLOW_SCHEMA_VERSION = "5"
 
 
 def _meeting_notes_json_schema() -> dict[str, Any]:
@@ -407,7 +407,11 @@ class MeetingIntelligenceWorkflowExecutor:
                 result = inference_job.get("result") or {}
                 body = result.get("response", result)
                 content = body.get("choices", [{}])[0].get("message", {}).get("content")
-                parsed = _normalise_notes_payload(content)
+                parsed = _ground_notes_to_source(
+                    _normalise_notes_payload(content),
+                    meeting.get("transcript") or "",
+                    meeting.get("segments") or [],
+                )
                 if state["stage"] == "extract_chunk":
                     partials = list(state.get("partials") or [])
                     partials.append(parsed.model_dump(mode="json"))
@@ -533,7 +537,12 @@ class MeetingIntelligenceWorkflowExecutor:
                     return self._enqueue(
                         workflow.workflow_id, workflow.notes_job_id, "synthesize", request, state
                     )
-            canonical = MeetingNotes.model_validate(state["canonical"])
+            canonical = _ground_notes_to_source(
+                MeetingNotes.model_validate(state["canonical"]),
+                meeting.get("transcript") or "",
+                meeting.get("segments") or [],
+            )
+            state["canonical"] = canonical.model_dump(mode="json")
             if not state.get("canonical_saved"):
                 existing_canonical = self.notes.get_latest_intelligence(
                     workflow.owner_id, workflow.meeting_id, fingerprint
@@ -564,6 +573,11 @@ class MeetingIntelligenceWorkflowExecutor:
 
             final_notes = MeetingNotes.model_validate(
                 state.get("final_notes") or canonical.model_dump(mode="json")
+            )
+            final_notes = _ground_notes_to_source(
+                final_notes,
+                meeting.get("transcript") or "",
+                meeting.get("segments") or [],
             )
             final_notes = final_notes.model_copy(
                 update={
