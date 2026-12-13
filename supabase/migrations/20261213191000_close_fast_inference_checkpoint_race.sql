@@ -35,11 +35,11 @@ begin
         return;
     end if;
 
-    if exists (
+    if not exists (
         select 1
           from public.local_inference_jobs
          where id = p_inference_job_id
-           and status in ('succeeded', 'failed', 'cancelled')
+           and status not in ('succeeded', 'failed', 'cancelled')
     ) then
         update public.meeting_intelligence_workflows
            set status = 'queued',
