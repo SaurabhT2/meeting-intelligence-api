@@ -2,8 +2,8 @@
 from __future__ import annotations
 
 import time
-from urllib.parse import urlsplit
 from typing import Any
+from urllib.parse import urlsplit
 
 import httpx
 
@@ -57,4 +57,6 @@ class LocalInferenceHTTPClient:
             if job["status"] == "cancelled":
                 raise RuntimeError("LOCAL_INFERENCE_CANCELLED")
             time.sleep(self.poll_interval_seconds)
-        raise httpx.TimeoutException("Timed out waiting for Local Agent inference.", request=httpx.Request("POST", url))
+        raise httpx.TimeoutException(
+            "Timed out waiting for Local Agent inference.", request=httpx.Request("POST", url)
+        )
