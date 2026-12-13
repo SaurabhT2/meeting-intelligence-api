@@ -1,5 +1,6 @@
 import json
 from types import SimpleNamespace
+from uuid import UUID
 
 from app.jobs.meeting_intelligence_workflow_executor import MeetingIntelligenceWorkflowExecutor
 
@@ -163,9 +164,6 @@ def test_workflow_queues_inference_then_persists_canonical_and_notes():
 
 
 def test_latest_notes_status_poll_advances_one_api_workflow_transition(monkeypatch):
-    from uuid import UUID
-    from types import SimpleNamespace
-
     from app.api import meetings as meetings_api
 
     advanced = []
