@@ -69,6 +69,15 @@ class FakeStorage:
         }
 
 
+class FakeWorkflowQueue:
+    def __init__(self, *args):
+        self.enqueued = []
+
+    def enqueue(self, notes_job_id):
+        self.enqueued.append(notes_job_id)
+        return {"id": "workflow-1"}
+
+
 def configure(monkeypatch, jobs=None, live=None):
     monkeypatch.setattr(
         local_worker,
@@ -214,6 +223,15 @@ def test_transcription_completion_automatically_queues_meeting_intelligence(monk
     queue = FakeNotesQueue()
     monkeypatch.setattr(local_worker, "LibraryRepository", FakeLibrary)
     monkeypatch.setattr(local_worker, "MeetingNotesJobRepository", lambda *args: queue)
+    workflow_queue = FakeWorkflowQueue()
+    monkeypatch.setattr(
+        local_worker, "MeetingIntelligenceWorkflowRepository", lambda *args: workflow_queue
+    )
+    workflow_advances = []
+    monkeypatch.setattr(
+        local_worker, "run_meeting_intelligence_workflow_once",
+        lambda: workflow_advances.append(True),
+    )
     client = TestClient(create_app())
 
     response = client.post(
@@ -238,6 +256,8 @@ def test_transcription_completion_automatically_queues_meeting_intelligence(monk
             "template_id": "template-1",
         }
     ]
+    assert workflow_queue.enqueued == ["notes-job-1"]
+    assert workflow_advances == [True]
 
 
 def test_transcription_completion_respects_disabled_auto_notes_preference(monkeypatch):
@@ -278,6 +298,15 @@ def test_transcription_completion_respects_disabled_auto_notes_preference(monkey
     queue = FakeNotesQueue()
     monkeypatch.setattr(local_worker, "LibraryRepository", FakeLibrary)
     monkeypatch.setattr(local_worker, "MeetingNotesJobRepository", lambda *args: queue)
+    workflow_queue = FakeWorkflowQueue()
+    monkeypatch.setattr(
+        local_worker, "MeetingIntelligenceWorkflowRepository", lambda *args: workflow_queue
+    )
+    workflow_advances = []
+    monkeypatch.setattr(
+        local_worker, "run_meeting_intelligence_workflow_once",
+        lambda: workflow_advances.append(True),
+    )
     client = TestClient(create_app())
 
     response = client.post(
@@ -296,6 +325,8 @@ def test_transcription_completion_respects_disabled_auto_notes_preference(monkey
     assert len(jobs.completed) == 1
     assert jobs.get_calls == [("owner-3", "job-3")]
     assert queue.enqueued == []
+    assert workflow_queue.enqueued == []
+    assert workflow_advances == []
 
 
 def test_automatic_notes_enqueue_uses_web_default_template_when_no_preference(monkeypatch):
@@ -336,6 +367,15 @@ def test_automatic_notes_enqueue_uses_web_default_template_when_no_preference(mo
     queue = FakeNotesQueue()
     monkeypatch.setattr(local_worker, "LibraryRepository", FakeLibrary)
     monkeypatch.setattr(local_worker, "MeetingNotesJobRepository", lambda *args: queue)
+    workflow_queue = FakeWorkflowQueue()
+    monkeypatch.setattr(
+        local_worker, "MeetingIntelligenceWorkflowRepository", lambda *args: workflow_queue
+    )
+    workflow_advances = []
+    monkeypatch.setattr(
+        local_worker, "run_meeting_intelligence_workflow_once",
+        lambda: workflow_advances.append(True),
+    )
     client = TestClient(create_app())
 
     response = client.post(
@@ -360,6 +400,8 @@ def test_automatic_notes_enqueue_uses_web_default_template_when_no_preference(mo
             "template_id": "00000000-0000-0000-0000-000000000001",
         }
     ]
+    assert workflow_queue.enqueued == ["notes-job-2"]
+    assert workflow_advances == [True]
 
 
 def test_ollama_inference_claim_returns_api_authored_request(monkeypatch):
