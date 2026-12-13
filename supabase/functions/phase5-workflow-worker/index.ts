@@ -702,7 +702,7 @@ async function processMeetingIntelligence(token: string) {
         "Content-Type": "application/json",
         "X-Workflow-Worker-Token": token,
       },
-      body: JSON.stringify({ max_steps: 3 }),
+      body: JSON.stringify({ max_steps: 1 }),
       signal: AbortSignal.timeout(9000),
     },
   );
