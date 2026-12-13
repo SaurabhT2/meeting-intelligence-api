@@ -240,6 +240,64 @@ def test_transcription_completion_automatically_queues_meeting_intelligence(monk
     ]
 
 
+def test_transcription_completion_respects_disabled_auto_notes_preference(monkeypatch):
+    claimed = SimpleNamespace(
+        job=SimpleNamespace(job_id="job-3", meeting_id=None),
+        owner_id="owner-3",
+    )
+    fake_jobs = FakeJobs(claimed)
+    fake_jobs.persisted_job = SimpleNamespace(meeting_id="meeting-3")
+    jobs, _ = configure(monkeypatch, jobs=fake_jobs)
+    monkeypatch.setattr(
+        local_worker,
+        "get_settings",
+        lambda: SimpleNamespace(
+            local_agent_token=TOKEN,
+            supabase_url="https://project.supabase.co",
+            supabase_service_role_key="server-secret",
+            feature_meeting_notes_enabled=True,
+        ),
+    )
+
+    class FakeLibrary:
+        def __init__(self, *args):
+            pass
+
+        def get_preferences(self, owner_id):
+            assert owner_id == "owner-3"
+            return {"auto_generate_notes": False}
+
+    class FakeNotesQueue:
+        def __init__(self, *args):
+            self.enqueued = []
+
+        def enqueue(self, **kwargs):
+            self.enqueued.append(kwargs)
+            return {"id": "notes-job-3"}
+
+    queue = FakeNotesQueue()
+    monkeypatch.setattr(local_worker, "LibraryRepository", FakeLibrary)
+    monkeypatch.setattr(local_worker, "MeetingNotesJobRepository", lambda *args: queue)
+    client = TestClient(create_app())
+
+    response = client.post(
+        "/api/v1/local-worker/complete",
+        headers=HEADERS,
+        json={
+            "job_type": "transcription",
+            "worker_id": "pc-worker",
+            "job_id": "job-3",
+            "provider_id": "faster-whisper-local",
+            "result": {"segments": [], "speakers": []},
+        },
+    )
+
+    assert response.status_code == 200
+    assert len(jobs.completed) == 1
+    assert jobs.get_calls == [("owner-3", "job-3")]
+    assert queue.enqueued == []
+
+
 def test_automatic_notes_enqueue_uses_web_default_template_when_no_preference(monkeypatch):
     claimed = SimpleNamespace(
         job=SimpleNamespace(job_id="job-2", meeting_id=None),
