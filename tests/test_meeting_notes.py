@@ -764,12 +764,14 @@ def test_meeting_notes_promotes_named_section_items_into_canonical_fields() -> N
             {
                 "key": "action_items",
                 "heading": "Action items",
-                "items": [{
-                    "text": "Arrange a working session with Gartner experts.",
-                    "owner": "Speaker 2",
-                    "status": "open",
-                    "start_seconds": 63,
-                }],
+                "items": [
+                    {
+                        "text": "Arrange a working session with Gartner experts.",
+                        "owner": "Speaker 2",
+                        "status": "open",
+                        "start_seconds": 63,
+                    }
+                ],
             },
         ],
     }
