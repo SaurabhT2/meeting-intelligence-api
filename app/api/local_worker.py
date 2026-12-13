@@ -31,6 +31,8 @@ DEFAULT_NOTES_TEMPLATE_ID = "00000000-0000-0000-0000-000000000001"
 class ClaimRequest(APIModel):
     worker_id: str = Field(min_length=1, max_length=128)
     lease_seconds: int = Field(default=300, ge=30, le=900)
+    # Worker-advertised execution capabilities; the API queue remains authoritative.
+    capabilities: dict[str, Any] = Field(default_factory=dict)
 
 
 class HeartbeatRequest(APIModel):
@@ -149,7 +151,9 @@ def claim_task(
         inference = LocalInferenceJobRepository(
             settings.supabase_url, settings.supabase_service_role_key
         )
-        claimed = inference.claim_next(payload.worker_id, payload.lease_seconds)
+        claimed = inference.claim_next(
+            payload.worker_id, payload.lease_seconds, capabilities=payload.capabilities
+        )
         if claimed is None:
             return {"job_type": queue, "job": None}
         return {
