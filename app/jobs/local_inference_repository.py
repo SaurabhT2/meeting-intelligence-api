@@ -1,6 +1,8 @@
 """API-owned durable queue for model inference executed by the Local Agent."""
 from __future__ import annotations
 
+import hashlib
+import json
 from dataclasses import dataclass
 from typing import Any
 
@@ -38,8 +40,23 @@ class LocalInferenceJobRepository:
         return response.json() if response.content else None
 
     def enqueue(self, request: dict[str, Any], operation: str = "chat_completions") -> str:
-        rows = self._request("POST", "/rpc/enqueue_local_inference_job",
-            json={"p_provider": "ollama", "p_operation": operation, "p_request": request})
+        identity = json.dumps(
+            {"provider": "ollama", "operation": operation, "request": request},
+            sort_keys=True,
+            separators=(",", ":"),
+            ensure_ascii=False,
+        )
+        idempotency_key = hashlib.sha256(identity.encode("utf-8")).hexdigest()
+        rows = self._request(
+            "POST",
+            "/rpc/enqueue_local_inference_job",
+            json={
+                "p_provider": "ollama",
+                "p_operation": operation,
+                "p_request": request,
+                "p_idempotency_key": idempotency_key,
+            },
+        )
         if not rows:
             raise RuntimeError("Local inference job was not enqueued.")
         return str(rows[0]["id"])
