@@ -14,12 +14,10 @@ from fastapi import APIRouter, Depends, Header, HTTPException, status
 from pydantic import Field
 
 from app.core.config import get_settings
-from app.jobs.library_repository import LibraryRepository
 from app.jobs.live_chunk_repository import ClaimedLiveChunk, LiveChunkLeaseLost, LiveChunkRepository
 from app.jobs.local_inference_repository import LocalInferenceJobRepository
 from app.jobs.meeting_intelligence_workflow_executor import run_meeting_intelligence_workflow_once
 from app.jobs.meeting_intelligence_workflow_repository import MeetingIntelligenceWorkflowRepository
-from app.jobs.meeting_notes_repository import MeetingNotesJobRepository
 from app.jobs.supabase_repository import JobLeaseLost, SupabaseJobRepository
 from app.jobs.worker_heartbeat_repository import WorkerHeartbeatRepository
 from app.schemas.common import APIModel
@@ -27,8 +25,6 @@ from app.storage.supabase import SupabaseStorage
 
 router = APIRouter(tags=["local-worker"])
 logger = logging.getLogger(__name__)
-DEFAULT_NOTES_TEMPLATE_ID = "00000000-0000-0000-0000-000000000001"
-
 
 class ClaimRequest(APIModel):
     worker_id: str = Field(min_length=1, max_length=128)
@@ -293,6 +289,64 @@ def heartbeat(payload: HeartbeatRequest) -> dict[str, bool]:
 
 
 @router.post("/complete", dependencies=[Depends(require_local_agent)])
+def _sanitize_transcription_result(result: dict[str, Any]) -> dict[str, Any]:
+    """Drop impossible Whisper repetition loops before persisting transcript evidence."""
+    segments = result.get("segments")
+    if not isinstance(segments, list) or not segments:
+        return result
+
+    kept_segments: list[dict[str, Any]] = []
+    removed_count = 0
+    for segment in segments:
+        if not isinstance(segment, dict):
+            continue
+        text = str(segment.get("text") or "").strip()
+        tokens = [
+            "".join(character for character in token.lower() if character.isalnum())
+            for token in text.split()
+        ]
+        longest_repeat = 0
+        previous_token = None
+        repeat_count = 0
+        for token in tokens:
+            if token and token == previous_token:
+                repeat_count += 1
+            else:
+                repeat_count = 1 if token else 0
+                previous_token = token
+            longest_repeat = max(longest_repeat, repeat_count)
+
+        try:
+            duration = max(0.0, float(segment.get("end", 0)) - float(segment.get("start", 0)))
+        except (TypeError, ValueError):
+            duration = 0.0
+        words = segment.get("words")
+        word_count = len(words) if isinstance(words, list) and words else len(tokens)
+        words_per_second = word_count / max(duration, 0.1)
+
+        if longest_repeat >= 12 and words_per_second >= 25:
+            removed_count += 1
+            logger.warning(
+                "Discarding malformed Whisper segment with runaway repetition "
+                "(start=%s, words=%s, duration=%.2fs)",
+                segment.get("start"),
+                word_count,
+                duration,
+            )
+            continue
+        kept_segments.append(segment)
+
+    if not removed_count:
+        return result
+    cleaned = dict(result)
+    cleaned["segments"] = kept_segments
+    cleaned["text"] = " ".join(
+        str(segment.get("text") or "").strip() for segment in kept_segments
+    ).strip()
+    logger.warning("Removed %s malformed transcription segment(s)", removed_count)
+    return cleaned
+
+
 def complete_task(payload: CompleteRequest) -> dict[str, bool]:
     jobs, live_chunks, _ = _runtime()
     try:
@@ -323,75 +377,14 @@ def complete_task(payload: CompleteRequest) -> dict[str, bool]:
             claimed = jobs.get_claimed_for_worker(payload.job_id, payload.worker_id)
             if claimed is None:
                 raise HTTPException(status_code=409, detail={"code": "WORKER_LEASE_LOST"})
-            jobs.complete(claimed, payload.worker_id, payload.provider_id, payload.result)
-            settings = get_settings()
-            if (
-                getattr(settings, "feature_meeting_notes_enabled", False)
-                and settings.supabase_url
-                and settings.supabase_service_role_key
-            ):
-                meeting_id = None
-                try:
-                    # The completion RPC creates/links the meeting while persisting the
-                    # transcript. The claimed job is a pre-completion snapshot and can
-                    # still have meeting_id=None, so reload the committed job before
-                    # deciding whether to enqueue intelligence.
-                    completed_job = jobs.get(claimed.owner_id, payload.job_id)
-                    meeting_id = completed_job.meeting_id if completed_job else None
-                    if not meeting_id:
-                        logger.warning(
-                            "Automatic meeting intelligence was not queued for transcription "
-                            "job %s: completed job has no meeting_id",
-                            payload.job_id,
-                        )
-                        return {"ok": True}
-                    preferences = LibraryRepository(
-                        settings.supabase_url,
-                        settings.supabase_service_role_key,
-                    ).get_preferences(claimed.owner_id)
-                    if not preferences.get("auto_generate_notes", False):
-                        logger.info(
-                            "Automatic meeting intelligence is disabled for owner %s; "
-                            "transcription completed without enqueueing notes",
-                            claimed.owner_id,
-                        )
-                        return {"ok": True}
-                    notes_queue = MeetingNotesJobRepository(
-                        settings.supabase_url,
-                        settings.supabase_service_role_key,
-                    )
-                    # Match the web client's default template when the owner has not
-                    # explicitly selected a preferred template. A NULL template_id creates
-                    # a queue row that the default-template status endpoint cannot find.
-                    notes_job = notes_queue.enqueue(
-                        owner_id=claimed.owner_id,
-                        meeting_id=str(meeting_id),
-                        template_id=(
-                            preferences.get("default_template_id") or DEFAULT_NOTES_TEMPLATE_ID
-                        ),
-                    )
-                    MeetingIntelligenceWorkflowRepository(
-                        settings.supabase_url, settings.supabase_service_role_key
-                    ).enqueue(notes_job["id"])
-                    run_meeting_intelligence_workflow_once()
-                    logger.info(
-                        "Automatically queued meeting intelligence for meeting %s (job %s)",
-                        meeting_id,
-                        notes_job.get("id"),
-                    )
-                except Exception:
-                    # Transcription is already committed. Keep it successful and log
-                    # the intelligence enqueue failure for worker-side recovery/monitoring.
-                    logger.exception(
-                        "Automatic meeting intelligence enqueue failed for meeting %s",
-                        meeting_id or "unknown",
-                    )
-            elif not getattr(settings, "feature_meeting_notes_enabled", False):
-                logger.warning(
-                    "Automatic meeting intelligence was not queued for transcription job %s: "
-                    "FEATURE_MEETING_NOTES_ENABLED is disabled",
-                    payload.job_id,
-                )
+            cleaned_result = _sanitize_transcription_result(payload.result)
+            jobs.complete(claimed, payload.worker_id, payload.provider_id, cleaned_result)
+            try:
+                # The durable completion path enqueues the default intelligence job and
+                # workflow atomically. This call only advances API-owned orchestration.
+                run_meeting_intelligence_workflow_once()
+            except Exception:
+                logger.exception("Unable to advance API-owned workflow after transcription completion")
     except (JobLeaseLost, LiveChunkLeaseLost):
         raise HTTPException(status_code=409, detail={"code": "WORKER_LEASE_LOST"}) from None
     return {"ok": True}
