@@ -170,6 +170,7 @@ def test_workflow_queues_inference_then_persists_canonical_and_notes():
     }.issubset(schema_fields)
     schema = response_format["json_schema"]["schema"]
     assert set(schema["required"]) == set(schema_fields)
+    assert not {"sections", "generation_tone", "generation_language"} & set(schema_fields)
     for definition in schema.get("$defs", {}).values():
         if "properties" in definition:
             assert set(definition["required"]) == set(definition["properties"])
