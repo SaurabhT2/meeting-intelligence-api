@@ -163,9 +163,7 @@ def claim_task(
                 0,
             )
             return {"job_type": queue, "job": None}
-        human_notes = notes_queue.get_human_notes(
-            claimed_notes.owner_id, claimed_notes.meeting_id
-        )
+        human_notes = notes_queue.get_human_notes(claimed_notes.owner_id, claimed_notes.meeting_id)
         template = (
             notes_queue.get_template(claimed_notes.owner_id, claimed_notes.template_id)
             if claimed_notes.template_id
@@ -260,9 +258,7 @@ def heartbeat(payload: HeartbeatRequest) -> dict[str, bool]:
             notes_queue = MeetingNotesJobRepository(
                 settings.supabase_url, settings.supabase_service_role_key
             )
-            notes_queue.renew_lease(
-                payload.job_id, payload.worker_id, payload.lease_seconds
-            )
+            notes_queue.renew_lease(payload.job_id, payload.worker_id, payload.lease_seconds)
         elif payload.job_type == "live_chunk":
             live_chunks.renew_lease(
                 _live_identity(payload.session_id, payload.chunk_index),
