@@ -7,6 +7,7 @@ from app.api.dependencies import get_current_account, require_feature_enabled
 from app.api.transcriptions import get_job_repository, require_repository
 from app.core.config import get_settings
 from app.jobs.meeting_intelligence_workflow_repository import MeetingIntelligenceWorkflowRepository
+from app.jobs.meeting_intelligence_workflow_executor import run_meeting_intelligence_workflow_once
 from app.jobs.meeting_notes_repository import MeetingNotesJobRepository
 from app.jobs.repository import JobRepository
 from app.jobs.supabase_repository import SupabaseJobRepository
@@ -168,6 +169,7 @@ def generate_meeting_notes(
         MeetingIntelligenceWorkflowRepository(
             settings.supabase_url, settings.supabase_service_role_key
         ).enqueue(job["id"])
+        run_meeting_intelligence_workflow_once()
     return MeetingNotesJobResponse(
         meeting_id=meeting_id_value,
         job_id=job["id"],
@@ -193,6 +195,7 @@ def get_meeting_notes_job(
 ) -> MeetingNotesJobResponse:
     if notes_queue is None:
         raise HTTPException(status_code=503, detail={"code": "DURABLE_NOTES_QUEUE_REQUIRED"})
+    run_meeting_intelligence_workflow_once()
     result = notes_queue.get(account.user_id, str(meeting_id), str(job_id))
     if result is None:
         raise HTTPException(status_code=404, detail={"code": "MEETING_NOTES_JOB_NOT_FOUND"})
