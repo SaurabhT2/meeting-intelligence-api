@@ -245,6 +245,15 @@ class MeetingNotesJobRepository:
             output_language=row.get("output_language") or "auto",
         )
 
+    def release_workflow_lease(self, job_id: str, worker_id: str) -> None:
+        rows = self._request(
+            "POST",
+            "/rpc/release_meeting_notes_job_workflow_lease",
+            json={"p_job_id": job_id, "p_worker_id": worker_id},
+        )
+        if not rows:
+            raise RuntimeError(f"Worker {worker_id} no longer owns notes job {job_id}.")
+
     def renew_lease(self, job_id: str, worker_id: str, lease_seconds: int) -> None:
         rows = self._request(
             "POST",

@@ -28,9 +28,9 @@ uvicorn app.main:app --reload
 
 For GPU ASR, install `pip install -e ".[gpu]"`. For optional speaker diarization, install `pip install -e ".[diarization]"` and configure a Hugging Face token with access to the selected pyannote model.
 
-Meeting notes and Phase 3 assistant Q&A are generated asynchronously by the local PC worker. The API writes durable owner-scoped jobs to Supabase; the PC uses its local Ollama instance and saves results to the same shared database. Web, Android and iOS submit assistant jobs and poll the authenticated status endpoint. The hosted API does not call back into the PC and there is no silent cloud-model fallback.
+Meeting notes and Phase 3 assistant Q&A workflows remain API-owned. The API builds prompts and context, writes durable inference requests to Supabase, validates and persists returned results, and owns all meeting state. The Windows Local Agent polls the authenticated API broker and executes only Whisper or Ollama inference; it does not construct notes, run assistant workflows, or access Supabase directly. Web, Android and iOS continue to submit application jobs to the API. There is no silent cloud-model fallback.
 
-The worker uses `MEETING_NOTES_BASE_URL`, `MEETING_NOTES_MODEL`, `MEETING_EMBEDDING_MODEL`, and `MEETING_ASSISTANT_OWNER_ID` from its private local configuration. Set the owner ID to the intended development/test account; the assistant worker claims only that account's jobs. The Windows launcher configures the local WSL-to-Windows Ollama relay automatically. The default generation model is `qwen2.5:7b`; the default embedding model is `nomic-embed-text`. Both must be installed in Ollama. No Cloudflare tunnel or public Ollama endpoint is required.
+The Local Agent uses its private local configuration for the Ollama endpoint and model names. The Windows launcher configures the local WSL-to-Windows Ollama relay automatically. The default generation model is `qwen2.5:7b`; the default embedding model is `nomic-embed-text`. Both must be installed in Ollama. No Cloudflare tunnel or public Ollama endpoint is required.
 
 Never expose Supabase service-role keys or Hugging Face tokens to Android/browser clients. The worker keeps the Supabase server-side key in its private local configuration.
 
@@ -44,9 +44,7 @@ The Windows Local Agent no longer receives a Supabase service-role key. It authe
 
 ## Worker responsibilities
 
-The Windows Local Agent in `meeting-intelligence-local-agent` is the only runtime for transcription and live-chunk inference. It uses the authenticated `/api/v1/local-worker` broker and short-lived signed audio URLs; it does not receive Supabase credentials or write database rows directly. The API owns task selection, lease validation, retry state, transcript persistence and worker liveness.
-
-The API repository's `python -m app.worker.runner` is a separate API-owned local-model service for meeting notes and assistant Q&A through Ollama. It does not claim transcription or live-chunk jobs. Its private server-side Supabase credential remains on the machine running that service.
+The Windows Local Agent in `meeting-intelligence-local-agent` is the only runtime for Whisper and Ollama inference. It polls the authenticated `/api/v1/local-worker` broker and receives short-lived signed audio URLs or API-authored inference requests. It does not receive Supabase credentials, create meeting notes, run assistant workflows, or write application data directly. The API owns task selection, lease validation, retries, prompts, transcript processing, intelligence orchestration, persistence and worker liveness. The existing Supabase pg_cron schedule invokes the Phase 5 Edge Function every minute. That Edge Function now calls an authenticated API endpoint to advance one durable meeting-intelligence workflow transition; all prompts, state transitions, validation and persistence execute in the API on Vercel. The Edge Function is only a scheduler/dispatcher, and the Local Agent remains limited to Whisper and Ollama inference.
 
 To prepare the transcription Local Agent, follow the setup instructions in [meeting-intelligence-local-agent](https://github.com/SaurabhT2/meeting-intelligence-local-agent). Configure the same dedicated `LOCAL_AGENT_TOKEN` in the API environment and the agent's private `worker.env`. The API broker must be deployed and configured before the PC agent is switched to it. Do not deploy automatically as part of code changes.
 
@@ -76,4 +74,4 @@ See [docs/api-contracts.md](docs/api-contracts.md) for API contracts, local mode
 - The Git-free Windows GPU worker artifact is packaged by successful pushes to `main` (and the supported feature branches) as the `meeting-workspace-local-agent` Actions artifact. Use the artifact from the latest successful main CI run so the local worker matches the current API code.
 
 
-**Security boundary:** the Phase 3 local GPU worker is currently a controlled development/test component. It requires a trusted Supabase service-role credential and is pinned to one configured `MEETING_ASSISTANT_OWNER_ID` to prevent accidental cross-account job processing. Never embed or distribute the service-role key in Android, iOS, Web clients, or to end users. Production requires a hosted worker or per-user worker authentication before customer-operated local GPU workers can be supported.
+**Security boundary:** the Local Agent authenticates only to the API broker using `LOCAL_AGENT_TOKEN`. Supabase service-role credentials remain exclusively in the API environment. The API validates ownership and persists all application state. Never embed or distribute the service-role key in Android, iOS, Web clients, or the Local Agent.

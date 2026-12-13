@@ -16,6 +16,9 @@ from pydantic import Field
 from app.core.config import get_settings
 from app.jobs.library_repository import LibraryRepository
 from app.jobs.live_chunk_repository import ClaimedLiveChunk, LiveChunkLeaseLost, LiveChunkRepository
+from app.jobs.local_inference_repository import LocalInferenceJobRepository
+from app.jobs.meeting_intelligence_workflow_executor import run_meeting_intelligence_workflow_once
+from app.jobs.meeting_intelligence_workflow_repository import MeetingIntelligenceWorkflowRepository
 from app.jobs.meeting_notes_repository import MeetingNotesJobRepository
 from app.jobs.supabase_repository import JobLeaseLost, SupabaseJobRepository
 from app.jobs.worker_heartbeat_repository import WorkerHeartbeatRepository
@@ -30,10 +33,16 @@ DEFAULT_NOTES_TEMPLATE_ID = "00000000-0000-0000-0000-000000000001"
 class ClaimRequest(APIModel):
     worker_id: str = Field(min_length=1, max_length=128)
     lease_seconds: int = Field(default=300, ge=30, le=900)
+    # Worker-advertised execution capabilities; the API queue remains authoritative.
+    capabilities: dict[str, Any] = Field(default_factory=dict)
+
+
+class WorkflowAdvanceRequest(APIModel):
+    max_steps: int = Field(default=1, ge=1, le=2)
 
 
 class HeartbeatRequest(APIModel):
-    job_type: Literal["transcription", "live_chunk"]
+    job_type: Literal["transcription", "live_chunk", "ollama_inference"]
     worker_id: str = Field(min_length=1, max_length=128)
     lease_seconds: int = Field(default=300, ge=30, le=900)
     job_id: str | None = Field(default=None, min_length=1, max_length=128)
@@ -42,7 +51,7 @@ class HeartbeatRequest(APIModel):
 
 
 class CompleteRequest(APIModel):
-    job_type: Literal["transcription", "live_chunk"]
+    job_type: Literal["transcription", "live_chunk", "ollama_inference"]
     worker_id: str = Field(min_length=1, max_length=128)
     job_id: str | None = Field(default=None, min_length=1, max_length=128)
     session_id: str | None = Field(default=None, min_length=1, max_length=128)
@@ -52,7 +61,7 @@ class CompleteRequest(APIModel):
 
 
 class FailRequest(APIModel):
-    job_type: Literal["transcription", "live_chunk"]
+    job_type: Literal["transcription", "live_chunk", "ollama_inference"]
     worker_id: str = Field(min_length=1, max_length=128)
     job_id: str | None = Field(default=None, min_length=1, max_length=128)
     session_id: str | None = Field(default=None, min_length=1, max_length=128)
@@ -80,6 +89,37 @@ def require_local_agent(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail={"code": "LOCAL_AGENT_UNAUTHORIZED"},
+        )
+
+
+def require_workflow_worker(
+    supplied: Annotated[str | None, Header(alias="X-Workflow-Worker-Token")] = None,
+) -> None:
+    settings = get_settings()
+    if not settings.supabase_url or not settings.supabase_service_role_key:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={"code": "WORKFLOW_SCHEDULER_STORAGE_NOT_CONFIGURED"},
+        )
+    if not supplied:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail={"code": "WORKFLOW_SCHEDULER_UNAUTHORIZED"},
+        )
+    try:
+        valid = MeetingIntelligenceWorkflowRepository(
+            settings.supabase_url, settings.supabase_service_role_key
+        ).validate_worker_token(supplied)
+    except Exception as exc:
+        logger.exception("Unable to validate meeting-intelligence scheduler token")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={"code": "WORKFLOW_SCHEDULER_AUTH_UNAVAILABLE"},
+        ) from exc
+    if not valid:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail={"code": "WORKFLOW_SCHEDULER_UNAUTHORIZED"},
         )
 
 
@@ -135,13 +175,45 @@ def local_agent_health() -> dict[str, Any]:
 
 @router.post("/claim", dependencies=[Depends(require_local_agent)])
 def claim_task(
-    payload: ClaimRequest, queue: Literal["transcription", "live_chunk"]
+    payload: ClaimRequest,
+    queue: Literal["transcription", "live_chunk", "ollama_inference"],
 ) -> dict[str, Any]:
     settings = get_settings()
     if queue == "live_chunk" and not settings.feature_live_transcription_enabled:
         return {"job_type": queue, "job": None}
     if queue == "transcription" and not settings.feature_shared_gpu_transcription_enabled:
         return {"job_type": queue, "job": None}
+    if queue == "ollama_inference":
+        inference = LocalInferenceJobRepository(
+            settings.supabase_url, settings.supabase_service_role_key
+        )
+        claimed = inference.claim_next(
+            payload.worker_id, payload.lease_seconds, capabilities=payload.capabilities
+        )
+        if claimed is None:
+            # The Local Agent only polls for inference jobs. When the queue is
+            # empty, this request wakes the API-owned workflow executor; the
+            # agent then claims only the inference job the API has enqueued.
+            try:
+                run_meeting_intelligence_workflow_once()
+            except Exception:
+                logger.exception("Unable to advance API workflow during inference-job polling")
+            claimed = inference.claim_next(
+                payload.worker_id, payload.lease_seconds, capabilities=payload.capabilities
+            )
+        if claimed is None:
+            return {"job_type": queue, "job": None}
+        return {
+            "job_type": queue,
+            "job": {
+                "job_id": claimed.job_id,
+                "provider": claimed.provider,
+                "operation": claimed.operation,
+                "request": claimed.request,
+                "attempt_count": claimed.attempt_count,
+                "max_attempts": claimed.max_attempts,
+            },
+        }
     jobs, live_chunks, storage = _runtime()
     if queue == "live_chunk":
         claimed = live_chunks.claim_next(payload.worker_id, payload.lease_seconds)
@@ -196,7 +268,14 @@ def claim_task(
 def heartbeat(payload: HeartbeatRequest) -> dict[str, bool]:
     jobs, live_chunks, _ = _runtime()
     try:
-        if payload.job_type == "live_chunk":
+        if payload.job_type == "ollama_inference":
+            if not payload.job_id:
+                raise HTTPException(status_code=422, detail={"code": "INFERENCE_JOB_ID_REQUIRED"})
+            settings = get_settings()
+            LocalInferenceJobRepository(
+                settings.supabase_url, settings.supabase_service_role_key
+            ).renew_lease(payload.job_id, payload.worker_id, payload.lease_seconds)
+        elif payload.job_type == "live_chunk":
             live_chunks.renew_lease(
                 _live_identity(payload.session_id, payload.chunk_index),
                 payload.worker_id,
@@ -217,7 +296,18 @@ def heartbeat(payload: HeartbeatRequest) -> dict[str, bool]:
 def complete_task(payload: CompleteRequest) -> dict[str, bool]:
     jobs, live_chunks, _ = _runtime()
     try:
-        if payload.job_type == "live_chunk":
+        if payload.job_type == "ollama_inference":
+            if not payload.job_id:
+                raise HTTPException(status_code=422, detail={"code": "INFERENCE_JOB_ID_REQUIRED"})
+            settings = get_settings()
+            LocalInferenceJobRepository(
+                settings.supabase_url, settings.supabase_service_role_key
+            ).complete(payload.job_id, payload.worker_id, payload.result)
+            try:
+                run_meeting_intelligence_workflow_once()
+            except Exception:
+                logger.exception("Unable to advance API-owned meeting-intelligence workflow")
+        elif payload.job_type == "live_chunk":
             claimed = _live_identity(payload.session_id, payload.chunk_index)
             live_chunks.complete(
                 claimed,
@@ -259,6 +349,13 @@ def complete_task(payload: CompleteRequest) -> dict[str, bool]:
                         settings.supabase_url,
                         settings.supabase_service_role_key,
                     ).get_preferences(claimed.owner_id)
+                    if not preferences.get("auto_generate_notes", False):
+                        logger.info(
+                            "Automatic meeting intelligence is disabled for owner %s; "
+                            "transcription completed without enqueueing notes",
+                            claimed.owner_id,
+                        )
+                        return {"ok": True}
                     notes_queue = MeetingNotesJobRepository(
                         settings.supabase_url,
                         settings.supabase_service_role_key,
@@ -273,6 +370,10 @@ def complete_task(payload: CompleteRequest) -> dict[str, bool]:
                             preferences.get("default_template_id") or DEFAULT_NOTES_TEMPLATE_ID
                         ),
                     )
+                    MeetingIntelligenceWorkflowRepository(
+                        settings.supabase_url, settings.supabase_service_role_key
+                    ).enqueue(notes_job["id"])
+                    run_meeting_intelligence_workflow_once()
                     logger.info(
                         "Automatically queued meeting intelligence for meeting %s (job %s)",
                         meeting_id,
@@ -300,7 +401,26 @@ def complete_task(payload: CompleteRequest) -> dict[str, bool]:
 def fail_task(payload: FailRequest) -> dict[str, bool]:
     jobs, live_chunks, _ = _runtime()
     try:
-        if payload.job_type == "live_chunk":
+        if payload.job_type == "ollama_inference":
+            if not payload.job_id:
+                raise HTTPException(status_code=422, detail={"code": "INFERENCE_JOB_ID_REQUIRED"})
+            settings = get_settings()
+            LocalInferenceJobRepository(
+                settings.supabase_url, settings.supabase_service_role_key
+            ).fail(
+                payload.job_id,
+                payload.worker_id,
+                payload.error_code,
+                payload.retryable,
+                payload.retry_delay_seconds,
+            )
+            try:
+                run_meeting_intelligence_workflow_once()
+            except Exception:
+                logger.exception(
+                    "Unable to advance meeting-intelligence workflow after inference failure"
+                )
+        elif payload.job_type == "live_chunk":
             live_chunks.fail(
                 _live_identity(payload.session_id, payload.chunk_index),
                 payload.worker_id,
@@ -340,3 +460,22 @@ def set_worker_status(payload: StatusRequest) -> dict[str, bool]:
         settings.supabase_service_role_key,
     ).set_status(payload.worker_id, payload.state)
     return {"ok": True}
+
+
+@router.post("/meeting-intelligence/advance", dependencies=[Depends(require_workflow_worker)])
+def advance_meeting_intelligence(payload: WorkflowAdvanceRequest) -> dict[str, Any]:
+    """Advance queued API-owned meeting-intelligence workflows on the server."""
+    results: list[dict[str, Any]] = []
+    for _ in range(payload.max_steps):
+        result = run_meeting_intelligence_workflow_once()
+        results.append(result)
+        if not result.get("advanced") or result.get("status") == "waiting_inference":
+            break
+    return {
+        "ok": True,
+        "steps": len(results),
+        "results": results,
+        "waiting_for_local_agent": any(
+            result.get("status") == "waiting_inference" for result in results
+        ),
+    }

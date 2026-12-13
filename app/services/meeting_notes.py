@@ -127,7 +127,7 @@ def _split_compound_text(value: str) -> list[str]:
     parts: list[str] = []
     for index, match in enumerate(matches):
         end = matches[index + 1].start() if index + 1 < len(matches) else len(text)
-        item = text[match.end():end].strip()
+        item = text[match.end() : end].strip()
         if item:
             parts.append(item)
     return parts or [text]
@@ -254,7 +254,8 @@ def _normalise_notes_payload(content: str) -> MeetingNotes:
             else:
                 expanded_values.append(item)
         normalised[field] = [
-            point for item in expanded_values
+            point
+            for item in expanded_values
             if (point := _normalise_point(item, field)) is not None
         ]
 

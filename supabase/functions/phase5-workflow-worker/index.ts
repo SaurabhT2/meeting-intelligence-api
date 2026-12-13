@@ -691,6 +691,28 @@ async function reconcileGmailBounce(
   }
 }
 
+async function processMeetingIntelligence(token: string) {
+  const apiBaseUrl = (Deno.env.get("MEETING_INTELLIGENCE_API_URL") ??
+    "https://whisper-platform-api.vercel.app").replace(/\/+$/, "");
+  const response = await fetch(
+    `${apiBaseUrl}/api/v1/local-worker/meeting-intelligence/advance`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Workflow-Worker-Token": token,
+      },
+      body: JSON.stringify({ max_steps: 1 }),
+      signal: AbortSignal.timeout(9000),
+    },
+  );
+  const body = await response.text();
+  if (!response.ok) {
+    throw new Error(`Meeting-intelligence API returned HTTP ${response.status}: ${body.slice(0, 400)}`);
+  }
+  return body ? JSON.parse(body) : { ok: true, steps: 0 };
+}
+
 async function processGmailDeliverySync(workerId: string) {
   const claimedValue = await rpc("claim_gmail_delivery_sync", { p_worker_id: workerId });
   const claimed = Array.isArray(claimedValue) ? claimedValue[0] : claimedValue;
@@ -814,8 +836,17 @@ Deno.serve(async (request: Request) => {
   let webhooks = 0;
   let calendarSync: Awaited<ReturnType<typeof processCalendarSync>>;
   let gmailSync: Awaited<ReturnType<typeof processGmailDeliverySync>>;
+  let meetingIntelligence: Record<string, unknown> = { ok: false, skipped: true };
 
   try {
+    // Dispatch meeting intelligence first so slower calendar/Gmail work cannot
+    // consume the Edge Function invocation budget before the API is reached.
+    try {
+      meetingIntelligence = await processMeetingIntelligence(body.token);
+    } catch (error) {
+      meetingIntelligence = { ok: false, error: String(error).slice(0, 500) };
+      console.error("Meeting-intelligence API advancement failed", meetingIntelligence);
+    }
     for (let index = 0; index < 5; index += 1) {
       if (!(await processAction(workerId))) break;
       actions += 1;
@@ -833,6 +864,7 @@ Deno.serve(async (request: Request) => {
         webhooks_delivered: webhooks,
         calendar_sync: calendarSync,
         gmail_delivery_sync: gmailSync,
+        meeting_intelligence: meetingIntelligence,
       }),
       { headers: { "Content-Type": "application/json" } },
     );

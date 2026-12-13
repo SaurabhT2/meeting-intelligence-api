@@ -687,7 +687,8 @@ def test_numbered_model_output_is_split_into_atomic_points_and_actions() -> None
         "action_items": [
             {
                 "text": (
-                    "1. Saurabh will identify 4-5 customers. 2. Saurabh will report progress to leadership."
+                    "1. Saurabh will identify 4-5 customers. "
+                    "2. Saurabh will report progress to leadership."
                 ),
                 "owner": "Saurabh",
             }
@@ -737,4 +738,4 @@ def test_auto_language_prompt_requires_one_dominant_output_language() -> None:
 
     assert "identify the dominant language of the transcript" in captured["system"]
     assert "do not mix languages" in captured["system"]
-    assert "exactly one atomic point" in captured["system"]
+    assert "exactly one atomic point" in " ".join(captured["system"].split())
