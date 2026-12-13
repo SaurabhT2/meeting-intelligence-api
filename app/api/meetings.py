@@ -7,6 +7,7 @@ from app.api.dependencies import get_current_account, require_feature_enabled
 from app.api.transcriptions import get_job_repository, require_repository
 from app.core.config import get_settings
 from app.jobs.meeting_notes_repository import MeetingNotesJobRepository
+from app.jobs.meeting_intelligence_workflow_repository import MeetingIntelligenceWorkflowRepository
 from app.jobs.repository import JobRepository
 from app.jobs.supabase_repository import SupabaseJobRepository
 from app.schemas.account import AuthenticatedAccount
@@ -162,6 +163,11 @@ def generate_meeting_notes(
         tone=payload.tone,
         output_language=payload.output_language,
     )
+    settings = get_settings()
+    if settings.supabase_url and settings.supabase_service_role_key:
+        MeetingIntelligenceWorkflowRepository(
+            settings.supabase_url, settings.supabase_service_role_key
+        ).enqueue(job["id"])
     return MeetingNotesJobResponse(
         meeting_id=meeting_id_value,
         job_id=job["id"],
