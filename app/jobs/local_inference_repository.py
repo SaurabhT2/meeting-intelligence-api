@@ -1,8 +1,7 @@
 """API-owned durable queue for model inference executed by the Local Agent."""
 from __future__ import annotations
 
-import hashlib
-import json
+from uuid import uuid4
 from dataclasses import dataclass
 from typing import Any
 
@@ -39,14 +38,15 @@ class LocalInferenceJobRepository:
         response.raise_for_status()
         return response.json() if response.content else None
 
-    def enqueue(self, request: dict[str, Any], operation: str = "chat_completions") -> str:
-        identity = json.dumps(
-            {"provider": "ollama", "operation": operation, "request": request},
-            sort_keys=True,
-            separators=(",", ":"),
-            ensure_ascii=False,
-        )
-        idempotency_key = hashlib.sha256(identity.encode("utf-8")).hexdigest()
+    def enqueue(
+        self,
+        request: dict[str, Any],
+        operation: str = "chat_completions",
+        idempotency_key: str | None = None,
+    ) -> str:
+        # Identical prompts can be legitimate independent calls across meetings.
+        # Deduplicate only when the API workflow supplies a stable retry key.
+        idempotency_key = idempotency_key or str(uuid4())
         rows = self._request(
             "POST",
             "/rpc/enqueue_local_inference_job",
