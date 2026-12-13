@@ -419,15 +419,6 @@ class MeetingIntelligenceWorkflowExecutor:
                     )
                     state["stage"] = "synthesize"
                     return self._enqueue(workflow.workflow_id, "synthesize", request, state)
-                self.notes.save_intelligence(
-                    workflow.owner_id,
-                    workflow.meeting_id,
-                    meeting.get("transcript_id"),
-                    fingerprint,
-                    canonical.model_dump(mode="json"),
-                    effective_model,
-                )
-
             canonical = MeetingNotes.model_validate(state["canonical"])
             if not state.get("canonical_saved"):
                 existing_canonical = self.notes.get_latest_intelligence(
