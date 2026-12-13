@@ -286,4 +286,3 @@ def test_terminal_inference_failure_fails_notes_job_and_workflow():
     assert workflows.failed is not None
     assert workflows.failed[0][2] == "LOCAL_MODEL_TIMEOUT"
     assert workflows.failed[0][3] is False
-
