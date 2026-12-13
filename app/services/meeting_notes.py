@@ -164,8 +164,15 @@ def _normalise_point(value: object, field: str) -> dict[str, object] | None:
     if field == "decisions":
         result["rationale"] = _optional_text(point.get("rationale"))
     elif field == "action_items":
-        result["owner"] = _optional_text(point.get("owner"))
-        result["due_date"] = _normalise_due_date(point.get("due_date"))
+        result["owner"] = (
+            _optional_text(point.get("owner"))
+            or _optional_text(point.get("party"))
+            or _optional_text(point.get("assignee"))
+            or _optional_text(point.get("responsible_party"))
+        )
+        result["due_date"] = _normalise_due_date(
+            point.get("due_date") or point.get("deadline")
+        )
         result["status"] = _optional_text(point.get("status")) or "open"
 
     return result
@@ -240,7 +247,14 @@ def _normalise_notes_payload(content: str) -> MeetingNotes:
     }
 
     for field in _LIST_FIELDS:
-        values = _collection_items(payload.get(field), field)
+        source_value = payload.get(field)
+        if field == "key_points" and not source_value:
+            source_value = payload.get("highlights") or payload.get("key_highlights")
+        elif field == "decisions" and not source_value:
+            source_value = payload.get("decision_points") or payload.get("agreed_decisions")
+        elif field == "open_questions" and not source_value:
+            source_value = payload.get("unresolved_questions")
+        values = _collection_items(source_value, field)
         expanded_values: list[object] = []
         for item in values:
             if isinstance(item, str):
