@@ -241,7 +241,9 @@ class MeetingIntelligenceWorkflowExecutor:
                     self.workflows.fail(workflow.workflow_id, WORKFLOW_WORKER_ID, "INFERENCE_RESULT_NOT_READY", True, 15)
                     return {"advanced": True, "status": "retry_scheduled"}
                 if inference_job["status"] != "succeeded":
-                    raise RuntimeError(str(inference_job.get("error_code") or "LOCAL_INFERENCE_FAILED"))
+                    raise ValueError(
+                        str(inference_job.get("error_code") or "LOCAL_INFERENCE_TERMINAL_FAILURE")
+                    )
                 body = inference_job.get("result") or {}
                 content = body.get("choices", [{}])[0].get("message", {}).get("content")
                 parsed = _normalise_notes_payload(content)
@@ -257,11 +259,13 @@ class MeetingIntelligenceWorkflowExecutor:
 
                     def merge_unique(existing, additions):
                         seen = {item.text.strip().casefold() for item in existing}
-                        return existing + [
-                            item for item in additions
-                            if item.text.strip().casefold() not in seen
-                            and not seen.add(item.text.strip().casefold())
-                        ]
+                        merged = list(existing)
+                        for item in additions:
+                            key = item.text.strip().casefold()
+                            if key and key not in seen:
+                                seen.add(key)
+                                merged.append(item)
+                        return merged
 
                     canonical = canonical.model_copy(
                         update={
