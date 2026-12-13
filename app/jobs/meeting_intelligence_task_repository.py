@@ -7,6 +7,8 @@ from typing import Any
 
 import httpx
 
+from app.jobs.supabase_repository import JobLeaseLost
+
 
 @dataclass(frozen=True)
 class ClaimedMeetingIntelligenceTask:
@@ -110,7 +112,7 @@ class MeetingIntelligenceTaskRepository:
             },
         )
         if not rows:
-            raise RuntimeError(f"Worker {worker_id} no longer owns task {task_id}.")
+            raise JobLeaseLost(f"Worker {worker_id} no longer owns task {task_id}.")
 
     def complete(self, task_id: str, worker_id: str, result: dict[str, Any]) -> dict[str, Any]:
         rows = self._request(
