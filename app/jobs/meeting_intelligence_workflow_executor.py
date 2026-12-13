@@ -323,6 +323,14 @@ class MeetingIntelligenceWorkflowExecutor:
                 sort_keys=True,
             )
             fingerprint = hashlib.sha256(fingerprint_source.encode("utf-8")).hexdigest()
+            if state.get("fingerprint") and state["fingerprint"] != fingerprint:
+                raise ValueError("MEETING_SOURCE_CHANGED_DURING_GENERATION")
+            template_fingerprint = hashlib.sha256(
+                json.dumps(template or {}, ensure_ascii=False, sort_keys=True).encode("utf-8")
+            ).hexdigest()
+            if state.get("template_fingerprint") and state["template_fingerprint"] != template_fingerprint:
+                raise ValueError("MEETING_NOTES_TEMPLATE_CHANGED_DURING_GENERATION")
+            state["template_fingerprint"] = template_fingerprint
 
             # A resumed invocation first consumes the terminal Local Agent result.
             if state.get("awaiting_inference"):
