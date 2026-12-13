@@ -152,6 +152,22 @@ def test_workflow_queues_inference_then_persists_canonical_and_notes():
     assert len(inference.enqueued) == 1
     assert inference.enqueued[0]["operation"] == "chat_completions"
     assert inference.enqueued[0]["idempotency_key"] == "workflow-1:extract_chunk:0"
+    response_format = inference.enqueued[0]["request"]["response_format"]
+    assert response_format["type"] == "json_schema"
+    schema_fields = response_format["json_schema"]["schema"]["properties"]
+    assert {
+        "key_points",
+        "decisions",
+        "action_items",
+        "open_questions",
+        "themes",
+        "risks",
+        "opportunities",
+        "stakeholder_positions",
+        "sentiment_observations",
+        "recommendations",
+        "suggested_actions",
+    }.issubset(schema_fields)
     assert notes.completed is None
     assert len(notes.released) == 1
     assert notes.released[0][0] == "notes-1"
