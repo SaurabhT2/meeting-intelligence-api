@@ -375,11 +375,13 @@ def _ground_notes_to_source(
                 segment_end = float(segment.get("end", segment.get("end_seconds", segment_start)))
             except (TypeError, ValueError):
                 continue
-            distance = (
-                0.0
-                if segment_start <= float(start_seconds) <= segment_end
-                else min(abs(float(start_seconds) - segment_start), abs(float(start_seconds) - segment_end))
-            )
+            if segment_start <= float(start_seconds) <= segment_end:
+                distance = 0.0
+            else:
+                distance = min(
+                    abs(float(start_seconds) - segment_start),
+                    abs(float(start_seconds) - segment_end),
+                )
             if distance < nearest_distance:
                 nearest = segment
                 nearest_distance = distance
