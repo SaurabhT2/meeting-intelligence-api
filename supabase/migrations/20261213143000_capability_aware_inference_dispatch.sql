@@ -41,7 +41,9 @@ begin
   return query with candidate as (
     select id from public.local_inference_jobs
     where attempt_count < max_attempts
-      and required_capabilities <@ p_capabilities
+      -- Empty capabilities preserve compatibility with the current single-worker agent.
+      -- New/multi-worker agents must advertise capabilities to receive filtered work.
+      and (p_capabilities = '{}'::jsonb or required_capabilities <@ p_capabilities)
       and ((status='queued' and available_at<=now())
         or (status='processing' and locked_until<now()))
     order by priority asc, available_at asc, created_at asc
