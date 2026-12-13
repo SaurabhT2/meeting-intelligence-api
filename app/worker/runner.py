@@ -7,8 +7,6 @@ from uuid import uuid4
 
 from app.core.config import get_settings
 from app.jobs.assistant_job_repository import MeetingAssistantJobRepository
-from app.jobs.commitment_repository import CommitmentRepository
-from app.jobs.executive_memory_repository import ExecutiveMemoryRepository
 from app.jobs.live_chunk_retention_repository import LiveChunkRetentionRepository
 from app.jobs.local_inference_repository import LocalInferenceJobRepository
 from app.jobs.meeting_notes_repository import MeetingNotesJobRepository
@@ -16,12 +14,10 @@ from app.jobs.supabase_repository import SupabaseJobRepository
 from app.jobs.worker_heartbeat_repository import WorkerHeartbeatRepository
 from app.services.local_inference_client import LocalInferenceHTTPClient
 from app.services.meeting_embeddings import OllamaEmbeddingService
-from app.services.meeting_notes import MeetingNotesService
 from app.services.meeting_qa import MeetingQAService
 from app.storage.supabase import SupabaseStorage
 from app.worker.live_chunk_retention import LiveChunkRetentionWorker
 from app.worker.meeting_assistant import MeetingAssistantWorker
-from app.worker.meeting_notes import MeetingNotesWorker
 from app.worker.processor import ProcessingError, TranscriptionProcessor
 from app.worker.scheduler import PriorityWorkerScheduler
 from app.worker.upload_lifecycle_cleanup import UploadLifecycleCleanupWorker
@@ -193,33 +189,9 @@ def run_forever(processor: TranscriptionProcessor | None = None) -> None:
             settings.supabase_url,
             settings.supabase_service_role_key,
         )
-        notes_service = MeetingNotesService(
-            base_url="http://local/v1",
-            model=settings.meeting_notes_model,
-            api_key=None,
-            timeout_seconds=settings.meeting_notes_timeout_seconds,
-            client=inference_client,
-        )
-        if getattr(settings, "meeting_notes_api_worker_enabled", True):
-            memory_repository = ExecutiveMemoryRepository(
-                settings.supabase_url,
-                settings.supabase_service_role_key,
-            )
-            commitment_repository = CommitmentRepository(
-                settings.supabase_url,
-                settings.supabase_service_role_key,
-            )
-            notes_worker = MeetingNotesWorker(
-                notes_queue,
-                repository,
-                notes_service,
-                memory_repository=memory_repository,
-                commitment_repository=commitment_repository,
-            )
-        else:
-            logger.info(
-                "API-side meeting notes execution disabled; Local Agent owns Ollama notes jobs."
-            )
+        # Meeting notes are advanced by the API request/callback state machine.
+        # Do not run a synchronous notes worker in this long-lived process.
+        logger.info("Legacy synchronous meeting-notes worker disabled; API workflow executor owns notes.")
 
         assistant_queue = MeetingAssistantJobRepository(
             settings.supabase_url,
