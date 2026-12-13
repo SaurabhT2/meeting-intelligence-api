@@ -237,6 +237,9 @@ class MeetingIntelligenceWorkflowExecutor:
             idempotency_key=f"{workflow_id}:{stage}:{state.get('chunk_index', 0)}",
             priority=80,
         )
+        # Release the notes lease while the workflow is still processing. The
+        # workflow cannot be reclaimed until the subsequent checkpoint commits.
+        self.notes.release_workflow_lease(notes_job_id, self.worker_id)
         self.workflows.wait_for_inference(
             workflow_id,
             self.worker_id,
@@ -244,7 +247,6 @@ class MeetingIntelligenceWorkflowExecutor:
             stage,
             {**state, "awaiting_inference": True, "inference_job_id": job_id},
         )
-        self.notes.release_workflow_lease(notes_job_id, self.worker_id)
         return {"advanced": True, "status": "waiting_inference", "inference_job_id": job_id}
 
     def run_once(self) -> dict[str, Any]:
@@ -354,6 +356,9 @@ class MeetingIntelligenceWorkflowExecutor:
                 if inference_job is None:
                     raise ValueError("LOCAL_INFERENCE_JOB_NOT_FOUND")
                 if inference_job.get("status") not in {"succeeded", "failed", "cancelled"}:
+                    self.notes.release_workflow_lease(
+                        workflow.notes_job_id, self.worker_id
+                    )
                     self.workflows.wait_for_inference(
                         workflow.workflow_id,
                         self.worker_id,
@@ -361,7 +366,6 @@ class MeetingIntelligenceWorkflowExecutor:
                         str(state["stage"]),
                         state,
                     )
-                    self.notes.release_workflow_lease(workflow.notes_job_id, self.worker_id)
                     return {"advanced": True, "status": "waiting_inference"}
                 if inference_job["status"] != "succeeded":
                     raise ValueError(
