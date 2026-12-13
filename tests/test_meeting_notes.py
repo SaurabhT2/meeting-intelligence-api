@@ -427,6 +427,20 @@ def test_template_generation_preserves_requested_sections_and_prompt() -> None:
     assert "Project review" in captured["system"]
     assert "delivery risks and owners" in captured["system"]
     assert '"key": "risks"' in captured["user"]
+    for field in (
+        "key_points",
+        "decisions",
+        "action_items",
+        "open_questions",
+        "themes",
+        "risks",
+        "opportunities",
+        "stakeholder_positions",
+        "sentiment_observations",
+        "recommendations",
+        "suggested_actions",
+    ):
+        assert field in captured["user"]
     assert notes.sections[0].key == "risks"
     assert notes.sections[0].items[0].text == "Test lab capacity is constrained."
     assert notes.sections[0].items[0].owner == "Speaker 1"
