@@ -20,6 +20,8 @@ from app.services.meeting_notes import SYSTEM_PROMPT, MeetingNotesService, _norm
 
 logger = logging.getLogger(__name__)
 WORKFLOW_WORKER_ID_PREFIX = "meeting-intelligence-api"
+WORKFLOW_PROMPT_VERSION = "3"
+WORKFLOW_SCHEMA_VERSION = "3"
 
 
 def _tone_language(tone: str, language: str) -> str:
@@ -124,8 +126,16 @@ class MeetingIntelligenceWorkflowExecutor:
             "stakeholder_positions, sentiment_observations, recommendations, "
             "suggested_actions and participants. Evidence collections must be arrays "
             "of objects with text and optional start_seconds. action_items may also "
-            "contain owner, due_date and status. Include only evidence-supported facts; "
-            "never invent commitments. Use [] for empty collections."
+            "contain owner, due_date and status. Review each collection independently; "
+            "do not leave a collection empty when transcript evidence supports it. "
+            "Capture major discussion points in key_points, explicit agreements in decisions, "
+            "unresolved matters in open_questions, recurring topics in themes, material "
+            "obstacles in risks, potential upside in opportunities, explicit stakeholder "
+            "positions in stakeholder_positions, explicitly stated sentiment in "
+            "sentiment_observations, evidence-backed advice in recommendations, and useful "
+            "but unagreed follow-ups in suggested_actions. Include only evidence-supported "
+            "facts; never invent commitments. Use [] only when a category is genuinely "
+            "unsupported."
         )
         return {
             "model": model,
@@ -338,8 +348,8 @@ class MeetingIntelligenceWorkflowExecutor:
                     "tone": notes_job.get("tone") or "professional",
                     "requested_model": notes_job.get("requested_model"),
                     "effective_model": effective_model,
-                    "prompt_version": "2",
-                    "schema_version": "2",
+                    "prompt_version": WORKFLOW_PROMPT_VERSION,
+                    "schema_version": WORKFLOW_SCHEMA_VERSION,
                 },
                 ensure_ascii=False,
                 sort_keys=True,
