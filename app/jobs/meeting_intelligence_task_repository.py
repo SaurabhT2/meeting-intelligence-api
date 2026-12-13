@@ -60,7 +60,9 @@ class MeetingIntelligenceTaskRepository:
             raise RuntimeError("Meeting-intelligence task was not enqueued.")
         return rows[0]
 
-    def claim_next(self, worker_id: str, lease_seconds: int) -> ClaimedMeetingIntelligenceTask | None:
+    def claim_next(
+        self, worker_id: str, lease_seconds: int
+    ) -> ClaimedMeetingIntelligenceTask | None:
         rows = self._request("POST", "/rpc/claim_meeting_intelligence_task", json={
             "p_worker_id": worker_id, "p_lease_seconds": lease_seconds,
         })
