@@ -170,7 +170,7 @@ create or replace function public.fail_meeting_intelligence_workflow(
     p_retryable boolean default true, p_retry_delay_seconds integer default 30
 )
 returns setof public.meeting_intelligence_workflows
-language plpgsql security invoker
+language sql security invoker
 set search_path = pg_catalog, public, pg_temp
 as $$
     update public.meeting_intelligence_workflows
