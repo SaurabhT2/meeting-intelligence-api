@@ -37,6 +37,10 @@ class ClaimRequest(APIModel):
     capabilities: dict[str, Any] = Field(default_factory=dict)
 
 
+class WorkflowAdvanceRequest(APIModel):
+    max_steps: int = Field(default=3, ge=1, le=5)
+
+
 class HeartbeatRequest(APIModel):
     job_type: Literal["transcription", "live_chunk", "ollama_inference"]
     worker_id: str = Field(min_length=1, max_length=128)
@@ -85,6 +89,37 @@ def require_local_agent(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail={"code": "LOCAL_AGENT_UNAUTHORIZED"},
+        )
+
+
+def require_workflow_worker(
+    supplied: Annotated[str | None, Header(alias="X-Workflow-Worker-Token")] = None,
+) -> None:
+    settings = get_settings()
+    if not settings.supabase_url or not settings.supabase_service_role_key:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={"code": "WORKFLOW_SCHEDULER_STORAGE_NOT_CONFIGURED"},
+        )
+    if not supplied:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail={"code": "WORKFLOW_SCHEDULER_UNAUTHORIZED"},
+        )
+    try:
+        valid = MeetingIntelligenceWorkflowRepository(
+            settings.supabase_url, settings.supabase_service_role_key
+        ).validate_worker_token(supplied)
+    except Exception as exc:
+        logger.exception("Unable to validate meeting-intelligence scheduler token")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={"code": "WORKFLOW_SCHEDULER_AUTH_UNAVAILABLE"},
+        ) from exc
+    if not valid:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail={"code": "WORKFLOW_SCHEDULER_UNAUTHORIZED"},
         )
 
 
@@ -425,3 +460,22 @@ def set_worker_status(payload: StatusRequest) -> dict[str, bool]:
         settings.supabase_service_role_key,
     ).set_status(payload.worker_id, payload.state)
     return {"ok": True}
+
+
+@router.post("/meeting-intelligence/advance", dependencies=[Depends(require_workflow_worker)])
+def advance_meeting_intelligence(payload: WorkflowAdvanceRequest) -> dict[str, Any]:
+    """Advance queued API-owned meeting-intelligence workflows on the server."""
+    results: list[dict[str, Any]] = []
+    for _ in range(payload.max_steps):
+        result = run_meeting_intelligence_workflow_once()
+        results.append(result)
+        if not result.get("advanced") or result.get("status") == "waiting_inference":
+            break
+    return {
+        "ok": True,
+        "steps": len(results),
+        "results": results,
+        "waiting_for_local_agent": any(
+            result.get("status") == "waiting_inference" for result in results
+        ),
+    }
