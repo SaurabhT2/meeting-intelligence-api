@@ -252,6 +252,7 @@ def test_unclaimable_notes_job_retries_without_corrupting_its_active_lease():
     assert notes.completed is None
     assert notes.released == []
 
+
 def test_terminal_inference_failure_fails_notes_job_and_workflow():
     workflows = FakeWorkflowRepository()
     notes = FakeNotesRepository()
