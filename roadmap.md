@@ -33,3 +33,42 @@
 **Dependencies / first implementation step:** Define and persist the transcript watermark and successful-transcription event contract. Both incremental extraction and periodic reconciliation depend on this contract.
 
 **Release gate:** This roadmap item is not complete until real-device 30-second capture and the full 30/5/15 end-to-end acceptance criteria pass.
+
+## 2. Platform-independent Meeting Capture Adapters
+
+**Status:** Planned  
+**Scope:** Build MI-owned, replaceable adapters for acquiring meeting media and metadata from native device capture and supported meeting platforms. Vexa is an optional reference/benchmark, not a required runtime dependency.
+
+### Objectives
+
+- **Canonical Capture Contract:** Define a versioned provider-neutral contract for meeting/session identity, participant identity and role (when available), media tracks, audio/video payload references, chat/events, timestamps, consent state, source/provider metadata, capture health, and evidence/provenance.
+- **Adapter interface:** Define a common lifecycle and capability interface for provider discovery, availability/permission checks, session creation and joining, capture start/stop, event/media delivery, health reporting, interruption/reconnection, and graceful teardown.
+- **Native adapters:** Bring existing Web, Android, and iOS capture paths under the canonical contract. Preserve their native recording strengths; do not regress current full-recording capture while adding chunked/live paths where supported.
+- **Meeting-platform adapters:** Assess and implement Google Meet, Microsoft Teams, and Zoom as independent providers. Validate the officially supported acquisition path, permissions/consent requirements, media availability, participant attribution, rate limits, operational constraints, and cost separately for each platform. Add other providers only through the same adapter contract.
+- **Capture control plane:** Keep session lifecycle, authorization/consent records, provider configuration, durable state, signed upload issuance, event validation, retries, and orchestration in the MI API/Vercel layer. Clients or capture workers may upload media directly to signed storage URLs where appropriate, but must not own workflow state.
+- **Capture runtime:** Where a provider requires a meeting bot or isolated media process, run it as a separately managed capture workload behind the adapter. It must not become an intelligence orchestrator or move business workflow onto the user's Windows Local Agent.
+- **Capture quality and observability:** Record media completeness, gaps/dropouts, timestamp continuity, capture latency, reconnects, participant-attribution confidence, duplicate/overlapping speech indicators, and final-recording integrity. Support deterministic replay of retained test fixtures where licensing and privacy allow.
+- **Provider independence:** Normalize provider-specific events into the canonical contract while retaining raw provider metadata for audit/debugging. Expose adapter capabilities explicitly; never imply that a provider supplies per-participant audio, speaker identity, or live media when it does not.
+
+### Implementation sequence
+
+1. Specify and review the canonical Capture Contract, adapter interface, capability model, and provider error model.
+2. Map current Web, Android, and iOS implementations to the contract; document gaps and preserve existing full-file capture.
+3. Move live-session creation, chunk registration, status, and closure behind MI API endpoints. Retain signed direct-to-storage uploads when they are the most efficient secure path.
+4. Establish a provider feasibility matrix for Meet, Teams, and Zoom based on official APIs/SDKs, permissions, media fidelity, participant identity, operational burden, and cost. Do not base a production dependency on undocumented endpoints or preview APIs.
+5. Implement and validate one platform adapter at a time, starting with the platform whose supported media path and permission model are most viable.
+6. Add cross-provider contract tests, simulated failure/reconnect tests, and real-meeting acceptance tests before enabling each adapter in production.
+
+### Acceptance criteria
+
+- Every adapter passes the same contract conformance suite for lifecycle, timestamps, event ordering, error handling, consent metadata, and teardown.
+- Existing Web, Android, and iOS recording/upload flows continue to work; no regression in recording integrity or meeting finalisation.
+- API owns durable session and capture workflow state; client-side direct database writes for live-session lifecycle are removed or explicitly justified as a temporary migration step.
+- Each platform integration has documented and tested permission/consent behavior and clearly declared media/identity capabilities and limitations.
+- Capture quality metrics and diagnostic evidence are available per session, with no unsupported claims of speaker attribution or media completeness.
+- Provider outages, revoked permissions, bot disconnects, device interruptions, duplicate events, and partial uploads recover or fail visibly without corrupting canonical meeting state.
+- Vexa is not required for MI operation; any reused code is individually reviewed for license, security, maintenance, and architectural fit.
+
+**Dependencies / first implementation step:** Approve the canonical Capture Contract and adapter interface before adding another platform integration.
+
+**Release gate:** A platform is supported only after contract conformance, permission/consent review, and end-to-end real-meeting acceptance pass. Roadmap inclusion does not imply that a platform's raw media API is available or approved.
