@@ -312,11 +312,16 @@ def test_ollama_inference_claim_returns_api_authored_request(monkeypatch):
         def claim_next(self, worker_id, lease_seconds):
             return SimpleNamespace(
                 job_id="infer-1", provider="ollama", operation="chat_completions",
-                request={"model": "qwen2.5:7b", "messages": [{"role": "user", "content": "API prompt"}]},
+                request={
+                    "model": "qwen2.5:7b",
+                    "messages": [{"role": "user", "content": "API prompt"}],
+                },
                 attempt_count=1, max_attempts=3,
             )
 
-    monkeypatch.setattr(local_worker, "LocalInferenceJobRepository", lambda *args: FakeInferenceQueue())
+    monkeypatch.setattr(
+        local_worker, "LocalInferenceJobRepository", lambda *args: FakeInferenceQueue()
+    )
     client = TestClient(create_app())
     response = client.post(
         "/api/v1/local-worker/claim?queue=ollama_inference",
