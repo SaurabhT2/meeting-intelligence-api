@@ -143,6 +143,11 @@ def test_workflow_queues_inference_then_persists_canonical_and_notes():
     assert len(notes.released) == 1
     assert notes.released[0][0] == "notes-1"
 
+    inference.result = {"status": "processing"}
+    waiting = executor.run_once()
+    assert waiting["status"] == "waiting_inference"
+    assert len(notes.released) == 2
+
     inference.result = {
         "status": "succeeded",
         "result": {
