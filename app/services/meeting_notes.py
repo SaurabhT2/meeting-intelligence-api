@@ -377,12 +377,18 @@ class MeetingNotesService:
             )
             output_contract = (
                 "Return exactly one JSON object with fields title, executive_summary, "
-                "participants (array of strings), and sections (array of objects with key, "
-                "heading and items; each item has text and optional start_seconds, owner, "
-                "due_date, rationale and status). Use the exact section keys and headings "
-                "from this template. Populate sections supported by the transcript. "
-                "Do not return an entirely empty notes object when discussion is present. "
-                "Use [] only for genuinely unsupported sections; never invent facts. "
+                "participants, key_points, decisions, action_items, open_questions, themes, "
+                "risks, opportunities, stakeholder_positions, sentiment_observations, "
+                "recommendations, suggested_actions, and sections. Every canonical collection "
+                "must be an array and must be populated independently from transcript evidence; "
+                "use [] only when that category is genuinely unsupported. The template sections "
+                "are an additional presentation of relevant evidence, not a replacement for the "
+                "canonical collections. Sections are arrays of objects with key, heading and "
+                "items; each item has text and optional start_seconds, owner, due_date, rationale "
+                "and status. Use the exact section keys and headings from this template. Populate "
+                "every canonical collection and each template section supported by the transcript. "
+                "Do not return an entirely empty notes object when discussion is present. Never "
+                "invent facts. "
                 f"Template sections: {json.dumps(template_sections, ensure_ascii=False)}."
             )
         else:
