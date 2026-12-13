@@ -5,8 +5,8 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
-from uuid import uuid4
 from typing import Any
+from uuid import uuid4
 
 from app.core.config import get_settings
 from app.jobs.commitment_repository import CommitmentRepository
@@ -19,7 +19,7 @@ from app.schemas.meeting_notes import MeetingNotes
 from app.services.meeting_notes import SYSTEM_PROMPT, MeetingNotesService, _normalise_notes_payload
 
 logger = logging.getLogger(__name__)
-self.worker_id_PREFIX = "meeting-intelligence-api"
+WORKFLOW_WORKER_ID_PREFIX = "meeting-intelligence-api"
 
 
 def _tone_language(tone: str, language: str) -> str:
@@ -64,7 +64,7 @@ class MeetingIntelligenceWorkflowExecutor:
         self.commitment_repository = commitment_repository
         # Each API invocation gets a distinct lease identity so overlapping Vercel
         # requests cannot accidentally act as the same worker after lease expiry.
-        self.worker_id = f"{self.worker_id_PREFIX}:{uuid4()}"
+        self.worker_id = f"{WORKFLOW_WORKER_ID_PREFIX}:{uuid4()}"
 
     def _ingest_secondary_intelligence(
         self,
