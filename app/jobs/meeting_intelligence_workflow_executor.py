@@ -351,19 +351,18 @@ class MeetingIntelligenceWorkflowExecutor:
             # A resumed invocation first consumes the terminal Local Agent result.
             if state.get("awaiting_inference"):
                 inference_job = self.inference.get(str(state["inference_job_id"]))
-                if not inference_job or inference_job.get("status") not in {
-                    "succeeded",
-                    "failed",
-                    "cancelled",
-                }:
-                    self.workflows.fail(
+                if inference_job is None:
+                    raise ValueError("LOCAL_INFERENCE_JOB_NOT_FOUND")
+                if inference_job.get("status") not in {"succeeded", "failed", "cancelled"}:
+                    self.workflows.wait_for_inference(
                         workflow.workflow_id,
                         self.worker_id,
-                        "INFERENCE_RESULT_NOT_READY",
-                        True,
-                        15,
+                        str(state["inference_job_id"]),
+                        str(state["stage"]),
+                        state,
                     )
-                    return {"advanced": True, "status": "retry_scheduled"}
+                    self.notes.release_workflow_lease(workflow.notes_job_id, self.worker_id)
+                    return {"advanced": True, "status": "waiting_inference"}
                 if inference_job["status"] != "succeeded":
                     raise ValueError(
                         str(inference_job.get("error_code") or "LOCAL_INFERENCE_TERMINAL_FAILURE")
