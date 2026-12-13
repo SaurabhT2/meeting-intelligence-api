@@ -329,8 +329,10 @@ def test_meeting_notes_job_claim_returns_transcript_context(monkeypatch):
                 tone="executive",
                 output_language="en",
             )
+
         def get_human_notes(self, owner_id, meeting_id):
             return [{"body": "Focus on launch risk"}]
+
         def get_template(self, owner_id, template_id):
             return None
 
