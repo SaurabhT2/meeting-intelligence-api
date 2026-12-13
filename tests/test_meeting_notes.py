@@ -738,4 +738,4 @@ def test_auto_language_prompt_requires_one_dominant_output_language() -> None:
 
     assert "identify the dominant language of the transcript" in captured["system"]
     assert "do not mix languages" in captured["system"]
-    assert "exactly one atomic point" in captured["system"]
+    assert "exactly one atomic point" in " ".join(captured["system"].split())
