@@ -187,8 +187,7 @@ def run_forever(processor: TranscriptionProcessor | None = None) -> None:
         # Meeting notes are advanced by the API request/callback state machine.
         # Do not run a synchronous notes worker in this long-lived process.
         logger.info(
-            "Legacy synchronous meeting-notes worker disabled; "
-            "API workflow executor owns notes."
+            "Legacy synchronous meeting-notes worker disabled; API workflow executor owns notes."
         )
 
         assistant_queue = MeetingAssistantJobRepository(
