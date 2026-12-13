@@ -580,7 +580,13 @@ class MeetingIntelligenceWorkflowExecutor:
                 notes_job_updated = True
             except Exception:
                 logger.exception("Unable to update notes job after workflow failure")
-            retryable = not isinstance(exc, ValueError) or not notes_job_updated
+            terminal_job_errors = {
+                "MEETING_NOTES_JOB_NOT_FOUND",
+                "MEETING_NOTES_JOB_TERMINAL",
+            }
+            retryable = not isinstance(exc, ValueError) or (
+                not notes_job_updated and str(exc) not in terminal_job_errors
+            )
             retry_delay = 30 if notes_job_updated else 120
             try:
                 self.workflows.fail(
