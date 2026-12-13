@@ -144,7 +144,8 @@ def test_workflow_queues_inference_then_persists_canonical_and_notes():
                         "content": json.dumps({
                             "title": "Product launch",
                             "executive_summary": "The product launch is planned for next month.",
-                            "key_points": [{"text": "The product launch is planned for next month."}],
+                            "key_points": [
+                                {"text": "The product launch is planned for next month."}],
                         })
                     }
                 }]
