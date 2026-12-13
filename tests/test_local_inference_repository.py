@@ -30,3 +30,26 @@ def test_local_inference_repository_enqueues_claims_and_completes():
         "enqueue_local_inference_job", "claim_local_inference_job",
         "renew_local_inference_job_lease", "complete_local_inference_job"]
     assert calls[-1][1]["p_result"]["response"]["choices"] == []
+
+    
+def test_identical_requests_get_distinct_keys_unless_retry_key_is_supplied():
+    calls = []
+
+    def handler(request):
+        calls.append(json.loads(request.content))
+        return httpx.Response(200, json=[{"id": f"job-{len(calls)}"}])
+
+    client = httpx.Client(
+        base_url="https://db.example.com/rest/v1",
+        transport=httpx.MockTransport(handler),
+    )
+    repo = LocalInferenceJobRepository("https://db.example.com", "service-role", client)
+    request = {"model": "qwen2.5:7b", "messages": [{"role": "user", "content": "same"}]}
+
+    repo.enqueue(request)
+    repo.enqueue(request)
+    assert calls[0]["p_idempotency_key"] != calls[1]["p_idempotency_key"]
+
+    repo.enqueue(request, idempotency_key="workflow-retry-123")
+    repo.enqueue(request, idempotency_key="workflow-retry-123")
+    assert calls[2]["p_idempotency_key"] == calls[3]["p_idempotency_key"] == "workflow-retry-123"
