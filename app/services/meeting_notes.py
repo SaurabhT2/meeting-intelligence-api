@@ -315,9 +315,7 @@ def _normalise_notes_payload(content: str) -> MeetingNotes:
             if section_key in normalized_aliases or section_heading in aliases:
                 matching_items.extend(section["items"])
         normalised[field] = [
-            point
-            for item in matching_items
-            if (point := _normalise_point(item, field)) is not None
+            point for item in matching_items if (point := _normalise_point(item, field)) is not None
         ]
 
     notes = MeetingNotes.model_validate(normalised)
