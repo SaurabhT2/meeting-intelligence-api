@@ -8,6 +8,8 @@ import logging
 from typing import Any
 
 from app.core.config import get_settings
+from app.jobs.commitment_repository import CommitmentRepository
+from app.jobs.executive_memory_repository import ExecutiveMemoryRepository
 from app.jobs.local_inference_repository import LocalInferenceJobRepository
 from app.jobs.meeting_intelligence_workflow_repository import MeetingIntelligenceWorkflowRepository
 from app.jobs.meeting_notes_repository import MeetingNotesJobRepository
@@ -47,6 +49,8 @@ class MeetingIntelligenceWorkflowExecutor:
         model: str,
         chunk_chars: int = 16000,
         max_chunks: int = 40,
+        memory_repository: ExecutiveMemoryRepository | None = None,
+        commitment_repository: CommitmentRepository | None = None,
     ) -> None:
         self.workflows = workflows
         self.notes = notes
@@ -55,6 +59,47 @@ class MeetingIntelligenceWorkflowExecutor:
         self.model = model
         self.chunk_chars = chunk_chars
         self.max_chunks = max_chunks
+        self.memory_repository = memory_repository
+        self.commitment_repository = commitment_repository
+
+    def _ingest_secondary_intelligence(
+        self,
+        owner_id: str,
+        meeting_id: str,
+        notes_payload: dict[str, Any],
+        generated_by: str,
+        artifact_id: str | None,
+    ) -> None:
+        if self.memory_repository is None and self.commitment_repository is None:
+            return
+        meeting = self.meetings.get_meeting(owner_id, meeting_id)
+        if meeting is None:
+            logger.warning("Cannot ingest meeting intelligence without meeting provenance: %s", meeting_id)
+            return
+        if self.memory_repository is not None:
+            try:
+                self.memory_repository.ingest_meeting_notes(
+                    owner_id=owner_id,
+                    meeting_id=meeting_id,
+                    transcript_id=meeting.get("transcript_id"),
+                    occurred_at=meeting.get("started_at") or meeting.get("created_at"),
+                    notes=notes_payload,
+                    generated_by=generated_by,
+                    artifact_id=artifact_id,
+                )
+            except Exception:
+                logger.exception("Meeting memory ingestion failed for meeting %s", meeting_id)
+        if self.commitment_repository is not None:
+            try:
+                self.commitment_repository.ingest_action_items(
+                    owner_id=owner_id,
+                    meeting_id=meeting_id,
+                    transcript_id=meeting.get("transcript_id"),
+                    artifact_id=artifact_id,
+                    notes=notes_payload,
+                )
+            except Exception:
+                logger.exception("Commitment ingestion failed for meeting %s", meeting_id)
 
     @staticmethod
     def _extract_payload(
@@ -196,6 +241,17 @@ class MeetingIntelligenceWorkflowExecutor:
                 raise ValueError("MEETING_NOTES_JOB_NOT_FOUND")
             notes_job = job_rows[0]
             if notes_job.get("status") == "succeeded":
+                saved_notes = self.meetings.get_meeting_notes(
+                    workflow.owner_id, workflow.meeting_id, notes_job.get("template_id")
+                )
+                if saved_notes:
+                    self._ingest_secondary_intelligence(
+                        workflow.owner_id,
+                        workflow.meeting_id,
+                        saved_notes.get("notes") or {},
+                        str(notes_job.get("generated_by") or self.model),
+                        notes_job.get("artifact_id"),
+                    )
                 self.workflows.complete(
                     workflow.workflow_id,
                     WORKFLOW_WORKER_ID,
@@ -412,6 +468,13 @@ class MeetingIntelligenceWorkflowExecutor:
                 final_notes.model_dump(mode="json"),
                 str(state.get("canonical_model") or effective_model),
             )
+            self._ingest_secondary_intelligence(
+                workflow.owner_id,
+                workflow.meeting_id,
+                final_notes.model_dump(mode="json"),
+                str(state.get("canonical_model") or effective_model),
+                completed.get("artifact_id"),
+            )
             self.workflows.complete(
                 workflow.workflow_id,
                 WORKFLOW_WORKER_ID,
@@ -455,6 +518,12 @@ def run_meeting_intelligence_workflow_once() -> dict[str, Any]:
     notes = MeetingNotesJobRepository(settings.supabase_url, settings.supabase_service_role_key)
     meetings = SupabaseJobRepository(settings.supabase_url, settings.supabase_service_role_key)
     inference = LocalInferenceJobRepository(settings.supabase_url, settings.supabase_service_role_key)
+    memory_repository = ExecutiveMemoryRepository(
+        settings.supabase_url, settings.supabase_service_role_key
+    )
+    commitment_repository = CommitmentRepository(
+        settings.supabase_url, settings.supabase_service_role_key
+    )
     executor = MeetingIntelligenceWorkflowExecutor(
         workflows,
         notes,
@@ -463,5 +532,7 @@ def run_meeting_intelligence_workflow_once() -> dict[str, Any]:
         settings.meeting_notes_model,
         settings.meeting_notes_chunk_chars,
         settings.meeting_notes_max_chunks,
+        memory_repository,
+        commitment_repository,
     )
     return executor.run_once()
