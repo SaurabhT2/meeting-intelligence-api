@@ -18,6 +18,7 @@ from app.jobs.library_repository import LibraryRepository
 from app.jobs.live_chunk_repository import ClaimedLiveChunk, LiveChunkLeaseLost, LiveChunkRepository
 from app.jobs.local_inference_repository import LocalInferenceJobRepository
 from app.jobs.meeting_notes_repository import MeetingNotesJobRepository
+from app.jobs.meeting_intelligence_workflow_repository import MeetingIntelligenceWorkflowRepository
 from app.jobs.supabase_repository import JobLeaseLost, SupabaseJobRepository
 from app.jobs.worker_heartbeat_repository import WorkerHeartbeatRepository
 from app.schemas.common import APIModel
@@ -311,6 +312,9 @@ def complete_task(payload: CompleteRequest) -> dict[str, bool]:
                             preferences.get("default_template_id") or DEFAULT_NOTES_TEMPLATE_ID
                         ),
                     )
+                    MeetingIntelligenceWorkflowRepository(
+                        settings.supabase_url, settings.supabase_service_role_key
+                    ).enqueue(notes_job["id"])
                     logger.info(
                         "Automatically queued meeting intelligence for meeting %s (job %s)",
                         meeting_id,
