@@ -108,8 +108,9 @@ def enqueue_meeting_assistant_job(
                 f"({local_date}, {timezone_name})."
             )
             if metadata_count == 0:
-                answer = "No meetings were recorded {} ({}, {}).".format(
-                    period_label, local_date, timezone_name
+                answer = (
+                    f"No meetings were recorded {period_label} "
+                    + f"({local_date}, {timezone_name})."
                 )
             if any(term in normalized_question for term in ("title", "titles", "list meetings")):
                 title_list = "; ".join(titles) or "None"
