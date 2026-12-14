@@ -86,8 +86,10 @@ def plan_ask_intents(question: str) -> list[dict[str, Any]]:
         if clause is None or key in seen:
             continue
         seen.add(key)
-        if key in {"meeting_count", "meeting_list"}:
+        if key == "meeting_count":
             execution = "deterministic_metadata"
+        elif key == "meeting_list":
+            execution = "grounded_semantic"
         elif key in {"open_todos", "overdue_todos"}:
             execution = "deterministic_commitments"
         else:

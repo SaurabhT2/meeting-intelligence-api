@@ -1,4 +1,6 @@
+from datetime import datetime
 from typing import Annotated
+from zoneinfo import ZoneInfo
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -23,6 +25,7 @@ from app.services.meeting_embeddings import validate_embedding_response
 from app.services.meeting_qa import MeetingQAService, build_evidence, rank_evidence
 from app.services.meeting_query_intents import (
     append_open_todos,
+    append_overdue_todos,
     build_meeting_count_result,
     parse_meeting_count_period,
 )
@@ -362,7 +365,6 @@ def enqueue_meeting_assistant_job(
             mixed_todo_query = any(
                 item["id"] == "open_todos" for item in intent_plan
             )
-            deterministic_result = metadata_result
             meeting_ids = [str(row["id"]) for row in meetings]
             metadata_result = build_meeting_count_result(
                 payload.question,
@@ -392,51 +394,84 @@ def enqueue_meeting_assistant_job(
         for meeting_id in meeting_ids:
             _require_meeting(job_repository, account.user_id, meeting_id)
 
-    deterministic_only = all(item.get("execution") != "grounded_semantic" for item in intent_plan)
-
-    if metadata_query and deterministic_only and not mixed_todo_query:
-        try:
-            job = assistant_repository.enqueue_full_library(
-                account.user_id, meeting_ids, payload.question, None
-            )
-            assistant_repository.complete_metadata(
-                str(job["id"]), account.user_id, metadata_result or {}
-            )
-        except Exception as exc:
-            raise HTTPException(
-                status_code=502, detail={"code": "ASSISTANT_METADATA_RESULT_FAILED"}
-            ) from exc
-        return {
-            "job_id": job["id"],
-            "status": "succeeded",
-            "created_at": job["created_at"],
-            "meeting_count": metadata_count,
-            "retrieval_scope": "full_library",
-            "result": metadata_result,
+    deterministic_only = all(
+        item.get("execution") != "grounded_semantic" for item in intent_plan
+    )
+    open_todo_requested = any(item.get("id") == "open_todos" for item in intent_plan)
+    overdue_todo_requested = any(item.get("id") == "overdue_todos" for item in intent_plan)
+    if open_todo_requested or overdue_todo_requested:
+        deterministic_result = metadata_result or {
+            "answer": "",
+            "citations": [],
+            "confidence": "high",
+            "abstained": False,
+            "unanswered_questions": [],
+            "contradictions": [],
         }
-
-    if metadata_query and deterministic_only and mixed_todo_query:
         settings = get_settings()
-        todo_error = False
-        commitments: list[dict] = []
-        if settings.supabase_url and settings.supabase_service_role_key:
-            try:
-                commitments = CommitmentRepository(
-                    settings.supabase_url, settings.supabase_service_role_key
-                ).list_open_commitments(account.user_id, limit=50)
-            except Exception:
-                todo_error = True
-        else:
-            todo_error = True
-        combined_result = append_open_todos(
-            metadata_result or {}, commitments, retrieval_error=todo_error
-        )
+        commitment_error = False
         try:
-            job = assistant_repository.enqueue_full_library(
-                account.user_id, meeting_ids, payload.question, None
+            if not settings.supabase_url or not settings.supabase_service_role_key:
+                raise RuntimeError("COMMITMENT_STORE_UNAVAILABLE")
+            commitment_store = CommitmentRepository(
+                settings.supabase_url, settings.supabase_service_role_key
             )
+            if open_todo_requested:
+                open_items = (
+                    commitment_store.list_open_commitments(account.user_id, limit=50)
+                    if full_library
+                    else commitment_store.list_for_meetings(
+                        account.user_id, meeting_ids, limit=50
+                    )
+                )
+                deterministic_result = append_open_todos(
+                    deterministic_result, open_items
+                )
+            if overdue_todo_requested:
+                timezone_name = (
+                    require_library(library_repository).get_owner_timezone(account.user_id)
+                    if full_library
+                    else "Asia/Kolkata"
+                )
+                as_of_date = datetime.now(ZoneInfo(timezone_name)).date().isoformat()
+                overdue_items = commitment_store.list_overdue_commitments(
+                    account.user_id, as_of_date, limit=50
+                )
+                deterministic_result = append_overdue_todos(
+                    deterministic_result, overdue_items
+                )
+        except Exception:
+            commitment_error = True
+            if open_todo_requested:
+                deterministic_result = append_open_todos(
+                    deterministic_result, [], retrieval_error=True
+                )
+            if overdue_todo_requested:
+                deterministic_result = append_overdue_todos(
+                    deterministic_result, [], retrieval_error=True
+                )
+
+    if metadata_query and deterministic_result is None:
+        deterministic_result = metadata_result
+
+    if deterministic_only:
+        try:
+            if full_library:
+                job = assistant_repository.enqueue_full_library(
+                    account.user_id, meeting_ids, payload.question, None
+                )
+            else:
+                job = assistant_repository.enqueue(
+                    account.user_id, meeting_ids, payload.question, None
+                )
+            completed_result = deterministic_result or metadata_result or {
+                "answer": "No deterministic result was available for this question.",
+                "citations": [],
+                "confidence": "low",
+                "abstained": True,
+            }
             assistant_repository.complete_metadata(
-                str(job["id"]), account.user_id, combined_result
+                str(job["id"]), account.user_id, completed_result
             )
         except Exception as exc:
             raise HTTPException(
@@ -447,30 +482,9 @@ def enqueue_meeting_assistant_job(
             "status": "succeeded",
             "created_at": job["created_at"],
             "meeting_count": metadata_count,
-            "retrieval_scope": "full_library",
-            "result": combined_result,
+            "retrieval_scope": "full_library" if full_library else "selected_meetings",
+            "result": completed_result,
         }
-
-    # For compound questions, retain deterministic database results and continue
-    # through grounded semantic retrieval for the remaining intents.
-    if metadata_query and not deterministic_only:
-        deterministic_result = metadata_result
-        if mixed_todo_query:
-            settings = get_settings()
-            todo_error = False
-            commitments: list[dict] = []
-            if settings.supabase_url and settings.supabase_service_role_key:
-                try:
-                    commitments = CommitmentRepository(
-                        settings.supabase_url, settings.supabase_service_role_key
-                    ).list_open_commitments(account.user_id, limit=50)
-                except Exception:
-                    todo_error = True
-            else:
-                todo_error = True
-            deterministic_result = append_open_todos(
-                metadata_result or {}, commitments, retrieval_error=todo_error
-            )
 
     if inference_repository is None:
         raise HTTPException(status_code=503, detail={"code": "LOCAL_INFERENCE_STORE_REQUIRED"})
