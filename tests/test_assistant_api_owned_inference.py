@@ -33,6 +33,10 @@ class FakeDurableRepository(SupabaseJobRepository):
 
 
 class FakeLibraryRepository:
+    def get_owner_timezone(self, owner_id):
+        assert owner_id == OWNER
+        return "Asia/Kolkata"
+
     def search(self, owner_id, question, limit):
         assert owner_id == OWNER
         assert question == "When is the pilot date?"
