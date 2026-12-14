@@ -455,7 +455,6 @@ def test_meeting_count_question_can_return_zero_without_meeting_ids(monkeypatch)
         app.dependency_overrides.clear()
 
 
-
 class FakeTwoStageInferenceRepository(FakeInferenceRepository):
     CHAT_ID = "55555555-5555-4555-8555-555555555555"
 
