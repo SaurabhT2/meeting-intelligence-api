@@ -286,8 +286,8 @@ def test_full_library_ask_falls_back_to_recent_meetings_when_lexical_search_miss
     assistant_repo = FakeAssistantRepository()
     inference_repo = FakeInferenceRepository()
     setup_dependencies(monkeypatch, assistant_repo, inference_repo)
-    app.dependency_overrides[assistant_jobs.get_library_repository] = (
-        lambda: FakeNoMatchLibraryRepository()
+    app.dependency_overrides[assistant_jobs.get_library_repository] = lambda: (
+        FakeNoMatchLibraryRepository()
     )
     client = TestClient(app)
     try:
