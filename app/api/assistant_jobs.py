@@ -94,12 +94,11 @@ def enqueue_meeting_assistant_job(
         period = parse_meeting_count_period(payload.question, timezone_name)
         if period:
             period_start, period_end, period_label = period
-            metadata_count = library.count_meetings_between(
-                account.user_id, period_start, period_end
-            )
-            meetings = library.list_meetings_between(
+            period_data = library.get_meetings_between(
                 account.user_id, period_start, period_end, limit=1000
             )
+            metadata_count = int(period_data.get("meeting_count") or 0)
+            meetings = period_data.get("meetings") or []
             metadata_query = True
             meeting_ids = [str(row["id"]) for row in meetings]
             titles = [str(row.get("title") or "Untitled meeting") for row in meetings]
