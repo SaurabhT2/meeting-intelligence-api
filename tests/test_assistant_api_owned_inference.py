@@ -223,6 +223,7 @@ def setup_dependencies(monkeypatch, assistant_repo, inference_repo):
     )
 
 
+
 def test_full_library_ask_enqueues_query_embedding_job(monkeypatch):
     assistant_repo = FakeAssistantRepository()
     inference_repo = FakeInferenceRepository()
@@ -260,6 +261,7 @@ def test_full_library_ask_enqueues_query_embedding_job(monkeypatch):
         assert workflow_state["meeting_ids"] == ["33333333-3333-4333-8333-333333333333"]
     finally:
         app.dependency_overrides.clear()
+
 
 
 def test_job_poll_completes_only_after_local_agent_inference_succeeds(monkeypatch):
@@ -311,6 +313,7 @@ def test_job_poll_completes_only_after_local_agent_inference_succeeds(monkeypatc
         app.dependency_overrides.clear()
 
 
+
 def test_job_poll_hides_internal_evidence_while_local_agent_is_processing(monkeypatch):
     workflow_state = {
         "question": "When is the pilot date?",
@@ -346,6 +349,7 @@ def test_job_poll_hides_internal_evidence_while_local_agent_is_processing(monkey
         assert body["result"] is None
     finally:
         app.dependency_overrides.clear()
+
 
 
 def test_full_library_ask_falls_back_to_recent_meetings_when_lexical_search_misses(monkeypatch):
@@ -396,6 +400,7 @@ class FakeMetadataLibraryRepository(FakeLibraryRepository):
         }
 
 
+
 def test_meeting_count_question_uses_database_metadata_as_evidence(monkeypatch):
     assistant_repo = FakeAssistantRepository()
     inference_repo = FakeInferenceRepository()
@@ -427,6 +432,7 @@ class FakeEmptyMetadataLibraryRepository(FakeMetadataLibraryRepository):
     def get_meetings_between(self, owner_id, start, end, limit):
         assert owner_id == OWNER
         return {"meeting_count": 0, "meetings": []}
+
 
 
 def test_mixed_meeting_count_and_todo_question_returns_both_answers(monkeypatch):
@@ -502,6 +508,7 @@ def test_mixed_meeting_count_and_todo_question_returns_both_answers(monkeypatch)
         app.dependency_overrides.clear()
 
 
+
 def test_meeting_count_question_can_return_zero_without_meeting_ids(monkeypatch):
     assistant_repo = FakeAssistantRepository()
     inference_repo = FakeInferenceRepository()
@@ -544,6 +551,7 @@ class FakeTwoStageInferenceRepository(FakeInferenceRepository):
             }
         assert job_id == self.CHAT_ID
         return {"status": "queued", "result": None}
+
 
 
 def test_query_embedding_stage_fuses_semantic_and_lexical_evidence_before_answer(monkeypatch):
@@ -604,6 +612,7 @@ def test_query_embedding_stage_fuses_semantic_and_lexical_evidence_before_answer
         assert next_state["evidence"][0]["text"] == "The pilot date is Friday."
     finally:
         app.dependency_overrides.clear()
+
 
 def test_compound_semantic_ask_embeds_and_retrieves_each_intent_independently(monkeypatch):
     class MultiIntentLibrary(FakeLibraryRepository):

@@ -4,6 +4,7 @@ from zoneinfo import ZoneInfo
 from app.services.meeting_query_intents import parse_meeting_count_period
 
 
+
 def test_today_meeting_count_uses_owner_timezone():
     period = parse_meeting_count_period("How many meetings are done today?", "Asia/Kolkata")
     assert period is not None
@@ -13,6 +14,7 @@ def test_today_meeting_count_uses_owner_timezone():
     assert start.hour == 0 and start.minute == 0
     assert end - start == timedelta(days=1)
     assert label == "today"
+
 
 
 def test_yesterday_meeting_count_uses_owner_timezone():
@@ -29,10 +31,12 @@ def test_yesterday_meeting_count_uses_owner_timezone():
     assert label == "yesterday"
 
 
+
 def test_unscoped_or_non_count_questions_are_not_classified():
     assert parse_meeting_count_period("Summarise my latest meeting", "Asia/Kolkata") is None
     assert parse_meeting_count_period("How many meetings?", "Asia/Kolkata") is None
     assert parse_meeting_count_period("How many meetings last month?", "Asia/Kolkata") is None
+
 
 
 def test_meeting_count_answer_is_deterministic_and_includes_auditable_metadata_citation():
@@ -60,6 +64,7 @@ def test_meeting_count_answer_is_deterministic_and_includes_auditable_metadata_c
     assert result["citations"][0]["source_record_id"].startswith("created_at:")
 
 
+
 def test_open_todo_intent_recognizes_common_phrasing():
     from app.services.meeting_query_intents import requests_open_todos
 
@@ -67,6 +72,7 @@ def test_open_todo_intent_recognizes_common_phrasing():
     assert requests_open_todos("How many meetings today and what are my action items?")
     assert requests_open_todos("Count meetings today and list pending tasks")
     assert not requests_open_todos("How many meetings did I have today?")
+
 
 
 def test_append_open_todos_preserves_count_and_reports_partial_retrieval():
@@ -85,6 +91,7 @@ def test_append_open_todos_preserves_count_and_reports_partial_retrieval():
     empty = append_open_todos(base, [])
     assert "No confirmed, outstanding items were found." in empty["answer"]
     assert empty["todo_count"] == 0
+
 
 def test_append_overdue_todos_preserves_partial_answer_and_reports_unavailable_count():
     from app.services.meeting_query_intents import append_overdue_todos
