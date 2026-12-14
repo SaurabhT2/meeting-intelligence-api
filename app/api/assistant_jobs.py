@@ -705,7 +705,8 @@ def get_meeting_assistant_job(
                         library = require_library(library_repository)
                         count_intent = next(
                             item
-                            for item in intent_plan\n                            if item.get("type", item.get("id")) == "meeting_count"
+                            for item in intent_plan
+                            if item.get("type", item.get("id")) == "meeting_count"
                         )
                         scope = count_intent.get("scope") or {}
                         timezone_name = library.get_owner_timezone(account.user_id)
