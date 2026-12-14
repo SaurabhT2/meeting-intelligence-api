@@ -360,3 +360,15 @@ class MeetingAssistantJobRepository:
                     "operation": "eq.index", "status": "eq.waiting_inference",
                     "order": "updated_at.asc", "limit": str(min(max(limit, 1), 100))},
         ) or []
+
+    def fail_index_from_inference(
+        self, job_id: str, owner_id: str, inference_job_id: str, error_code: str
+    ) -> dict[str, Any]:
+        rows = self._request(
+            "POST", "/rpc/fail_meeting_assistant_index_job_from_inference",
+            json={"p_job_id": job_id, "p_owner_id": owner_id,
+                  "p_inference_job_id": inference_job_id, "p_error_code": error_code[:100]},
+        )
+        if not rows:
+            raise RuntimeError("Semantic index failure could not be committed.")
+        return rows[0]
