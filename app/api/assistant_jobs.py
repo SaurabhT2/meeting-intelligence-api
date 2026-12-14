@@ -701,6 +701,36 @@ def get_meeting_assistant_job(
                             "model": "database",
                             "prompt_version": "semantic-metadata-v1",
                         }
+                    if any(item.get("id") in {"open_todos", "overdue_todos"} for item in intent_plan):
+                        settings = get_settings()
+                        if not settings.supabase_url or not settings.supabase_service_role_key:
+                            raise RuntimeError("COMMITMENT_STORE_UNAVAILABLE")
+                        commitment_store = CommitmentRepository(
+                            settings.supabase_url, settings.supabase_service_role_key
+                        )
+                        deterministic_result.setdefault("answer", "")
+                        deterministic_result.setdefault("citations", [])
+                        if any(item.get("id") == "open_todos" for item in intent_plan):
+                            open_items = (
+                                commitment_store.list_open_commitments(account.user_id, limit=50)
+                                if full_library
+                                else commitment_store.list_for_meetings(account.user_id, scoped_ids, limit=50)
+                            )
+                            deterministic_result = append_open_todos(deterministic_result, open_items)
+                        if any(item.get("id") == "overdue_todos" for item in intent_plan):
+                            timezone_name = (
+                                require_library(library_repository).get_owner_timezone(account.user_id)
+                                if full_library else "Asia/Kolkata"
+                            )
+                            as_of_date = datetime.now(ZoneInfo(timezone_name)).date().isoformat()
+                            overdue_items = (
+                                commitment_store.list_overdue_commitments(account.user_id, as_of_date, limit=50)
+                                if full_library
+                                else commitment_store.list_overdue_for_meetings(
+                                    account.user_id, scoped_ids, as_of_date, limit=50
+                                )
+                            )
+                            deterministic_result = append_overdue_todos(deterministic_result, overdue_items)
                     semantic_intents = [
                         item for item in intent_plan if item.get("execution") == "grounded_semantic"
                     ]
