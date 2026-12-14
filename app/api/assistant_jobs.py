@@ -75,7 +75,7 @@ def enqueue_meeting_assistant_job(
     library_repository: Annotated[LibraryRepository | None, Depends(get_library_repository)],
 ) -> dict:
     require_feature_enabled("meeting_assistant")
-    if assistant_repository is None or inference_repository is None:
+    if assistant_repository is None:
         raise HTTPException(status_code=503, detail={"code": "ASSISTANT_JOB_STORE_REQUIRED"})
 
     full_library = not payload.meeting_id and not payload.meeting_ids
@@ -83,6 +83,7 @@ def enqueue_meeting_assistant_job(
     meeting_ids: list[str] = []
     metadata_query = False
     metadata_count: int | None = None
+    metadata_result: dict | None = None
 
     if full_library:
         library = require_library(library_repository)
@@ -103,24 +104,42 @@ def enqueue_meeting_assistant_job(
             meeting_ids = [str(row["id"]) for row in meetings]
             titles = [str(row.get("title") or "Untitled meeting") for row in meetings]
             local_date = period_start.date().isoformat()
-            evidence.append(
-                {
-                    "evidence_id": "META-COUNT-1",
-                    "meeting_id": None,
-                    "title": "Meeting library metadata",
-                    "start_seconds": None,
-                    "end_seconds": None,
-                    "source_type": "meeting_metadata",
-                    "source_record_id": (
-                        f"created_at:{period_start.isoformat()}..{period_end.isoformat()}"
-                    ),
-                    "text": (
-                        f"Database-verified meeting count for {period_label} "
-                        f"({local_date}, timezone {timezone_name}): {metadata_count}. "
-                        f"Meeting titles in this period: {'; '.join(titles) or 'None'}."
-                    ),
-                }
+            answer = (
+                f"There were {metadata_count} meetings recorded {period_label} "
+                f"({local_date}, {timezone_name})."
             )
+            if metadata_count == 0:
+                answer = f"No meetings were recorded {period_label} ({local_date}, {timezone_name})."
+            if any(term in normalized_question for term in ("title", "titles", "list meetings")):
+                title_list = "; ".join(titles) or "None"
+                if metadata_count > len(titles):
+                    title_list = f"First {len(titles)} of {metadata_count}: {title_list}"
+                answer = f"{answer} Meeting titles: {title_list}."
+            source_record_id = (
+                f"created_at:{period_start.isoformat()}..{period_end.isoformat()}"
+            )
+            metadata_result = {
+                "answer": answer,
+                "citations": [
+                    {
+                        "evidence_id": "META-COUNT-1",
+                        "meeting_id": None,
+                        "title": "Meeting library metadata",
+                        "start_seconds": None,
+                        "quote": answer,
+                        "source_type": "meeting_metadata",
+                        "source_record_id": source_record_id,
+                    }
+                ],
+                "confidence": "high",
+                "abstained": False,
+                "unanswered_questions": [],
+                "contradictions": [],
+                "unanswered_question_evidence": [],
+                "contradiction_evidence": [],
+                "model": "database",
+                "prompt_version": "metadata-query-v1",
+            }
 
         if not metadata_query:
             matches = library.search(account.user_id, payload.question, limit=12)
@@ -135,6 +154,30 @@ def enqueue_meeting_assistant_job(
 
     if not meeting_ids and not metadata_query:
         raise HTTPException(status_code=422, detail={"code": "NO_RELEVANT_MEETINGS"})
+
+    if metadata_query:
+        try:
+            job = assistant_repository.enqueue_full_library(
+                account.user_id, meeting_ids, payload.question, None
+            )
+            assistant_repository.complete_metadata(
+                str(job["id"]), account.user_id, metadata_result or {}
+            )
+        except Exception as exc:
+            raise HTTPException(
+                status_code=502, detail={"code": "ASSISTANT_METADATA_RESULT_FAILED"}
+            ) from exc
+        return {
+            "job_id": job["id"],
+            "status": "succeeded",
+            "created_at": job["created_at"],
+            "meeting_count": metadata_count,
+            "retrieval_scope": "full_library",
+            "result": metadata_result,
+        }
+
+    if inference_repository is None:
+        raise HTTPException(status_code=503, detail={"code": "LOCAL_INFERENCE_STORE_REQUIRED"})
 
     if not metadata_query:
         for index, meeting_id in enumerate(meeting_ids):
