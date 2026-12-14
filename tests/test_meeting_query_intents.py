@@ -59,7 +59,7 @@ def test_meeting_count_answer_is_deterministic_and_includes_auditable_metadata_c
     assert result["citations"][0]["source_type"] == "meeting_metadata"
     assert result["citations"][0]["source_record_id"].startswith("created_at:")
 
-    
+
 def test_open_todo_intent_recognizes_common_phrasing():
     from app.services.meeting_query_intents import requests_open_todos
 
