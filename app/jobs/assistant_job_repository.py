@@ -175,7 +175,7 @@ class MeetingAssistantJobRepository:
             "GET",
             "/meeting_assistant_jobs",
             params={
-                "select": "id,status,result,error_code,created_at,updated_at,completed_at",
+                "select": "id,operation,status,result,error_code,created_at,updated_at,completed_at",
                 "id": f"eq.{job_id}",
                 "owner_id": f"eq.{owner_id}",
                 "limit": "1",
