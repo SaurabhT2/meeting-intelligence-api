@@ -261,6 +261,28 @@ class CommitmentRepository:
             or []
         )
 
+    def list_overdue_commitments(
+        self, owner_id: str, as_of_date: str, limit: int = 50
+    ) -> list[dict[str, Any]]:
+        """Return confirmed open commitments whose due date is before the owner's date."""
+        return (
+            self._request(
+                "GET",
+                "/action_items",
+                params={
+                    "select": "*",
+                    "owner_id": f"eq.{owner_id}",
+                    "status": "eq.open",
+                    "review_state": "eq.confirmed",
+                    "carried_to": "is.null",
+                    "due_date": f"lt.{as_of_date}",
+                    "order": "due_date.asc,updated_at.desc",
+                    "limit": str(min(max(limit, 1), 200)),
+                },
+            )
+            or []
+        )
+
     def list_for_meetings(
         self, owner_id: str, meeting_ids: list[str], limit: int = 100
     ) -> list[dict[str, Any]]:

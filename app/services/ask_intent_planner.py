@@ -88,7 +88,7 @@ def plan_ask_intents(question: str) -> list[dict[str, Any]]:
         seen.add(key)
         if key in {"meeting_count", "meeting_list"}:
             execution = "deterministic_metadata"
-        elif key == "open_todos":
+        elif key in {"open_todos", "overdue_todos"}:
             execution = "deterministic_commitments"
         else:
             execution = "grounded_semantic"

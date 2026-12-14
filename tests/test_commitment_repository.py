@@ -236,3 +236,27 @@ def test_list_open_commitments_is_owner_scoped_and_excludes_unconfirmed_or_carri
     assert requests[0].url.params["review_state"] == "eq.confirmed"
     assert requests[0].url.params["carried_to"] == "is.null"
     assert requests[0].url.params["limit"] == "50"
+
+
+def test_list_overdue_commitments_is_owner_scoped_and_filters_before_local_date():
+    requests: list[httpx.Request] = []
+
+    def responder(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(200, json=[], request=request)
+
+    repository = _repository(responder)
+    try:
+        assert repository.list_overdue_commitments(
+            "owner-a", as_of_date="2026-12-14", limit=25
+        ) == []
+    finally:
+        repository._client.close()
+
+    assert len(requests) == 1
+    assert requests[0].url.params["owner_id"] == "eq.owner-a"
+    assert requests[0].url.params["status"] == "eq.open"
+    assert requests[0].url.params["review_state"] == "eq.confirmed"
+    assert requests[0].url.params["carried_to"] == "is.null"
+    assert requests[0].url.params["due_date"] == "lt.2026-12-14"
+    assert requests[0].url.params["limit"] == "25"
