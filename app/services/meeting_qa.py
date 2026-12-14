@@ -197,7 +197,12 @@ class MeetingQAService:
                 continue
             source = allowed.get(str(citation.get("evidence_id", "")))
             quote = citation.get("quote")
-            if not source or not isinstance(quote, str) or not quote.strip():
+            if (
+                not source
+                or not source.get("meeting_id")
+                or not isinstance(quote, str)
+                or not quote.strip()
+            ):
                 continue
             if quote.casefold() not in source["text"].casefold():
                 continue
