@@ -32,15 +32,16 @@ def test_legacy_cross_meeting_ask_delegates_to_canonical_job_pipeline(monkeypatc
         repositories[1],
         repositories[2],
         repositories[3],
+        SimpleNamespace(url=SimpleNamespace(path="/api/v1/assistant/ask")),
         response,
     )
 
     assert calls["payload"].question == "What did we decide about the launch?"
     assert calls["payload"].model is None
     assert calls["account"] is account
-    assert calls["repositories"] == repositories
+    assert calls["repositories"] == (repositories[1], repositories[2], repositories[3], repositories[0])
     assert result["job_id"] == "job-1"
-    assert result["polling_endpoint"] == "/assistant/jobs/job-1"
+    assert result["polling_endpoint"] == "/api/v1/assistant/jobs/job-1"
     assert result["poll_interval_ms"] == 1500
     assert response.status_code == 202
 
@@ -63,6 +64,7 @@ def test_legacy_cross_meeting_ask_keeps_immediate_metadata_response(monkeypatch)
         object(),
         object(),
         object(),
+        SimpleNamespace(url=SimpleNamespace(path="/api/v1/assistant/ask")),
         response,
     )
 
