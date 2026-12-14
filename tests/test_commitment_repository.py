@@ -4,14 +4,12 @@ import httpx
 
 from app.jobs.commitment_repository import CommitmentRepository
 
-
 def _repository(responder):
     client = httpx.Client(
         base_url="https://example.supabase.co/rest/v1",
         transport=httpx.MockTransport(responder),
     )
     return CommitmentRepository("https://example.supabase.co", "service-role-test", client)
-
 
 
 def test_ingest_action_items_uses_existing_action_items_table_and_owner_scoped_rpc():
@@ -55,7 +53,6 @@ def test_ingest_action_items_uses_existing_action_items_table_and_owner_scoped_r
     assert len(payload["p_source_key"]) == 64
 
 
-
 def test_ingest_action_items_counts_existing_source_key_as_duplicate():
     calls = []
 
@@ -78,7 +75,6 @@ def test_ingest_action_items_counts_existing_source_key_as_duplicate():
 
     assert result == {"action_items_considered": 1, "commitments_created": 0}
     assert len(calls) == 1
-
 
 
 def test_carry_forward_preserves_due_date_unless_explicitly_changed():
@@ -110,7 +106,6 @@ def test_carry_forward_preserves_due_date_unless_explicitly_changed():
     assert captured["payload"]["p_set_due_date"] is False
 
 
-
 def test_list_commitments_for_meeting_context_is_owner_scoped() -> None:
     requests: list[httpx.Request] = []
 
@@ -134,7 +129,6 @@ def test_list_commitments_for_meeting_context_is_owner_scoped() -> None:
     assert requests[0].url.params["review_state"] == "eq.confirmed"
 
 
-
 def test_search_commitments_is_owner_scoped_and_only_returns_confirmed_open_items() -> None:
     requests: list[httpx.Request] = []
 
@@ -156,7 +150,6 @@ def test_search_commitments_is_owner_scoped_and_only_returns_confirmed_open_item
     assert requests[0].url.params["status"] == "eq.open"
     assert requests[0].url.params["carried_to"] == "is.null"
     assert requests[0].url.params["limit"] == "9"
-
 
 
 def test_carry_forward_suggestions_are_read_only_owner_scoped_and_exclude_target_meeting():
@@ -201,7 +194,6 @@ def test_carry_forward_suggestions_are_read_only_owner_scoped_and_exclude_target
     assert requests[1].url.params["review_state"] == "eq.confirmed"
     assert requests[1].url.params["carried_to"] == "is.null"
     assert requests[1].url.params["limit"] == "12"
-
 
 
 def test_carry_forward_suggestions_return_none_for_unowned_target_meeting():
@@ -286,7 +278,6 @@ def test_list_overdue_commitments_is_owner_scoped_and_before_date():
     assert requests[0].url.params["status"] == "eq.open"
     assert requests[0].url.params["review_state"] == "eq.confirmed"
     assert requests[0].url.params["carried_to"] == "is.null"
-
 
 
 def test_list_overdue_for_meetings_is_scoped_to_selected_meetings():
