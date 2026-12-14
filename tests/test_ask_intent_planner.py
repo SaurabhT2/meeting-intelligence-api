@@ -39,7 +39,7 @@ def test_compose_intent_results_keeps_deterministic_and_semantic_answers_and_cit
             {"id": "decisions", "execution": "grounded_semantic"},
         ],
     )
-    assert result["answer"] == "There were 2 meetings today.\\n\\nDecisions: launch on Friday."
+    assert result["answer"] == "There were 2 meetings today.\n\nDecisions: launch on Friday."
     assert [item["evidence_id"] for item in result["citations"]] == ["M1", "D1"]
     assert result["intent_count"] == 2
     assert result["intent_results"][0]["status"] == "completed"
