@@ -136,7 +136,7 @@ def parse_intent_plan_response(
             raise ValueError("Date-range intent requires both boundary dates.")
         seen.add(intent_id)
         execution = (
-            "deterministic_metadata" if intent_id in {"meeting_count", "meeting_list", "duration"}
+            "deterministic_metadata" if intent_id == "meeting_count"
             else "deterministic_commitments" if intent_id in {"open_todos", "overdue_todos"}
             else "grounded_semantic"
         )
