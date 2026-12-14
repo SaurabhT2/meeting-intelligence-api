@@ -822,11 +822,29 @@ def get_meeting_assistant_job(
                             try:
                                 if commitment_store is None:
                                     raise RuntimeError("COMMITMENT_STORE_UNAVAILABLE")
+                                scope_kind = (intent.get("scope") or {}).get("kind")
+                                intent_meeting_ids = list(scoped_ids)
+                                if scope_kind in {"relative_day", "date_range"}:
+                                    if not full_library or library is None:
+                                        raise ValueError(
+                                            "Date-scoped commitments require a full-library query"
+                                        )
+                                    period_start, period_end, _ = intent_period(intent)
+                                    period_data = library.get_meetings_between(
+                                        account.user_id, period_start, period_end, limit=1000
+                                    )
+                                    intent_meeting_ids = [
+                                        str(row["id"])
+                                        for row in period_data.get("meetings") or []
+                                        if row.get("id")
+                                    ]
                                 if intent_type == "open_todos":
                                     items = (
                                         commitment_store.list_open_commitments(account.user_id, limit=50)
-                                        if full_library
-                                        else commitment_store.list_for_meetings(account.user_id, scoped_ids, limit=50)
+                                        if full_library and scope_kind in {"all_time", "unspecified"}
+                                        else commitment_store.list_for_meetings(
+                                            account.user_id, intent_meeting_ids, limit=50
+                                        )
                                     )
                                     fragment = append_open_todos(
                                         {"answer": "", "citations": [], "confidence": "high", "abstained": False},
@@ -835,10 +853,12 @@ def get_meeting_assistant_job(
                                 else:
                                     as_of_date = now_date.isoformat()
                                     items = (
-                                        commitment_store.list_overdue_commitments(account.user_id, as_of_date, limit=50)
-                                        if full_library
+                                        commitment_store.list_overdue_commitments(
+                                            account.user_id, as_of_date, limit=50
+                                        )
+                                        if full_library and scope_kind in {"all_time", "unspecified"}
                                         else commitment_store.list_overdue_for_meetings(
-                                            account.user_id, scoped_ids, as_of_date, limit=50
+                                            account.user_id, intent_meeting_ids, as_of_date, limit=50
                                         )
                                     )
                                     fragment = append_overdue_todos(
