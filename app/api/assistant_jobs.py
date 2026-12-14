@@ -409,7 +409,7 @@ def enqueue_meeting_assistant_job(
         for meeting_id in meeting_ids:
             _require_meeting(job_repository, account.user_id, meeting_id)
 
-    if not full_library and any(item.get("id") == "meeting_count" for item in intent_plan):
+    if not full_library and any(item.get("type", item.get("id")) == "meeting_count" for item in intent_plan):
         metadata_count = len(meeting_ids)
         metadata_query = True
         answer = f"There are {metadata_count} meetings in the selected scope."
@@ -694,11 +694,11 @@ def get_meeting_assistant_job(
                     )
                     meeting_count = workflow_state.get("meeting_count")
                     if full_library and any(
-                        item.get("id") == "meeting_count" for item in intent_plan
+                        item.get("type", item.get("id")) == "meeting_count" for item in intent_plan
                     ):
                         library = require_library(library_repository)
                         count_intent = next(
-                            item for item in intent_plan if item.get("id") == "meeting_count"
+                            item for item in intent_plan if item.get("type", item.get("id")) == "meeting_count"
                         )
                         scope = count_intent.get("scope") or {}
                         timezone_name = library.get_owner_timezone(account.user_id)
@@ -794,7 +794,7 @@ def get_meeting_assistant_job(
                         )
                         deterministic_result.setdefault("answer", "")
                         deterministic_result.setdefault("citations", [])
-                        if any(item.get("id") == "open_todos" for item in intent_plan):
+                        if any(item.get("type", item.get("id")) == "open_todos" for item in intent_plan):
                             open_items = (
                                 commitment_store.list_open_commitments(account.user_id, limit=50)
                                 if full_library
@@ -805,7 +805,7 @@ def get_meeting_assistant_job(
                             deterministic_result = append_open_todos(
                                 deterministic_result, open_items
                             )
-                        if any(item.get("id") == "overdue_todos" for item in intent_plan):
+                        if any(item.get("type", item.get("id")) == "overdue_todos" for item in intent_plan):
                             timezone_name = (
                                 require_library(library_repository).get_owner_timezone(
                                     account.user_id
