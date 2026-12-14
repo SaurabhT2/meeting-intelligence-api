@@ -860,14 +860,11 @@ def get_meeting_assistant_job(
                         item for item in intent_plan if item.get("execution") == "grounded_semantic"
                     ]
                     if not semantic_intents:
-                        result = {
-                            **deterministic_result,
-                            "intent_results": [
-                                {"intent_id": item["id"], "status": "completed"}
-                                for item in intent_plan
-                            ],
-                            "intent_count": len(intent_plan),
-                        }
+                        result = compose_intent_results(
+                            {"answer": "", "citations": [], "intent_results": []},
+                            deterministic_result,
+                            intent_plan,
+                        )
                         repository.complete_from_inference(
                             str(job_id), account.user_id, inference_job_id, result
                         )
