@@ -318,8 +318,14 @@ def assistant_capabilities() -> dict:
         "audio_timestamp_navigation": enabled,
         "abstention": enabled,
         "reports_from_selected_meetings": enabled and local_inference_configured,
-        "semantic_vector_retrieval": False,
-        "hybrid_lexical_vector_retrieval": False,
+        "semantic_vector_retrieval": (
+            enabled and local_inference_configured and bool(settings.meeting_embedding_model)
+        ),
+        "hybrid_lexical_vector_retrieval": (
+            enabled and local_inference_configured and bool(settings.meeting_embedding_model)
+        ),
+        "entity_aware_retrieval": enabled and local_inference_configured,
+        "evidence_fusion": enabled and local_inference_configured,
         "multilingual_vector_retrieval": False,
         "assistant_job_queue": enabled and local_inference_configured,
         "local_inference_worker_required": True,
