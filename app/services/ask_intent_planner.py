@@ -116,42 +116,70 @@ def compose_intent_results(
     deterministic_result: dict[str, Any],
     intent_plan: list[dict[str, Any]],
 ) -> dict[str, Any]:
-    """Fuse deterministic results with independently validated semantic intent results."""
-    deterministic_answer = str(deterministic_result.get("answer") or "").strip()
-    semantic_answer = str(semantic_result.get("answer") or "").strip()
-    parts = [part for part in (deterministic_answer, semantic_answer) if part]
-    semantic_statuses = {
-        str(item.get("intent_id")): str(item.get("status") or "unverified")
+    """Compose results by intent instance, preserving repeated types and isolated failures."""
+    by_intent = deterministic_result.get("by_intent")
+    if not isinstance(by_intent, dict):
+        by_intent = {}
+    # Backward compatibility for jobs checkpointed before per-instance dispatch.
+    legacy_answer = str(deterministic_result.get("answer") or "").strip()
+    legacy_citations = list(deterministic_result.get("citations") or [])
+    semantic_by_id = {
+        str(item.get("intent_id")): item
         for item in semantic_result.get("intent_results", [])
         if isinstance(item, dict) and item.get("intent_id")
     }
-    statuses = []
-    for intent in intent_plan:
+    semantic_statuses = {
+        key: str(value.get("status") or "unverified")
+        for key, value in semantic_by_id.items()
+    }
+    semantic_rendered = {
+        line.split(":", 1)[0].strip(): line
+        for line in str(semantic_result.get("answer") or "").split("\n\n")
+        if ":" in line
+    }
+
+    parts: list[str] = []
+    statuses: list[dict[str, str]] = []
+    citations: list[dict[str, Any]] = []
+    for index, intent in enumerate(intent_plan):
         key = str(intent.get("id") or "")
-        execution = intent.get("execution")
-        intent_type = str(intent.get("type") or key)
-        if execution == "deterministic_metadata" or intent_type == "meeting_count":
+        fragment = by_intent.get(key)
+        if isinstance(fragment, dict):
+            answer = str(fragment.get("answer") or "").strip()
+            if answer:
+                parts.append(answer)
+            citations.extend(fragment.get("citations") or [])
+            status = str(fragment.get("status") or (
+                "unavailable" if fragment.get("abstained") else "completed"
+            ))
+        elif key in semantic_statuses:
+            label = str(intent.get("label") or key)
+            rendered = semantic_rendered.get(label)
+            if rendered:
+                parts.append(rendered)
+            status = semantic_statuses[key]
+            citations.extend(
+                citation for citation in semantic_result.get("citations", [])
+                if isinstance(citation, dict)
+            )
+        elif legacy_answer and index == 0:
+            parts.append(legacy_answer)
+            citations.extend(legacy_citations)
             status = "completed"
-        elif intent_type == "open_todos":
-            status = (
-                "unavailable"
-                if deterministic_result.get("todo_retrieval_status") == "unavailable"
-                else "completed"
-            )
-        elif intent_type == "overdue_todos":
-            status = (
-                "unavailable"
-                if deterministic_result.get("overdue_todo_retrieval_status") == "unavailable"
-                else "completed"
-            )
         else:
-            status = semantic_statuses.get(key, "unverified")
+            status = "unverified"
         statuses.append({"intent_id": key, "status": status})
-    citations = list(deterministic_result.get("citations") or [])
-    citations.extend(semantic_result.get("citations") or [])
+
+    if not by_intent and not semantic_statuses and legacy_answer:
+        parts = [legacy_answer]
+        citations = legacy_citations
+    elif semantic_result.get("answer") and not semantic_statuses and not by_intent:
+        parts.append(str(semantic_result["answer"]).strip())
+        citations.extend(semantic_result.get("citations") or [])
+
     return {
         **semantic_result,
-        "answer": "\n\n".join(parts),
+        "answer": "\n\n".join(part for part in parts if part),
         "citations": citations,
         "intent_results": statuses,
         "intent_count": len(intent_plan),
