@@ -125,3 +125,30 @@ def test_validate_embedding_response_rejects_non_numeric_values():
 
     with pytest.raises(RuntimeError, match="non-numeric"):
         validate_embedding_response({"embeddings": [["not-a-number"]]}, 1, dimensions=1)
+
+
+def test_validate_embedding_response_accepts_openai_compatible_local_agent_shape():
+    vectors = validate_embedding_response(
+        {
+            "object": "list",
+            "data": [
+                {"index": 1, "object": "embedding", "embedding": [0.3, 0.4]},
+                {"index": 0, "object": "embedding", "embedding": [0.1, 0.2]},
+            ],
+        },
+        expected_count=2,
+        dimensions=2,
+    )
+
+    assert vectors == [[0.1, 0.2], [0.3, 0.4]]
+
+
+def test_validate_embedding_response_rejects_non_contiguous_openai_indexes():
+    import pytest
+
+    with pytest.raises(RuntimeError, match="non-contiguous"):
+        validate_embedding_response(
+            {"data": [{"index": 1, "embedding": [0.1]}]},
+            expected_count=1,
+            dimensions=1,
+        )
