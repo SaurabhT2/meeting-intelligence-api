@@ -307,7 +307,6 @@ def assistant_capabilities() -> dict:
     enabled = (
         settings.feature_meeting_assistant_enabled
         and bool(settings.meeting_notes_base_url)
-        and bool(settings.meeting_assistant_owner_id)
     )
     return {
         "per_meeting_qa": enabled,
