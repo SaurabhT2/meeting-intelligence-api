@@ -92,9 +92,11 @@ def run_semantic_indexing_workflow_once() -> dict[str, Any]:
         if not inference_job or inference_job.get("status") not in {"succeeded", "failed", "cancelled"}:
             continue
         if inference_job.get("status") != "succeeded":
-            logger.error("Semantic indexing inference failed for job %s: %s",
-                         job["id"], inference_job.get("error_code"))
-            continue
+            assistant.fail_index_from_inference(
+                str(job["id"]), str(job["owner_id"]), inference_id,
+                str(inference_job.get("error_code") or "LOCAL_EMBEDDING_FAILED"),
+            )
+            return {"advanced": True, "status": "failed", "job_id": job["id"]}
         payload = (inference_job.get("result") or {}).get("response")
         if not isinstance(payload, dict):
             raise RuntimeError("LOCAL_EMBEDDING_RESPONSE_INVALID")
