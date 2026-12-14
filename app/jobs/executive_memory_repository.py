@@ -657,6 +657,27 @@ class ExecutiveMemoryRepository:
 
         ingestion = MeetingMemoryIngestionService()
         observations = ingestion.build_observations(meeting_id, transcript_id, notes, generated_by)
+        transcript_rows = (
+            self._request(
+                "GET",
+                "/transcripts",
+                params={
+                    "select": "content",
+                    "id": f"eq.{transcript_id}",
+                    "meeting_id": f"eq.{meeting_id}",
+                    "owner_id": f"eq.{owner_id}",
+                    "limit": "1",
+                },
+            )
+            if transcript_id
+            else []
+        )
+        transcript_text = (
+            str(transcript_rows[0].get("content") or "") if transcript_rows else ""
+        )
+        participant_entities = self._ensure_grounded_participant_entities(
+            owner_id, meeting_id, transcript_text, notes.get("participants") or []
+        )
         self._suggest_observation_entities(owner_id, observations)
         inserted = (
             self._request(
@@ -691,6 +712,7 @@ class ExecutiveMemoryRepository:
         )
         if not timeline_rows:
             raise RuntimeError("Meeting interaction timeline was not persisted.")
+        self._link_entities_to_meeting_timeline(owner_id, meeting_id, participant_entities)
 
         decisions = ingestion.build_decisions(meeting_id, transcript_id, notes)
         decision_results = []
