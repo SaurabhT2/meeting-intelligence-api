@@ -18,9 +18,9 @@ from app.jobs.supabase_repository import SupabaseJobRepository
 from app.schemas.account import AuthenticatedAccount
 from app.schemas.common import APIModel
 from app.schemas.meeting_assistant_job import MeetingAssistantJobRequest
+from app.services.ask_intent_planner import compose_intent_results, plan_ask_intents
 from app.services.meeting_embeddings import validate_embedding_response
 from app.services.meeting_qa import MeetingQAService, build_evidence, rank_evidence
-from app.services.ask_intent_planner import compose_intent_results, plan_ask_intents
 from app.services.meeting_query_intents import (
     append_open_todos,
     build_meeting_count_result,
@@ -359,7 +359,9 @@ def enqueue_meeting_assistant_job(
             metadata_count = int(period_data.get("meeting_count") or 0)
             meetings = period_data.get("meetings") or []
             metadata_query = True
-            mixed_todo_query = any(item["id"] in {"open_todos", "overdue_todos"} for item in intent_plan)
+            mixed_todo_query = any(
+                item["id"] == "open_todos" for item in intent_plan
+            )
             deterministic_result = metadata_result
             meeting_ids = [str(row["id"]) for row in meetings]
             metadata_result = build_meeting_count_result(
@@ -795,6 +797,8 @@ def get_meeting_assistant_job(
                                     if item.get("meeting_id")
                                 }
                             ),
+                            "intent_plan": workflow_state.get("intent_plan") or [],
+                            "deterministic_result": workflow_state.get("deterministic_result"),
                         }
                         repository.advance_inference(
                             str(job_id),

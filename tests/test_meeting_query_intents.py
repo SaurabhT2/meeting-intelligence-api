@@ -72,7 +72,10 @@ def test_open_todo_intent_recognizes_common_phrasing():
 def test_append_open_todos_preserves_count_and_reports_partial_retrieval():
     from app.services.meeting_query_intents import append_open_todos
 
-    base = {"answer": "There were 2 meetings today.", "citations": [{"source_type": "meeting_metadata"}]}
+    base = {
+        "answer": "There were 2 meetings today.",
+        "citations": [{"source_type": "meeting_metadata"}],
+    }
     unavailable = append_open_todos(base, [], retrieval_error=True)
     assert "There were 2 meetings today." in unavailable["answer"]
     assert "couldn't retrieve your open to-dos" in unavailable["answer"]
