@@ -91,7 +91,6 @@ def test_assistant_worker_indexes_and_uses_hybrid_retrieval(monkeypatch):
         queue,
         HybridMeetings(),
         HybridQAService(),
-        owner_id="owner-1",
         worker_id="hybrid-worker",
         embedding_service=FakeEmbeddings(),
         embedding_model="nomic-embed-text",
