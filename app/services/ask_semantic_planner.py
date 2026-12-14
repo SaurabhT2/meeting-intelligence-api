@@ -34,7 +34,8 @@ Return JSON only:
 {
   "intents": [
     {
-      "id": "one catalog ID",
+      "id": "unique instance ID such as intent_1",
+      "type": "one catalog ID",
       "query": "a standalone, precise question for this intent",
       "scope": {
         "kind": "all_time|relative_day|date_range|selected_meetings|unspecified",
@@ -51,7 +52,7 @@ Catalog:
 {catalog}
 
 Rules:
-- Include every distinct intent exactly once; do not impose a two-intent limit.
+- Give every intent a unique instance id (intent_1, intent_2, ...), even when types repeat.\n- Use type for the catalog category. Include every requested instance; do not impose a two-intent limit.
 - Preserve the user's requested time scope. Do not invent dates.
 - A meeting count without a time constraint is all_time, not unspecified.
 - If the request refers to the current library without a date, use all_time.
@@ -150,9 +151,9 @@ def parse_intent_plan_response(response: dict[str, Any], original_question: str)
         seen.add(intent_id)
         execution = (
             "deterministic_metadata"
-            if intent_id == "meeting_count"
+            if intent_type == "meeting_count"
             else "deterministic_commitments"
-            if intent_id in {"open_todos", "overdue_todos"}
+            if intent_type in {"open_todos", "overdue_todos"}
             else "grounded_semantic"
         )
         intents.append(
