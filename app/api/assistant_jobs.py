@@ -562,6 +562,7 @@ def enqueue_meeting_assistant_job(
                 "question": payload.question,
                 "intent_plan": intent_plan,
                 "deterministic_result": deterministic_result,
+                "meeting_count": metadata_count,
                 "model": model,
                 "embedding_model": embedding_model,
                 "scope": "full_library" if full_library else "selected_meetings",
@@ -874,12 +875,16 @@ def get_meeting_assistant_job(
                             "evidence": bounded_evidence,
                             "retrieval_mode": retrieval_mode,
                             "retrieval_counts": retrieval_counts,
-                            "meeting_count": len(
-                                {
-                                    str(item.get("meeting_id"))
-                                    for item in selected
-                                    if item.get("meeting_id")
-                                }
+                            "meeting_count": (
+                                workflow_state.get("meeting_count")
+                                if workflow_state.get("meeting_count") is not None
+                                else len(
+                                    {
+                                        str(item.get("meeting_id"))
+                                        for item in selected
+                                        if item.get("meeting_id")
+                                    }
+                                )
                             ),
                         }
                         repository.advance_inference(
