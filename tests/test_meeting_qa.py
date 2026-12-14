@@ -357,107 +357,6 @@ def test_executive_memory_evidence_keeps_source_and_evidence_identifiers() -> No
     assert evidence[5]["title"].endswith("2026-12-05")
 
 
-def test_per_meeting_qa_never_retrieves_a_foreign_owners_meeting():
-    import pytest
-    from fastapi import HTTPException
-
-    from app.api.meeting_assistant import ask_about_meeting
-    from app.jobs.supabase_repository import SupabaseJobRepository
-    from app.schemas.account import AuthenticatedAccount
-    from app.schemas.meeting_qa import MeetingQuestionRequest
-
-    requests = []
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        requests.append(request)
-        if request.url.path == "/rest/v1/meetings":
-            assert request.url.params["id"] == "eq.00000000-0000-0000-0000-000000000001"
-            owner = request.url.params["owner_id"]
-            if owner == "eq.owner-1":
-                return httpx.Response(
-                    200,
-                    json=[
-                        {
-                            "id": "00000000-0000-0000-0000-000000000001",
-                            "title": "Private planning",
-                            "source": "android",
-                            "created_at": "2026-12-02T00:00:00Z",
-                        }
-                    ],
-                )
-            return httpx.Response(200, json=[])
-        if request.url.path == "/rest/v1/transcripts":
-            assert request.url.params["owner_id"] == "eq.owner-1"
-            return httpx.Response(
-                200,
-                json=[
-                    {
-                        "id": "transcript-1",
-                        "content": "Owner one confidential launch plan.",
-                        "segments": [
-                            {
-                                "start": 10.0,
-                                "end": 14.0,
-                                "text": "Owner one confidential launch plan.",
-                            }
-                        ],
-                        "speakers": [],
-                    }
-                ],
-            )
-        if request.url.path == "/rest/v1/meeting_speaker_labels":
-            assert request.url.params["owner_id"] == "eq.owner-1"
-            return httpx.Response(200, json=[])
-        return httpx.Response(404)
-
-    client = httpx.Client(
-        base_url="https://supabase.local/rest/v1",
-        transport=httpx.MockTransport(handler),
-    )
-    repository = SupabaseJobRepository(
-        "https://supabase.local",
-        "service-role-test-key",
-        client=client,
-    )
-
-    class QAService:
-        def __init__(self):
-            self.evidence = None
-
-        def answer(self, question, evidence, model_override=None):
-            self.evidence = evidence
-            return {"answer": "Private answer", "citations": [], "confidence": "high"}
-
-    service = QAService()
-    payload = MeetingQuestionRequest(question="What is the launch plan?")
-    meeting_id = "00000000-0000-0000-0000-000000000001"
-
-    result = ask_about_meeting(
-        meeting_id=meeting_id,
-        payload=payload,
-        account=AuthenticatedAccount(user_id="owner-1", role="authenticated"),
-        repository=repository,
-        service=service,
-    )
-
-    assert result["answer"] == "Private answer"
-    assert service.evidence[0]["text"] == "Owner one confidential launch plan."
-    assert all(request.url.params.get("owner_id") == "eq.owner-1" for request in requests)
-
-    service.evidence = None
-    with pytest.raises(HTTPException) as error:
-        ask_about_meeting(
-            meeting_id=meeting_id,
-            payload=payload,
-            account=AuthenticatedAccount(user_id="owner-2", role="authenticated"),
-            repository=repository,
-            service=service,
-        )
-
-    assert error.value.status_code == 404
-    assert service.evidence is None
-
-
 def test_structured_unanswered_questions_and_contradictions_require_valid_evidence_ids():
     evidence = [
         {
@@ -549,3 +448,157 @@ def test_structured_evidence_is_empty_when_model_omits_or_malforms_fields():
     )
     assert result["unanswered_question_evidence"] == []
     assert result["contradiction_evidence"] == []
+
+
+def test_answer_never_returns_citations_without_meeting_provenance():
+    evidence = [
+        {
+            "evidence_id": "P4-entity-1",
+            "meeting_id": None,
+            "title": "Executive memory entity",
+            "start_seconds": None,
+            "text": "account: Acme",
+        },
+        {
+            "evidence_id": "E1",
+            "meeting_id": "meeting-1",
+            "title": "Planning",
+            "start_seconds": 10.0,
+            "end_seconds": 12.0,
+            "text": "Acme approved the pilot.",
+        },
+    ]
+
+    def handler(_: httpx.Request) -> httpx.Response:
+        payload = {
+            "answer": "Acme approved the pilot.",
+            "citations": [
+                {"evidence_id": "P4-entity-1", "quote": "account: Acme"},
+                {"evidence_id": "E1", "quote": "Acme approved the pilot."},
+            ],
+            "confidence": "high",
+        }
+        return httpx.Response(
+            200,
+            json={"choices": [{"message": {"content": json.dumps(payload)}}]},
+        )
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    result = MeetingQAService("http://local/v1", "qwen2.5:7b", client=client).answer(
+        "What did Acme approve?", evidence
+    )
+
+    assert len(result["citations"]) == 1
+    assert result["citations"][0]["meeting_id"] == "meeting-1"
+
+
+def test_saved_metadata_answer_can_have_no_source_meeting_ids():
+    from app.schemas.meeting_qa import SaveMeetingAnswerRequest
+
+    payload = SaveMeetingAnswerRequest(
+        question="How many meetings were recorded today?",
+        answer="There were 2 meetings recorded today.",
+        citations=[
+            {
+                "evidence_id": "META-COUNT-1",
+                "meeting_id": None,
+                "title": "Meeting library metadata",
+                "start_seconds": None,
+                "quote": "There were 2 meetings recorded today.",
+                "source_type": "meeting_metadata",
+            }
+        ],
+        meeting_ids=[],
+    )
+
+    assert payload.meeting_ids == []
+
+
+def test_compound_intent_response_validates_citations_per_intent_and_isolates_failures():
+    service = MeetingQAService("http://local/v1", "qwen2.5:7b")
+    evidence = [
+        {
+            "evidence_id": "DEC-1",
+            "meeting_id": "meeting-1",
+            "title": "Planning",
+            "start_seconds": 12,
+            "text": "The launch date is Friday.",
+        },
+        {
+            "evidence_id": "RISK-1",
+            "meeting_id": "meeting-1",
+            "title": "Planning",
+            "start_seconds": 20,
+            "text": "The vendor API is not ready.",
+        },
+    ]
+    plan = [
+        {"id": "decisions", "label": "Decisions", "query": "what was decided"},
+        {"id": "risks", "label": "Risks", "query": "what risks were raised"},
+        {"id": "participants", "label": "Participants", "query": "who attended"},
+    ]
+    payload = {
+        "confidence": "high",
+        "intent_results": [
+            {
+                "intent_id": "decisions",
+                "answer": "The launch date is Friday.",
+                "citations": [{"evidence_id": "DEC-1", "quote": "The launch date is Friday."}],
+            },
+            {
+                "intent_id": "risks",
+                "answer": "The vendor API is not ready.",
+                "citations": [{"evidence_id": "DEC-1", "quote": "The launch date is Friday."}],
+            },
+        ],
+    }
+    result = service._parse_intent_response(
+        payload,
+        {item["evidence_id"]: item for item in evidence},
+        plan,
+        {
+            "decisions": ["DEC-1"],
+            "risks": ["RISK-1"],
+            "participants": [],
+        },
+        "qwen2.5:7b",
+    )
+    assert "The launch date is Friday." in result["answer"]
+    assert "Risks: I couldn't verify this part" in result["answer"]
+    assert "Participants: I couldn't verify this part" in result["answer"]
+    assert [item["status"] for item in result["intent_results"]] == [
+        "answered_from_evidence",
+        "unverified",
+        "unverified",
+    ]
+    assert [item["evidence_id"] for item in result["citations"]] == ["DEC-1"]
+
+
+def test_compound_qa_prompt_limits_each_intent_to_its_own_evidence_ids():
+    service = MeetingQAService("http://local/v1", "qwen2.5:7b")
+    request, bounded = service.build_request(
+        "What decisions and risks were discussed?",
+        [
+            {
+                "evidence_id": "E1",
+                "meeting_id": "meeting-1",
+                "title": "Planning",
+                "text": "The launch is Friday.",
+            },
+            {
+                "evidence_id": "E2",
+                "meeting_id": "meeting-1",
+                "title": "Planning",
+                "text": "The vendor API is blocked.",
+            },
+        ],
+        intent_plan=[
+            {"id": "decisions", "query": "what decisions"},
+            {"id": "risks", "query": "what risks"},
+        ],
+        intent_evidence={"decisions": ["E1"], "risks": ["E2"]},
+    )
+    prompt = request["messages"][1]["content"]
+    assert "allowed evidence IDs: E1" in prompt
+    assert "allowed evidence IDs: E2" in prompt
+    assert len(bounded) == 2

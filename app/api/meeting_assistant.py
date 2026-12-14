@@ -4,21 +4,13 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.api.dependencies import get_current_account, require_feature_enabled
-from app.api.library import get_library_repository, require_library
 from app.api.transcriptions import get_job_repository, require_repository
 from app.core.config import get_settings
 from app.jobs.assistant_repository import AssistantRepository
-from app.jobs.commitment_repository import CommitmentRepository
-from app.jobs.executive_memory_repository import ExecutiveMemoryRepository
-from app.jobs.library_repository import LibraryRepository
 from app.jobs.repository import JobRepository
 from app.jobs.supabase_repository import SupabaseJobRepository
 from app.schemas.account import AuthenticatedAccount
-from app.schemas.meeting_qa import (
-    MeetingQuestionRequest,
-    MeetingReportRequest,
-    SaveMeetingAnswerRequest,
-)
+from app.schemas.meeting_qa import MeetingReportRequest, SaveMeetingAnswerRequest
 from app.services.meeting_qa import MeetingQAService, build_evidence, rank_evidence
 
 router = APIRouter(tags=["meeting-assistant"])
@@ -148,62 +140,6 @@ def _meeting(
     return meeting
 
 
-@router.post("/meetings/{meeting_id}/ask")
-def ask_about_meeting(
-    meeting_id: UUID,
-    payload: MeetingQuestionRequest,
-    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
-    repository: Annotated[JobRepository | None, Depends(get_job_repository)],
-    service: Annotated[MeetingQAService, Depends(get_qa_service)],
-) -> dict:
-    meeting = _meeting(account.user_id, str(meeting_id), repository)
-    evidence = rank_evidence(payload.question, build_evidence(meeting))
-    if not evidence:
-        raise HTTPException(status_code=422, detail={"code": "MEETING_TRANSCRIPT_EMPTY"})
-    return service.answer(payload.question, evidence, payload.model)
-
-
-@router.post("/ask")
-def ask_across_meetings(
-    payload: MeetingQuestionRequest,
-    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
-    repository: Annotated[LibraryRepository | None, Depends(get_library_repository)],
-    job_repository: Annotated[JobRepository | None, Depends(get_job_repository)],
-    service: Annotated[MeetingQAService, Depends(get_qa_service)],
-) -> dict:
-    library = require_library(repository)
-    matches = library.search(account.user_id, payload.question, limit=12)
-    evidence: list[dict] = []
-    durable = require_repository(job_repository)
-    if not isinstance(durable, SupabaseJobRepository):
-        raise HTTPException(status_code=503, detail={"code": "DURABLE_SYNC_STORE_REQUIRED"})
-    for index, match in enumerate(matches[:12]):
-        meeting = durable.get_meeting(account.user_id, str(match["meeting_id"]))
-        if meeting:
-            evidence.extend(build_evidence(meeting, prefix=f"M{index + 1}-"))
-
-    settings = get_settings()
-    if settings.supabase_url and settings.supabase_service_role_key:
-        memory_repository = ExecutiveMemoryRepository(
-            settings.supabase_url, settings.supabase_service_role_key
-        )
-        memory_matches = memory_repository.search_memory(
-            account.user_id, payload.question, limit=12
-        )
-        commitment_repository = CommitmentRepository(
-            settings.supabase_url, settings.supabase_service_role_key
-        )
-        commitments = commitment_repository.search_commitments(
-            account.user_id, payload.question, limit=12
-        )
-        evidence.extend(_executive_memory_evidence(memory_matches, commitments))
-
-    if not evidence:
-        return service.answer(payload.question, [])
-    selected = rank_evidence(payload.question, evidence)
-    return service.answer(payload.question, selected, payload.model)
-
-
 @router.post("/reports")
 def create_meeting_report(
     payload: MeetingReportRequest,
@@ -318,8 +254,14 @@ def assistant_capabilities() -> dict:
         "audio_timestamp_navigation": enabled,
         "abstention": enabled,
         "reports_from_selected_meetings": enabled and local_inference_configured,
-        "semantic_vector_retrieval": False,
-        "hybrid_lexical_vector_retrieval": False,
+        "semantic_vector_retrieval": (
+            enabled and local_inference_configured and bool(settings.meeting_embedding_model)
+        ),
+        "hybrid_lexical_vector_retrieval": (
+            enabled and local_inference_configured and bool(settings.meeting_embedding_model)
+        ),
+        "entity_aware_retrieval": enabled and local_inference_configured,
+        "evidence_fusion": enabled and local_inference_configured,
         "multilingual_vector_retrieval": False,
         "assistant_job_queue": enabled and local_inference_configured,
         "local_inference_worker_required": True,

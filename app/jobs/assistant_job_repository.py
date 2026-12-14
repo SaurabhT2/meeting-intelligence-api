@@ -116,6 +116,29 @@ class MeetingAssistantJobRepository:
             raise RuntimeError("Meeting assistant job could not checkpoint its inference request.")
         return rows[0]
 
+    def advance_inference(
+        self,
+        job_id: str,
+        owner_id: str,
+        previous_inference_job_id: str,
+        next_inference_job_id: str,
+        workflow_state: dict[str, Any],
+    ) -> dict[str, Any]:
+        rows = self._request(
+            "POST",
+            "/rpc/advance_meeting_assistant_inference",
+            json={
+                "p_job_id": job_id,
+                "p_owner_id": owner_id,
+                "p_previous_inference_job_id": previous_inference_job_id,
+                "p_next_inference_job_id": next_inference_job_id,
+                "p_workflow_state": workflow_state,
+            },
+        )
+        if not rows:
+            raise RuntimeError("Ask workflow inference transition was rejected.")
+        return rows[0]
+
     def complete_from_inference(
         self,
         job_id: str,
@@ -236,7 +259,7 @@ class MeetingAssistantJobRepository:
         owner_id: str,
         embedding: list[float],
         embedding_model: str,
-        meeting_ids: list[str],
+        meeting_ids: list[str] | None,
         limit: int = 80,
     ) -> list[dict[str, Any]]:
         rows = self._request(

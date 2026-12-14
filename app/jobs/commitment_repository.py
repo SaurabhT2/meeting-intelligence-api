@@ -150,8 +150,149 @@ class CommitmentRepository:
         self, owner_id: str, query: str, limit: int = 25
     ) -> list[dict[str, Any]]:
         cleaned = re.sub(r"[%*(),\\\\]", " ", query)
-        cleaned = " ".join(cleaned.split())
-        if len(cleaned) < 2:
+        stopwords = {
+            "a",
+            "an",
+            "and",
+            "are",
+            "as",
+            "at",
+            "be",
+            "before",
+            "between",
+            "by",
+            "can",
+            "could",
+            "did",
+            "do",
+            "does",
+            "for",
+            "from",
+            "had",
+            "has",
+            "have",
+            "he",
+            "her",
+            "how",
+            "i",
+            "in",
+            "into",
+            "is",
+            "it",
+            "meeting",
+            "meetings",
+            "of",
+            "on",
+            "or",
+            "our",
+            "she",
+            "should",
+            "that",
+            "the",
+            "their",
+            "them",
+            "there",
+            "these",
+            "they",
+            "this",
+            "those",
+            "to",
+            "was",
+            "we",
+            "were",
+            "what",
+            "when",
+            "where",
+            "which",
+            "who",
+            "why",
+            "will",
+            "with",
+            "would",
+            "you",
+            "your",
+        }
+        terms = list(
+            dict.fromkeys(
+                token
+                for token in re.findall(r"[\w'-]+", cleaned.casefold())
+                if len(token) >= 3 and token not in stopwords
+            )
+        )[:6]
+        if not terms:
+            terms = [cleaned.strip()]
+        if not terms or not terms[0]:
+            return []
+        clauses = ",".join(f"text.ilike.*{term}*" for term in terms)
+        return (
+            self._request(
+                "GET",
+                "/action_items",
+                params={
+                    "select": "*",
+                    "owner_id": f"eq.{owner_id}",
+                    "or": f"({clauses})",
+                    "review_state": "eq.confirmed",
+                    "status": "eq.open",
+                    "carried_to": "is.null",
+                    "order": "due_date.asc.nullslast,updated_at.desc",
+                    "limit": str(min(max(limit, 1), 50)),
+                },
+            )
+            or []
+        )
+
+    def list_open_commitments(self, owner_id: str, limit: int = 50) -> list[dict[str, Any]]:
+        """Return the owner's confirmed, open, uncarried commitments."""
+        return (
+            self._request(
+                "GET",
+                "/action_items",
+                params={
+                    "select": "*",
+                    "owner_id": f"eq.{owner_id}",
+                    "status": "eq.open",
+                    "review_state": "eq.confirmed",
+                    "carried_to": "is.null",
+                    "order": "due_date.asc.nullslast,updated_at.desc",
+                    "limit": str(min(max(limit, 1), 200)),
+                },
+            )
+            or []
+        )
+
+    def list_overdue_commitments(
+        self, owner_id: str, as_of_date: str, limit: int = 50
+    ) -> list[dict[str, Any]]:
+        """Return confirmed open commitments whose due date is before the owner's date."""
+        return (
+            self._request(
+                "GET",
+                "/action_items",
+                params={
+                    "select": "*",
+                    "owner_id": f"eq.{owner_id}",
+                    "status": "eq.open",
+                    "review_state": "eq.confirmed",
+                    "carried_to": "is.null",
+                    "due_date": f"lt.{as_of_date}",
+                    "order": "due_date.asc,updated_at.desc",
+                    "limit": str(min(max(limit, 1), 200)),
+                },
+            )
+            or []
+        )
+
+    def list_overdue_for_meetings(
+        self,
+        owner_id: str,
+        meeting_ids: list[str],
+        as_of_date: str,
+        limit: int = 50,
+    ) -> list[dict[str, Any]]:
+        """Return overdue commitments restricted to the selected owned meetings."""
+        safe_ids = [str(UUID(meeting_id)) for meeting_id in meeting_ids]
+        if not safe_ids:
             return []
         return (
             self._request(
@@ -160,12 +301,13 @@ class CommitmentRepository:
                 params={
                     "select": "*",
                     "owner_id": f"eq.{owner_id}",
-                    "text": f"ilike.*{cleaned}*",
-                    "review_state": "eq.confirmed",
+                    "meeting_id": f"in.({','.join(safe_ids)})",
                     "status": "eq.open",
+                    "review_state": "eq.confirmed",
                     "carried_to": "is.null",
-                    "order": "due_date.asc.nullslast,updated_at.desc",
-                    "limit": str(min(max(limit, 1), 50)),
+                    "due_date": f"lt.{as_of_date}",
+                    "order": "due_date.asc,updated_at.desc",
+                    "limit": str(min(max(limit, 1), 200)),
                 },
             )
             or []

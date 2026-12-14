@@ -1,0 +1,68 @@
+from app.services.ask_intent_planner import plan_ask_intents
+
+
+def test_planner_decomposes_more_than_two_intents_without_pairwise_handlers():
+    question = (
+        "How many meetings did I have today, what decisions were made, "
+        "what are my pending to-dos, which are overdue, and what follow-ups should I send?"
+    )
+    plan = plan_ask_intents(question)
+    assert [item["id"] for item in plan] == [
+        "meeting_count",
+        "decisions",
+        "open_todos",
+        "overdue_todos",
+        "followups",
+    ]
+    assert len(plan) == 5
+    assert all(item["query"] for item in plan)
+
+
+def test_planner_recognizes_multiple_semantic_intents():
+    plan = plan_ask_intents(
+        "Summarise the discussion, identify attendees, risks, and topics discussed"
+    )
+    assert {item["id"] for item in plan} == {"summaries", "participants", "risks", "topics"}
+    assert all(item["execution"] == "grounded_semantic" for item in plan)
+
+
+def test_planner_falls_back_to_one_general_intent():
+    plan = plan_ask_intents("What happened?")
+    assert len(plan) == 1
+    assert plan[0]["id"] == "general_question"
+
+
+def test_compose_intent_results_keeps_deterministic_and_semantic_answers_and_citations():
+    from app.services.ask_intent_planner import compose_intent_results
+
+    result = compose_intent_results(
+        {"answer": "Decisions: launch on Friday.", "citations": [{"evidence_id": "D1"}]},
+        {"answer": "There were 2 meetings today.", "citations": [{"evidence_id": "M1"}]},
+        [
+            {"id": "meeting_count", "execution": "deterministic_metadata"},
+            {"id": "decisions", "execution": "grounded_semantic"},
+        ],
+    )
+    assert result["answer"] == "There were 2 meetings today.\n\nDecisions: launch on Friday."
+    assert [item["evidence_id"] for item in result["citations"]] == ["M1", "D1"]
+    assert result["intent_count"] == 2
+    assert result["intent_results"][0]["status"] == "completed"
+
+
+def test_overdue_todos_are_a_deterministic_commitment_intent():
+    plan = plan_ask_intents("Show overdue action items")
+    overdue = next(item for item in plan if item["id"] == "overdue_todos")
+    assert overdue["execution"] == "deterministic_commitments"
+
+
+def test_semantic_inference_failure_keeps_other_intents_independently_unavailable():
+    from app.services.ask_intent_planner import unavailable_semantic_result
+
+    plan = [
+        {"id": "decisions", "execution": "grounded_semantic", "label": "Decisions"},
+        {"id": "risks", "execution": "grounded_semantic", "label": "Risks"},
+        {"id": "open_todos", "execution": "deterministic_commitments", "label": "Open to-dos"},
+    ]
+    result = unavailable_semantic_result(plan, "Inference unavailable.")
+    assert [item["intent_id"] for item in result["intent_results"]] == ["decisions", "risks"]
+    assert all(item["status"] == "unavailable" for item in result["intent_results"])

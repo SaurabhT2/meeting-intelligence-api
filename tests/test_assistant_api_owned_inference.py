@@ -106,6 +106,47 @@ class FakeAssistantRepository:
         assert job_id == JOB_ID
         return self.job
 
+    def search_chunks(self, owner_id, embedding, embedding_model, meeting_ids, limit):
+        assert owner_id == OWNER
+        assert embedding_model == "nomic-embed-text"
+        assert len(embedding) == 768
+        assert meeting_ids is None
+        assert limit == 80
+        return [
+            {
+                "evidence_id": "33333333-3333-4333-8333-333333333333:0",
+                "meeting_id": "33333333-3333-4333-8333-333333333333",
+                "title": "Pilot planning",
+                "start_seconds": 12.5,
+                "end_seconds": 18.0,
+                "content": "The pilot date is Friday.",
+                "similarity": 0.98,
+            }
+        ]
+
+    def advance_inference(
+        self, job_id, owner_id, previous_inference_job_id, next_inference_job_id, workflow_state
+    ):
+        self.calls.append(
+            (
+                "advance_inference",
+                job_id,
+                owner_id,
+                previous_inference_job_id,
+                next_inference_job_id,
+                workflow_state,
+            )
+        )
+        self.job = {
+            **self.job,
+            "status": "waiting_inference",
+            "result": {
+                "local_inference_job_id": next_inference_job_id,
+                "workflow_state": workflow_state,
+            },
+        }
+        return self.job
+
     def complete_from_inference(self, job_id, owner_id, inference_job_id, result):
         self.calls.append(("complete_from_inference", job_id, owner_id, inference_job_id, result))
         self.job = {
@@ -182,7 +223,7 @@ def setup_dependencies(monkeypatch, assistant_repo, inference_repo):
     )
 
 
-def test_full_library_ask_enqueues_api_authored_chat_job(monkeypatch):
+def test_full_library_ask_enqueues_query_embedding_job(monkeypatch):
     assistant_repo = FakeAssistantRepository()
     inference_repo = FakeInferenceRepository()
     setup_dependencies(monkeypatch, assistant_repo, inference_repo)
@@ -201,15 +242,22 @@ def test_full_library_ask_enqueues_api_authored_chat_job(monkeypatch):
         assert body["meeting_count"] == 1
         assert body["retrieval_scope"] == "full_library"
         assert inference_repo.enqueued[0][1:] == (
-            "chat_completions",
-            f"meeting-assistant:{JOB_ID}:answer",
-            60,
+            "embeddings",
+            f"meeting-assistant:{JOB_ID}:query-embedding",
+            70,
         )
+        assert inference_repo.enqueued[0][0] == {
+            "model": "nomic-embed-text",
+            "input": ["When is the pilot date?"],
+            "truncate": True,
+        }
         assert assistant_repo.calls[0][0] == "enqueue_full_library"
         assert assistant_repo.calls[1][0] == "start_inference"
         workflow_state = assistant_repo.calls[1][4]
+        assert workflow_state["stage"] == "query_embedding"
         assert workflow_state["question"] == "When is the pilot date?"
-        assert workflow_state["evidence"][0]["meeting_id"] == "33333333-3333-4333-8333-333333333333"
+        assert workflow_state["embedding_model"] == "nomic-embed-text"
+        assert workflow_state["meeting_ids"] == ["33333333-3333-4333-8333-333333333333"]
     finally:
         app.dependency_overrides.clear()
 
@@ -324,7 +372,7 @@ def test_full_library_ask_falls_back_to_recent_meetings_when_lexical_search_miss
             OWNER,
             ["33333333-3333-4333-8333-333333333333"],
         )
-        assert inference_repo.enqueued[0][1] == "chat_completions"
+        assert inference_repo.enqueued[0][1] == "embeddings"
     finally:
         app.dependency_overrides.clear()
 
@@ -381,6 +429,79 @@ class FakeEmptyMetadataLibraryRepository(FakeMetadataLibraryRepository):
         return {"meeting_count": 0, "meetings": []}
 
 
+def test_mixed_meeting_count_and_todo_question_returns_both_answers(monkeypatch):
+    from types import SimpleNamespace
+
+    assistant_repo = FakeAssistantRepository()
+    inference_repo = FakeInferenceRepository()
+    setup_dependencies(monkeypatch, assistant_repo, inference_repo)
+    app.dependency_overrides[assistant_jobs.get_library_repository] = lambda: (
+        FakeMetadataLibraryRepository()
+    )
+
+    class FakeCommitmentStore:
+        def list_open_commitments(self, owner_id, limit):
+            assert owner_id == OWNER
+            assert limit == 50
+            return [
+                {
+                    "id": "todo-1",
+                    "meeting_id": "33333333-3333-4333-8333-333333333333",
+                    "text": "Share the revised proposal",
+                    "assignee": "Saurabh",
+                    "due_date": "2026-12-15",
+                    "evidence_start_seconds": 42.0,
+                },
+                {
+                    "id": "todo-2",
+                    "meeting_id": "44444444-4444-4444-8444-444444444444",
+                    "text": "Confirm the review date",
+                    "status": "open",
+                },
+            ]
+
+    monkeypatch.setattr(
+        assistant_jobs,
+        "get_settings",
+        lambda: SimpleNamespace(
+            supabase_url="https://supabase.local",
+            supabase_service_role_key="service-role",
+        ),
+    )
+    monkeypatch.setattr(
+        assistant_jobs,
+        "CommitmentRepository",
+        lambda *_args, **_kwargs: FakeCommitmentStore(),
+    )
+
+    client = TestClient(app)
+    try:
+        response = client.post(
+            "/api/v1/assistant/jobs",
+            json={"question": "How many meetings today and what are my to-dos?"},
+            headers={"Authorization": "Bearer test-token"},
+        )
+
+        assert response.status_code == 202
+        body = response.json()
+        assert body["status"] == "succeeded"
+        result = body["result"]
+        assert result["answer"].startswith("There were 2 meetings recorded today")
+        assert "Share the revised proposal" in result["answer"]
+        assert "Confirm the review date" in result["answer"]
+        assert result["todo_count"] == 2
+        assert result["todo_retrieval_status"] == "complete"
+        assert result["citations"][0]["source_type"] == "meeting_metadata"
+        assert {item["source_record_id"] for item in result["citations"][1:]} == {
+            "todo-1",
+            "todo-2",
+        }
+        assert inference_repo.enqueued == []
+        assert assistant_repo.calls[1][0] == "complete_metadata"
+    finally:
+        app.dependency_overrides.clear()
+
+
 def test_meeting_count_question_can_return_zero_without_meeting_ids(monkeypatch):
     assistant_repo = FakeAssistantRepository()
     inference_repo = FakeInferenceRepository()
@@ -403,5 +524,180 @@ def test_meeting_count_question_can_return_zero_without_meeting_ids(monkeypatch)
         assert assistant_repo.calls[1][0] == "complete_metadata"
         assert assistant_repo.calls[0][2] == []
         assert inference_repo.enqueued == []
+    finally:
+        app.dependency_overrides.clear()
+
+
+class FakeTwoStageInferenceRepository(FakeInferenceRepository):
+    CHAT_ID = "55555555-5555-4555-8555-555555555555"
+
+    def enqueue(self, request, operation, idempotency_key, priority):
+        self.enqueued.append((request, operation, idempotency_key, priority))
+        assert operation == "chat_completions"
+        return self.CHAT_ID
+
+    def get(self, job_id):
+        if job_id == INFERENCE_ID:
+            return {
+                "status": "succeeded",
+                "result": {"response": {"data": [{"index": 0, "embedding": [0.1] * 768}]}},
+            }
+        assert job_id == self.CHAT_ID
+        return {"status": "queued", "result": None}
+
+
+def test_query_embedding_stage_fuses_semantic_and_lexical_evidence_before_answer(monkeypatch):
+    from types import SimpleNamespace
+
+    workflow_state = {
+        "stage": "query_embedding",
+        "question": "When is the pilot date?",
+        "model": "qwen2.5:7b",
+        "embedding_model": "nomic-embed-text",
+        "scope": "full_library",
+        "meeting_ids": ["33333333-3333-4333-8333-333333333333"],
+    }
+    assistant_repo = FakeAssistantRepository(
+        {
+            "id": JOB_ID,
+            "operation": "ask",
+            "status": "waiting_inference",
+            "created_at": "2026-12-14T00:00:00Z",
+            "updated_at": "2026-12-14T00:00:00Z",
+            "completed_at": None,
+            "result": {"local_inference_job_id": INFERENCE_ID, "workflow_state": workflow_state},
+            "error_code": None,
+        }
+    )
+    inference_repo = FakeTwoStageInferenceRepository(status="succeeded")
+    setup_dependencies(monkeypatch, assistant_repo, inference_repo)
+    monkeypatch.setattr(
+        assistant_jobs,
+        "get_settings",
+        lambda: SimpleNamespace(
+            meeting_embedding_model="nomic-embed-text",
+            meeting_notes_model="qwen2.5:7b",
+            supabase_url=None,
+            supabase_service_role_key=None,
+        ),
+    )
+    client = TestClient(app)
+    try:
+        response = client.get(
+            f"/api/v1/assistant/jobs/{JOB_ID}",
+            headers={"Authorization": "Bearer test-token"},
+        )
+        assert response.status_code == 200
+        body = response.json()
+        assert body["status"] == "waiting_inference"
+        assert body["result"] is None
+        assert inference_repo.enqueued[0][1] == "chat_completions"
+        assert inference_repo.enqueued[0][2] == f"meeting-assistant:{JOB_ID}:answer"
+        transition = assistant_repo.calls[-1]
+        assert transition[0] == "advance_inference"
+        next_state = transition[-1]
+        assert next_state["stage"] == "answer_generation"
+        assert next_state["retrieval_mode"] == "hybrid"
+        assert next_state["retrieval_counts"]["semantic"] == 1
+        assert next_state["retrieval_counts"]["lexical"] == 1
+        assert len(next_state["evidence"]) == 1
+        assert next_state["evidence"][0]["text"] == "The pilot date is Friday."
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_compound_semantic_ask_embeds_and_retrieves_each_intent_independently(monkeypatch):
+    class MultiIntentLibrary(FakeLibraryRepository):
+        def search(self, owner_id, question, limit):
+            assert owner_id == OWNER
+            assert limit == 12
+            return [{"meeting_id": "33333333-3333-4333-8333-333333333333"}]
+
+    class MultiIntentAssistant(FakeAssistantRepository):
+        def __init__(self):
+            super().__init__(
+                {
+                    "id": JOB_ID,
+                    "operation": "ask",
+                    "status": "queued",
+                    "created_at": "2026-12-14T00:00:00Z",
+                    "updated_at": "2026-12-14T00:00:00Z",
+                    "completed_at": None,
+                    "result": None,
+                    "error_code": None,
+                }
+            )
+            self.search_calls = []
+
+        def search_chunks(self, owner_id, embedding, embedding_model, meeting_ids, limit):
+            self.search_calls.append((embedding, meeting_ids, limit))
+            return [
+                {
+                    "evidence_id": f"chunk-{len(self.search_calls)}",
+                    "meeting_id": "33333333-3333-4333-8333-333333333333",
+                    "title": "Planning",
+                    "start_seconds": 10,
+                    "end_seconds": 15,
+                    "content": f"Evidence for intent {len(self.search_calls)}.",
+                }
+            ]
+
+    class MultiEmbeddingInference(FakeInferenceRepository):
+        def get(self, job_id):
+            if job_id == INFERENCE_ID:
+                return {
+                    "status": "succeeded",
+                    "result": {
+                        "response": {
+                            "data": [
+                                {"index": 0, "embedding": [0.1] * 768},
+                                {"index": 1, "embedding": [0.2] * 768},
+                            ]
+                        }
+                    },
+                }
+            return {"status": "queued", "result": None}
+
+    assistant_repo = MultiIntentAssistant()
+    inference_repo = MultiEmbeddingInference(status="succeeded")
+    setup_dependencies(monkeypatch, assistant_repo, inference_repo)
+    app.dependency_overrides[assistant_jobs.get_library_repository] = lambda: MultiIntentLibrary()
+    monkeypatch.setattr(
+        assistant_jobs,
+        "get_settings",
+        lambda: type(
+            "Settings",
+            (),
+            {
+                "meeting_embedding_model": "nomic-embed-text",
+                "meeting_notes_model": "qwen2.5:7b",
+                "supabase_url": None,
+                "supabase_service_role_key": None,
+            },
+        )(),
+    )
+    client = TestClient(app)
+    try:
+        response = client.post(
+            "/api/v1/assistant/jobs",
+            json={"question": "What decisions were made and what risks were raised?"},
+            headers={"Authorization": "Bearer test-token"},
+        )
+        assert response.status_code == 202
+        assert inference_repo.enqueued[0][0]["input"] == [
+            "What decisions were made",
+            "what risks were raised",
+        ]
+
+        poll = client.get(
+            f"/api/v1/assistant/jobs/{JOB_ID}",
+            headers={"Authorization": "Bearer test-token"},
+        )
+        assert poll.status_code == 200
+        assert len(assistant_repo.search_calls) == 2
+        next_state = assistant_repo.calls[-1][-1]
+        assert set(next_state["intent_evidence"]) == {"decisions", "risks"}
+        assert all(next_state["intent_evidence"].values())
+        assert len(next_state["evidence"]) == 2
     finally:
         app.dependency_overrides.clear()
