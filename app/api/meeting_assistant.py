@@ -116,7 +116,7 @@ def _executive_memory_evidence(
                 "text": str(item.get("text") or ""),
             }
         )
-    return [item for item in evidence if item["text"].strip() and item.get("meeting_id")]
+    return [item for item in evidence if item["text"].strip()]
 
 
 def get_qa_service() -> MeetingQAService:
