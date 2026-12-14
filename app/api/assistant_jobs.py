@@ -185,7 +185,19 @@ def _fuse_ask_evidence(
                         merged[key][field] = item[field]
             scores[key] = scores.get(key, 0.0) + 1.0 / (60 + rank)
     ordered = sorted(merged, key=lambda key: (-scores[key], first_seen[key]))
-    return [merged[key] for key in ordered[:limit]]
+    selected: list[dict] = []
+    per_meeting: dict[str, int] = {}
+    for key in ordered:
+        item = merged[key]
+        meeting_id = str(item.get("meeting_id") or "")
+        if meeting_id and per_meeting.get(meeting_id, 0) >= 12:
+            continue
+        selected.append(item)
+        if meeting_id:
+            per_meeting[meeting_id] = per_meeting.get(meeting_id, 0) + 1
+        if len(selected) >= limit:
+            break
+    return selected
 
 
 class MeetingIndexRequest(APIModel):
@@ -540,9 +552,11 @@ def get_meeting_assistant_job(
                     for index, meeting_id in enumerate(meeting_ids):
                         meeting = durable.get_meeting(account.user_id, meeting_id)
                         if meeting:
-                            lexical_evidence.extend(
-                                build_evidence(meeting, prefix=f"LEX{index + 1}-")
-                            )
+                            segments = build_evidence(meeting, prefix=f"LEX{index + 1}-")
+                            for segment in segments:
+                                segment["source_type"] = "transcript_segment"
+                                segment["source_record_id"] = segment["evidence_id"]
+                            lexical_evidence.extend(segments)
 
                     settings = get_settings()
                     memory_evidence: list[dict] = []
