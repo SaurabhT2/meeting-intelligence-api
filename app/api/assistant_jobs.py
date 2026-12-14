@@ -20,7 +20,7 @@ from app.schemas.common import APIModel
 from app.schemas.meeting_assistant_job import MeetingAssistantJobRequest
 from app.services.meeting_embeddings import validate_embedding_response
 from app.services.meeting_qa import MeetingQAService, build_evidence, rank_evidence
-from app.services.ask_intent_planner import plan_ask_intents
+from app.services.ask_intent_planner import compose_intent_results, plan_ask_intents
 from app.services.meeting_query_intents import (
     append_open_todos,
     build_meeting_count_result,
@@ -342,6 +342,8 @@ def enqueue_meeting_assistant_job(
     metadata_count: int | None = None
     metadata_result: dict | None = None
     mixed_todo_query = False
+    intent_plan = plan_ask_intents(payload.question)
+    deterministic_result: dict | None = None
 
     if full_library:
         library = require_library(library_repository)
@@ -358,7 +360,8 @@ def enqueue_meeting_assistant_job(
             metadata_count = int(period_data.get("meeting_count") or 0)
             meetings = period_data.get("meetings") or []
             metadata_query = True
-            mixed_todo_query = requests_open_todos(payload.question)
+            mixed_todo_query = any(item["id"] in {"open_todos", "overdue_todos"} for item in intent_plan)
+            deterministic_result = metadata_result
             meeting_ids = [str(row["id"]) for row in meetings]
             metadata_result = build_meeting_count_result(
                 payload.question,
@@ -388,7 +391,9 @@ def enqueue_meeting_assistant_job(
         for meeting_id in meeting_ids:
             _require_meeting(job_repository, account.user_id, meeting_id)
 
-    if metadata_query and not mixed_todo_query:
+    deterministic_only = all(item.get("execution") != "grounded_semantic" for item in intent_plan)
+
+    if metadata_query and deterministic_only and not mixed_todo_query:
         try:
             job = assistant_repository.enqueue_full_library(
                 account.user_id, meeting_ids, payload.question, None
@@ -409,7 +414,7 @@ def enqueue_meeting_assistant_job(
             "result": metadata_result,
         }
 
-    if metadata_query and mixed_todo_query:
+    if metadata_query and deterministic_only and mixed_todo_query:
         settings = get_settings()
         todo_error = False
         commitments: list[dict] = []
@@ -444,6 +449,27 @@ def enqueue_meeting_assistant_job(
             "retrieval_scope": "full_library",
             "result": combined_result,
         }
+
+    # For compound questions, retain deterministic database results and continue
+    # through grounded semantic retrieval for the remaining intents.
+    if metadata_query and not deterministic_only:
+        deterministic_result = metadata_result
+        if mixed_todo_query:
+            settings = get_settings()
+            todo_error = False
+            commitments: list[dict] = []
+            if settings.supabase_url and settings.supabase_service_role_key:
+                try:
+                    commitments = CommitmentRepository(
+                        settings.supabase_url, settings.supabase_service_role_key
+                    ).list_open_commitments(account.user_id, limit=50)
+                except Exception:
+                    todo_error = True
+            else:
+                todo_error = True
+            deterministic_result = append_open_todos(
+                metadata_result or {}, commitments, retrieval_error=todo_error
+            )
 
     if inference_repository is None:
         raise HTTPException(status_code=503, detail={"code": "LOCAL_INFERENCE_STORE_REQUIRED"})
@@ -483,7 +509,8 @@ def enqueue_meeting_assistant_job(
             {
                 "stage": "query_embedding",
                 "question": payload.question,
-                "intent_plan": plan_ask_intents(payload.question),
+                "intent_plan": intent_plan,
+                "deterministic_result": deterministic_result,
                 "model": model,
                 "embedding_model": embedding_model,
                 "scope": "full_library" if full_library else "selected_meetings",
@@ -792,6 +819,11 @@ def get_meeting_assistant_job(
                     result["retrieval_mode"] = workflow_state.get("retrieval_mode", "lexical")
                     result["retrieval_counts"] = workflow_state.get("retrieval_counts", {})
                     result["meeting_count"] = workflow_state.get("meeting_count")
+                    deterministic_result = workflow_state.get("deterministic_result")
+                    if isinstance(deterministic_result, dict):
+                        result = compose_intent_results(
+                            result, deterministic_result, workflow_state.get("intent_plan") or []
+                        )
                     repository.complete_from_inference(
                         str(job_id), account.user_id, inference_job_id, result
                     )

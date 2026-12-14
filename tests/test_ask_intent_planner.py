@@ -26,3 +26,20 @@ def test_planner_falls_back_to_one_general_intent():
     plan = plan_ask_intents("What happened?")
     assert len(plan) == 1
     assert plan[0]["id"] == "general_question"
+
+
+def test_compose_intent_results_keeps_deterministic_and_semantic_answers_and_citations():
+    from app.services.ask_intent_planner import compose_intent_results
+
+    result = compose_intent_results(
+        {"answer": "Decisions: launch on Friday.", "citations": [{"evidence_id": "D1"}]},
+        {"answer": "There were 2 meetings today.", "citations": [{"evidence_id": "M1"}]},
+        [
+            {"id": "meeting_count", "execution": "deterministic_metadata"},
+            {"id": "decisions", "execution": "grounded_semantic"},
+        ],
+    )
+    assert result["answer"] == "There were 2 meetings today.\\n\\nDecisions: launch on Friday."
+    assert [item["evidence_id"] for item in result["citations"]] == ["M1", "D1"]
+    assert result["intent_count"] == 2
+    assert result["intent_results"][0]["status"] == "completed"
