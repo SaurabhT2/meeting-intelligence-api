@@ -13,6 +13,7 @@ class HybridQueue:
     def claim_next(self, worker_id: str, lease_seconds: int):
         return ClaimedMeetingAssistantJob(
             job_id="hybrid-job",
+            owner_id="owner-1",
             meeting_ids=["meeting-1"],
             question="When will we ship?",
             requested_model=None,
@@ -141,7 +142,6 @@ def test_assistant_worker_runs_index_only_job_without_model_inference(monkeypatc
         queue,
         HybridMeetings(),
         UnexpectedQAService(),
-        owner_id="owner-1",
         worker_id="index-worker",
         embedding_service=FakeEmbeddings(),
         embedding_model="nomic-embed-text",
