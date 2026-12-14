@@ -53,26 +53,32 @@ def requests_open_todos(question: str) -> bool:
     )
 
 
-def append_open_todos(
+def _append_commitment_section(
     result: dict,
     commitments: list[dict],
-    retrieval_error: bool = False,
+    heading: str,
+    empty_message: str,
+    unavailable_message: str,
+    evidence_prefix: str,
+    retrieval_error: bool,
+    count_key: str,
+    status_key: str,
 ) -> dict:
-    """Append independently retrieved open to-dos with source provenance."""
-    answer = str(result.get("answer") or "")
+    answer = str(result.get("answer") or "").strip()
     citations = list(result.get("citations") or [])
     valid_items = [item for item in commitments if str(item.get("text") or "").strip()]
+    separator = "\n\n" if answer else ""
     if retrieval_error:
-        answer += "\n\nI couldn't retrieve your open to-dos just now."
+        answer += separator + unavailable_message
     elif not valid_items:
-        answer += "\n\nOpen to-dos: No confirmed, outstanding items were found."
+        answer += separator + empty_message
     else:
-        answer += "\n\nOpen to-dos:"
+        answer += separator + heading + ":"
         for index, item in enumerate(valid_items, start=1):
-            text = str(item.get("text") or "").strip()
+            item_text = str(item.get("text") or "").strip()
             assignee = str(item.get("assignee") or item.get("owner") or "").strip()
             due_date = str(item.get("due_date") or "").strip()
-            detail = text
+            detail = item_text
             if assignee:
                 detail += f" (Owner: {assignee})"
             if due_date:
@@ -81,11 +87,11 @@ def append_open_todos(
             meeting_id = item.get("meeting_id")
             citations.append(
                 {
-                    "evidence_id": f"TODO-{item.get('id') or index}",
+                    "evidence_id": f"{evidence_prefix}-{item.get('id') or index}",
                     "meeting_id": str(meeting_id) if meeting_id else None,
-                    "title": "Open to-do",
+                    "title": heading.rstrip("s"),
                     "start_seconds": item.get("evidence_start_seconds"),
-                    "quote": text,
+                    "quote": item_text,
                     "source_type": "commitment",
                     "source_record_id": str(item.get("id") or ""),
                 }
@@ -94,11 +100,48 @@ def append_open_todos(
         **result,
         "answer": answer,
         "citations": citations,
-        "todo_count": None if retrieval_error else len(valid_items),
-        "todo_retrieval_status": "unavailable" if retrieval_error else "complete",
+        count_key: None if retrieval_error else len(valid_items),
+        status_key: "unavailable" if retrieval_error else "complete",
         "abstained": False,
     }
 
+
+def append_open_todos(
+    result: dict,
+    commitments: list[dict],
+    retrieval_error: bool = False,
+) -> dict:
+    """Append independently retrieved open to-dos with source provenance."""
+    return _append_commitment_section(
+        result,
+        commitments,
+        "Open to-dos",
+        "Open to-dos: No confirmed, outstanding items were found.",
+        "I couldn't retrieve your open to-dos just now.",
+        "TODO",
+        retrieval_error,
+        "todo_count",
+        "todo_retrieval_status",
+    )
+
+
+def append_overdue_todos(
+    result: dict,
+    commitments: list[dict],
+    retrieval_error: bool = False,
+) -> dict:
+    """Append overdue confirmed commitments, preserving partial-answer semantics."""
+    return _append_commitment_section(
+        result,
+        commitments,
+        "Overdue to-dos",
+        "Overdue to-dos: No confirmed overdue items were found.",
+        "I couldn't retrieve overdue to-dos just now.",
+        "OVERDUE",
+        retrieval_error,
+        "overdue_todo_count",
+        "overdue_todo_retrieval_status",
+    )
 
 def build_meeting_count_result(
     question: str,
