@@ -146,9 +146,7 @@ def test_search_commitments_is_owner_scoped_and_only_returns_confirmed_open_item
     assert len(requests) == 1
     assert requests[0].url.path.endswith("/action_items")
     assert requests[0].url.params["owner_id"] == "eq.owner-a"
-    assert requests[0].url.params["or"] == (
-        "(text.ilike.*proposal*,text.ilike.*launch*)"
-    )
+    assert requests[0].url.params["or"] == ("(text.ilike.*proposal*,text.ilike.*launch*)")
     assert requests[0].url.params["review_state"] == "eq.confirmed"
     assert requests[0].url.params["status"] == "eq.open"
     assert requests[0].url.params["carried_to"] == "is.null"
