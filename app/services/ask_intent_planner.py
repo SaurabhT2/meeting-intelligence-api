@@ -128,16 +128,16 @@ def compose_intent_results(
     statuses = []
     for intent in intent_plan:
         key = str(intent.get("id") or "")
-        execution = intent.get("execution")
-        if execution == "deterministic_metadata":
+        execution = intent.get("execution")\n        intent_type = str(intent.get("type") or key)
+        if execution == "deterministic_metadata" or intent_type == "meeting_count":
             status = "completed"
-        elif key == "open_todos":
+        elif intent_type == "open_todos":
             status = (
                 "unavailable"
                 if deterministic_result.get("todo_retrieval_status") == "unavailable"
                 else "completed"
             )
-        elif key == "overdue_todos":
+        elif intent_type == "overdue_todos":
             status = (
                 "unavailable"
                 if deterministic_result.get("overdue_todo_retrieval_status") == "unavailable"
