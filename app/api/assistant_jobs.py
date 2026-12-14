@@ -25,6 +25,10 @@ from app.services.ask_intent_planner import (
     plan_ask_intents,
     unavailable_semantic_result,
 )
+from app.services.ask_semantic_planner import (
+    build_intent_planning_request,
+    parse_intent_plan_response,
+)
 from app.services.meeting_embeddings import validate_embedding_response
 from app.services.meeting_qa import MeetingQAService, build_evidence, rank_evidence
 from app.services.meeting_query_intents import (
@@ -527,11 +531,7 @@ def enqueue_meeting_assistant_job(
                 "execution": "grounded_semantic",
             }
         ]
-    embedding_request = {
-        "model": embedding_model,
-        "input": [str(item.get("query") or payload.question) for item in semantic_intents],
-        "truncate": True,
-    }
+    planning_request = build_intent_planning_request(payload.question, model)
     try:
         if full_library:
             job = assistant_repository.enqueue_full_library(
@@ -542,17 +542,17 @@ def enqueue_meeting_assistant_job(
                 account.user_id, meeting_ids, payload.question, model
             )
         inference_job_id = inference_repository.enqueue(
-            embedding_request,
-            operation="embeddings",
-            idempotency_key=f"meeting-assistant:{job['id']}:query-embedding",
-            priority=70,
+            planning_request,
+            operation="chat_completions",
+            idempotency_key=f"meeting-assistant:{job['id']}:intent-planning",
+            priority=75,
         )
         assistant_repository.start_inference(
             str(job["id"]),
             account.user_id,
             inference_job_id,
             {
-                "stage": "query_embedding",
+                "stage": "intent_planning",
                 "question": payload.question,
                 "intent_plan": intent_plan,
                 "deterministic_result": deterministic_result,
@@ -574,7 +574,7 @@ def enqueue_meeting_assistant_job(
         "created_at": job["created_at"],
         "meeting_count": metadata_count if metadata_count is not None else len(meeting_ids),
         "retrieval_scope": "full_library" if full_library else "selected_meetings",
-        "retrieval_stage": "query_embedding",
+        "retrieval_stage": "intent_planning",
     }
 
 
