@@ -746,7 +746,7 @@ def get_meeting_assistant_job(
                             lexical_evidence,
                             semantic_evidence,
                             memory_evidence,
-                            limit=30,
+                            limit=per_intent_limit,
                         )
                         intent_evidence[intent_id] = [
                             str(item["evidence_id"]) for item in selected_for_intent
@@ -754,7 +754,14 @@ def get_meeting_assistant_job(
                         for item in selected_for_intent:
                             selected_by_id.setdefault(str(item["evidence_id"]), item)
 
-                    selected = list(selected_by_id.values())
+                    per_intent_limit = max(3, 60 // max(len(semantic_intents), 1))
+                    # Bound the union while preserving a retrieval slice for every intent.
+                    selected = list(selected_by_id.values())[:60]
+                    allowed_ids = {str(item["evidence_id"]) for item in selected}
+                    intent_evidence = {
+                        key: [value for value in values if value in allowed_ids]
+                        for key, values in intent_evidence.items()
+                    }
                     model = str(workflow_state.get("model") or settings.meeting_notes_model)
                     qa = MeetingQAService("http://local/v1", model)
                     has_semantic = retrieval_counts["semantic"] > 0
@@ -763,17 +770,6 @@ def get_meeting_assistant_job(
                         "hybrid" if has_semantic and has_other
                         else "semantic" if has_semantic
                         else "lexical_memory" if has_other
-                        else "none"
-                    )
-                    model = str(workflow_state.get("model") or settings.meeting_notes_model)
-                    qa = MeetingQAService("http://local/v1", model)
-                    retrieval_mode = (
-                        "hybrid"
-                        if semantic_evidence and (lexical_evidence or memory_evidence)
-                        else "semantic"
-                        if semantic_evidence
-                        else "lexical_memory"
-                        if (lexical_evidence or memory_evidence)
                         else "none"
                     )
                     if not selected:
@@ -793,18 +789,17 @@ def get_meeting_assistant_job(
                             "prompt_version": "retrieval-abstention-v1",
                             "retrieval_mode": retrieval_mode,
                             "retrieval_counts": {
-                                "semantic": len(semantic_evidence),
-                                "lexical": len(lexical_evidence),
-                                "memory": len(memory_evidence),
+                                "semantic": retrieval_counts["semantic"],
+                                "lexical": retrieval_counts["lexical"],
+                                "memory": retrieval_counts["memory"],
                             },
                         }
                         deterministic_result = workflow_state.get("deterministic_result")
-                        if isinstance(deterministic_result, dict):
-                            result = compose_intent_results(
-                                result,
-                                deterministic_result,
-                                workflow_state.get("intent_plan") or [],
-                            )
+                        result = compose_intent_results(
+                            result,
+                            deterministic_result if isinstance(deterministic_result, dict) else {},
+                            workflow_state.get("intent_plan") or [],
+                        )
                         repository.complete_from_inference(
                             str(job_id), account.user_id, inference_job_id, result
                         )
