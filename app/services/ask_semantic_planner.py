@@ -52,7 +52,8 @@ Catalog:
 {catalog}
 
 Rules:
-- Give every intent a unique instance id (intent_1, intent_2, ...), even when types repeat.\n- Use type for the catalog category. Include every requested instance; do not impose a two-intent limit.
+- Give every intent a unique instance id (intent_1, intent_2, ...), even when types repeat.
+- Use type for the catalog category. Include every requested instance; do not impose a two-intent limit.
 - Preserve the user's requested time scope. Do not invent dates.
 - A meeting count without a time constraint is all_time, not unspecified.
 - If the request refers to the current library without a date, use all_time.
