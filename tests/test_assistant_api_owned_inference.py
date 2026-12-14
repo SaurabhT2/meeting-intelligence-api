@@ -207,6 +207,7 @@ class FakeInferenceRepository:
             }
         return {"status": self.status, "result": None, "error_code": "OLLAMA_UNAVAILABLE"}
 
+
 def setup_dependencies(monkeypatch, assistant_repo, inference_repo):
     monkeypatch.setattr(
         dependencies,
