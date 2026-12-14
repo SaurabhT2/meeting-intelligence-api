@@ -83,3 +83,40 @@ def test_legacy_cross_meeting_ask_keeps_immediate_metadata_response(monkeypatch)
     assert result["status"] == "succeeded"
     assert result["result"]["answer"].startswith("There were 2 meetings")
     assert response.status_code == 200
+
+
+
+def test_legacy_per_meeting_ask_uses_the_same_pipeline_with_meeting_scope(monkeypatch):
+    captured = {}
+
+    def enqueue(
+        payload,
+        account,
+        job_repository,
+        assistant_repository,
+        inference_repository,
+        library_repository,
+    ):
+        captured["payload"] = payload
+        return {"job_id": "job-3", "status": "waiting_inference"}
+
+    monkeypatch.setattr(meeting_assistant, "enqueue_meeting_assistant_job", enqueue)
+    response = Response()
+    meeting_id = "33333333-3333-4333-8333-333333333333"
+
+    result = meeting_assistant.ask_about_meeting(
+        meeting_id,
+        MeetingQuestionRequest(question="What was the agreed launch date?"),
+        SimpleNamespace(user_id="owner-1"),
+        object(),
+        object(),
+        object(),
+        object(),
+        SimpleNamespace(url=SimpleNamespace(path=f"/api/v1/assistant/meetings/{meeting_id}/ask")),
+        response,
+    )
+
+    assert str(captured["payload"].meeting_id) == meeting_id
+    assert captured["payload"].question == "What was the agreed launch date?"
+    assert result["polling_endpoint"] == f"/api/v1/assistant/meetings/{meeting_id}/jobs/job-3"
+    assert response.status_code == 202
