@@ -102,9 +102,9 @@ the conflicting claims. Do not emit structured items if the evidence IDs cannot 
 If evidence does not answer the question, set answer to an explicit insufficient-evidence
 message and citations to []. Distinguish proposals from confirmed decisions. If sources
 conflict, state the conflict and cite both sources.
-When an intent plan is supplied, return one intent_results entry per intent with intent_id, answer,
-and citations. Keep each answer independent and use only that intent's assigned evidence.
-Keep the answer concise and specific."""
+When an intent plan is supplied, return one intent_results entry per intent.
+Each entry contains intent_id, answer, and citations. Keep each answer independent.
+Use only that intent's assigned evidence. Keep the answer concise and specific."""
 
 
 def _parse_json(content: str) -> dict[str, Any]:

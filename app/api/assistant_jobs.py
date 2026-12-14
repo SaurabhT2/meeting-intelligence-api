@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Annotated
-from zoneinfo import ZoneInfo
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import Field
