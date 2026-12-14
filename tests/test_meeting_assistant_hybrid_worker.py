@@ -193,7 +193,6 @@ def test_index_only_job_is_idempotent_for_unchanged_transcript(monkeypatch):
         queue,
         HybridMeetings(),
         UnexpectedQAService(),
-        owner_id="owner-1",
         worker_id="index-worker",
         embedding_service=UnexpectedEmbeddings(),
         embedding_model="nomic-embed-text",
