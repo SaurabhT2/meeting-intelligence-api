@@ -454,9 +454,7 @@ class LibraryRepository:
         timezone_name = str(rows[0].get("timezone") or "").strip() if rows else ""
         return timezone_name or "Asia/Kolkata"
 
-    def count_meetings_between(
-        self, owner_id: str, start: datetime, end: datetime
-    ) -> int:
+    def count_meetings_between(self, owner_id: str, start: datetime, end: datetime) -> int:
         """Return an exact owner-scoped count for a half-open timestamp interval."""
         response = self._client.get(
             "meetings",
