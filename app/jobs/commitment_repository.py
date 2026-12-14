@@ -150,9 +150,16 @@ class CommitmentRepository:
         self, owner_id: str, query: str, limit: int = 25
     ) -> list[dict[str, Any]]:
         cleaned = re.sub(r"[%*(),\\\\]", " ", query)
-        cleaned = " ".join(cleaned.split())
-        if len(cleaned) < 2:
+        terms = list(dict.fromkeys(
+            token
+            for token in re.findall(r"[\\w'-]+", cleaned.casefold())
+            if len(token) >= 4
+        ))[:6]
+        if not terms:
+            terms = [cleaned.strip()]
+        if not terms or not terms[0]:
             return []
+        clauses = ",".join(f"text.ilike.*{term}*" for term in terms)
         return (
             self._request(
                 "GET",
@@ -160,7 +167,7 @@ class CommitmentRepository:
                 params={
                     "select": "*",
                     "owner_id": f"eq.{owner_id}",
-                    "text": f"ilike.*{cleaned}*",
+                    "or": f"({clauses})",
                     "review_state": "eq.confirmed",
                     "status": "eq.open",
                     "carried_to": "is.null",
