@@ -103,7 +103,9 @@ def enqueue_meeting_assistant_job(
 
     selected = rank_evidence(payload.question, evidence, limit=60) or evidence[:60]
     settings = get_settings()
-    model = payload.model or settings.meeting_notes_model
+    model = settings.meeting_notes_model
+    if payload.model and payload.model != model:
+        raise HTTPException(status_code=422, detail={"code": "UNSUPPORTED_LOCAL_MODEL"})
     qa = MeetingQAService("http://local/v1", model)
     inference_request, bounded_evidence = qa.build_request(payload.question, selected, model)
     if inference_request is None:
