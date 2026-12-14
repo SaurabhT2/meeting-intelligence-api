@@ -158,10 +158,6 @@ def compose_intent_results(
             if rendered:
                 parts.append(rendered)
             status = semantic_statuses[key]
-            citations.extend(
-                citation for citation in semantic_result.get("citations", [])
-                if isinstance(citation, dict)
-            )
         elif legacy_answer and index == 0:
             parts.append(legacy_answer)
             citations.extend(legacy_citations)
@@ -170,6 +166,11 @@ def compose_intent_results(
             status = "unverified"
         statuses.append({"intent_id": key, "status": status})
 
+    if semantic_statuses:
+        citations.extend(
+            citation for citation in semantic_result.get("citations", [])
+            if isinstance(citation, dict)
+        )
     if not by_intent and not semantic_statuses and legacy_answer:
         parts = [legacy_answer]
         citations = legacy_citations
