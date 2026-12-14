@@ -309,3 +309,47 @@ def test_full_library_ask_falls_back_to_recent_meetings_when_lexical_search_miss
         assert inference_repo.enqueued[0][1] == "chat_completions"
     finally:
         app.dependency_overrides.clear()
+
+
+class FakeMetadataLibraryRepository(FakeLibraryRepository):
+    def get_owner_timezone(self, owner_id):
+        assert owner_id == OWNER
+        return "Asia/Kolkata"
+
+    def list_meetings_between(self, owner_id, start, end, limit):
+        assert owner_id == OWNER
+        assert start.tzinfo is not None and end.tzinfo is not None
+        assert end - start == __import__("datetime").timedelta(days=1)
+        assert limit == 1000
+        return [
+            {"id": "33333333-3333-4333-8333-333333333333", "title": "Product review"},
+            {"id": "44444444-4444-4444-8444-444444444444", "title": "Engineering sync"},
+        ]
+
+
+def test_meeting_count_question_uses_database_metadata_as_evidence(monkeypatch):
+    assistant_repo = FakeAssistantRepository()
+    inference_repo = FakeInferenceRepository()
+    setup_dependencies(monkeypatch, assistant_repo, inference_repo)
+    app.dependency_overrides[assistant_jobs.get_library_repository] = lambda: (
+        FakeMetadataLibraryRepository()
+    )
+    client = TestClient(app)
+    try:
+        response = client.post(
+            "/api/v1/assistant/jobs",
+            json={"question": "How many meetings are done today?"},
+            headers={"Authorization": "Bearer test-token"},
+        )
+
+        assert response.status_code == 202
+        body = response.json()
+        assert body["meeting_count"] == 2
+        workflow_state = assistant_repo.calls[1][4]
+        assert workflow_state["evidence"][0]["source_type"] == "meeting_metadata"
+        assert "Database-verified meeting count" in workflow_state["evidence"][0]["text"]
+        assert "Product review" in workflow_state["evidence"][0]["text"]
+        assert "Engineering sync" in workflow_state["evidence"][0]["text"]
+        assert inference_repo.enqueued[0][1] == "chat_completions"
+    finally:
+        app.dependency_overrides.clear()
