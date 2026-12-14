@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Annotated
 from uuid import UUID
 from zoneinfo import ZoneInfo
@@ -667,10 +667,40 @@ def get_meeting_assistant_job(
                         scope = count_intent.get("scope") or {}
                         timezone_name = library.get_owner_timezone(account.user_id)
                         if scope.get("kind") == "relative_day":
-                            period = parse_meeting_count_period(question, timezone_name)
-                            if period is None:
+                            zone = ZoneInfo(timezone_name)
+                            today = datetime.now(zone).date()
+                            relative_day = scope.get("relative_day")
+                            if relative_day == "today":
+                                start_date = today
+                                end_date = start_date + timedelta(days=1)
+                            elif relative_day == "yesterday":
+                                start_date = today - timedelta(days=1)
+                                end_date = start_date + timedelta(days=1)
+                            elif relative_day == "this_week":
+                                start_date = today - timedelta(days=today.weekday())
+                                end_date = start_date + timedelta(days=7)
+                            elif relative_day == "last_week":
+                                end_date = today - timedelta(days=today.weekday())
+                                start_date = end_date - timedelta(days=7)
+                            elif relative_day == "this_month":
+                                start_date = today.replace(day=1)
+                                end_date = (
+                                    start_date.replace(year=start_date.year + 1, month=1)
+                                    if start_date.month == 12
+                                    else start_date.replace(month=start_date.month + 1)
+                                )
+                            elif relative_day == "last_month":
+                                end_date = today.replace(day=1)
+                                start_date = (
+                                    end_date.replace(year=end_date.year - 1, month=12)
+                                    if end_date.month == 1
+                                    else end_date.replace(month=end_date.month - 1)
+                                )
+                            else:
                                 raise RuntimeError("ASK_RELATIVE_DATE_SCOPE_UNRESOLVED")
-                            period_start, period_end, period_label = period
+                            period_start = datetime.combine(start_date, datetime.min.time(), tzinfo=zone)
+                            period_end = datetime.combine(end_date, datetime.min.time(), tzinfo=zone)
+                            period_label = str(relative_day).replace("_", " ")
                         elif scope.get("kind") == "date_range":
                             zone = ZoneInfo(timezone_name)
                             period_start = datetime.fromisoformat(str(scope["start_date"])).replace(tzinfo=zone)
