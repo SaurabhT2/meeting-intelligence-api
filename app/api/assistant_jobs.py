@@ -184,7 +184,10 @@ def get_meeting_assistant_job(
         inference_job_id = str(checkpoint.get("local_inference_job_id") or "")
         workflow_state = checkpoint.get("workflow_state") or {}
         if not inference_job_id:
-            raise HTTPException(status_code=500, detail={"code": "ASSISTANT_INFERENCE_CHECKPOINT_INVALID"})
+            raise HTTPException(
+                status_code=500,
+                detail={"code": "ASSISTANT_INFERENCE_CHECKPOINT_INVALID"},
+            )
         inference_job = inference_repository.get(inference_job_id)
         if inference_job is None:
             return _public_job(job)
@@ -193,7 +196,10 @@ def get_meeting_assistant_job(
             response = (inference_job.get("result") or {}).get("response")
             if not isinstance(response, dict):
                 repository.fail_from_inference(
-                    str(job_id), account.user_id, inference_job_id, "LOCAL_INFERENCE_RESPONSE_INVALID"
+                    str(job_id),
+                    account.user_id,
+                    inference_job_id,
+                    "LOCAL_INFERENCE_RESPONSE_INVALID",
                 )
             else:
                 model = str(workflow_state.get("model") or get_settings().meeting_notes_model)
@@ -210,7 +216,10 @@ def get_meeting_assistant_job(
                     )
                 except (KeyError, TypeError, ValueError):
                     repository.fail_from_inference(
-                        str(job_id), account.user_id, inference_job_id, "ASSISTANT_RESPONSE_VALIDATION_FAILED"
+                        str(job_id),
+                        account.user_id,
+                        inference_job_id,
+                        "ASSISTANT_RESPONSE_VALIDATION_FAILED",
                     )
         elif inference_job.get("status") in {"failed", "cancelled"}:
             repository.fail_from_inference(
