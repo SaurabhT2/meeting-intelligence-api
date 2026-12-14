@@ -50,9 +50,7 @@ def _advance(
             owner_id, meeting_id, settings.meeting_embedding_model
         )
         pending = [
-            chunk
-            for chunk in chunks
-            if existing.get(chunk["chunk_index"]) != chunk["content_hash"]
+            chunk for chunk in chunks if existing.get(chunk["chunk_index"]) != chunk["content_hash"]
         ]
         if not pending:
             # Also removes stale trailing chunks after transcript edits or truncation.
@@ -140,9 +138,7 @@ def run_semantic_indexing_workflow_once() -> dict[str, Any]:
         try:
             if not isinstance(payload, dict):
                 raise RuntimeError("LOCAL_EMBEDDING_RESPONSE_INVALID")
-            vectors = validate_embedding_response(
-                payload, len(state.get("chunks") or []), 768
-            )
+            vectors = validate_embedding_response(payload, len(state.get("chunks") or []), 768)
         except (RuntimeError, TypeError, ValueError):
             assistant.fail_index_from_inference(
                 str(job["id"]),
