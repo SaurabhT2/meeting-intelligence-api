@@ -567,7 +567,9 @@ def get_meeting_assistant_job(
 
                     lexical_evidence: list[dict] = []
                     lexical_meeting_ids = (
-                        [] if full_library else list(dict.fromkeys(str(value) for value in scoped_ids))
+                        []
+                        if full_library
+                        else list(dict.fromkeys(str(value) for value in scoped_ids))
                     )
                     if full_library:
                         try:
