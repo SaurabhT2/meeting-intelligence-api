@@ -128,7 +128,8 @@ def compose_intent_results(
     statuses = []
     for intent in intent_plan:
         key = str(intent.get("id") or "")
-        execution = intent.get("execution")\n        intent_type = str(intent.get("type") or key)
+        execution = intent.get("execution")
+        intent_type = str(intent.get("type") or key)
         if execution == "deterministic_metadata" or intent_type == "meeting_count":
             status = "completed"
         elif intent_type == "open_todos":
