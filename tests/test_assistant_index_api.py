@@ -77,8 +77,8 @@ def test_semantic_index_status_poll_does_not_run_qa_completion(monkeypatch):
     app.dependency_overrides[assistant_jobs.get_assistant_job_repository] = (
         lambda: FakeRepository()
     )
-    app.dependency_overrides[assistant_jobs.get_local_inference_repository] = (
-        lambda: UnexpectedInferenceRepository()
+    app.dependency_overrides[assistant_jobs.get_local_inference_repository] = lambda: (
+        UnexpectedInferenceRepository()
     )
     client = TestClient(app)
     try:
