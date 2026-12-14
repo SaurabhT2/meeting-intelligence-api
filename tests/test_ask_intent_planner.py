@@ -128,7 +128,11 @@ def test_compose_intent_results_isolates_one_deterministic_failure():
         {
             "by_intent": {
                 "count_today": {"answer": "Today: 2 meetings.", "citations": []},
-                "count_week": {"answer": "Last week: unavailable.", "citations": [], "status": "unavailable"},
+                "count_week": {
+                    "answer": "Last week: unavailable.",
+                    "citations": [],
+                    "status": "unavailable",
+                },
             }
         },
         plan,
