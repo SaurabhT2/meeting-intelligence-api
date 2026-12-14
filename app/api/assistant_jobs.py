@@ -92,32 +92,37 @@ def enqueue_meeting_assistant_job(
             meetings = library.list_meetings_between(
                 account.user_id, period_start, period_end, limit=1000
             )
-            if meetings:
-                metadata_query = True
-                meeting_ids = [str(row["id"]) for row in meetings]
-                titles = [
-                    str(row.get("title") or "Untitled meeting")
-                    for row in meetings
-                ]
-                local_date = period_start.date().isoformat()
-                evidence.append(
-                    {
-                        "evidence_id": "META-COUNT-1",
-                        "meeting_id": None,
-                        "title": "Meeting library metadata",
-                        "start_seconds": None,
-                        "end_seconds": None,
-                        "source_type": "meeting_metadata",
-                        "source_record_id": (
-                            f"created_at:{period_start.isoformat()}..{period_end.isoformat()}"
-                        ),
-                        "text": (
-                            f"Database-verified meeting count for {period_label} "
-                            f"({local_date}, timezone {timezone_name}): {len(meetings)}. "
-                            f"Meeting titles in this period: {'; '.join(titles)}."
-                        ),
-                    }
-                )
+            metadata_query = True
+            meeting_ids = [str(row["id"]) for row in meetings]
+            if not meeting_ids:
+                # The durable assistant-job schema requires an owned meeting anchor.
+                # Keep the evidence count at zero; use the latest owned meeting only
+                # as the job's authorization/association anchor.
+                recent = library.list_recent_meetings(account.user_id, limit=1)
+                meeting_ids = [str(row["id"]) for row in recent]
+            titles = [
+                str(row.get("title") or "Untitled meeting")
+                for row in meetings
+            ]
+            local_date = period_start.date().isoformat()
+            evidence.append(
+                {
+                    "evidence_id": "META-COUNT-1",
+                    "meeting_id": None,
+                    "title": "Meeting library metadata",
+                    "start_seconds": None,
+                    "end_seconds": None,
+                    "source_type": "meeting_metadata",
+                    "source_record_id": (
+                        f"created_at:{period_start.isoformat()}..{period_end.isoformat()}"
+                    ),
+                    "text": (
+                        f"Database-verified meeting count for {period_label} "
+                        f"({local_date}, timezone {timezone_name}): {len(meetings)}. "
+                        f"Meeting titles in this period: {'; '.join(titles) or 'None'}."
+                    ),
+                }
+            )
 
         if not metadata_query:
             matches = library.search(account.user_id, payload.question, limit=12)
