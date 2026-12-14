@@ -1,4 +1,5 @@
 """Deterministic, extensible decomposition of natural-language Ask questions into N intents."""
+
 from __future__ import annotations
 
 import re
@@ -63,11 +64,7 @@ def plan_ask_intents(question: str) -> list[dict[str, Any]]:
     normalized = " ".join(str(question or "").split())
     if not normalized:
         return []
-    clauses = [
-        part.strip(" .?!")
-        for part in _SPLIT.split(normalized)
-        if part.strip(" .?!")
-    ]
+    clauses = [part.strip(" .?!") for part in _SPLIT.split(normalized) if part.strip(" .?!")]
     intents: list[dict[str, Any]] = []
     seen: set[str] = set()
     for key, label, patterns in _INTENT_PATTERNS:
@@ -168,13 +165,11 @@ def unavailable_semantic_result(
 ) -> dict[str, Any]:
     """Create isolated unavailable statuses when semantic retrieval or inference fails."""
     semantic_intents = [
-        item for item in intent_plan
-        if item.get("execution") == "grounded_semantic"
+        item for item in intent_plan if item.get("execution") == "grounded_semantic"
     ]
     return {
         "answer": "\n\n".join(
-            f"{item.get('label') or item.get('id')}: {message}"
-            for item in semantic_intents
+            f"{item.get('label') or item.get('id')}: {message}" for item in semantic_intents
         ),
         "citations": [],
         "confidence": "low",

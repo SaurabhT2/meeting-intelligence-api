@@ -405,9 +405,7 @@ def enqueue_meeting_assistant_job(
         for meeting_id in meeting_ids:
             _require_meeting(job_repository, account.user_id, meeting_id)
 
-    deterministic_only = all(
-        item.get("execution") != "grounded_semantic" for item in intent_plan
-    )
+    deterministic_only = all(item.get("execution") != "grounded_semantic" for item in intent_plan)
     open_todo_requested = any(item.get("id") == "open_todos" for item in intent_plan)
     overdue_todo_requested = any(item.get("id") == "overdue_todos" for item in intent_plan)
     if open_todo_requested or overdue_todo_requested:
@@ -436,13 +434,9 @@ def enqueue_meeting_assistant_job(
                 open_items = (
                     commitment_store.list_open_commitments(account.user_id, limit=50)
                     if full_library
-                    else commitment_store.list_for_meetings(
-                        account.user_id, meeting_ids, limit=50
-                    )
+                    else commitment_store.list_for_meetings(account.user_id, meeting_ids, limit=50)
                 )
-                deterministic_result = append_open_todos(
-                    deterministic_result, open_items
-                )
+                deterministic_result = append_open_todos(deterministic_result, open_items)
             except Exception:
                 deterministic_result = append_open_todos(
                     deterministic_result, [], retrieval_error=True
@@ -459,17 +453,13 @@ def enqueue_meeting_assistant_job(
                 )
                 as_of_date = datetime.now(ZoneInfo(timezone_name)).date().isoformat()
                 overdue_items = (
-                    commitment_store.list_overdue_commitments(
-                        account.user_id, as_of_date, limit=50
-                    )
+                    commitment_store.list_overdue_commitments(account.user_id, as_of_date, limit=50)
                     if full_library
                     else commitment_store.list_overdue_for_meetings(
                         account.user_id, meeting_ids, as_of_date, limit=50
                     )
                 )
-                deterministic_result = append_overdue_todos(
-                    deterministic_result, overdue_items
-                )
+                deterministic_result = append_overdue_todos(deterministic_result, overdue_items)
             except Exception:
                 deterministic_result = append_overdue_todos(
                     deterministic_result, [], retrieval_error=True
@@ -488,12 +478,16 @@ def enqueue_meeting_assistant_job(
                 job = assistant_repository.enqueue(
                     account.user_id, meeting_ids, payload.question, None
                 )
-            completed_result = deterministic_result or metadata_result or {
-                "answer": "No deterministic result was available for this question.",
-                "citations": [],
-                "confidence": "low",
-                "abstained": True,
-            }
+            completed_result = (
+                deterministic_result
+                or metadata_result
+                or {
+                    "answer": "No deterministic result was available for this question.",
+                    "citations": [],
+                    "confidence": "low",
+                    "abstained": True,
+                }
+            )
             assistant_repository.complete_metadata(
                 str(job["id"]), account.user_id, completed_result
             )
@@ -667,8 +661,7 @@ def get_meeting_assistant_job(
                     question = str(workflow_state.get("question") or "")
                     intent_plan = workflow_state.get("intent_plan") or plan_ask_intents(question)
                     semantic_intents = [
-                        item for item in intent_plan
-                        if item.get("execution") == "grounded_semantic"
+                        item for item in intent_plan if item.get("execution") == "grounded_semantic"
                     ]
                     if not semantic_intents:
                         semantic_intents = [
@@ -679,9 +672,7 @@ def get_meeting_assistant_job(
                                 "execution": "grounded_semantic",
                             }
                         ]
-                    vectors = validate_embedding_response(
-                        response, len(semantic_intents), 768
-                    )
+                    vectors = validate_embedding_response(response, len(semantic_intents), 768)
                     full_library = workflow_state.get("scope") == "full_library"
                     scoped_ids = workflow_state.get("meeting_ids") or []
                     durable = require_repository(job_repository)
@@ -809,9 +800,12 @@ def get_meeting_assistant_job(
                     has_semantic = retrieval_counts["semantic"] > 0
                     has_other = retrieval_counts["lexical"] > 0 or retrieval_counts["memory"] > 0
                     retrieval_mode = (
-                        "hybrid" if has_semantic and has_other
-                        else "semantic" if has_semantic
-                        else "lexical_memory" if has_other
+                        "hybrid"
+                        if has_semantic and has_other
+                        else "semantic"
+                        if has_semantic
+                        else "lexical_memory"
+                        if has_other
                         else "none"
                     )
                     if not selected:

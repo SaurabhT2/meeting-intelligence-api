@@ -166,11 +166,15 @@ class MeetingQAService:
         model: str,
     ) -> dict[str, Any]:
         raw_results = payload.get("intent_results")
-        raw_by_id = {
-            str(item.get("intent_id")): item
-            for item in raw_results
-            if isinstance(item, dict) and item.get("intent_id")
-        } if isinstance(raw_results, list) else {}
+        raw_by_id = (
+            {
+                str(item.get("intent_id")): item
+                for item in raw_results
+                if isinstance(item, dict) and item.get("intent_id")
+            }
+            if isinstance(raw_results, list)
+            else {}
+        )
         rendered: list[str] = []
         combined_citations: list[dict[str, Any]] = []
         statuses: list[dict[str, str]] = []
