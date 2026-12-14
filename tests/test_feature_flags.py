@@ -25,14 +25,13 @@ def test_feature_flags_disable_optional_workers_without_inference_endpoint(monke
     assert response.cloud_inference is False
 
 
-def test_feature_flags_require_explicit_cloud_enablement_and_assistant_owner(monkeypatch):
+def test_feature_flags_enable_assistant_without_single_owner_configuration(monkeypatch):
     monkeypatch.setattr(
         v1,
         "get_settings",
         lambda: Settings(
             meeting_notes_base_url="http://127.0.0.1:11434",
             feature_meeting_notes_enabled=True,
-            meeting_assistant_owner_id="00000000-0000-0000-0000-000000000001",
             feature_meeting_assistant_enabled=True,
             feature_cloud_inference_enabled=False,
         ),
