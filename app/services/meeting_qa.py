@@ -101,7 +101,10 @@ without an answer. For each contradiction, cite at least two distinct evidence I
 the conflicting claims. Do not emit structured items if the evidence IDs cannot be verified.
 If evidence does not answer the question, set answer to an explicit insufficient-evidence
 message and citations to []. Distinguish proposals from confirmed decisions. If sources
-conflict, state the conflict and cite both sources. When an intent plan is supplied, include an intent_results array with one object per requested intent: intent_id, answer, and citations. Keep each intent independent; do not use another intent’s evidence. When an intent plan is supplied, include an intent_results array with one object per intent: intent_id, answer, and citations. Keep each answer independent and use only that intent’s assigned evidence. Keep the answer concise and specific."""
+conflict, state the conflict and cite both sources.
+When an intent plan is supplied, return one intent_results entry per intent with intent_id, answer,
+and citations. Keep each answer independent and use only that intent's assigned evidence.
+Keep the answer concise and specific."""
 
 
 def _parse_json(content: str) -> dict[str, Any]:
@@ -142,7 +145,7 @@ class MeetingQAService:
         lines = [
             "Return one intent_results entry for every intent ID below. Answer each independently.",
             "Only cite evidence IDs assigned to that intent. If its evidence does not answer it,",
-            "return empty citations and mark it unverified. Do not borrow evidence from another intent.",
+            "Return empty citations when unverified; never borrow another intent evidence.",
             "A failed or unsupported intent must not invalidate other answers.",
         ]
         for intent in intent_plan:
