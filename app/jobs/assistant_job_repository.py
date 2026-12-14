@@ -95,6 +95,69 @@ class MeetingAssistantJobRepository:
             raise RuntimeError("Meeting assistant index queue did not return the created job.")
         return rows[0]
 
+    def start_inference(
+        self,
+        job_id: str,
+        owner_id: str,
+        inference_job_id: str,
+        workflow_state: dict[str, Any],
+    ) -> dict[str, Any]:
+        rows = self._request(
+            "POST",
+            "/rpc/start_meeting_assistant_inference",
+            json={
+                "p_job_id": job_id,
+                "p_owner_id": owner_id,
+                "p_inference_job_id": inference_job_id,
+                "p_workflow_state": workflow_state,
+            },
+        )
+        if not rows:
+            raise RuntimeError("Meeting assistant job could not checkpoint its inference request.")
+        return rows[0]
+
+    def complete_from_inference(
+        self,
+        job_id: str,
+        owner_id: str,
+        inference_job_id: str,
+        result: dict[str, Any],
+    ) -> dict[str, Any]:
+        rows = self._request(
+            "POST",
+            "/rpc/complete_meeting_assistant_job_from_inference",
+            json={
+                "p_job_id": job_id,
+                "p_owner_id": owner_id,
+                "p_inference_job_id": inference_job_id,
+                "p_result": result,
+            },
+        )
+        if not rows:
+            raise RuntimeError("Meeting assistant inference result could not be committed.")
+        return rows[0]
+
+    def fail_from_inference(
+        self,
+        job_id: str,
+        owner_id: str,
+        inference_job_id: str,
+        error_code: str,
+    ) -> dict[str, Any]:
+        rows = self._request(
+            "POST",
+            "/rpc/fail_meeting_assistant_job_from_inference",
+            json={
+                "p_job_id": job_id,
+                "p_owner_id": owner_id,
+                "p_inference_job_id": inference_job_id,
+                "p_error_code": error_code[:100],
+            },
+        )
+        if not rows:
+            raise RuntimeError("Meeting assistant inference failure could not be committed.")
+        return rows[0]
+
     def get(self, owner_id: str, job_id: str) -> dict[str, Any] | None:
         rows = self._request(
             "GET",

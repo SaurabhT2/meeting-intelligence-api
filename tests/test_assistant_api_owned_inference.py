@@ -1,0 +1,270 @@
+import json
+
+from fastapi.testclient import TestClient
+
+from app.api import assistant_jobs, dependencies
+from app.jobs.supabase_repository import SupabaseJobRepository
+from app.main import app
+
+OWNER = "00000000-0000-0000-0000-000000000001"
+JOB_ID = "11111111-1111-4111-8111-111111111111"
+INFERENCE_ID = "22222222-2222-4222-8222-222222222222"
+
+
+class FakeDurableRepository(SupabaseJobRepository):
+    def __init__(self):
+        pass
+
+    def get_meeting(self, owner_id, meeting_id):
+        assert owner_id == OWNER
+        return {
+            "meeting_id": meeting_id,
+            "title": "Pilot planning",
+            "segments": [
+                {
+                    "start": 12.5,
+                    "end": 18.0,
+                    "text": "The pilot date is Friday.",
+                }
+            ],
+            "transcript": "The pilot date is Friday.",
+        }
+
+
+class FakeLibraryRepository:
+    def search(self, owner_id, question, limit):
+        assert owner_id == OWNER
+        assert question == "When is the pilot date?"
+        assert limit == 12
+        return [{"meeting_id": "33333333-3333-4333-8333-333333333333"}]
+
+
+class FakeAssistantRepository:
+    def __init__(self, waiting_job=None):
+        self.calls = []
+        self.job = waiting_job or {
+            "id": JOB_ID,
+            "status": "queued",
+            "created_at": "2026-12-14T00:00:00Z",
+            "updated_at": "2026-12-14T00:00:00Z",
+            "completed_at": None,
+            "result": None,
+            "error_code": None,
+        }
+
+    def enqueue_full_library(self, owner_id, meeting_ids, question, model):
+        self.calls.append(("enqueue_full_library", owner_id, meeting_ids, question, model))
+        return self.job
+
+    def enqueue(self, owner_id, meeting_ids, question, model):
+        self.calls.append(("enqueue", owner_id, meeting_ids, question, model))
+        return self.job
+
+    def start_inference(self, job_id, owner_id, inference_job_id, workflow_state):
+        self.calls.append(("start_inference", job_id, owner_id, inference_job_id, workflow_state))
+        self.job = {
+            **self.job,
+            "status": "waiting_inference",
+            "result": {
+                "local_inference_job_id": inference_job_id,
+                "workflow_state": workflow_state,
+            },
+        }
+        return self.job
+
+    def get(self, owner_id, job_id):
+        assert owner_id == OWNER
+        assert job_id == JOB_ID
+        return self.job
+
+    def complete_from_inference(self, job_id, owner_id, inference_job_id, result):
+        self.calls.append(("complete_from_inference", job_id, owner_id, inference_job_id, result))
+        self.job = {
+            **self.job,
+            "status": "succeeded",
+            "result": result,
+            "completed_at": "2026-12-14T00:01:00Z",
+        }
+        return self.job
+
+    def fail_from_inference(self, job_id, owner_id, inference_job_id, error_code):
+        self.calls.append(("fail_from_inference", job_id, owner_id, inference_job_id, error_code))
+        self.job = {
+            **self.job,
+            "status": "failed",
+            "error_code": error_code,
+            "completed_at": "2026-12-14T00:01:00Z",
+        }
+        return self.job
+
+
+class FakeInferenceRepository:
+    def __init__(self, status="queued"):
+        self.status = status
+        self.enqueued = []
+
+    def enqueue(self, request, operation, idempotency_key, priority):
+        self.enqueued.append((request, operation, idempotency_key, priority))
+        return INFERENCE_ID
+
+    def get(self, job_id):
+        assert job_id == INFERENCE_ID
+        if self.status == "succeeded":
+            return {
+                "status": "succeeded",
+                "result": {
+                    "response": {
+                        "choices": [
+                            {
+                                "message": {
+                                    "content": json.dumps(
+                                        {
+                                            "answer": "The pilot date is Friday.",
+                                            "citations": [
+                                                {
+                                                    "evidence_id": "M1-1",
+                                                    "quote": "pilot date is Friday",
+                                                }
+                                            ],
+                                            "confidence": "high",
+                                        }
+                                    )
+                                }
+                            }
+                        ]
+                    }
+                },
+            }
+        return {"status": self.status, "result": None, "error_code": "OLLAMA_UNAVAILABLE"}
+
+
+def setup_dependencies(monkeypatch, assistant_repo, inference_repo):
+    monkeypatch.setattr(
+        dependencies,
+        "verify_access_token",
+        lambda token: {"sub": OWNER, "role": "authenticated"},
+    )
+    monkeypatch.setattr(assistant_jobs, "require_feature_enabled", lambda feature: None)
+    app.dependency_overrides[assistant_jobs.get_job_repository] = lambda: FakeDurableRepository()
+    app.dependency_overrides[assistant_jobs.get_assistant_job_repository] = lambda: assistant_repo
+    app.dependency_overrides[assistant_jobs.get_local_inference_repository] = lambda: inference_repo
+    app.dependency_overrides[assistant_jobs.get_library_repository] = lambda: (
+        FakeLibraryRepository()
+    )
+
+
+def test_full_library_ask_enqueues_api_authored_chat_job(monkeypatch):
+    assistant_repo = FakeAssistantRepository()
+    inference_repo = FakeInferenceRepository()
+    setup_dependencies(monkeypatch, assistant_repo, inference_repo)
+    client = TestClient(app)
+    try:
+        response = client.post(
+            "/api/v1/assistant/jobs",
+            json={"question": "When is the pilot date?"},
+            headers={"Authorization": "Bearer test-token"},
+        )
+
+        assert response.status_code == 202
+        body = response.json()
+        assert body["job_id"] == JOB_ID
+        assert body["status"] == "waiting_inference"
+        assert body["meeting_count"] == 1
+        assert body["retrieval_scope"] == "full_library"
+        assert inference_repo.enqueued[0][1:] == (
+            "chat_completions",
+            f"meeting-assistant:{JOB_ID}:answer",
+            60,
+        )
+        assert assistant_repo.calls[0][0] == "enqueue_full_library"
+        assert assistant_repo.calls[1][0] == "start_inference"
+        workflow_state = assistant_repo.calls[1][4]
+        assert workflow_state["question"] == "When is the pilot date?"
+        assert workflow_state["evidence"][0]["meeting_id"] == "33333333-3333-4333-8333-333333333333"
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_job_poll_completes_only_after_local_agent_inference_succeeds(monkeypatch):
+    workflow_state = {
+        "question": "When is the pilot date?",
+        "model": "qwen2.5:7b",
+        "evidence": [
+            {
+                "evidence_id": "M1-1",
+                "meeting_id": "33333333-3333-4333-8333-333333333333",
+                "title": "Pilot planning",
+                "start_seconds": 12.5,
+                "end_seconds": 18.0,
+                "text": "The pilot date is Friday.",
+            }
+        ],
+    }
+    assistant_repo = FakeAssistantRepository(
+        {
+            "id": JOB_ID,
+            "status": "waiting_inference",
+            "created_at": "2026-12-14T00:00:00Z",
+            "updated_at": "2026-12-14T00:00:00Z",
+            "completed_at": None,
+            "result": {
+                "local_inference_job_id": INFERENCE_ID,
+                "workflow_state": workflow_state,
+            },
+            "error_code": None,
+        }
+    )
+    inference_repo = FakeInferenceRepository(status="succeeded")
+    setup_dependencies(monkeypatch, assistant_repo, inference_repo)
+    client = TestClient(app)
+    try:
+        response = client.get(
+            f"/api/v1/assistant/jobs/{JOB_ID}",
+            headers={"Authorization": "Bearer test-token"},
+        )
+
+        assert response.status_code == 200
+        body = response.json()
+        assert body["status"] == "succeeded"
+        assert body["result"]["answer"] == "The pilot date is Friday."
+        assert body["result"]["citations"][0]["start_seconds"] == 12.5
+        assert assistant_repo.calls[0][0] == "complete_from_inference"
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_job_poll_hides_internal_evidence_while_local_agent_is_processing(monkeypatch):
+    workflow_state = {
+        "question": "When is the pilot date?",
+        "model": "qwen2.5:7b",
+        "evidence": [{"evidence_id": "M1-1", "text": "The pilot date is Friday."}],
+    }
+    assistant_repo = FakeAssistantRepository(
+        {
+            "id": JOB_ID,
+            "status": "waiting_inference",
+            "created_at": "2026-12-14T00:00:00Z",
+            "updated_at": "2026-12-14T00:00:00Z",
+            "completed_at": None,
+            "result": {
+                "local_inference_job_id": INFERENCE_ID,
+                "workflow_state": workflow_state,
+            },
+            "error_code": None,
+        }
+    )
+    inference_repo = FakeInferenceRepository(status="processing")
+    setup_dependencies(monkeypatch, assistant_repo, inference_repo)
+    client = TestClient(app)
+    try:
+        response = client.get(
+            f"/api/v1/assistant/jobs/{JOB_ID}",
+            headers={"Authorization": "Bearer test-token"},
+        )
+
+        assert response.status_code == 200
+        body = response.json()
+        assert body["status"] == "waiting_inference"
+        assert body["result"] is None
+    finally:
+        app.dependency_overrides.clear()

@@ -305,24 +305,29 @@ def delete_assistant_answer(
 def assistant_capabilities() -> dict:
     settings = get_settings()
     enabled = settings.feature_meeting_assistant_enabled
-    direct_model_configured = bool(settings.meeting_notes_base_url)
+    local_inference_configured = bool(
+        settings.local_agent_token
+        and settings.supabase_url
+        and settings.supabase_service_role_key
+        and settings.meeting_notes_model
+    )
     return {
-        "per_meeting_qa": enabled and direct_model_configured,
-        "cross_meeting_qa": enabled and direct_model_configured,
+        "per_meeting_qa": enabled and local_inference_configured,
+        "cross_meeting_qa": enabled and local_inference_configured,
         "evidence_citations": enabled,
         "audio_timestamp_navigation": enabled,
         "abstention": enabled,
-        "reports_from_selected_meetings": enabled and direct_model_configured,
-        "semantic_vector_retrieval": enabled,
-        "hybrid_lexical_vector_retrieval": enabled,
+        "reports_from_selected_meetings": enabled and local_inference_configured,
+        "semantic_vector_retrieval": False,
+        "hybrid_lexical_vector_retrieval": False,
         "multilingual_vector_retrieval": False,
-        "assistant_job_queue": enabled,
+        "assistant_job_queue": enabled and local_inference_configured,
         "local_inference_worker_required": True,
-        "retrieval_candidate_meeting_limit": 1000,
-        "full_library_indexing": enabled,
+        "retrieval_candidate_meeting_limit": 12,
+        "full_library_indexing": False,
         "saved_answers": True,
-        "unanswered_question_detection": enabled and direct_model_configured,
-        "contradiction_detection": enabled and direct_model_configured,
+        "unanswered_question_detection": enabled and local_inference_configured,
+        "contradiction_detection": enabled and local_inference_configured,
         "cloud_model_fallback": False,
-        "model_configured": bool(settings.meeting_notes_base_url),
+        "model_configured": local_inference_configured,
     }
