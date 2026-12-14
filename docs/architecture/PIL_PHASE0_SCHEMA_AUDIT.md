@@ -37,7 +37,7 @@ This is a code/migration audit, not proof that every migration is applied to eve
 | Meeting timeline | `interaction_timeline`, `interaction_timeline_entities` | Reuse. One timeline row per owner/meeting, with entity links. |
 | Decisions and evolution | `memory_decisions`, `memory_decision_revisions`, decision links/conflicts | Reuse. Revision history and supersession/conflict handling exist. |
 | Commitments | `action_items`, `action_item_events` | Reuse. Existing ledger has review state, source key, evidence and lifecycle events. |
-| Executive analytics | `executive_insights` API/repository and briefing paths | Reuse selectively. Inspect existing insight schemas before adding new aggregates. |
+| Executive analytics | Executive insights API/repository and briefing paths | Reuse selectively. Existing insight endpoints operate over memory/decision/priority/escalation/commitment records; there is no `public.executive_insights` table in the live inventory. |
 | Semantic evidence | `meeting_assistant_chunks` with 768-dimensional embeddings | Reuse for meeting-level retrieval. Do not create a second embedding store until a measured limitation requires it. |
 | Extraction idempotency/recovery | `memory_ingestion_runs`, source keys and retry path | Reuse and strengthen. Existing ingestion is retry-aware. |
 | Incremental trigger | Meeting-intelligence workflow calls secondary ingestion after notes are saved | Reuse. Trigger is currently based on saved meeting notes, not a standalone transcript-to-PIL pipeline. |
@@ -94,7 +94,7 @@ The pipeline's structured-memory extraction input is the generated meeting-notes
 | No single PIL capability contract | Existing features are spread across executive memory, insights, commitments and assistant retrieval | Define a canonical internal domain contract and map existing stores to it |
 | Topic analytics not proven as a durable aggregate | Topic/theme observations exist, but no dedicated time-bucket analytics table was identified in the reviewed migration inventory | First derive counts from observations/timeline with SQL; add aggregates only if query performance requires them |
 | Semantic index is meeting-centric | Existing vector chunks are keyed to meeting and chunk index | Keep source-of-truth per-meeting chunks; implement cross-meeting query planning across owner-authorised meeting IDs |
-| Extraction trigger is coupled to notes completion | Existing ingestion runs after notes artifact success | Reuse workflow transition initially; decouple only if a concrete use case needs transcript-first extraction |
+| Extraction trigger is coupled to notes completion | Existing ingestion runs after notes artifact success | Reuse workflow transition initially; decouple only if a concrete use case needs it |
 | Provenance granularity is mixed | Observations/decisions carry source meeting/transcript and offsets; timeline is a summary; action evidence has its own model | Standardise response-level evidence references without duplicating source text |
 | Entity matching is conservative string matching | Existing code suggests entities using canonical names/aliases found in observation text | Retain as deterministic candidate matching; require review/stronger evidence for ambiguous entity resolution |
 | Retention policy needs product alignment | Executive memory API declares a 365-day policy and excludes source meetings/transcripts and commitment ledger | PIL must explicitly decide retention for each derived record type; do not silently inherit or widen retention |
@@ -149,7 +149,7 @@ The initial roadmap's proposed names should be mapped as follows:
 - [x] Identify existing incremental ingestion trigger and retry path.
 - [x] Map initial logical tables to existing canonical stores.
 - [x] Record architectural gaps and policy risks.
-- [ ] Verify production/test migration state and runtime feature configuration.
+- [x] Verify production migration state and runtime table inventory (read-only).
 - [ ] Inspect complete extraction schema/builders and establish taxonomy coverage.
 - [ ] Build labelled evaluation set and baseline extraction metrics.
 - [ ] Validate retention/deletion propagation across all derived records.
@@ -190,3 +190,68 @@ Phase 0 is complete when:
 - Phase 1 has a bounded scope with no duplicate source-of-truth tables.
 
 Until those conditions are met, implementation must remain additive, feature-flagged and non-disruptive to current Ask Workspace behaviour.
+
+
+---
+
+## 10. Production schema and data verification addendum
+
+**Read-only verification performed:** 2026-12-14 against Supabase project `Whisper` (`nxkooahxizfbqgrsnvjd`, Mumbai region, PostgreSQL 17). No writes or migrations were executed.
+
+### Migration state
+
+The production migration ledger includes the P3 semantic retrieval, P4 executive memory/decision/commitment, P5 workflow, P6 location and P7 assistant migrations present in the repository baseline, including the three P7 metadata-query migrations from 2026-12-14.
+
+This verifies the relevant migration versions are recorded in the production database. It does not establish that every runtime path is enabled or that every feature is producing data.
+
+### Live table inventory
+
+The Supabase table inventory reports RLS enabled on each of the following PIL-relevant tables:
+
+| Table | Approximate live row count |
+|---|---:|
+| `memory_observations` | 161 |
+| `memory_decisions` | 32 |
+| `memory_decision_revisions` | 32 |
+| `memory_ingestion_runs` | 26 |
+| `interaction_timeline` | 20 |
+| `memory_entities` | 0 |
+| `memory_entity_aliases` | 0 |
+| `memory_entity_relationships` | 0 |
+| `interaction_timeline_entities` | 0 |
+| `action_items` | 37 |
+| `action_item_events` | 37 |
+| `meeting_assistant_chunks` | 0 |
+| `meeting_intelligence_versions` | 24 |
+| `meeting_intelligence_workflows` | 28 |
+
+Counts are table-level totals returned by schema introspection, not a user-facing analytics report.
+
+### Read-only grouped status check
+
+- Memory ingestion runs: 26 succeeded.
+- Memory observations: 161 suggested; no confirmed/corrected/rejected observations in the grouped result.
+- Observation types: 60 key points, 37 commitment candidates, 32 decisions, 32 open questions.
+- Decision ledger: 32 proposed decisions.
+- Commitment ledger: 37 open, suggested action items.
+- Semantic assistant chunks: no rows were returned by the grouped model query; the table inventory also reported zero rows.
+
+### Interpretation and implementation impact
+
+1. **Extraction is running and persisting structured candidate intelligence.** The 26 successful ingestion runs and 161 observations prove the existing notes-driven path is active in this database.
+2. **Review/confirmation is a significant product gap.** All observed memory items and action items are still suggested; current counts do not show a confirmed user-validated layer. PIL should preserve the distinction between candidate extraction and accepted facts.
+3. **Entity resolution is not materially populated yet.** Entity, alias, relationship and timeline-entity-link tables currently report zero rows despite observations existing. The current name-matching helper is not resulting in a populated entity graph in this dataset. Investigate why before building more entity features.
+4. **Semantic retrieval needs a separate production-readiness investigation.** The vector table reports zero chunks, despite the schema and retrieval RPC existing. Do not assume cross-meeting RAG is operational just because the migration is present.
+5. **Do not add new analytics tables yet.** First establish whether observations, decisions, commitments and meeting metadata can answer the pilot questions through owner-scoped SQL, and resolve the semantic indexing gap.
+
+### Correction to capability inventory
+
+There is no `public.executive_insights` table in the live table inventory. Executive insights APIs/repositories operate over existing memory/decision/priority/escalation/commitment data. Treat "executive insights" as an application capability, not a canonical table.
+
+### New Phase 0 follow-up priorities
+
+- [ ] Trace why `memory_entities` and relationship/link tables remain empty; identify expected entity creation path and failure/skip behaviour.
+- [ ] Trace the semantic chunk generation/indexing workflow and determine why `meeting_assistant_chunks` is empty.
+- [ ] Define a user review/confirmation journey for suggested observations, decisions and commitments; do not silently promote candidates to confirmed facts.
+- [ ] Verify retention and deletion functions against actual dependent tables and vector data.
+- [ ] Add production-readiness checks for extraction completeness and semantic index freshness before enabling PIL cross-meeting answers.
