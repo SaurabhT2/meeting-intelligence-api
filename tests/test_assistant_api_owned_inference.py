@@ -182,7 +182,7 @@ def setup_dependencies(monkeypatch, assistant_repo, inference_repo):
     )
 
 
-def test_full_library_ask_enqueues_api_authored_chat_job(monkeypatch):
+def test_full_library_ask_enqueues_query_embedding_job(monkeypatch):
     assistant_repo = FakeAssistantRepository()
     inference_repo = FakeInferenceRepository()
     setup_dependencies(monkeypatch, assistant_repo, inference_repo)
@@ -201,15 +201,22 @@ def test_full_library_ask_enqueues_api_authored_chat_job(monkeypatch):
         assert body["meeting_count"] == 1
         assert body["retrieval_scope"] == "full_library"
         assert inference_repo.enqueued[0][1:] == (
-            "chat_completions",
-            f"meeting-assistant:{JOB_ID}:answer",
-            60,
+            "embeddings",
+            f"meeting-assistant:{JOB_ID}:query-embedding",
+            70,
         )
+        assert inference_repo.enqueued[0][0] == {
+            "model": "nomic-embed-text",
+            "input": ["When is the pilot date?"],
+            "truncate": True,
+        }
         assert assistant_repo.calls[0][0] == "enqueue_full_library"
         assert assistant_repo.calls[1][0] == "start_inference"
         workflow_state = assistant_repo.calls[1][4]
+        assert workflow_state["stage"] == "query_embedding"
         assert workflow_state["question"] == "When is the pilot date?"
-        assert workflow_state["evidence"][0]["meeting_id"] == "33333333-3333-4333-8333-333333333333"
+        assert workflow_state["embedding_model"] == "nomic-embed-text"
+        assert workflow_state["meeting_ids"] == ["33333333-3333-4333-8333-333333333333"]
     finally:
         app.dependency_overrides.clear()
 
@@ -324,7 +331,7 @@ def test_full_library_ask_falls_back_to_recent_meetings_when_lexical_search_miss
             OWNER,
             ["33333333-3333-4333-8333-333333333333"],
         )
-        assert inference_repo.enqueued[0][1] == "chat_completions"
+        assert inference_repo.enqueued[0][1] == "embeddings"
     finally:
         app.dependency_overrides.clear()
 
