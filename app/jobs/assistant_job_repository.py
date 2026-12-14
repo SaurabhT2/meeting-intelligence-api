@@ -210,7 +210,6 @@ class MeetingAssistantJobRepository:
             {
                 "chunk_index": chunk["chunk_index"],
                 "title": chunk["title"],
-                "content": chunk["text"],
                 "content_hash": chunk["content_hash"],
                 "start_seconds": chunk.get("start_seconds"),
                 "end_seconds": chunk.get("end_seconds"),
