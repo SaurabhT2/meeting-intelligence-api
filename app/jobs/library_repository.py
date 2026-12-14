@@ -445,6 +445,35 @@ class LibraryRepository:
             or []
         )
 
+    def get_owner_timezone(self, owner_id: str) -> str:
+        rows = self._request(
+            "GET",
+            "/notification_preferences",
+            params={"select": "timezone", "owner_id": f"eq.{owner_id}", "limit": "1"},
+        )
+        timezone_name = str(rows[0].get("timezone") or "").strip() if rows else ""
+        return timezone_name or "Asia/Kolkata"
+
+    def list_meetings_between(
+        self, owner_id: str, start: datetime, end: datetime, limit: int = 1000
+    ) -> list[dict[str, Any]]:
+        """List owner-scoped meeting metadata in a half-open timestamp interval."""
+        return (
+            self._request(
+                "GET",
+                "/meetings",
+                params={
+                    "select": "id,title,created_at,started_at,ended_at",
+                    "owner_id": f"eq.{owner_id}",
+                    "created_at": f"gte.{start.isoformat()}",
+                    "and": f"(created_at.lt.{end.isoformat()})",
+                    "order": "created_at.asc",
+                    "limit": str(min(max(limit, 1), 1000)),
+                },
+            )
+            or []
+        )
+
     def list_search_facets(self, owner_id: str, meeting_ids: list[str]) -> list[dict[str, Any]]:
         if not meeting_ids:
             return []
