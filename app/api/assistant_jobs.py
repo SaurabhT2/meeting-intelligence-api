@@ -82,6 +82,7 @@ def enqueue_meeting_assistant_job(
     evidence: list[dict] = []
     meeting_ids: list[str] = []
     metadata_query = False
+    metadata_count: int | None = None
 
     if full_library:
         library = require_library(library_repository)
@@ -89,6 +90,9 @@ def enqueue_meeting_assistant_job(
         period = parse_meeting_count_period(payload.question, timezone_name)
         if period:
             period_start, period_end, period_label = period
+            metadata_count = library.count_meetings_between(
+                account.user_id, period_start, period_end
+            )
             meetings = library.list_meetings_between(
                 account.user_id, period_start, period_end, limit=1000
             )
@@ -112,7 +116,7 @@ def enqueue_meeting_assistant_job(
                     ),
                     "text": (
                         f"Database-verified meeting count for {period_label} "
-                        f"({local_date}, timezone {timezone_name}): {len(meetings)}. "
+                        f"({local_date}, timezone {timezone_name}): {metadata_count}. "
                         f"Meeting titles in this period: {'; '.join(titles) or 'None'}."
                     ),
                 }
@@ -184,7 +188,7 @@ def enqueue_meeting_assistant_job(
         "job_id": job["id"],
         "status": "waiting_inference",
         "created_at": job["created_at"],
-        "meeting_count": len(meeting_ids),
+        "meeting_count": metadata_count if metadata_count is not None else len(meeting_ids),
         "retrieval_scope": "full_library" if full_library else "selected_meetings",
     }
 
