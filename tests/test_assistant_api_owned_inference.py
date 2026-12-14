@@ -354,3 +354,33 @@ def test_meeting_count_question_uses_database_metadata_as_evidence(monkeypatch):
         assert inference_repo.enqueued[0][1] == "chat_completions"
     finally:
         app.dependency_overrides.clear()
+
+
+class FakeEmptyMetadataLibraryRepository(FakeMetadataLibraryRepository):
+    def list_meetings_between(self, owner_id, start, end, limit):
+        assert owner_id == OWNER
+        return []
+
+
+def test_meeting_count_question_can_return_zero_without_meeting_ids(monkeypatch):
+    assistant_repo = FakeAssistantRepository()
+    inference_repo = FakeInferenceRepository()
+    setup_dependencies(monkeypatch, assistant_repo, inference_repo)
+    app.dependency_overrides[assistant_jobs.get_library_repository] = lambda: (
+        FakeEmptyMetadataLibraryRepository()
+    )
+    client = TestClient(app)
+    try:
+        response = client.post(
+            "/api/v1/assistant/jobs",
+            json={"question": "How many meetings are done today?"},
+            headers={"Authorization": "Bearer test-token"},
+        )
+
+        assert response.status_code == 202
+        assert response.json()["meeting_count"] == 0
+        workflow_state = assistant_repo.calls[1][4]
+        assert "): 0." in workflow_state["evidence"][0]["text"]
+        assert assistant_repo.calls[0][2] == []
+    finally:
+        app.dependency_overrides.clear()
