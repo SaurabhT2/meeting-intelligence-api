@@ -20,7 +20,11 @@ from app.jobs.supabase_repository import SupabaseJobRepository
 from app.schemas.account import AuthenticatedAccount
 from app.schemas.common import APIModel
 from app.schemas.meeting_assistant_job import MeetingAssistantJobRequest
-from app.services.ask_intent_planner import compose_intent_results, plan_ask_intents
+from app.services.ask_intent_planner import (
+    compose_intent_results,
+    plan_ask_intents,
+    unavailable_semantic_result,
+)
 from app.services.meeting_embeddings import validate_embedding_response
 from app.services.meeting_qa import MeetingQAService, build_evidence, rank_evidence
 from app.services.meeting_query_intents import (
@@ -742,15 +746,18 @@ def get_meeting_assistant_job(
                         lexical_meeting_ids = list(dict.fromkeys(lexical_meeting_ids))[:20]
                         lexical_evidence: list[dict] = []
                         for index, meeting_id in enumerate(lexical_meeting_ids):
-                            meeting = durable.get_meeting(account.user_id, meeting_id)
-                            if meeting:
-                                segments = build_evidence(
-                                    meeting, prefix=f"LEX-{intent_id}-{index + 1}-"
-                                )
-                                for segment in segments:
-                                    segment["source_type"] = "transcript_segment"
-                                    segment["source_record_id"] = segment["evidence_id"]
-                                lexical_evidence.extend(segments)
+                            try:
+                                meeting = durable.get_meeting(account.user_id, meeting_id)
+                                if meeting:
+                                    segments = build_evidence(
+                                        meeting, prefix=f"LEX-{intent_id}-{index + 1}-"
+                                    )
+                                    for segment in segments:
+                                        segment["source_type"] = "transcript_segment"
+                                        segment["source_record_id"] = segment["evidence_id"]
+                                    lexical_evidence.extend(segments)
+                            except Exception:
+                                continue
                         retrieval_counts["lexical"] += len(lexical_evidence)
 
                         memory_evidence: list[dict] = []
@@ -872,11 +879,20 @@ def get_meeting_assistant_job(
                             next_state,
                         )
                 except Exception:
-                    repository.fail_from_inference(
-                        str(job_id),
-                        account.user_id,
-                        inference_job_id,
-                        "ASSISTANT_HYBRID_RETRIEVAL_FAILED",
+                    partial = unavailable_semantic_result(
+                        workflow_state.get("intent_plan") or [],
+                        "I couldn't retrieve evidence for this part just now.",
+                    )
+                    partial = compose_intent_results(
+                        partial,
+                        workflow_state.get("deterministic_result")
+                        if isinstance(workflow_state.get("deterministic_result"), dict)
+                        else {},
+                        workflow_state.get("intent_plan") or [],
+                    )
+                    partial["retrieval_mode"] = "partial_failure"
+                    repository.complete_from_inference(
+                        str(job_id), account.user_id, inference_job_id, partial
                     )
             else:
                 model = str(workflow_state.get("model") or get_settings().meeting_notes_model)
@@ -903,18 +919,38 @@ def get_meeting_assistant_job(
                         str(job_id), account.user_id, inference_job_id, result
                     )
                 except (KeyError, TypeError, ValueError):
-                    repository.fail_from_inference(
-                        str(job_id),
-                        account.user_id,
-                        inference_job_id,
-                        "ASSISTANT_RESPONSE_VALIDATION_FAILED",
+                    partial = unavailable_semantic_result(
+                        workflow_state.get("intent_plan") or [],
+                        "I couldn't validate the generated answer for this part.",
+                    )
+                    partial = compose_intent_results(
+                        partial,
+                        workflow_state.get("deterministic_result")
+                        if isinstance(workflow_state.get("deterministic_result"), dict)
+                        else {},
+                        workflow_state.get("intent_plan") or [],
+                    )
+                    partial["retrieval_mode"] = workflow_state.get(
+                        "retrieval_mode", "partial_failure"
+                    )
+                    repository.complete_from_inference(
+                        str(job_id), account.user_id, inference_job_id, partial
                     )
         elif inference_job.get("status") in {"failed", "cancelled"}:
-            repository.fail_from_inference(
-                str(job_id),
-                account.user_id,
-                inference_job_id,
-                str(inference_job.get("error_code") or "LOCAL_INFERENCE_FAILED"),
+            partial = unavailable_semantic_result(
+                workflow_state.get("intent_plan") or [],
+                "I couldn't complete this part because the inference service was unavailable.",
+            )
+            partial = compose_intent_results(
+                partial,
+                workflow_state.get("deterministic_result")
+                if isinstance(workflow_state.get("deterministic_result"), dict)
+                else {},
+                workflow_state.get("intent_plan") or [],
+            )
+            partial["retrieval_mode"] = "inference_unavailable"
+            repository.complete_from_inference(
+                str(job_id), account.user_id, inference_job_id, partial
             )
 
         job = repository.get(account.user_id, str(job_id)) or job

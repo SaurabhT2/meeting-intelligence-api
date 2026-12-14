@@ -159,3 +159,30 @@ def compose_intent_results(
         "intent_count": len(intent_plan),
         "abstained": not bool(citations),
     }
+
+
+
+def unavailable_semantic_result(
+    intent_plan: list[dict[str, Any]],
+    message: str,
+) -> dict[str, Any]:
+    """Create isolated unavailable statuses when semantic retrieval or inference fails."""
+    semantic_intents = [
+        item for item in intent_plan
+        if item.get("execution") == "grounded_semantic"
+    ]
+    return {
+        "answer": "\n\n".join(
+            f"{item.get('label') or item.get('id')}: {message}"
+            for item in semantic_intents
+        ),
+        "citations": [],
+        "confidence": "low",
+        "abstained": True,
+        "intent_results": [
+            {"intent_id": str(item.get("id") or ""), "status": "unavailable"}
+            for item in semantic_intents
+        ],
+        "unanswered_questions": [],
+        "contradictions": [],
+    }
