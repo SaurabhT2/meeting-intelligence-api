@@ -171,12 +171,16 @@ def compose_intent_results(
             citation for citation in semantic_result.get("citations", [])
             if isinstance(citation, dict)
         )
-    if not by_intent and not semantic_statuses and legacy_answer:
-        parts = [legacy_answer]
-        citations = legacy_citations
-    elif semantic_result.get("answer") and not semantic_statuses and not by_intent:
-        parts.append(str(semantic_result["answer"]).strip())
-        citations.extend(semantic_result.get("citations") or [])
+    if not by_intent and not semantic_statuses:
+        parts = [
+            value
+            for value in (
+                legacy_answer,
+                str(semantic_result.get("answer") or "").strip(),
+            )
+            if value
+        ]
+        citations = legacy_citations + list(semantic_result.get("citations") or [])
 
     return {
         **semantic_result,
