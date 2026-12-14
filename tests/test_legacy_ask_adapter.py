@@ -9,7 +9,14 @@ from app.schemas.meeting_qa import MeetingQuestionRequest
 def test_legacy_cross_meeting_ask_delegates_to_canonical_job_pipeline(monkeypatch):
     calls = {}
 
-    def enqueue(payload, account, job_repository, assistant_repository, inference_repository, library_repository):
+    def enqueue(
+        payload,
+        account,
+        job_repository,
+        assistant_repository,
+        inference_repository,
+        library_repository,
+    ):
         calls["payload"] = payload
         calls["account"] = account
         calls["repositories"] = (
@@ -39,7 +46,12 @@ def test_legacy_cross_meeting_ask_delegates_to_canonical_job_pipeline(monkeypatc
     assert calls["payload"].question == "What did we decide about the launch?"
     assert calls["payload"].model is None
     assert calls["account"] is account
-    assert calls["repositories"] == (repositories[1], repositories[2], repositories[3], repositories[0])
+    assert calls["repositories"] == (
+        repositories[1],
+        repositories[2],
+        repositories[3],
+        repositories[0],
+    )
     assert result["job_id"] == "job-1"
     assert result["polling_endpoint"] == "/api/v1/assistant/jobs/job-1"
     assert result["poll_interval_ms"] == 1500
