@@ -737,8 +737,12 @@ def get_meeting_assistant_job(
                                 )
                             else:
                                 raise RuntimeError("ASK_RELATIVE_DATE_SCOPE_UNRESOLVED")
-                            period_start = datetime.combine(start_date, datetime.min.time(), tzinfo=zone)
-                            period_end = datetime.combine(end_date, datetime.min.time(), tzinfo=zone)
+                            period_start = datetime.combine(
+                                start_date, datetime.min.time(), tzinfo=zone
+                            )
+                            period_end = datetime.combine(
+                                end_date, datetime.min.time(), tzinfo=zone
+                            )
                             period_label = str(relative_day).replace("_", " ")
                         elif scope.get("kind") == "date_range":
                             zone = ZoneInfo(timezone_name)
@@ -800,7 +804,9 @@ def get_meeting_assistant_job(
                                     account.user_id, scoped_ids, limit=50
                                 )
                             )
-                            deterministic_result = append_open_todos(deterministic_result, open_items)
+                            deterministic_result = append_open_todos(
+                                deterministic_result, open_items
+                            )
                         if any(item.get("id") == "overdue_todos" for item in intent_plan):
                             timezone_name = (
                                 require_library(library_repository).get_owner_timezone(account.user_id)
@@ -808,13 +814,17 @@ def get_meeting_assistant_job(
                             )
                             as_of_date = datetime.now(ZoneInfo(timezone_name)).date().isoformat()
                             overdue_items = (
-                                commitment_store.list_overdue_commitments(account.user_id, as_of_date, limit=50)
+                                commitment_store.list_overdue_commitments(
+                                    account.user_id, as_of_date, limit=50
+                                )
                                 if full_library
                                 else commitment_store.list_overdue_for_meetings(
                                     account.user_id, scoped_ids, as_of_date, limit=50
                                 )
                             )
-                            deterministic_result = append_overdue_todos(deterministic_result, overdue_items)
+                            deterministic_result = append_overdue_todos(
+                                deterministic_result, overdue_items
+                            )
                     semantic_intents = [
                         item for item in intent_plan if item.get("execution") == "grounded_semantic"
                     ]
