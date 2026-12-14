@@ -48,9 +48,6 @@ def feature_flags() -> FeatureFlagsResponse:
         live_transcription=settings.feature_live_transcription_enabled,
         shared_gpu_transcription=settings.feature_shared_gpu_transcription_enabled,
         meeting_notes=settings.feature_meeting_notes_enabled and inference_configured,
-        meeting_assistant=(
-            settings.feature_meeting_assistant_enabled
-            and inference_configured
-        ),
+        meeting_assistant=settings.feature_meeting_assistant_enabled,
         cloud_inference=settings.cloud_inference_release_ready,
     )
