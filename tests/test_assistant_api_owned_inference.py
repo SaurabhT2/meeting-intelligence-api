@@ -3,7 +3,6 @@ import json
 from fastapi.testclient import TestClient
 
 from app.api import assistant_jobs, dependencies
-from app.jobs.local_inference_repository import LocalInferenceJobRepository
 from app.jobs.supabase_repository import SupabaseJobRepository
 from app.main import app
 
