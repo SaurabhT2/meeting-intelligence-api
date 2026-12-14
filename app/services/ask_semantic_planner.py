@@ -25,7 +25,8 @@ INTENT_CATALOG: dict[str, str] = {
     "general_question": "A meeting-intelligence question not covered by another intent.",
 }
 
-PLANNER_SYSTEM_PROMPT = """You are the intent and scope planner for a meeting-intelligence assistant.
+PLANNER_SYSTEM_PROMPT = """You are the intent and scope planner for a
+meeting-intelligence assistant.
 Interpret the user's complete natural-language request, including paraphrases, implied intent,
 multiple clauses, and requests containing three or more distinct intents.
 
@@ -120,10 +121,14 @@ def parse_intent_plan_response(
             continue
         raw_scope = raw.get("scope") if isinstance(raw.get("scope"), dict) else {}
         kind = str(raw_scope.get("kind") or "unspecified")
-        if kind not in {"all_time", "relative_day", "date_range", "selected_meetings", "unspecified"}:
+        if kind not in {
+            "all_time", "relative_day", "date_range", "selected_meetings", "unspecified"
+        }:
             kind = "unspecified"
         relative_day = raw_scope.get("relative_day")
-        if relative_day not in {None, "today", "yesterday", "this_week", "last_week", "this_month", "last_month"}:
+        if relative_day not in {
+            None, "today", "yesterday", "this_week", "last_week", "this_month", "last_month"
+        }:
             relative_day = None
         start_date = raw_scope.get("start_date")
         end_date = raw_scope.get("end_date")
@@ -155,7 +160,9 @@ def parse_intent_plan_response(
     if not intents:
         raise ValueError("Intent planner returned no supported intents.")
     overall_scope = str(payload.get("overall_scope") or "unspecified")
-    if overall_scope not in {"all_time", "relative_day", "date_range", "selected_meetings", "unspecified"}:
+    if overall_scope not in {
+        "all_time", "relative_day", "date_range", "selected_meetings", "unspecified"
+    }:
         overall_scope = "unspecified"
     clarifications = payload.get("clarifications")
     return {
