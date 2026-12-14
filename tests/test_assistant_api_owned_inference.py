@@ -1,4 +1,5 @@
 import json
+from datetime import timedelta
 
 from fastapi.testclient import TestClient
 
@@ -32,6 +33,10 @@ class FakeDurableRepository(SupabaseJobRepository):
 
 
 class FakeLibraryRepository:
+    def get_owner_timezone(self, owner_id):
+        assert owner_id == OWNER
+        return "Asia/Kolkata"
+
     def search(self, owner_id, question, limit):
         assert owner_id == OWNER
         assert question == "When is the pilot date?"
@@ -70,6 +75,18 @@ class FakeAssistantRepository:
 
     def enqueue(self, owner_id, meeting_ids, question, model):
         self.calls.append(("enqueue", owner_id, meeting_ids, question, model))
+        return self.job
+
+    def complete_metadata(self, job_id, owner_id, result):
+        assert job_id == JOB_ID
+        assert owner_id == OWNER
+        self.calls.append(("complete_metadata", job_id, owner_id, result))
+        self.job = {
+            **self.job,
+            "status": "succeeded",
+            "result": result,
+            "completed_at": "2026-12-14T00:01:00Z",
+        }
         return self.job
 
     def start_inference(self, job_id, owner_id, inference_job_id, workflow_state):
@@ -307,5 +324,83 @@ def test_full_library_ask_falls_back_to_recent_meetings_when_lexical_search_miss
             ["33333333-3333-4333-8333-333333333333"],
         )
         assert inference_repo.enqueued[0][1] == "chat_completions"
+    finally:
+        app.dependency_overrides.clear()
+
+
+class FakeMetadataLibraryRepository(FakeLibraryRepository):
+    def get_owner_timezone(self, owner_id):
+        assert owner_id == OWNER
+        return "Asia/Kolkata"
+
+    def get_meetings_between(self, owner_id, start, end, limit):
+        assert owner_id == OWNER
+        assert start.tzinfo is not None and end.tzinfo is not None
+        assert end - start == timedelta(days=1)
+        assert limit == 1000
+        return {
+            "meeting_count": 2,
+            "meetings": [
+                {"id": "33333333-3333-4333-8333-333333333333", "title": "Product review"},
+                {"id": "44444444-4444-4444-8444-444444444444", "title": "Engineering sync"},
+            ],
+        }
+
+
+def test_meeting_count_question_uses_database_metadata_as_evidence(monkeypatch):
+    assistant_repo = FakeAssistantRepository()
+    inference_repo = FakeInferenceRepository()
+    setup_dependencies(monkeypatch, assistant_repo, inference_repo)
+    app.dependency_overrides[assistant_jobs.get_library_repository] = lambda: (
+        FakeMetadataLibraryRepository()
+    )
+    client = TestClient(app)
+    try:
+        response = client.post(
+            "/api/v1/assistant/jobs",
+            json={"question": "How many meetings are done today?"},
+            headers={"Authorization": "Bearer test-token"},
+        )
+
+        assert response.status_code == 202
+        body = response.json()
+        assert body["meeting_count"] == 2
+        assert body["status"] == "succeeded"
+        assert body["result"]["answer"].startswith("There were 2 meetings recorded today")
+        assert body["result"]["citations"][0]["source_type"] == "meeting_metadata"
+        assert assistant_repo.calls[1][0] == "complete_metadata"
+        assert inference_repo.enqueued == []
+    finally:
+        app.dependency_overrides.clear()
+
+
+class FakeEmptyMetadataLibraryRepository(FakeMetadataLibraryRepository):
+    def get_meetings_between(self, owner_id, start, end, limit):
+        assert owner_id == OWNER
+        return {"meeting_count": 0, "meetings": []}
+
+
+def test_meeting_count_question_can_return_zero_without_meeting_ids(monkeypatch):
+    assistant_repo = FakeAssistantRepository()
+    inference_repo = FakeInferenceRepository()
+    setup_dependencies(monkeypatch, assistant_repo, inference_repo)
+    app.dependency_overrides[assistant_jobs.get_library_repository] = lambda: (
+        FakeEmptyMetadataLibraryRepository()
+    )
+    client = TestClient(app)
+    try:
+        response = client.post(
+            "/api/v1/assistant/jobs",
+            json={"question": "How many meetings are done today?"},
+            headers={"Authorization": "Bearer test-token"},
+        )
+
+        assert response.status_code == 202
+        assert response.json()["meeting_count"] == 0
+        assert response.json()["status"] == "succeeded"
+        assert response.json()["result"]["answer"].startswith("No meetings were recorded today")
+        assert assistant_repo.calls[1][0] == "complete_metadata"
+        assert assistant_repo.calls[0][2] == []
+        assert inference_repo.enqueued == []
     finally:
         app.dependency_overrides.clear()

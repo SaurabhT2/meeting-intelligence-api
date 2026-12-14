@@ -445,6 +445,75 @@ class LibraryRepository:
             or []
         )
 
+    def get_meetings_between(
+        self, owner_id: str, start: datetime, end: datetime, limit: int = 1000
+    ) -> dict[str, Any]:
+        """Return an exact owner-scoped count and bounded meeting list by meeting time."""
+        result = self._request(
+            "POST",
+            "/rpc/get_owner_meetings_in_period",
+            json={
+                "p_owner_id": owner_id,
+                "p_start": start.isoformat(),
+                "p_end": end.isoformat(),
+                "p_limit": min(max(limit, 1), 1000),
+            },
+        )
+        if not isinstance(result, dict):
+            raise RuntimeError("Supabase did not return meeting-period metadata.")
+        return result
+
+    def get_owner_timezone(self, owner_id: str) -> str:
+        rows = self._request(
+            "GET",
+            "/notification_preferences",
+            params={"select": "timezone", "owner_id": f"eq.{owner_id}", "limit": "1"},
+        )
+        timezone_name = str(rows[0].get("timezone") or "").strip() if rows else ""
+        return timezone_name or "Asia/Kolkata"
+
+    def count_meetings_between(self, owner_id: str, start: datetime, end: datetime) -> int:
+        """Return an exact owner-scoped count for a half-open timestamp interval."""
+        response = self._client.get(
+            "meetings",
+            params={
+                "select": "id",
+                "owner_id": f"eq.{owner_id}",
+                "created_at": f"gte.{start.isoformat()}",
+                "and": f"(created_at.lt.{end.isoformat()})",
+                "limit": "1",
+            },
+            headers={"Prefer": "count=exact"},
+        )
+        response.raise_for_status()
+        content_range = response.headers.get("Content-Range", "")
+        if "/" not in content_range:
+            raise RuntimeError("Supabase did not return an exact meeting count.")
+        total = content_range.rsplit("/", 1)[1]
+        if total == "*":
+            raise RuntimeError("Supabase returned an unknown meeting count.")
+        return int(total)
+
+    def list_meetings_between(
+        self, owner_id: str, start: datetime, end: datetime, limit: int = 1000
+    ) -> list[dict[str, Any]]:
+        """List owner-scoped meeting metadata in a half-open timestamp interval."""
+        return (
+            self._request(
+                "GET",
+                "/meetings",
+                params={
+                    "select": "id,title,created_at,started_at,ended_at",
+                    "owner_id": f"eq.{owner_id}",
+                    "created_at": f"gte.{start.isoformat()}",
+                    "and": f"(created_at.lt.{end.isoformat()})",
+                    "order": "created_at.asc",
+                    "limit": str(min(max(limit, 1), 1000)),
+                },
+            )
+            or []
+        )
+
     def list_search_facets(self, owner_id: str, meeting_ids: list[str]) -> list[dict[str, Any]]:
         if not meeting_ids:
             return []

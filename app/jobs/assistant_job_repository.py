@@ -137,6 +137,18 @@ class MeetingAssistantJobRepository:
             raise RuntimeError("Meeting assistant inference result could not be committed.")
         return rows[0]
 
+    def complete_metadata(
+        self, job_id: str, owner_id: str, result: dict[str, Any]
+    ) -> dict[str, Any]:
+        rows = self._request(
+            "POST",
+            "/rpc/complete_meeting_assistant_metadata_job",
+            json={"p_job_id": job_id, "p_owner_id": owner_id, "p_result": result},
+        )
+        if not rows:
+            raise RuntimeError("Metadata-only assistant result could not be committed.")
+        return rows[0]
+
     def fail_from_inference(
         self,
         job_id: str,

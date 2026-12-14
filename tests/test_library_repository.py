@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import json
+from datetime import datetime
+
 import httpx
 
 from app.jobs.library_repository import LibraryRepository
@@ -78,4 +81,48 @@ def test_delete_meeting_also_removes_transcription_job_history():
         assert request.url.params.get("owner_id") == f"eq.{OWNER}"
     assert requests[1].url.params.get("meeting_id") == f"eq.{MEETING}"
 
+    client.close()
+
+
+def test_get_meetings_between_uses_owner_scoped_period_rpc():
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        assert request.method == "POST"
+        assert request.url.path.endswith("/rpc/get_owner_meetings_in_period")
+        return httpx.Response(
+            200,
+            json={
+                "meeting_count": 2,
+                "meetings": [
+                    {"id": MEETING, "title": "Product review"},
+                ],
+            },
+        )
+
+    client = httpx.Client(
+        base_url="https://supabase.test/rest/v1",
+        transport=httpx.MockTransport(handler),
+    )
+    repository = LibraryRepository("https://supabase.test", "service-role-test", client=client)
+    start = "2026-12-14T00:00:00+05:30"
+    end = "2026-12-15T00:00:00+05:30"
+
+    result = repository.get_meetings_between(
+        OWNER,
+        datetime.fromisoformat(start),
+        datetime.fromisoformat(end),
+        limit=1000,
+    )
+
+    assert result["meeting_count"] == 2
+    assert result["meetings"][0]["id"] == MEETING
+    payload = json.loads(requests[0].content)
+    assert payload == {
+        "p_owner_id": OWNER,
+        "p_start": start,
+        "p_end": end,
+        "p_limit": 1000,
+    }
     client.close()
