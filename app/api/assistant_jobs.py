@@ -462,7 +462,9 @@ def enqueue_meeting_assistant_job(
                     if full_library
                     else commitment_store.list_for_meetings(account.user_id, meeting_ids, limit=50)
                 )
-                deterministic_result = append_open_todos(deterministic_result, open_items)
+                deterministic_result = append_open_todos(
+                                deterministic_result, open_items
+                            )
             except Exception:
                 deterministic_result = append_open_todos(
                     deterministic_result, [], retrieval_error=True
@@ -479,13 +481,17 @@ def enqueue_meeting_assistant_job(
                 )
                 as_of_date = datetime.now(ZoneInfo(timezone_name)).date().isoformat()
                 overdue_items = (
-                    commitment_store.list_overdue_commitments(account.user_id, as_of_date, limit=50)
+                    commitment_store.list_overdue_commitments(
+                                account.user_id, as_of_date, limit=50
+                            )
                     if full_library
                     else commitment_store.list_overdue_for_meetings(
                         account.user_id, meeting_ids, as_of_date, limit=50
                     )
                 )
-                deterministic_result = append_overdue_todos(deterministic_result, overdue_items)
+                deterministic_result = append_overdue_todos(
+                                deterministic_result, overdue_items
+                            )
             except Exception:
                 deterministic_result = append_overdue_todos(
                     deterministic_result, [], retrieval_error=True
@@ -676,7 +682,9 @@ def get_meeting_assistant_job(
                 )
             elif stage == "intent_planning":
                 try:
-                    planned = parse_intent_plan_response(response, str(workflow_state.get("question") or ""))
+                    planned = parse_intent_plan_response(
+                        response, str(workflow_state.get("question") or "")
+                    )
                     intent_plan = planned["intents"]
                     question = str(workflow_state.get("question") or "")
                     full_library = workflow_state.get("scope") == "full_library"
@@ -687,9 +695,14 @@ def get_meeting_assistant_job(
                         else {}
                     )
                     meeting_count = workflow_state.get("meeting_count")
-                    if full_library and any(item.get("id") == "meeting_count" for item in intent_plan):
+                    if full_library and any(
+                        item.get("id") == "meeting_count" for item in intent_plan
+                    ):
                         library = require_library(library_repository)
-                        count_intent = next(item for item in intent_plan if item.get("id") == "meeting_count")
+                        count_intent = next(
+                            item for item in intent_plan
+                            if item.get("id") == "meeting_count"
+                        )
                         scope = count_intent.get("scope") or {}
                         timezone_name = library.get_owner_timezone(account.user_id)
                         if scope.get("kind") == "relative_day":
@@ -729,8 +742,12 @@ def get_meeting_assistant_job(
                             period_label = str(relative_day).replace("_", " ")
                         elif scope.get("kind") == "date_range":
                             zone = ZoneInfo(timezone_name)
-                            period_start = datetime.fromisoformat(str(scope["start_date"])).replace(tzinfo=zone)
-                            period_end = datetime.fromisoformat(str(scope["end_date"])).replace(tzinfo=zone) + __import__("datetime").timedelta(days=1)
+                            period_start = datetime.fromisoformat(
+                            str(scope["start_date"])
+                        ).replace(tzinfo=zone)
+                            period_end = datetime.fromisoformat(
+                            str(scope["end_date"])
+                        ).replace(tzinfo=zone) + timedelta(days=1)
                             period_label = "in the requested date range"
                         else:
                             zone = ZoneInfo(timezone_name)
@@ -748,16 +765,25 @@ def get_meeting_assistant_job(
                                 "meeting_id": None,
                                 "title": "Meeting library metadata",
                                 "start_seconds": None,
-                                "quote": f"You have {meeting_count} meetings recorded {period_label}.",
+                                "quote": (
+                                f"You have {meeting_count} meetings recorded "
+                                f"{period_label}."
+                            ),
                                 "source_type": "meeting_metadata",
-                                "source_record_id": f"created_at:{period_start.isoformat()}..{period_end.isoformat()}",
+                                "source_record_id": (
+                                f"created_at:{period_start.isoformat()}.."
+                                f"{period_end.isoformat()}"
+                            ),
                             }],
                             "confidence": "high",
                             "abstained": False,
                             "model": "database",
                             "prompt_version": "semantic-metadata-v1",
                         }
-                    if any(item.get("id") in {"open_todos", "overdue_todos"} for item in intent_plan):
+                    if any(
+                        item.get("id") in {"open_todos", "overdue_todos"}
+                        for item in intent_plan
+                    ):
                         settings = get_settings()
                         if not settings.supabase_url or not settings.supabase_service_role_key:
                             raise RuntimeError("COMMITMENT_STORE_UNAVAILABLE")
@@ -770,7 +796,9 @@ def get_meeting_assistant_job(
                             open_items = (
                                 commitment_store.list_open_commitments(account.user_id, limit=50)
                                 if full_library
-                                else commitment_store.list_for_meetings(account.user_id, scoped_ids, limit=50)
+                                else commitment_store.list_for_meetings(
+                                    account.user_id, scoped_ids, limit=50
+                                )
                             )
                             deterministic_result = append_open_todos(deterministic_result, open_items)
                         if any(item.get("id") == "overdue_todos" for item in intent_plan):
@@ -807,7 +835,10 @@ def get_meeting_assistant_job(
                         embedding_model = settings.meeting_embedding_model
                         embedding_request = {
                             "model": embedding_model,
-                            "input": [str(item.get("query") or question) for item in semantic_intents],
+                            "input": [
+                                str(item.get("query") or question)
+                                for item in semantic_intents
+                            ],
                             "truncate": True,
                         }
                         next_inference_id = inference_repository.enqueue(
@@ -837,7 +868,10 @@ def get_meeting_assistant_job(
                     )
                     partial = unavailable_semantic_result(
                         fallback_plan,
-                        "I couldn't understand and route this request reliably. Please rephrase it.",
+                        (
+                            "I couldn't understand and route this request reliably. "
+                            "Please rephrase it."
+                        ),
                     )
                     partial["retrieval_mode"] = "intent_planning_failed"
                     repository.complete_from_inference(
