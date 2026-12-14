@@ -327,6 +327,10 @@ def enqueue_meeting_assistant_job(
     if not meeting_ids and not metadata_query and not full_library:
         raise HTTPException(status_code=422, detail={"code": "NO_RELEVANT_MEETINGS"})
 
+    if not full_library and not metadata_query:
+        for meeting_id in meeting_ids:
+            _require_meeting(job_repository, account.user_id, meeting_id)
+
     if metadata_query:
         try:
             job = assistant_repository.enqueue_full_library(
@@ -488,13 +492,16 @@ def get_meeting_assistant_job(
                     vector = validate_embedding_response(response, 1, 768)[0]
                     full_library = workflow_state.get("scope") == "full_library"
                     scoped_ids = workflow_state.get("meeting_ids") or []
-                    semantic_rows = repository.search_chunks(
-                        account.user_id,
-                        vector,
-                        embedding_model,
-                        None if full_library else scoped_ids,
-                        limit=80,
-                    )
+                    try:
+                        semantic_rows = repository.search_chunks(
+                            account.user_id,
+                            vector,
+                            embedding_model,
+                            None if full_library else scoped_ids,
+                            limit=80,
+                        )
+                    except Exception:
+                        semantic_rows = []
                     semantic_evidence = [
                         {
                             "evidence_id": f"SEM-{row.get('evidence_id')}",
@@ -513,13 +520,16 @@ def get_meeting_assistant_job(
                     lexical_evidence: list[dict] = []
                     meeting_ids = list(dict.fromkeys(str(value) for value in scoped_ids))
                     if full_library:
-                        library = require_library(library_repository)
-                        lexical_matches = library.search(
-                            account.user_id, str(workflow_state.get("question") or ""), limit=12
-                        )
-                        meeting_ids.extend(
-                            str(row["meeting_id"]) for row in lexical_matches if row.get("meeting_id")
-                        )
+                        try:
+                            library = require_library(library_repository)
+                            lexical_matches = library.search(
+                                account.user_id, str(workflow_state.get("question") or ""), limit=12
+                            )
+                            meeting_ids.extend(
+                                str(row["meeting_id"]) for row in lexical_matches if row.get("meeting_id")
+                            )
+                        except Exception:
+                            pass
                     meeting_ids.extend(
                         str(row["meeting_id"]) for row in semantic_evidence if row.get("meeting_id")
                     )
@@ -537,18 +547,21 @@ def get_meeting_assistant_job(
                     settings = get_settings()
                     memory_evidence: list[dict] = []
                     if settings.supabase_url and settings.supabase_service_role_key:
-                        memory = ExecutiveMemoryRepository(
-                            settings.supabase_url, settings.supabase_service_role_key
-                        )
-                        commitment_store = CommitmentRepository(
-                            settings.supabase_url, settings.supabase_service_role_key
-                        )
-                        memory_evidence, _ = _memory_evidence_for_question(
-                            account.user_id,
-                            str(workflow_state.get("question") or ""),
-                            memory,
-                            commitment_store,
-                        )
+                        try:
+                            memory = ExecutiveMemoryRepository(
+                                settings.supabase_url, settings.supabase_service_role_key
+                            )
+                            commitment_store = CommitmentRepository(
+                                settings.supabase_url, settings.supabase_service_role_key
+                            )
+                            memory_evidence, _ = _memory_evidence_for_question(
+                                account.user_id,
+                                str(workflow_state.get("question") or ""),
+                                memory,
+                                commitment_store,
+                            )
+                        except Exception:
+                            memory_evidence = []
 
                     selected = _fuse_ask_evidence(
                         str(workflow_state.get("question") or ""),
@@ -571,7 +584,7 @@ def get_meeting_assistant_job(
                             "contradiction_evidence": [],
                             "model": "database",
                             "prompt_version": "retrieval-abstention-v1",
-                            "retrieval_mode": "hybrid" if semantic_evidence else "lexical_memory",
+                            "retrieval_mode": ("hybrid" if semantic_evidence and (lexical_evidence or memory_evidence) else "semantic" if semantic_evidence else "lexical_memory" if (lexical_evidence or memory_evidence) else "none"),
                             "retrieval_counts": {
                                 "semantic": len(semantic_evidence),
                                 "lexical": len(lexical_evidence),
