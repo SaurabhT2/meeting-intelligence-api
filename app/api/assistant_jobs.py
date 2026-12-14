@@ -415,15 +415,17 @@ def enqueue_meeting_assistant_job(
         answer = f"There are {metadata_count} meetings in the selected scope."
         metadata_result = {
             "answer": answer,
-            "citations": [{
-                "evidence_id": "META-SELECTED-COUNT",
-                "meeting_id": None,
-                "title": "Selected meeting metadata",
-                "start_seconds": None,
-                "quote": answer,
-                "source_type": "meeting_metadata",
-                "source_record_id": "selected_meeting_ids",
-            }],
+            "citations": [
+                {
+                    "evidence_id": "META-SELECTED-COUNT",
+                    "meeting_id": None,
+                    "title": "Selected meeting metadata",
+                    "start_seconds": None,
+                    "quote": answer,
+                    "source_type": "meeting_metadata",
+                    "source_record_id": "selected_meeting_ids",
+                }
+            ],
             "confidence": "high",
             "abstained": False,
             "model": "database",
@@ -462,9 +464,7 @@ def enqueue_meeting_assistant_job(
                     if full_library
                     else commitment_store.list_for_meetings(account.user_id, meeting_ids, limit=50)
                 )
-                deterministic_result = append_open_todos(
-                                deterministic_result, open_items
-                            )
+                deterministic_result = append_open_todos(deterministic_result, open_items)
             except Exception:
                 deterministic_result = append_open_todos(
                     deterministic_result, [], retrieval_error=True
@@ -489,9 +489,7 @@ def enqueue_meeting_assistant_job(
                         account.user_id, meeting_ids, as_of_date, limit=50
                     )
                 )
-                deterministic_result = append_overdue_todos(
-                                deterministic_result, overdue_items
-                            )
+                deterministic_result = append_overdue_todos(deterministic_result, overdue_items)
             except Exception:
                 deterministic_result = append_overdue_todos(
                     deterministic_result, [], retrieval_error=True
@@ -700,8 +698,7 @@ def get_meeting_assistant_job(
                     ):
                         library = require_library(library_repository)
                         count_intent = next(
-                            item for item in intent_plan
-                            if item.get("id") == "meeting_count"
+                            item for item in intent_plan if item.get("id") == "meeting_count"
                         )
                         scope = count_intent.get("scope") or {}
                         timezone_name = library.get_owner_timezone(account.user_id)
@@ -746,12 +743,12 @@ def get_meeting_assistant_job(
                             period_label = str(relative_day).replace("_", " ")
                         elif scope.get("kind") == "date_range":
                             zone = ZoneInfo(timezone_name)
-                            period_start = datetime.fromisoformat(
-                            str(scope["start_date"])
-                        ).replace(tzinfo=zone)
-                            period_end = datetime.fromisoformat(
-                            str(scope["end_date"])
-                        ).replace(tzinfo=zone) + timedelta(days=1)
+                            period_start = datetime.fromisoformat(str(scope["start_date"])).replace(
+                                tzinfo=zone
+                            )
+                            period_end = datetime.fromisoformat(str(scope["end_date"])).replace(
+                                tzinfo=zone
+                            ) + timedelta(days=1)
                             period_label = "in the requested date range"
                         else:
                             zone = ZoneInfo(timezone_name)
@@ -764,29 +761,30 @@ def get_meeting_assistant_job(
                         meeting_count = int(period_data.get("meeting_count") or 0)
                         deterministic_result = {
                             "answer": f"You have {meeting_count} meetings recorded {period_label}.",
-                            "citations": [{
-                                "evidence_id": "META-COUNT-ALL",
-                                "meeting_id": None,
-                                "title": "Meeting library metadata",
-                                "start_seconds": None,
-                                "quote": (
-                                f"You have {meeting_count} meetings recorded "
-                                f"{period_label}."
-                            ),
-                                "source_type": "meeting_metadata",
-                                "source_record_id": (
-                                f"created_at:{period_start.isoformat()}.."
-                                f"{period_end.isoformat()}"
-                            ),
-                            }],
+                            "citations": [
+                                {
+                                    "evidence_id": "META-COUNT-ALL",
+                                    "meeting_id": None,
+                                    "title": "Meeting library metadata",
+                                    "start_seconds": None,
+                                    "quote": (
+                                        f"You have {meeting_count} meetings recorded "
+                                        f"{period_label}."
+                                    ),
+                                    "source_type": "meeting_metadata",
+                                    "source_record_id": (
+                                        f"created_at:{period_start.isoformat()}.."
+                                        f"{period_end.isoformat()}"
+                                    ),
+                                }
+                            ],
                             "confidence": "high",
                             "abstained": False,
                             "model": "database",
                             "prompt_version": "semantic-metadata-v1",
                         }
                     if any(
-                        item.get("id") in {"open_todos", "overdue_todos"}
-                        for item in intent_plan
+                        item.get("id") in {"open_todos", "overdue_todos"} for item in intent_plan
                     ):
                         settings = get_settings()
                         if not settings.supabase_url or not settings.supabase_service_role_key:
@@ -809,14 +807,15 @@ def get_meeting_assistant_job(
                             )
                         if any(item.get("id") == "overdue_todos" for item in intent_plan):
                             timezone_name = (
-                                require_library(library_repository).get_owner_timezone(account.user_id)
-                                if full_library else "Asia/Kolkata"
+                                require_library(library_repository).get_owner_timezone(
+                                    account.user_id
+                                )
+                                if full_library
+                                else "Asia/Kolkata"
                             )
                             as_of_date = datetime.now(ZoneInfo(timezone_name)).date().isoformat()
                             overdue_items = (
-                                commitment_store.list_overdue_commitments(
-                                    account.user_id, as_of_date, limit=50
-                                )
+                                commitment_store.list_overdue_commitments(account.user_id, as_of_date, limit=50)
                                 if full_library
                                 else commitment_store.list_overdue_for_meetings(
                                     account.user_id, scoped_ids, as_of_date, limit=50
@@ -846,8 +845,7 @@ def get_meeting_assistant_job(
                         embedding_request = {
                             "model": embedding_model,
                             "input": [
-                                str(item.get("query") or question)
-                                for item in semantic_intents
+                                str(item.get("query") or question) for item in semantic_intents
                             ],
                             "truncate": True,
                         }
@@ -869,8 +867,11 @@ def get_meeting_assistant_job(
                             "meeting_ids": scoped_ids,
                         }
                         repository.advance_inference(
-                            str(job_id), account.user_id, inference_job_id,
-                            next_inference_id, next_state,
+                            str(job_id),
+                            account.user_id,
+                            inference_job_id,
+                            next_inference_id,
+                            next_state,
                         )
                 except Exception:
                     fallback_plan = workflow_state.get("intent_plan") or plan_ask_intents(
