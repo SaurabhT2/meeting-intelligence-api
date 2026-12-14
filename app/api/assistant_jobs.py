@@ -483,9 +483,21 @@ def enqueue_meeting_assistant_job(
 
     # First inference stage: embed the question through the Local Agent. The API
     # will perform vector/lexical/entity retrieval after this job completes.
+    semantic_intents = [
+        item for item in intent_plan if item.get("execution") == "grounded_semantic"
+    ]
+    if not semantic_intents:
+        semantic_intents = [
+            {
+                "id": "general_question",
+                "label": "General meeting intelligence question",
+                "query": payload.question,
+                "execution": "grounded_semantic",
+            }
+        ]
     embedding_request = {
         "model": embedding_model,
-        "input": [payload.question],
+        "input": [str(item.get("query") or payload.question) for item in semantic_intents],
         "truncate": True,
     }
     try:
@@ -613,104 +625,145 @@ def get_meeting_assistant_job(
                     embedding_model = str(
                         workflow_state.get("embedding_model") or settings.meeting_embedding_model
                     )
-                    vector = validate_embedding_response(response, 1, 768)[0]
+                    question = str(workflow_state.get("question") or "")
+                    intent_plan = workflow_state.get("intent_plan") or plan_ask_intents(question)
+                    semantic_intents = [
+                        item for item in intent_plan
+                        if item.get("execution") == "grounded_semantic"
+                    ]
+                    if not semantic_intents:
+                        semantic_intents = [
+                            {
+                                "id": "general_question",
+                                "label": "General meeting intelligence question",
+                                "query": question,
+                                "execution": "grounded_semantic",
+                            }
+                        ]
+                    vectors = validate_embedding_response(
+                        response, len(semantic_intents), 768
+                    )
                     full_library = workflow_state.get("scope") == "full_library"
                     scoped_ids = workflow_state.get("meeting_ids") or []
-                    try:
-                        semantic_rows = repository.search_chunks(
-                            account.user_id,
-                            vector,
-                            embedding_model,
-                            None if full_library else scoped_ids,
-                            limit=80,
-                        )
-                    except Exception:
-                        semantic_rows = []
-                    semantic_evidence = [
-                        {
-                            "evidence_id": f"SEM-{row.get('evidence_id')}",
-                            "meeting_id": (
-                                str(row.get("meeting_id")) if row.get("meeting_id") else None
-                            ),
-                            "title": str(row.get("title") or "Meeting transcript"),
-                            "start_seconds": row.get("start_seconds"),
-                            "end_seconds": row.get("end_seconds"),
-                            "source_type": "semantic_chunk",
-                            "source_record_id": str(row.get("evidence_id") or ""),
-                            "text": str(row.get("content") or row.get("text") or ""),
-                        }
-                        for row in semantic_rows
-                        if str(row.get("content") or row.get("text") or "").strip()
-                    ]
-
-                    lexical_evidence: list[dict] = []
-                    lexical_meeting_ids = (
-                        []
-                        if full_library
-                        else list(dict.fromkeys(str(value) for value in scoped_ids))
-                    )
-                    if full_library:
-                        try:
-                            library = require_library(library_repository)
-                            lexical_matches = library.search(
-                                account.user_id, str(workflow_state.get("question") or ""), limit=12
-                            )
-                            lexical_meeting_ids.extend(
-                                str(row["meeting_id"])
-                                for row in lexical_matches
-                                if row.get("meeting_id")
-                            )
-                        except Exception:
-                            pass
-                    lexical_meeting_ids = list(dict.fromkeys(lexical_meeting_ids))
-                    if full_library and not lexical_meeting_ids and not semantic_evidence:
-                        try:
-                            recent = require_library(library_repository).list_recent_meetings(
-                                account.user_id, limit=12
-                            )
-                            lexical_meeting_ids.extend(
-                                str(row["id"]) for row in recent if row.get("id")
-                            )
-                        except Exception:
-                            pass
-                    lexical_meeting_ids = lexical_meeting_ids[:20]
                     durable = require_repository(job_repository)
                     if not isinstance(durable, SupabaseJobRepository):
                         raise RuntimeError("DURABLE_SYNC_STORE_REQUIRED")
-                    for index, meeting_id in enumerate(lexical_meeting_ids):
-                        meeting = durable.get_meeting(account.user_id, meeting_id)
-                        if meeting:
-                            segments = build_evidence(meeting, prefix=f"LEX{index + 1}-")
-                            for segment in segments:
-                                segment["source_type"] = "transcript_segment"
-                                segment["source_record_id"] = segment["evidence_id"]
-                            lexical_evidence.extend(segments)
-
+                    library = require_library(library_repository) if full_library else None
                     settings = get_settings()
-                    memory_evidence: list[dict] = []
+                    memory = None
+                    commitment_store = None
                     if settings.supabase_url and settings.supabase_service_role_key:
+                        memory = ExecutiveMemoryRepository(
+                            settings.supabase_url, settings.supabase_service_role_key
+                        )
+                        commitment_store = CommitmentRepository(
+                            settings.supabase_url, settings.supabase_service_role_key
+                        )
+
+                    intent_evidence: dict[str, list[str]] = {}
+                    selected_by_id: dict[str, dict] = {}
+                    retrieval_counts = {
+                        "semantic": 0,
+                        "lexical": 0,
+                        "memory": 0,
+                    }
+                    for intent, vector in zip(semantic_intents, vectors, strict=True):
+                        intent_id = str(intent.get("id") or "intent")
+                        intent_question = str(intent.get("query") or question)
                         try:
-                            memory = ExecutiveMemoryRepository(
-                                settings.supabase_url, settings.supabase_service_role_key
-                            )
-                            commitment_store = CommitmentRepository(
-                                settings.supabase_url, settings.supabase_service_role_key
-                            )
-                            memory_evidence, _ = _memory_evidence_for_question(
+                            semantic_rows = repository.search_chunks(
                                 account.user_id,
-                                str(workflow_state.get("question") or ""),
-                                memory,
-                                commitment_store,
+                                vector,
+                                embedding_model,
+                                None if full_library else scoped_ids,
+                                limit=80,
                             )
                         except Exception:
-                            memory_evidence = []
+                            semantic_rows = []
+                        semantic_evidence = [
+                            {
+                                "evidence_id": f"SEM-{intent_id}-{row.get('evidence_id')}",
+                                "meeting_id": (
+                                    str(row.get("meeting_id")) if row.get("meeting_id") else None
+                                ),
+                                "title": str(row.get("title") or "Meeting transcript"),
+                                "start_seconds": row.get("start_seconds"),
+                                "end_seconds": row.get("end_seconds"),
+                                "source_type": "semantic_chunk",
+                                "source_record_id": str(row.get("evidence_id") or ""),
+                                "text": str(row.get("content") or row.get("text") or ""),
+                            }
+                            for row in semantic_rows
+                            if str(row.get("content") or row.get("text") or "").strip()
+                        ]
+                        retrieval_counts["semantic"] += len(semantic_evidence)
 
-                    selected = _fuse_ask_evidence(
-                        str(workflow_state.get("question") or ""),
-                        lexical_evidence,
-                        semantic_evidence,
-                        memory_evidence,
-                        limit=60,
+                        lexical_meeting_ids = (
+                            list(dict.fromkeys(str(value) for value in scoped_ids))
+                            if not full_library
+                            else []
+                        )
+                        if full_library and library is not None:
+                            try:
+                                lexical_matches = library.search(
+                                    account.user_id, intent_question, limit=12
+                                )
+                                lexical_meeting_ids.extend(
+                                    str(row["meeting_id"])
+                                    for row in lexical_matches
+                                    if row.get("meeting_id")
+                                )
+                            except Exception:
+                                pass
+                        lexical_meeting_ids = list(dict.fromkeys(lexical_meeting_ids))[:20]
+                        lexical_evidence: list[dict] = []
+                        for index, meeting_id in enumerate(lexical_meeting_ids):
+                            meeting = durable.get_meeting(account.user_id, meeting_id)
+                            if meeting:
+                                segments = build_evidence(
+                                    meeting, prefix=f"LEX-{intent_id}-{index + 1}-"
+                                )
+                                for segment in segments:
+                                    segment["source_type"] = "transcript_segment"
+                                    segment["source_record_id"] = segment["evidence_id"]
+                                lexical_evidence.extend(segments)
+                        retrieval_counts["lexical"] += len(lexical_evidence)
+
+                        memory_evidence: list[dict] = []
+                        if memory is not None and commitment_store is not None:
+                            try:
+                                memory_evidence, _ = _memory_evidence_for_question(
+                                    account.user_id,
+                                    intent_question,
+                                    memory,
+                                    commitment_store,
+                                )
+                            except Exception:
+                                memory_evidence = []
+                        retrieval_counts["memory"] += len(memory_evidence)
+                        selected_for_intent = _fuse_ask_evidence(
+                            intent_question,
+                            lexical_evidence,
+                            semantic_evidence,
+                            memory_evidence,
+                            limit=30,
+                        )
+                        intent_evidence[intent_id] = [
+                            str(item["evidence_id"]) for item in selected_for_intent
+                        ]
+                        for item in selected_for_intent:
+                            selected_by_id.setdefault(str(item["evidence_id"]), item)
+
+                    selected = list(selected_by_id.values())
+                    model = str(workflow_state.get("model") or settings.meeting_notes_model)
+                    qa = MeetingQAService("http://local/v1", model)
+                    has_semantic = retrieval_counts["semantic"] > 0
+                    has_other = retrieval_counts["lexical"] > 0 or retrieval_counts["memory"] > 0
+                    retrieval_mode = (
+                        "hybrid" if has_semantic and has_other
+                        else "semantic" if has_semantic
+                        else "lexical_memory" if has_other
+                        else "none"
                     )
                     model = str(workflow_state.get("model") or settings.meeting_notes_model)
                     qa = MeetingQAService("http://local/v1", model)
@@ -756,20 +809,13 @@ def get_meeting_assistant_job(
                             str(job_id), account.user_id, inference_job_id, result
                         )
                     else:
-                        planned_question = str(workflow_state.get("question") or "")
-                        intent_plan = workflow_state.get("intent_plan") or []
-                        if intent_plan:
-                            intent_lines = "\n".join(
-                                f"- {item.get('label')}: {item.get('query')}"
-                                for item in intent_plan
-                            )
-                            planned_question += (
-                                "\n\nAnswer every requested part below. Treat each as an "
-                                "independent intent, cover all of them, and explicitly state "
-                                "when evidence is unavailable:\n" + intent_lines
-                            )
+                        semantic_plan = semantic_intents
                         inference_request, bounded_evidence = qa.build_request(
-                            planned_question, selected, model
+                            question,
+                            selected,
+                            model,
+                            semantic_plan,
+                            intent_evidence,
                         )
                         if inference_request is None:
                             raise RuntimeError("MEETING_EVIDENCE_EMPTY")
@@ -781,7 +827,11 @@ def get_meeting_assistant_job(
                         )
                         next_state = {
                             "stage": "answer_generation",
-                            "question": str(workflow_state.get("question") or ""),
+                            "question": question,
+                            "intent_plan": intent_plan,
+                            "semantic_intent_plan": semantic_intents,
+                            "intent_evidence": intent_evidence,
+                            "deterministic_result": workflow_state.get("deterministic_result"),
                             "model": model,
                             "embedding_model": embedding_model,
                             "scope": workflow_state.get("scope"),
@@ -825,6 +875,8 @@ def get_meeting_assistant_job(
                         workflow_state.get("evidence") or [],
                         response,
                         model,
+                        workflow_state.get("semantic_intent_plan") or [],
+                        workflow_state.get("intent_evidence") or {},
                     )
                     result["retrieval_mode"] = workflow_state.get("retrieval_mode", "lexical")
                     result["retrieval_counts"] = workflow_state.get("retrieval_counts", {})

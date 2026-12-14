@@ -117,38 +117,31 @@ def compose_intent_results(
     deterministic_result: dict[str, Any],
     intent_plan: list[dict[str, Any]],
 ) -> dict[str, Any]:
-    """Fuse deterministic metadata/commitment results with grounded semantic output."""
+    """Fuse deterministic results with independently validated semantic intent results."""
     deterministic_answer = str(deterministic_result.get("answer") or "").strip()
     semantic_answer = str(semantic_result.get("answer") or "").strip()
     parts = [part for part in (deterministic_answer, semantic_answer) if part]
-    unanswered = " ".join(
-        str(item) for item in semantic_result.get("unanswered_questions", [])
-    )
+    semantic_statuses = {
+        str(item.get("intent_id")): str(item.get("status") or "unverified")
+        for item in semantic_result.get("intent_results", [])
+        if isinstance(item, dict) and item.get("intent_id")
+    }
     statuses = []
     for intent in intent_plan:
         key = str(intent.get("id") or "")
-        deterministic = intent.get("execution") in {
-            "deterministic_metadata",
-            "deterministic_commitments",
-        }
-        statuses.append(
-            {
-                "intent_id": key,
-                "status": (
-                    "completed"
-                    if deterministic
-                    else "partial"
-                    if key.casefold() in unanswered.casefold()
-                    else "answered_from_evidence"
-                ),
-            }
-        )
+        execution = intent.get("execution")
+        if execution in {"deterministic_metadata", "deterministic_commitments"}:
+            status = "completed"
+        else:
+            status = semantic_statuses.get(key, "unverified")
+        statuses.append({"intent_id": key, "status": status})
     citations = list(deterministic_result.get("citations") or [])
     citations.extend(semantic_result.get("citations") or [])
     return {
         **semantic_result,
-        "answer": "\n\n".join(parts),
+        "answer": "\\n\\n".join(parts),
         "citations": citations,
         "intent_results": statuses,
         "intent_count": len(intent_plan),
+        "abstained": not bool(citations),
     }
