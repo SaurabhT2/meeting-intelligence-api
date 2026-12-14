@@ -468,7 +468,9 @@ def enqueue_meeting_assistant_job(
                 if commitment_store is None:
                     raise RuntimeError("COMMITMENT_STORE_UNAVAILABLE")
                 open_items = (
-                    commitment_store.list_open_commitments(account.user_id, limit=50)
+                    commitment_store.list_open_commitments(
+                                account.user_id, limit=50
+                            )
                     if full_library
                     else commitment_store.list_for_meetings(account.user_id, meeting_ids, limit=50)
                 )
@@ -800,7 +802,10 @@ def get_meeting_assistant_job(
                             except Exception as exc:
                                 deterministic_errors[intent_id] = str(exc)
                                 deterministic_by_intent[intent_id] = {
-                                    "answer": f"{intent.get('label') or 'Meeting count'}: unavailable for this scope.",
+                                    "answer": (
+                                        f"{intent.get('label') or 'Meeting count'}: "
+                                        "unavailable for this scope."
+                                    ),
                                     "citations": [],
                                     "status": "unavailable",
                                 }
@@ -812,7 +817,10 @@ def get_meeting_assistant_job(
                     if todo_intents:
                         settings = get_settings()
                         commitment_store = (
-                            CommitmentRepository(settings.supabase_url, settings.supabase_service_role_key)
+                            CommitmentRepository(
+                                settings.supabase_url,
+                                settings.supabase_service_role_key,
+                            )
                             if settings.supabase_url and settings.supabase_service_role_key
                             else None
                         )
@@ -838,12 +846,17 @@ def get_meeting_assistant_job(
                                     intent_meeting_ids = (
                                         sorted(period_meeting_ids)
                                         if full_library
-                                        else [value for value in scoped_ids if value in period_meeting_ids]
+                                        else [
+                                            value
+                                            for value in scoped_ids
+                                            if value in period_meeting_ids
+                                        ]
                                     )
                                 if intent_type == "open_todos":
                                     items = (
                                         commitment_store.list_open_commitments(account.user_id, limit=50)
-                                        if full_library and scope_kind in {"all_time", "unspecified"}
+                                        if full_library
+                                and scope_kind in {"all_time", "unspecified"}
                                         else commitment_store.list_for_meetings(
                                             account.user_id, intent_meeting_ids, limit=50
                                         )
@@ -870,7 +883,10 @@ def get_meeting_assistant_job(
                                         )
                                         if full_library and scope_kind in {"all_time", "unspecified"}
                                         else commitment_store.list_overdue_for_meetings(
-                                            account.user_id, intent_meeting_ids, as_of_date, limit=50
+                                            account.user_id,
+                                intent_meeting_ids,
+                                as_of_date,
+                                limit=50
                                         )
                                     )
                                     fragment = append_overdue_todos(
@@ -892,7 +908,10 @@ def get_meeting_assistant_job(
                             except Exception as exc:
                                 deterministic_errors[intent_id] = str(exc)
                                 deterministic_by_intent[intent_id] = {
-                                    "answer": f"{intent.get('label') or intent_type}: retrieval is currently unavailable.",
+                                    "answer": (
+                                        f"{intent.get('label') or intent_type}: "
+                                        "retrieval is currently unavailable."
+                                    ),
                                     "citations": [],
                                     "status": "unavailable",
                                 }
