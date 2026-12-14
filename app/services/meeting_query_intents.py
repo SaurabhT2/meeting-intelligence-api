@@ -51,10 +51,7 @@ def build_meeting_count_result(
         answer = f"No meetings were recorded {period_label} ({local_date}, {timezone_name})."
     normalized = " ".join(question.casefold().split())
     if any(term in normalized for term in ("title", "titles", "list meetings")):
-        titles = [
-            str(row.get("title") or "Untitled meeting")
-            for row in meetings
-        ]
+        titles = [str(row.get("title") or "Untitled meeting") for row in meetings]
         title_list = "; ".join(titles) or "None"
         if meeting_count > len(titles):
             title_list = f"First {len(titles)} of {meeting_count}: {title_list}"
@@ -63,15 +60,17 @@ def build_meeting_count_result(
     source_record_id = f"created_at:{period_start.isoformat()}..{period_end.isoformat()}"
     return {
         "answer": answer,
-        "citations": [{
-            "evidence_id": "META-COUNT-1",
-            "meeting_id": None,
-            "title": "Meeting library metadata",
-            "start_seconds": None,
-            "quote": answer,
-            "source_type": "meeting_metadata",
-            "source_record_id": source_record_id,
-        }],
+        "citations": [
+            {
+                "evidence_id": "META-COUNT-1",
+                "meeting_id": None,
+                "title": "Meeting library metadata",
+                "start_seconds": None,
+                "quote": answer,
+                "source_type": "meeting_metadata",
+                "source_record_id": source_record_id,
+            }
+        ],
         "confidence": "high",
         "abstained": False,
         "unanswered_questions": [],
