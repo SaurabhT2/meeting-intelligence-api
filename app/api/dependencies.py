@@ -60,7 +60,6 @@ def require_feature_enabled(
         "meeting_assistant": (
             settings.feature_meeting_assistant_enabled
             and bool(settings.meeting_notes_base_url)
-            and bool(settings.meeting_assistant_owner_id)
         ),
     }[feature]
     if not enabled:
