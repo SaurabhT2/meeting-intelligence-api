@@ -108,7 +108,7 @@ def test_vector_chunk_upsert_sends_hashes_and_embedding():
         assert payload["p_meeting_id"] == "meeting-4"
         assert payload["p_chunk_count"] == 1
         assert payload["p_chunks"][0]["content_hash"] == "hash-1"
-        assert payload["p_chunks"][0]["content"] == "Approved for release."
+        assert "content" not in payload["p_chunks"][0]
         assert len(payload["p_chunks"][0]["embedding"]) == 768
         return httpx.Response(200, json=1)
 
