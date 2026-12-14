@@ -132,8 +132,20 @@ def compose_intent_results(
     for intent in intent_plan:
         key = str(intent.get("id") or "")
         execution = intent.get("execution")
-        if execution in {"deterministic_metadata", "deterministic_commitments"}:
+        if execution == "deterministic_metadata":
             status = "completed"
+        elif key == "open_todos":
+            status = (
+                "unavailable"
+                if deterministic_result.get("todo_retrieval_status") == "unavailable"
+                else "completed"
+            )
+        elif key == "overdue_todos":
+            status = (
+                "unavailable"
+                if deterministic_result.get("overdue_todo_retrieval_status") == "unavailable"
+                else "completed"
+            )
         else:
             status = semantic_statuses.get(key, "unverified")
         statuses.append({"intent_id": key, "status": status})

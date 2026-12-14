@@ -512,3 +512,93 @@ def test_saved_metadata_answer_can_have_no_source_meeting_ids():
     )
 
     assert payload.meeting_ids == []
+
+
+def test_compound_intent_response_validates_citations_per_intent_and_isolates_failures():
+    service = MeetingQAService("http://local/v1", "qwen2.5:7b")
+    evidence = [
+        {
+            "evidence_id": "DEC-1",
+            "meeting_id": "meeting-1",
+            "title": "Planning",
+            "start_seconds": 12,
+            "text": "The launch date is Friday.",
+        },
+        {
+            "evidence_id": "RISK-1",
+            "meeting_id": "meeting-1",
+            "title": "Planning",
+            "start_seconds": 20,
+            "text": "The vendor API is not ready.",
+        },
+    ]
+    plan = [
+        {"id": "decisions", "label": "Decisions", "query": "what was decided"},
+        {"id": "risks", "label": "Risks", "query": "what risks were raised"},
+        {"id": "participants", "label": "Participants", "query": "who attended"},
+    ]
+    payload = {
+        "confidence": "high",
+        "intent_results": [
+            {
+                "intent_id": "decisions",
+                "answer": "The launch date is Friday.",
+                "citations": [{"evidence_id": "DEC-1", "quote": "The launch date is Friday."}],
+            },
+            {
+                "intent_id": "risks",
+                "answer": "The vendor API is not ready.",
+                "citations": [
+                    {"evidence_id": "DEC-1", "quote": "The launch date is Friday."}
+                ],
+            },
+        ],
+    }
+    result = service._parse_intent_response(
+        payload,
+        {item["evidence_id"]: item for item in evidence},
+        plan,
+        {
+            "decisions": ["DEC-1"],
+            "risks": ["RISK-1"],
+            "participants": [],
+        },
+        "qwen2.5:7b",
+    )
+    assert "The launch date is Friday." in result["answer"]
+    assert "Risks: I couldn't verify this part" in result["answer"]
+    assert "Participants: I couldn't verify this part" in result["answer"]
+    assert [item["status"] for item in result["intent_results"]] == [
+        "answered_from_evidence", "unverified", "unverified"
+    ]
+    assert [item["evidence_id"] for item in result["citations"]] == ["DEC-1"]
+
+
+def test_compound_qa_prompt_limits_each_intent_to_its_own_evidence_ids():
+    service = MeetingQAService("http://local/v1", "qwen2.5:7b")
+    request, bounded = service.build_request(
+        "What decisions and risks were discussed?",
+        [
+            {
+                "evidence_id": "E1",
+                "meeting_id": "meeting-1",
+                "title": "Planning",
+                "text": "The launch is Friday.",
+            },
+            {
+                "evidence_id": "E2",
+                "meeting_id": "meeting-1",
+                "title": "Planning",
+                "text": "The vendor API is blocked.",
+            },
+        ],
+        intent_plan=[
+            {"id": "decisions", "query": "what decisions"},
+            {"id": "risks", "query": "what risks"},
+        ],
+        intent_evidence={"decisions": ["E1"], "risks": ["E2"]},
+    )
+    prompt = request["messages"][1]["content"]
+    assert "allowed evidence IDs: E1" in prompt
+    assert "allowed evidence IDs: E2" in prompt
+    assert len(bounded) == 2

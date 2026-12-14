@@ -409,7 +409,6 @@ def enqueue_meeting_assistant_job(
             "contradictions": [],
         }
         settings = get_settings()
-        commitment_error = False
         try:
             if not settings.supabase_url or not settings.supabase_service_role_key:
                 raise RuntimeError("COMMITMENT_STORE_UNAVAILABLE")
@@ -441,7 +440,6 @@ def enqueue_meeting_assistant_job(
                     deterministic_result, overdue_items
                 )
         except Exception:
-            commitment_error = True
             if open_todo_requested:
                 deterministic_result = append_open_todos(
                     deterministic_result, [], retrieval_error=True
