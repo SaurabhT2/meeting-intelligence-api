@@ -109,18 +109,13 @@ def enqueue_meeting_assistant_job(
                 f"({local_date}, {timezone_name})."
             )
             if metadata_count == 0:
-                answer = (
-                    f"No meetings were recorded {period_label} "
-                    f"({local_date}, {timezone_name})."
-                )
+                answer = f"No meetings were recorded {period_label} ({local_date}, {timezone_name})."
             if any(term in normalized_question for term in ("title", "titles", "list meetings")):
                 title_list = "; ".join(titles) or "None"
                 if metadata_count > len(titles):
                     title_list = f"First {len(titles)} of {metadata_count}: {title_list}"
                 answer = f"{answer} Meeting titles: {title_list}."
-            source_record_id = (
-                f"created_at:{period_start.isoformat()}..{period_end.isoformat()}"
-            )
+            source_record_id = f"created_at:{period_start.isoformat()}..{period_end.isoformat()}"
             metadata_result = {
                 "answer": answer,
                 "citations": [
