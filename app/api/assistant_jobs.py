@@ -261,9 +261,15 @@ def enqueue_meeting_semantic_index(
     try:
         job = assistant_repository.enqueue_index(account.user_id, ids)
     except Exception as exc:
-        raise HTTPException(status_code=502, detail={"code": "ASSISTANT_INDEX_ENQUEUE_FAILED"}) from exc
-    return {"job_id": job["id"], "status": job["status"],
-            "meeting_count": len(ids), "operation": "index"}
+        raise HTTPException(
+            status_code=502, detail={"code": "ASSISTANT_INDEX_ENQUEUE_FAILED"}
+        ) from exc
+    return {
+        "job_id": job["id"],
+        "status": job["status"],
+        "meeting_count": len(ids),
+        "operation": "index",
+    }
 
 @router.get("/jobs/{job_id}")
 def get_meeting_assistant_job(
