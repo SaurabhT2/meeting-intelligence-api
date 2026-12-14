@@ -152,7 +152,7 @@ class CommitmentRepository:
         cleaned = re.sub(r"[%*(),\\\\]", " ", query)
         terms = list(dict.fromkeys(
             token
-            for token in re.findall(r"[\\w'-]+", cleaned.casefold())
+            for token in re.findall(r"[\w'-]+", cleaned.casefold())
             if len(token) >= 4
         ))[:6]
         if not terms:
