@@ -849,8 +849,18 @@ def get_meeting_assistant_job(
                                         )
                                     )
                                     fragment = append_open_todos(
-                                        {"answer": "", "citations": [], "confidence": "high", "abstained": False},
+                                        {
+                                            "answer": "",
+                                            "citations": [],
+                                            "confidence": "high",
+                                            "abstained": False,
+                                        },
                                         items,
+                                    )
+                                    fragment["status"] = (
+                                        "unavailable"
+                                        if fragment.get("todo_retrieval_status") == "unavailable"
+                                        else "completed"
                                     )
                                 else:
                                     as_of_date = now_date.isoformat()
@@ -864,8 +874,19 @@ def get_meeting_assistant_job(
                                         )
                                     )
                                     fragment = append_overdue_todos(
-                                        {"answer": "", "citations": [], "confidence": "high", "abstained": False},
+                                        {
+                                            "answer": "",
+                                            "citations": [],
+                                            "confidence": "high",
+                                            "abstained": False,
+                                        },
                                         items,
+                                    )
+                                    fragment["status"] = (
+                                        "unavailable"
+                                        if fragment.get("overdue_todo_retrieval_status")
+                                        == "unavailable"
+                                        else "completed"
                                     )
                                 deterministic_by_intent[intent_id] = fragment
                             except Exception as exc:
