@@ -86,7 +86,10 @@ def enqueue_meeting_assistant_job(
 
     if full_library:
         library = require_library(library_repository)
-        timezone_name = library.get_owner_timezone(account.user_id)
+        normalized_question = payload.question.casefold()
+        timezone_name = "Asia/Kolkata"
+        if "today" in normalized_question or "yesterday" in normalized_question:
+            timezone_name = library.get_owner_timezone(account.user_id)
         period = parse_meeting_count_period(payload.question, timezone_name)
         if period:
             period_start, period_end, period_label = period
