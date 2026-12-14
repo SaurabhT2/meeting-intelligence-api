@@ -184,7 +184,7 @@ def parse_intent_plan_response(response: dict[str, Any], original_question: str)
         "relative_day",
         "date_range",
         "selected_meetings",
-        "unspecified"
+        "unspecified",
     }:
         overall_scope = "unspecified"
     clarifications = payload.get("clarifications")
