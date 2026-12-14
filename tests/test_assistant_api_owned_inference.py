@@ -106,6 +106,34 @@ class FakeAssistantRepository:
         assert job_id == JOB_ID
         return self.job
 
+    def search_chunks(self, owner_id, embedding, embedding_model, meeting_ids, limit):
+        assert owner_id == OWNER
+        assert embedding_model == "nomic-embed-text"
+        assert len(embedding) == 768
+        assert meeting_ids is None
+        assert limit == 80
+        return [{
+            "evidence_id": "33333333-3333-4333-8333-333333333333:0",
+            "meeting_id": "33333333-3333-4333-8333-333333333333",
+            "title": "Pilot planning",
+            "start_seconds": 12.5,
+            "end_seconds": 18.0,
+            "content": "The pilot date is Friday.",
+            "similarity": 0.98,
+        }]
+
+    def advance_inference(self, job_id, owner_id, previous_inference_job_id, next_inference_job_id, workflow_state):
+        self.calls.append(("advance_inference", job_id, owner_id, previous_inference_job_id, next_inference_job_id, workflow_state))
+        self.job = {
+            **self.job,
+            "status": "waiting_inference",
+            "result": {
+                "local_inference_job_id": next_inference_job_id,
+                "workflow_state": workflow_state,
+            },
+        }
+        return self.job
+
     def complete_from_inference(self, job_id, owner_id, inference_job_id, result):
         self.calls.append(("complete_from_inference", job_id, owner_id, inference_job_id, result))
         self.job = {
@@ -410,5 +438,82 @@ def test_meeting_count_question_can_return_zero_without_meeting_ids(monkeypatch)
         assert assistant_repo.calls[1][0] == "complete_metadata"
         assert assistant_repo.calls[0][2] == []
         assert inference_repo.enqueued == []
+    finally:
+        app.dependency_overrides.clear()
+
+
+
+class FakeTwoStageInferenceRepository(FakeInferenceRepository):
+    CHAT_ID = "55555555-5555-4555-8555-555555555555"
+
+    def enqueue(self, request, operation, idempotency_key, priority):
+        self.enqueued.append((request, operation, idempotency_key, priority))
+        assert operation == "chat_completions"
+        return self.CHAT_ID
+
+    def get(self, job_id):
+        if job_id == INFERENCE_ID:
+            return {
+                "status": "succeeded",
+                "result": {"response": {"data": [{"index": 0, "embedding": [0.1] * 768}]}},
+            }
+        assert job_id == self.CHAT_ID
+        return {"status": "queued", "result": None}
+
+
+def test_query_embedding_stage_fuses_semantic_and_lexical_evidence_before_answer(monkeypatch):
+    from types import SimpleNamespace
+
+    workflow_state = {
+        "stage": "query_embedding",
+        "question": "When is the pilot date?",
+        "model": "qwen2.5:7b",
+        "embedding_model": "nomic-embed-text",
+        "scope": "full_library",
+        "meeting_ids": ["33333333-3333-4333-8333-333333333333"],
+    }
+    assistant_repo = FakeAssistantRepository({
+        "id": JOB_ID,
+        "operation": "ask",
+        "status": "waiting_inference",
+        "created_at": "2026-12-14T00:00:00Z",
+        "updated_at": "2026-12-14T00:00:00Z",
+        "completed_at": None,
+        "result": {"local_inference_job_id": INFERENCE_ID, "workflow_state": workflow_state},
+        "error_code": None,
+    })
+    inference_repo = FakeTwoStageInferenceRepository(status="succeeded")
+    setup_dependencies(monkeypatch, assistant_repo, inference_repo)
+    monkeypatch.setattr(
+        assistant_jobs,
+        "get_settings",
+        lambda: SimpleNamespace(
+            meeting_embedding_model="nomic-embed-text",
+            meeting_notes_model="qwen2.5:7b",
+            supabase_url=None,
+            supabase_service_role_key=None,
+        ),
+    )
+    client = TestClient(app)
+    try:
+        response = client.get(
+            f"/api/v1/assistant/jobs/{JOB_ID}",
+            headers={"Authorization": "Bearer test-token"},
+        )
+        assert response.status_code == 200
+        body = response.json()
+        assert body["status"] == "waiting_inference"
+        assert body["result"] is None
+        assert inference_repo.enqueued[0][1] == "chat_completions"
+        assert inference_repo.enqueued[0][2] == f"meeting-assistant:{JOB_ID}:answer"
+        transition = assistant_repo.calls[-1]
+        assert transition[0] == "advance_inference"
+        next_state = transition[-1]
+        assert next_state["stage"] == "answer_generation"
+        assert next_state["retrieval_mode"] == "hybrid"
+        assert next_state["retrieval_counts"]["semantic"] == 1
+        assert next_state["retrieval_counts"]["lexical"] == 1
+        assert len(next_state["evidence"]) == 1
+        assert next_state["evidence"][0]["text"] == "The pilot date is Friday."
     finally:
         app.dependency_overrides.clear()
