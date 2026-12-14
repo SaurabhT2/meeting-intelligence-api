@@ -50,3 +50,19 @@ def test_overdue_todos_are_a_deterministic_commitment_intent():
     plan = plan_ask_intents("Show overdue action items")
     overdue = next(item for item in plan if item["id"] == "overdue_todos")
     assert overdue["execution"] == "deterministic_commitments"
+
+
+
+def test_semantic_inference_failure_keeps_other_intents_independently_unavailable():
+    from app.services.ask_intent_planner import unavailable_semantic_result
+
+    plan = [
+        {"id": "decisions", "execution": "grounded_semantic", "label": "Decisions"},
+        {"id": "risks", "execution": "grounded_semantic", "label": "Risks"},
+        {"id": "open_todos", "execution": "deterministic_commitments", "label": "Open to-dos"},
+    ]
+    result = unavailable_semantic_result(plan, "Inference unavailable.")
+    assert [item["intent_id"] for item in result["intent_results"]] == [
+        "decisions", "risks"
+    ]
+    assert all(item["status"] == "unavailable" for item in result["intent_results"])

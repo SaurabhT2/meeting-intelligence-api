@@ -377,6 +377,17 @@ def enqueue_meeting_assistant_job(
             )
 
         if not metadata_query:
+            intent_plan = [
+                {
+                    **item,
+                    "execution": (
+                        "grounded_semantic"
+                        if item.get("id") == "meeting_count"
+                        else item.get("execution")
+                    ),
+                }
+                for item in intent_plan
+            ]
             matches = library.search(account.user_id, payload.question, limit=12)
             meeting_ids = list(dict.fromkeys(str(row["meeting_id"]) for row in matches))
             if not meeting_ids:
