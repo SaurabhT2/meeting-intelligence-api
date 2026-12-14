@@ -1,3 +1,4 @@
+import re
 from typing import Annotated
 from uuid import UUID
 
@@ -9,6 +10,8 @@ from app.api.library import get_library_repository, require_library
 from app.api.transcriptions import get_job_repository, require_repository
 from app.core.config import get_settings
 from app.jobs.assistant_job_repository import MeetingAssistantJobRepository
+from app.jobs.commitment_repository import CommitmentRepository
+from app.jobs.executive_memory_repository import ExecutiveMemoryRepository
 from app.jobs.library_repository import LibraryRepository
 from app.jobs.local_inference_repository import LocalInferenceJobRepository
 from app.jobs.repository import JobRepository
@@ -16,10 +19,164 @@ from app.jobs.supabase_repository import SupabaseJobRepository
 from app.schemas.account import AuthenticatedAccount
 from app.schemas.common import APIModel
 from app.schemas.meeting_assistant_job import MeetingAssistantJobRequest
+from app.services.meeting_embeddings import validate_embedding_response
 from app.services.meeting_qa import MeetingQAService, build_evidence, rank_evidence
 from app.services.meeting_query_intents import parse_meeting_count_period
 
 router = APIRouter(tags=["meeting-assistant-jobs"])
+
+
+def _memory_evidence_for_question(
+    owner_id: str, question: str, memory: ExecutiveMemoryRepository,
+    commitments: CommitmentRepository,
+) -> tuple[list[dict], list[dict]]:
+    """Retrieve owner-scoped memory by salient terms, then expand matched entities."""
+    stopwords = {
+        "about", "after", "again", "also", "and", "are", "before", "between",
+        "could", "does", "from", "have", "into", "meeting", "meetings", "should",
+        "that", "their", "there", "these", "this", "those", "what", "when",
+        "where", "which", "while", "with", "would", "your",
+    }
+    terms = list(dict.fromkeys(
+        token for token in re.findall(r"[\\w'-]+", question.casefold())
+        if len(token) >= 4 and token not in stopwords
+    ))[:6]
+    if not terms:
+        terms = [question[:80]]
+
+    collections = {
+        "entities": {}, "aliases": {}, "observations": {},
+        "decisions": {}, "timeline": {},
+    }
+    entity_ids: list[str] = []
+    commitment_rows: dict[str, dict] = {}
+    for term in terms:
+        found = memory.search_memory(owner_id, term, limit=8)
+        for name in collections:
+            for row in found.get(name, []):
+                collections[name].setdefault(str(row.get("id")), row)
+        for row in found.get("entities", []):
+            entity_ids.append(str(row.get("id")))
+        for row in found.get("aliases", []):
+            entity = row.get("entity") or {}
+            if entity.get("id"):
+                entity_ids.append(str(entity["id"]))
+        for row in commitments.search_commitments(owner_id, term, limit=8):
+            commitment_rows.setdefault(str(row.get("id")), row)
+
+    for entity_id in list(dict.fromkeys(entity_ids))[:6]:
+        context = memory.get_entity_context(owner_id, entity_id, limit=20)
+        if not context:
+            continue
+        entity = context.get("entity")
+        if entity:
+            collections["entities"].setdefault(str(entity.get("id")), entity)
+        for name, key in (
+            ("aliases", "aliases"),
+            ("observations", "observations"),
+            ("decisions", "decisions"),
+        ):
+            for row in context.get(key, []):
+                collections[name].setdefault(str(row.get("id")), row)
+        for row in context.get("recent_interactions", []):
+            collections["timeline"].setdefault(str(row.get("id")), row)
+
+    evidence: list[dict] = []
+    for name, rows in collections.items():
+        for row in rows.values():
+            if name == "entities":
+                entity_type = row.get("entity_type") or "entity"
+                text = f"{entity_type}: {row.get('canonical_name') or 'Unnamed entity'}"
+                source_type = "memory_entity"
+            elif name == "aliases":
+                entity = row.get("entity") or {}
+                text = f"Alias {row.get('alias')} refers to {entity.get('canonical_name') or 'a known entity'}."
+                source_type = "memory_alias"
+            elif name == "observations":
+                text = str(row.get("content") or "")
+                source_type = "memory_observation"
+            elif name == "decisions":
+                text = str(row.get("decision_text") or "")
+                source_type = "memory_decision"
+            else:
+                text = str(row.get("summary") or "")
+                source_type = "interaction_timeline"
+            if not text.strip():
+                continue
+            evidence.append({
+                "evidence_id": f"P4-{name}-{row.get('id')}",
+                "meeting_id": row.get("source_meeting_id") or row.get("meeting_id"),
+                "source_type": source_type,
+                "source_record_id": row.get("id"),
+                "title": (
+                    f"Decision · {row.get('title') or 'Untitled'} · {row.get('status') or 'unknown'}"
+                    if name == "decisions"
+                    else f"Executive memory · {name[:-1] if name.endswith('s') else name}"
+                ),
+                "start_seconds": row.get("evidence_start_seconds"),
+                "text": text,
+            })
+
+    for row in commitment_rows.values():
+        text = str(row.get("text") or "")
+        if text.strip():
+            evidence.append({
+                "evidence_id": f"P4-commitment-{row.get('id')}",
+                "meeting_id": row.get("meeting_id"),
+                "source_type": "commitment",
+                "source_record_id": row.get("id"),
+                "title": f"Confirmed open commitment · due {row.get('due_date') or 'date not set'}",
+                "start_seconds": row.get("evidence_start_seconds"),
+                "text": text,
+            })
+    return evidence, list(commitment_rows.values())
+
+
+def _fuse_ask_evidence(
+    question: str,
+    lexical: list[dict],
+    semantic: list[dict],
+    memory: list[dict],
+    limit: int = 60,
+) -> list[dict]:
+    """Reciprocal-rank fusion with duplicate suppression and source diversity."""
+    rankings = [
+        rank_evidence(question, lexical, limit=120),
+        semantic[:120],
+        rank_evidence(question, memory, limit=100),
+    ]
+    merged: dict[str, dict] = {}
+    canonical: dict[tuple, str] = {}
+    scores: dict[str, float] = {}
+    first_seen: dict[str, int] = {}
+    sequence = 0
+    for ranking in rankings:
+        for rank, item in enumerate(ranking, start=1):
+            evidence_id = str(item.get("evidence_id") or "")
+            text = " ".join(str(item.get("text") or "").casefold().split())
+            if not evidence_id or not text:
+                continue
+            source_type = str(item.get("source_type") or "transcript")
+            meeting_id = str(item.get("meeting_id") or "")
+            dedupe_key = (
+                ("meeting", meeting_id, text)
+                if meeting_id
+                else (source_type, str(item.get("source_record_id") or evidence_id))
+            )
+            key = canonical.get(dedupe_key)
+            if key is None:
+                key = evidence_id
+                canonical[dedupe_key] = key
+                merged[key] = dict(item)
+                first_seen[key] = sequence
+                sequence += 1
+            else:
+                for field in ("title", "start_seconds", "end_seconds", "source_type", "source_record_id"):
+                    if item.get(field) is not None:
+                        merged[key][field] = item[field]
+            scores[key] = scores.get(key, 0.0) + 1.0 / (60 + rank)
+    ordered = sorted(merged, key=lambda key: (-scores[key], first_seen[key]))
+    return [merged[key] for key in ordered[:limit]]
 
 
 class MeetingIndexRequest(APIModel):
@@ -185,24 +342,19 @@ def enqueue_meeting_assistant_job(
     if inference_repository is None:
         raise HTTPException(status_code=503, detail={"code": "LOCAL_INFERENCE_STORE_REQUIRED"})
 
-    if not metadata_query:
-        for index, meeting_id in enumerate(meeting_ids):
-            meeting = _require_meeting(job_repository, account.user_id, meeting_id)
-            evidence.extend(build_evidence(meeting, prefix=f"M{index + 1}-"))
-
-    if not evidence:
-        raise HTTPException(status_code=422, detail={"code": "MEETING_TRANSCRIPT_EMPTY"})
-
-    selected = rank_evidence(payload.question, evidence, limit=60) or evidence[:60]
     settings = get_settings()
     model = settings.meeting_notes_model
+    embedding_model = settings.meeting_embedding_model
     if payload.model and payload.model != model:
         raise HTTPException(status_code=422, detail={"code": "UNSUPPORTED_LOCAL_MODEL"})
-    qa = MeetingQAService("http://local/v1", model)
-    inference_request, bounded_evidence = qa.build_request(payload.question, selected, model)
-    if inference_request is None:
-        raise HTTPException(status_code=422, detail={"code": "MEETING_EVIDENCE_EMPTY"})
 
+    # First inference stage: embed the question through the Local Agent. The API
+    # will perform vector/lexical/entity retrieval after this job completes.
+    embedding_request = {
+        "model": embedding_model,
+        "input": [payload.question],
+        "truncate": True,
+    }
     try:
         if full_library:
             job = assistant_repository.enqueue_full_library(
@@ -213,19 +365,22 @@ def enqueue_meeting_assistant_job(
                 account.user_id, meeting_ids, payload.question, model
             )
         inference_job_id = inference_repository.enqueue(
-            inference_request,
-            operation="chat_completions",
-            idempotency_key=f"meeting-assistant:{job['id']}:answer",
-            priority=60,
+            embedding_request,
+            operation="embeddings",
+            idempotency_key=f"meeting-assistant:{job['id']}:query-embedding",
+            priority=70,
         )
         assistant_repository.start_inference(
             str(job["id"]),
             account.user_id,
             inference_job_id,
             {
+                "stage": "query_embedding",
                 "question": payload.question,
                 "model": model,
-                "evidence": bounded_evidence,
+                "embedding_model": embedding_model,
+                "scope": "full_library" if full_library else "selected_meetings",
+                "meeting_ids": meeting_ids,
             },
         )
     except Exception as exc:
@@ -239,6 +394,7 @@ def enqueue_meeting_assistant_job(
         "created_at": job["created_at"],
         "meeting_count": metadata_count if metadata_count is not None else len(meeting_ids),
         "retrieval_scope": "full_library" if full_library else "selected_meetings",
+        "retrieval_stage": "query_embedding",
     }
 
 
@@ -282,6 +438,8 @@ def get_meeting_assistant_job(
     inference_repository: Annotated[
         LocalInferenceJobRepository | None, Depends(get_local_inference_repository)
     ],
+    job_repository: Annotated[JobRepository | None, Depends(get_job_repository)],
+    library_repository: Annotated[LibraryRepository | None, Depends(get_library_repository)],
 ) -> dict:
     if repository is None:
         raise HTTPException(status_code=503, detail={"code": "ASSISTANT_JOB_STORE_REQUIRED"})
@@ -295,6 +453,7 @@ def get_meeting_assistant_job(
         checkpoint = job.get("result") or {}
         inference_job_id = str(checkpoint.get("local_inference_job_id") or "")
         workflow_state = checkpoint.get("workflow_state") or {}
+        stage = str(workflow_state.get("stage") or "answer_generation")
         if not inference_job_id:
             raise HTTPException(
                 status_code=500,
@@ -308,11 +467,153 @@ def get_meeting_assistant_job(
             response = (inference_job.get("result") or {}).get("response")
             if not isinstance(response, dict):
                 repository.fail_from_inference(
-                    str(job_id),
-                    account.user_id,
-                    inference_job_id,
+                    str(job_id), account.user_id, inference_job_id,
                     "LOCAL_INFERENCE_RESPONSE_INVALID",
                 )
+            elif stage == "query_embedding":
+                try:
+                    settings = get_settings()
+                    embedding_model = str(
+                        workflow_state.get("embedding_model") or settings.meeting_embedding_model
+                    )
+                    vector = validate_embedding_response(response, 1, 768)[0]
+                    full_library = workflow_state.get("scope") == "full_library"
+                    scoped_ids = workflow_state.get("meeting_ids") or []
+                    semantic_rows = repository.search_chunks(
+                        account.user_id,
+                        vector,
+                        embedding_model,
+                        None if full_library else scoped_ids,
+                        limit=80,
+                    )
+                    semantic_evidence = [
+                        {
+                            "evidence_id": f"SEM-{row.get('evidence_id')}",
+                            "meeting_id": str(row.get("meeting_id")) if row.get("meeting_id") else None,
+                            "title": str(row.get("title") or "Meeting transcript"),
+                            "start_seconds": row.get("start_seconds"),
+                            "end_seconds": row.get("end_seconds"),
+                            "source_type": "semantic_chunk",
+                            "source_record_id": str(row.get("evidence_id") or ""),
+                            "text": str(row.get("content") or row.get("text") or ""),
+                        }
+                        for row in semantic_rows
+                        if str(row.get("content") or row.get("text") or "").strip()
+                    ]
+
+                    lexical_evidence: list[dict] = []
+                    meeting_ids = list(dict.fromkeys(str(value) for value in scoped_ids))
+                    if full_library:
+                        library = require_library(library_repository)
+                        lexical_matches = library.search(
+                            account.user_id, str(workflow_state.get("question") or ""), limit=12
+                        )
+                        meeting_ids.extend(
+                            str(row["meeting_id"]) for row in lexical_matches if row.get("meeting_id")
+                        )
+                    meeting_ids.extend(
+                        str(row["meeting_id"]) for row in semantic_evidence if row.get("meeting_id")
+                    )
+                    meeting_ids = list(dict.fromkeys(meeting_ids))[:80]
+                    durable = require_repository(job_repository)
+                    if not isinstance(durable, SupabaseJobRepository):
+                        raise RuntimeError("DURABLE_SYNC_STORE_REQUIRED")
+                    for index, meeting_id in enumerate(meeting_ids):
+                        meeting = durable.get_meeting(account.user_id, meeting_id)
+                        if meeting:
+                            lexical_evidence.extend(
+                                build_evidence(meeting, prefix=f"LEX{index + 1}-")
+                            )
+
+                    settings = get_settings()
+                    memory_evidence: list[dict] = []
+                    if settings.supabase_url and settings.supabase_service_role_key:
+                        memory = ExecutiveMemoryRepository(
+                            settings.supabase_url, settings.supabase_service_role_key
+                        )
+                        commitment_store = CommitmentRepository(
+                            settings.supabase_url, settings.supabase_service_role_key
+                        )
+                        memory_evidence, _ = _memory_evidence_for_question(
+                            account.user_id,
+                            str(workflow_state.get("question") or ""),
+                            memory,
+                            commitment_store,
+                        )
+
+                    selected = _fuse_ask_evidence(
+                        str(workflow_state.get("question") or ""),
+                        lexical_evidence,
+                        semantic_evidence,
+                        memory_evidence,
+                        limit=60,
+                    )
+                    model = str(workflow_state.get("model") or settings.meeting_notes_model)
+                    qa = MeetingQAService("http://local/v1", model)
+                    if not selected:
+                        result = {
+                            "answer": "I couldn't find sufficient indexed or recorded meeting evidence to verify an answer.",
+                            "citations": [],
+                            "confidence": "low",
+                            "abstained": True,
+                            "unanswered_questions": [],
+                            "contradictions": [],
+                            "unanswered_question_evidence": [],
+                            "contradiction_evidence": [],
+                            "model": "database",
+                            "prompt_version": "retrieval-abstention-v1",
+                            "retrieval_mode": "hybrid",
+                            "retrieval_counts": {
+                                "semantic": len(semantic_evidence),
+                                "lexical": len(lexical_evidence),
+                                "memory": len(memory_evidence),
+                            },
+                        }
+                        repository.complete_from_inference(
+                            str(job_id), account.user_id, inference_job_id, result
+                        )
+                    else:
+                        inference_request, bounded_evidence = qa.build_request(
+                            str(workflow_state.get("question") or ""), selected, model
+                        )
+                        if inference_request is None:
+                            raise RuntimeError("MEETING_EVIDENCE_EMPTY")
+                        next_inference_id = inference_repository.enqueue(
+                            inference_request,
+                            operation="chat_completions",
+                            idempotency_key=f"meeting-assistant:{job_id}:answer",
+                            priority=60,
+                        )
+                        next_state = {
+                            "stage": "answer_generation",
+                            "question": str(workflow_state.get("question") or ""),
+                            "model": model,
+                            "embedding_model": embedding_model,
+                            "scope": workflow_state.get("scope"),
+                            "evidence": bounded_evidence,
+                            "retrieval_mode": "hybrid",
+                            "retrieval_counts": {
+                                "semantic": len(semantic_evidence),
+                                "lexical": len(lexical_evidence),
+                                "memory": len(memory_evidence),
+                            },
+                            "meeting_count": len({
+                                str(item.get("meeting_id"))
+                                for item in selected if item.get("meeting_id")
+                            }),
+                        }
+                        repository.advance_inference(
+                            str(job_id),
+                            account.user_id,
+                            inference_job_id,
+                            next_inference_id,
+                            next_state,
+                        )
+                except Exception:
+                    repository.fail_from_inference(
+                        str(job_id), account.user_id, inference_job_id,
+                        "ASSISTANT_HYBRID_RETRIEVAL_FAILED",
+                    )
             else:
                 model = str(workflow_state.get("model") or get_settings().meeting_notes_model)
                 qa = MeetingQAService("http://local/v1", model)
@@ -323,14 +624,15 @@ def get_meeting_assistant_job(
                         response,
                         model,
                     )
+                    result["retrieval_mode"] = workflow_state.get("retrieval_mode", "lexical")
+                    result["retrieval_counts"] = workflow_state.get("retrieval_counts", {})
+                    result["meeting_count"] = workflow_state.get("meeting_count")
                     repository.complete_from_inference(
                         str(job_id), account.user_id, inference_job_id, result
                     )
                 except (KeyError, TypeError, ValueError):
                     repository.fail_from_inference(
-                        str(job_id),
-                        account.user_id,
-                        inference_job_id,
+                        str(job_id), account.user_id, inference_job_id,
                         "ASSISTANT_RESPONSE_VALIDATION_FAILED",
                     )
         elif inference_job.get("status") in {"failed", "cancelled"}:
