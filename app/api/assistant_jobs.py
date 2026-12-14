@@ -699,148 +699,163 @@ def get_meeting_assistant_job(
                         else {}
                     )
                     meeting_count = workflow_state.get("meeting_count")
-                    if full_library and any(
-                        item.get("type", item.get("id")) == "meeting_count" for item in intent_plan
-                    ):
-                        library = require_library(library_repository)
-                        count_intent = next(
-                            item
-                            for item in intent_plan
-                            if item.get("type", item.get("id")) == "meeting_count"
-                        )
-                        scope = count_intent.get("scope") or {}
-                        timezone_name = library.get_owner_timezone(account.user_id)
-                        if scope.get("kind") == "relative_day":
-                            zone = ZoneInfo(timezone_name)
-                            today = datetime.now(zone).date()
+                    deterministic_by_intent: dict[str, dict] = {}
+                    deterministic_errors: dict[str, str] = {}
+                    library = require_library(library_repository) if full_library else None
+                    timezone_name = (
+                        library.get_owner_timezone(account.user_id)
+                        if library is not None
+                        else "Asia/Kolkata"
+                    )
+                    zone = ZoneInfo(timezone_name)
+                    now_date = datetime.now(zone).date()
+
+                    def intent_period(intent: dict) -> tuple[datetime, datetime, str]:
+                        scope = intent.get("scope") or {}
+                        kind = scope.get("kind")
+                        if kind == "relative_day":
                             relative_day = scope.get("relative_day")
                             if relative_day == "today":
-                                start_date = today
-                                end_date = start_date + timedelta(days=1)
+                                start_date, end_date = now_date, now_date + timedelta(days=1)
                             elif relative_day == "yesterday":
-                                start_date = today - timedelta(days=1)
-                                end_date = start_date + timedelta(days=1)
+                                start_date = now_date - timedelta(days=1)
+                                end_date = now_date
                             elif relative_day == "this_week":
-                                start_date = today - timedelta(days=today.weekday())
+                                start_date = now_date - timedelta(days=now_date.weekday())
                                 end_date = start_date + timedelta(days=7)
                             elif relative_day == "last_week":
-                                end_date = today - timedelta(days=today.weekday())
+                                end_date = now_date - timedelta(days=now_date.weekday())
                                 start_date = end_date - timedelta(days=7)
                             elif relative_day == "this_month":
-                                start_date = today.replace(day=1)
+                                start_date = now_date.replace(day=1)
                                 end_date = (
                                     start_date.replace(year=start_date.year + 1, month=1)
                                     if start_date.month == 12
                                     else start_date.replace(month=start_date.month + 1)
                                 )
                             elif relative_day == "last_month":
-                                end_date = today.replace(day=1)
+                                end_date = now_date.replace(day=1)
                                 start_date = (
                                     end_date.replace(year=end_date.year - 1, month=12)
                                     if end_date.month == 1
                                     else end_date.replace(month=end_date.month - 1)
                                 )
                             else:
-                                raise RuntimeError("ASK_RELATIVE_DATE_SCOPE_UNRESOLVED")
-                            period_start = datetime.combine(
-                                start_date, datetime.min.time(), tzinfo=zone
-                            )
-                            period_end = datetime.combine(
-                                end_date, datetime.min.time(), tzinfo=zone
-                            )
-                            period_label = str(relative_day).replace("_", " ")
-                        elif scope.get("kind") == "date_range":
-                            zone = ZoneInfo(timezone_name)
-                            period_start = datetime.fromisoformat(str(scope["start_date"])).replace(
-                                tzinfo=zone
-                            )
-                            period_end = datetime.fromisoformat(str(scope["end_date"])).replace(
-                                tzinfo=zone
-                            ) + timedelta(days=1)
-                            period_label = "in the requested date range"
+                                raise ValueError("Unsupported relative date scope")
+                            label = str(relative_day).replace("_", " ")
+                        elif kind == "date_range":
+                            start_date = datetime.fromisoformat(str(scope["start_date"])).date()
+                            end_date = datetime.fromisoformat(str(scope["end_date"])).date() + timedelta(days=1)
+                            label = "in the requested date range"
+                        elif kind in {"all_time", "unspecified"}:
+                            start_date = datetime(1970, 1, 1).date()
+                            end_date = datetime(2100, 1, 1).date()
+                            label = "across your library"
                         else:
-                            zone = ZoneInfo(timezone_name)
-                            period_start = datetime(1970, 1, 1, tzinfo=zone)
-                            period_end = datetime(2100, 1, 1, tzinfo=zone)
-                            period_label = "across your library"
-                        period_data = library.get_meetings_between(
-                            account.user_id, period_start, period_end, limit=1000
+                            raise ValueError("Unsupported intent scope")
+                        return (
+                            datetime.combine(start_date, datetime.min.time(), tzinfo=zone),
+                            datetime.combine(end_date, datetime.min.time(), tzinfo=zone),
+                            label,
                         )
-                        meeting_count = int(period_data.get("meeting_count") or 0)
-                        deterministic_result = {
-                            "answer": f"You have {meeting_count} meetings recorded {period_label}.",
-                            "citations": [
-                                {
-                                    "evidence_id": "META-COUNT-ALL",
-                                    "meeting_id": None,
-                                    "title": "Meeting library metadata",
-                                    "start_seconds": None,
-                                    "quote": (
-                                        f"You have {meeting_count} meetings recorded "
-                                        f"{period_label}."
-                                    ),
-                                    "source_type": "meeting_metadata",
-                                    "source_record_id": (
-                                        f"created_at:{period_start.isoformat()}.."
-                                        f"{period_end.isoformat()}"
-                                    ),
+
+                    for intent in intent_plan:
+                        intent_id = str(intent.get("id") or "")
+                        intent_type = intent.get("type", intent.get("id"))
+                        if intent_type == "meeting_count":
+                            try:
+                                if full_library:
+                                    period_start, period_end, period_label = intent_period(intent)
+                                    period_data = library.get_meetings_between(
+                                        account.user_id, period_start, period_end, limit=1000
+                                    )
+                                    count = int(period_data.get("meeting_count") or 0)
+                                    source_record_id = (
+                                        f"created_at:{period_start.isoformat()}..{period_end.isoformat()}"
+                                    )
+                                else:
+                                    count = len(scoped_ids)
+                                    period_label = "in the selected meetings"
+                                    source_record_id = "selected_meeting_ids"
+                                answer = f"You have {count} meetings recorded {period_label}."
+                                deterministic_by_intent[intent_id] = {
+                                    "answer": answer,
+                                    "citations": [{
+                                        "evidence_id": f"META-COUNT-{intent_id}",
+                                        "meeting_id": None,
+                                        "title": "Meeting library metadata",
+                                        "start_seconds": None,
+                                        "quote": answer,
+                                        "source_type": "meeting_metadata",
+                                        "source_record_id": source_record_id,
+                                    }],
+                                    "confidence": "high",
+                                    "abstained": False,
+                                    "model": "database",
+                                    "prompt_version": "semantic-metadata-v2",
                                 }
-                            ],
-                            "confidence": "high",
-                            "abstained": False,
-                            "model": "database",
-                            "prompt_version": "semantic-metadata-v1",
-                        }
-                    if any(
-                        item.get("type", item.get("id")) in {"open_todos", "overdue_todos"}
-                        for item in intent_plan
-                    ):
+                                meeting_count = count
+                            except Exception as exc:
+                                deterministic_errors[intent_id] = str(exc)
+                                deterministic_by_intent[intent_id] = {
+                                    "answer": f"{intent.get('label') or 'Meeting count'}: unavailable for this scope.",
+                                    "citations": [],
+                                    "status": "unavailable",
+                                }
+
+                    todo_intents = [
+                        item for item in intent_plan
+                        if item.get("type", item.get("id")) in {"open_todos", "overdue_todos"}
+                    ]
+                    if todo_intents:
                         settings = get_settings()
-                        if not settings.supabase_url or not settings.supabase_service_role_key:
-                            raise RuntimeError("COMMITMENT_STORE_UNAVAILABLE")
-                        commitment_store = CommitmentRepository(
-                            settings.supabase_url, settings.supabase_service_role_key
+                        commitment_store = (
+                            CommitmentRepository(settings.supabase_url, settings.supabase_service_role_key)
+                            if settings.supabase_url and settings.supabase_service_role_key
+                            else None
                         )
-                        deterministic_result.setdefault("answer", "")
-                        deterministic_result.setdefault("citations", [])
-                        if any(
-                            item.get("type", item.get("id")) == "open_todos"
-                            for item in intent_plan
-                        ):
-                            open_items = (
-                                commitment_store.list_open_commitments(account.user_id, limit=50)
-                                if full_library
-                                else commitment_store.list_for_meetings(
-                                    account.user_id, scoped_ids, limit=50
-                                )
-                            )
-                            deterministic_result = append_open_todos(
-                                deterministic_result, open_items
-                            )
-                        if any(
-                            item.get("type", item.get("id")) == "overdue_todos"
-                            for item in intent_plan
-                        ):
-                            timezone_name = (
-                                require_library(library_repository).get_owner_timezone(
-                                    account.user_id
-                                )
-                                if full_library
-                                else "Asia/Kolkata"
-                            )
-                            as_of_date = datetime.now(ZoneInfo(timezone_name)).date().isoformat()
-                            overdue_items = (
-                                commitment_store.list_overdue_commitments(
-                                account.user_id, as_of_date, limit=50
-                            )
-                                if full_library
-                                else commitment_store.list_overdue_for_meetings(
-                                    account.user_id, scoped_ids, as_of_date, limit=50
-                                )
-                            )
-                            deterministic_result = append_overdue_todos(
-                                deterministic_result, overdue_items
-                            )
+                        for intent in todo_intents:
+                            intent_id = str(intent.get("id") or "")
+                            intent_type = intent.get("type", intent.get("id"))
+                            try:
+                                if commitment_store is None:
+                                    raise RuntimeError("COMMITMENT_STORE_UNAVAILABLE")
+                                if intent_type == "open_todos":
+                                    items = (
+                                        commitment_store.list_open_commitments(account.user_id, limit=50)
+                                        if full_library
+                                        else commitment_store.list_for_meetings(account.user_id, scoped_ids, limit=50)
+                                    )
+                                    fragment = append_open_todos(
+                                        {"answer": "", "citations": [], "confidence": "high", "abstained": False},
+                                        items,
+                                    )
+                                else:
+                                    as_of_date = now_date.isoformat()
+                                    items = (
+                                        commitment_store.list_overdue_commitments(account.user_id, as_of_date, limit=50)
+                                        if full_library
+                                        else commitment_store.list_overdue_for_meetings(
+                                            account.user_id, scoped_ids, as_of_date, limit=50
+                                        )
+                                    )
+                                    fragment = append_overdue_todos(
+                                        {"answer": "", "citations": [], "confidence": "high", "abstained": False},
+                                        items,
+                                    )
+                                deterministic_by_intent[intent_id] = fragment
+                            except Exception as exc:
+                                deterministic_errors[intent_id] = str(exc)
+                                deterministic_by_intent[intent_id] = {
+                                    "answer": f"{intent.get('label') or intent_type}: retrieval is currently unavailable.",
+                                    "citations": [],
+                                    "status": "unavailable",
+                                }
+
+                    deterministic_result = {
+                        "by_intent": deterministic_by_intent,
+                        "errors": deterministic_errors,
+                    }
                     semantic_intents = [
                         item for item in intent_plan if item.get("execution") == "grounded_semantic"
                     ]
