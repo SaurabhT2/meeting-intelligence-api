@@ -652,6 +652,111 @@ def get_meeting_assistant_job(
                     inference_job_id,
                     "LOCAL_INFERENCE_RESPONSE_INVALID",
                 )
+            elif stage == "intent_planning":
+                try:
+                    planned = parse_intent_plan_response(response, str(workflow_state.get("question") or ""))
+                    intent_plan = planned["intents"]
+                    question = str(workflow_state.get("question") or "")
+                    full_library = workflow_state.get("scope") == "full_library"
+                    scoped_ids = workflow_state.get("meeting_ids") or []
+                    deterministic_result = {}
+                    meeting_count = None
+                    if full_library and any(item.get("id") == "meeting_count" for item in intent_plan):
+                        library = require_library(library_repository)
+                        count_intent = next(item for item in intent_plan if item.get("id") == "meeting_count")
+                        scope = count_intent.get("scope") or {}
+                        timezone_name = library.get_owner_timezone(account.user_id)
+                        if scope.get("kind") == "relative_day":
+                            period = parse_meeting_count_period(question, timezone_name)
+                            if period is None:
+                                raise RuntimeError("ASK_RELATIVE_DATE_SCOPE_UNRESOLVED")
+                            period_start, period_end, period_label = period
+                        elif scope.get("kind") == "date_range":
+                            zone = ZoneInfo(timezone_name)
+                            period_start = datetime.fromisoformat(str(scope["start_date"])).replace(tzinfo=zone)
+                            period_end = datetime.fromisoformat(str(scope["end_date"])).replace(tzinfo=zone) + __import__("datetime").timedelta(days=1)
+                            period_label = "in the requested date range"
+                        else:
+                            zone = ZoneInfo(timezone_name)
+                            period_start = datetime(1970, 1, 1, tzinfo=zone)
+                            period_end = datetime(2100, 1, 1, tzinfo=zone)
+                            period_label = "across your library"
+                        period_data = library.get_meetings_between(
+                            account.user_id, period_start, period_end, limit=1000
+                        )
+                        meeting_count = int(period_data.get("meeting_count") or 0)
+                        deterministic_result = {
+                            "answer": f"You have {meeting_count} meetings recorded {period_label}.",
+                            "citations": [{
+                                "evidence_id": "META-COUNT-ALL",
+                                "meeting_id": None,
+                                "title": "Meeting library metadata",
+                                "start_seconds": None,
+                                "quote": f"You have {meeting_count} meetings recorded {period_label}.",
+                                "source_type": "meeting_metadata",
+                                "source_record_id": f"created_at:{period_start.isoformat()}..{period_end.isoformat()}",
+                            }],
+                            "confidence": "high",
+                            "abstained": False,
+                            "model": "database",
+                            "prompt_version": "semantic-metadata-v1",
+                        }
+                    semantic_intents = [
+                        item for item in intent_plan if item.get("execution") == "grounded_semantic"
+                    ]
+                    if not semantic_intents:
+                        result = {
+                            **deterministic_result,
+                            "intent_results": [
+                                {"intent_id": item["id"], "status": "completed"}
+                                for item in intent_plan
+                            ],
+                            "intent_count": len(intent_plan),
+                        }
+                        repository.complete_from_inference(
+                            str(job_id), account.user_id, inference_job_id, result
+                        )
+                    else:
+                        settings = get_settings()
+                        embedding_model = settings.meeting_embedding_model
+                        embedding_request = {
+                            "model": embedding_model,
+                            "input": [str(item.get("query") or question) for item in semantic_intents],
+                            "truncate": True,
+                        }
+                        next_inference_id = inference_repository.enqueue(
+                            embedding_request,
+                            operation="embeddings",
+                            idempotency_key=f"meeting-assistant:{job_id}:query-embedding",
+                            priority=70,
+                        )
+                        next_state = {
+                            "stage": "query_embedding",
+                            "question": question,
+                            "intent_plan": intent_plan,
+                            "deterministic_result": deterministic_result,
+                            "meeting_count": meeting_count,
+                            "model": workflow_state.get("model") or settings.meeting_notes_model,
+                            "embedding_model": embedding_model,
+                            "scope": workflow_state.get("scope"),
+                            "meeting_ids": scoped_ids,
+                        }
+                        repository.advance_inference(
+                            str(job_id), account.user_id, inference_job_id,
+                            next_inference_id, next_state,
+                        )
+                except Exception:
+                    fallback_plan = workflow_state.get("intent_plan") or plan_ask_intents(
+                        str(workflow_state.get("question") or "")
+                    )
+                    partial = unavailable_semantic_result(
+                        fallback_plan,
+                        "I couldn't understand and route this request reliably. Please rephrase it.",
+                    )
+                    partial["retrieval_mode"] = "intent_planning_failed"
+                    repository.complete_from_inference(
+                        str(job_id), account.user_id, inference_job_id, partial
+                    )
             elif stage == "query_embedding":
                 try:
                     settings = get_settings()
