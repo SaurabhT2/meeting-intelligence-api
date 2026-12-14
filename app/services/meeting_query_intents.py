@@ -94,7 +94,7 @@ def append_open_todos(
         **result,
         "answer": answer,
         "citations": citations,
-        "todo_count": len(valid_items),
+        "todo_count": None if retrieval_error else len(valid_items),
         "todo_retrieval_status": "unavailable" if retrieval_error else "complete",
         "abstained": False,
     }
