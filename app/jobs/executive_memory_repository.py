@@ -447,6 +447,143 @@ class ExecutiveMemoryRepository:
             artifact_id=str(run["artifact_id"]),
         )
 
+    @staticmethod
+    def _grounded_participant_names(transcript: str, participants: list[Any]) -> list[str]:
+        """Accept participant names only when the exact name occurs in source transcript text."""
+        import re
+
+        accepted: list[str] = []
+        seen: set[str] = set()
+        for raw_name in participants:
+            if not isinstance(raw_name, str):
+                continue
+            name = " ".join(raw_name.split()).strip(" ,.;:")
+            normalized = name.casefold()
+            if len(name) < 3 or normalized in seen:
+                continue
+            if re.fullmatch(r"(speaker|participant|unknown)(\s*[-#:]?\s*\d+)?", normalized):
+                continue
+            if re.search(rf"(?<![\w]){re.escape(name)}(?![\w])", transcript, re.IGNORECASE):
+                accepted.append(name)
+                seen.add(normalized)
+        return accepted
+
+    def _ensure_grounded_participant_entities(
+        self,
+        owner_id: str,
+        meeting_id: str,
+        transcript: str,
+        participants: list[Any],
+    ) -> list[dict[str, Any]]:
+        """Create person candidates only for participant names explicitly present in transcript."""
+        entities: list[dict[str, Any]] = []
+        for name in self._grounded_participant_names(transcript, participants):
+            existing = (
+                self._request(
+                    "GET",
+                    "/memory_entities",
+                    params={
+                        "select": "id,entity_type,canonical_name,attributes",
+                        "owner_id": f"eq.{owner_id}",
+                        "entity_type": "eq.person",
+                        "canonical_name": f"ilike.{name}",
+                        "limit": "20",
+                    },
+                )
+                or []
+            )
+            entity = next(
+                (
+                    row for row in existing
+                    if str(row.get("canonical_name") or "").casefold() == name.casefold()
+                ),
+                None,
+            )
+            if entity is None:
+                try:
+                    rows = self._request(
+                        "POST",
+                        "/memory_entities",
+                        json={
+                            "owner_id": owner_id,
+                            "entity_type": "person",
+                            "canonical_name": name,
+                            "attributes": {
+                                "provenance": "meeting_participant",
+                                "source_meeting_ids": [meeting_id],
+                                "review_state": "suggested",
+                            },
+                        },
+                        headers={"Prefer": "return=representation"},
+                    )
+                    entity = rows[0] if rows else None
+                except httpx.HTTPStatusError as exc:
+                    # Concurrent workflow retries may create the same canonical person.
+                    if exc.response.status_code != 409:
+                        raise
+                    retry_rows = (
+                        self._request(
+                            "GET",
+                            "/memory_entities",
+                            params={
+                                "select": "id,entity_type,canonical_name,attributes",
+                                "owner_id": f"eq.{owner_id}",
+                                "entity_type": "eq.person",
+                                "canonical_name": f"ilike.{name}",
+                                "limit": "20",
+                            },
+                        )
+                        or []
+                    )
+                    entity = next(
+                        (
+                            row for row in retry_rows
+                            if str(row.get("canonical_name") or "").casefold() == name.casefold()
+                        ),
+                        None,
+                    )
+            if entity is None:
+                raise RuntimeError("Grounded participant entity was not persisted.")
+            entities.append(entity)
+        return entities
+
+    def _link_entities_to_meeting_timeline(
+        self, owner_id: str, meeting_id: str, entities: list[dict[str, Any]]
+    ) -> int:
+        if not entities:
+            return 0
+        timeline_rows = (
+            self._request(
+                "GET",
+                "/interaction_timeline",
+                params={
+                    "select": "id",
+                    "owner_id": f"eq.{owner_id}",
+                    "meeting_id": f"eq.{meeting_id}",
+                    "limit": "1",
+                },
+            )
+            or []
+        )
+        if not timeline_rows:
+            return 0
+        links = [
+            {
+                "owner_id": owner_id,
+                "timeline_id": timeline_rows[0]["id"],
+                "entity_id": entity["id"],
+            }
+            for entity in entities
+        ]
+        stored = self._request(
+            "POST",
+            "/interaction_timeline_entities",
+            params={"on_conflict": "timeline_id,entity_id"},
+            json=links,
+            headers={"Prefer": "resolution=ignore-duplicates,return=representation"},
+        )
+        return len(stored or [])
+
     def _suggest_observation_entities(
         self, owner_id: str, observations: list[dict[str, Any]]
     ) -> None:
