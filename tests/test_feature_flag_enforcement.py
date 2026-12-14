@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from uuid import UUID
-
 import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
@@ -103,7 +101,6 @@ def test_enabled_flags_require_their_inference_dependencies(
         feature_meeting_notes_enabled=True,
         feature_meeting_assistant_enabled=True,
         meeting_notes_base_url="http://127.0.0.1:11434",
-        meeting_assistant_owner_id=str(UUID("11111111-1111-4111-8111-111111111111")),
     )
     monkeypatch.setattr(api_dependencies, "get_settings", lambda: settings)
 
@@ -112,22 +109,32 @@ def test_enabled_flags_require_their_inference_dependencies(
     require_feature_enabled("meeting_assistant")
 
 
-@pytest.mark.parametrize("feature", ["meeting_notes", "meeting_assistant"])
-def test_notes_and_assistant_fail_closed_without_local_model_endpoint(
+def test_meeting_assistant_is_enabled_without_direct_model_endpoint(
     monkeypatch: pytest.MonkeyPatch,
-    feature: str,
+) -> None:
+    settings = Settings(
+        _env_file=None,
+        feature_meeting_assistant_enabled=True,
+        meeting_notes_base_url=None,
+    )
+    monkeypatch.setattr(api_dependencies, "get_settings", lambda: settings)
+
+    require_feature_enabled("meeting_assistant")
+
+
+def test_meeting_notes_fail_closed_without_local_model_endpoint(
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     settings = Settings(
         _env_file=None,
         feature_meeting_notes_enabled=True,
         feature_meeting_assistant_enabled=True,
         meeting_notes_base_url=None,
-        meeting_assistant_owner_id="11111111-1111-4111-8111-111111111111",
     )
     monkeypatch.setattr(api_dependencies, "get_settings", lambda: settings)
 
     with pytest.raises(HTTPException) as error:
-        require_feature_enabled(feature)
+        require_feature_enabled("meeting_notes")
 
     assert error.value.status_code == 403
     assert error.value.detail["code"] == "FEATURE_DISABLED"

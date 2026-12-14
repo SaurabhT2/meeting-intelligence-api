@@ -207,20 +207,13 @@ def run_forever(processor: TranscriptionProcessor | None = None) -> None:
             timeout_seconds=settings.meeting_notes_timeout_seconds,
             client=inference_client,
         )
-        if settings.meeting_assistant_owner_id:
-            assistant_worker = MeetingAssistantWorker(
-                assistant_queue,
-                repository,
-                assistant_service,
-                owner_id=settings.meeting_assistant_owner_id,
-                embedding_service=embedding_service,
-                embedding_model=settings.meeting_embedding_model,
-            )
-        else:
-            logger.warning(
-                "Assistant Q&A worker is disabled. Set MEETING_ASSISTANT_OWNER_ID "
-                "to the intended test/development account before enabling local Q&A."
-            )
+        assistant_worker = MeetingAssistantWorker(
+            assistant_queue,
+            repository,
+            assistant_service,
+            embedding_service=embedding_service,
+            embedding_model=settings.meeting_embedding_model,
+        )
         logger.info(
             "API-owned local model services enabled (model=%s, notes=%s, assistant=%s)",
             settings.meeting_notes_model,

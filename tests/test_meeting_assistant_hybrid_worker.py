@@ -10,8 +10,7 @@ class HybridQueue:
         self.completed = []
         self.indexed = []
 
-    def claim_next(self, owner_id: str, worker_id: str, lease_seconds: int):
-        assert owner_id == "owner-1"
+    def claim_next(self, worker_id: str, lease_seconds: int):
         return ClaimedMeetingAssistantJob(
             job_id="hybrid-job",
             owner_id="owner-1",
@@ -93,7 +92,6 @@ def test_assistant_worker_indexes_and_uses_hybrid_retrieval(monkeypatch):
         queue,
         HybridMeetings(),
         HybridQAService(),
-        owner_id="owner-1",
         worker_id="hybrid-worker",
         embedding_service=FakeEmbeddings(),
         embedding_model="nomic-embed-text",
@@ -106,7 +104,7 @@ def test_assistant_worker_indexes_and_uses_hybrid_retrieval(monkeypatch):
 
 
 class IndexQueue(HybridQueue):
-    def claim_next(self, owner_id: str, worker_id: str, lease_seconds: int):
+    def claim_next(self, worker_id: str, lease_seconds: int):
         from app.jobs.assistant_job_repository import ClaimedMeetingAssistantJob
 
         return ClaimedMeetingAssistantJob(
@@ -144,7 +142,6 @@ def test_assistant_worker_runs_index_only_job_without_model_inference(monkeypatc
         queue,
         HybridMeetings(),
         UnexpectedQAService(),
-        owner_id="owner-1",
         worker_id="index-worker",
         embedding_service=FakeEmbeddings(),
         embedding_model="nomic-embed-text",
@@ -196,7 +193,6 @@ def test_index_only_job_is_idempotent_for_unchanged_transcript(monkeypatch):
         queue,
         HybridMeetings(),
         UnexpectedQAService(),
-        owner_id="owner-1",
         worker_id="index-worker",
         embedding_service=UnexpectedEmbeddings(),
         embedding_model="nomic-embed-text",

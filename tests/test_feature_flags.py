@@ -2,7 +2,7 @@ from app.api import v1
 from app.core.config import Settings
 
 
-def test_feature_flags_disable_optional_workers_without_inference_endpoint(monkeypatch):
+def test_assistant_feature_remains_enabled_without_direct_model_endpoint(monkeypatch):
     monkeypatch.setattr(
         v1,
         "get_settings",
@@ -21,18 +21,17 @@ def test_feature_flags_disable_optional_workers_without_inference_endpoint(monke
     assert response.live_transcription is False
     assert response.shared_gpu_transcription is True
     assert response.meeting_notes is False
-    assert response.meeting_assistant is False
+    assert response.meeting_assistant is True
     assert response.cloud_inference is False
 
 
-def test_feature_flags_require_explicit_cloud_enablement_and_assistant_owner(monkeypatch):
+def test_feature_flags_enable_assistant_without_single_owner_configuration(monkeypatch):
     monkeypatch.setattr(
         v1,
         "get_settings",
         lambda: Settings(
             meeting_notes_base_url="http://127.0.0.1:11434",
             feature_meeting_notes_enabled=True,
-            meeting_assistant_owner_id="00000000-0000-0000-0000-000000000001",
             feature_meeting_assistant_enabled=True,
             feature_cloud_inference_enabled=False,
         ),
@@ -45,7 +44,19 @@ def test_feature_flags_require_explicit_cloud_enablement_and_assistant_owner(mon
     assert response.cloud_inference is False
 
 
-def test_feature_flags_default_to_disabled(monkeypatch):
+def test_meeting_assistant_defaults_on_when_local_inference_is_configured(monkeypatch):
+    monkeypatch.setattr(
+        v1,
+        "get_settings",
+        lambda: Settings(_env_file=None, meeting_notes_base_url="http://127.0.0.1:11434"),
+    )
+
+    response = v1.feature_flags()
+
+    assert response.meeting_assistant is True
+
+
+def test_other_optional_feature_flags_default_off_without_dependencies(monkeypatch):
     for name in (
         "FEATURE_LIVE_TRANSCRIPTION_ENABLED",
         "FEATURE_SHARED_GPU_TRANSCRIPTION_ENABLED",
@@ -61,7 +72,7 @@ def test_feature_flags_default_to_disabled(monkeypatch):
     assert response.live_transcription is False
     assert response.shared_gpu_transcription is False
     assert response.meeting_notes is False
-    assert response.meeting_assistant is False
+    assert response.meeting_assistant is True
     assert response.cloud_inference is False
 
 

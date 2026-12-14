@@ -11,8 +11,7 @@ class FakeQueue:
         self.completed = []
         self.failed = []
 
-    def claim_next(self, owner_id: str, worker_id: str, lease_seconds: int):
-        assert owner_id == "owner-1"
+    def claim_next(self, worker_id: str, lease_seconds: int):
         return self.claimed
 
     def renew_lease(self, *args: Any):
@@ -71,9 +70,7 @@ def test_assistant_worker_uses_owner_scoped_meeting_evidence(monkeypatch):
             max_attempts=3,
         )
     )
-    worker = MeetingAssistantWorker(
-        queue, FakeMeetings(), FakeQAService(), owner_id="owner-1", worker_id="worker-1"
-    )
+    worker = MeetingAssistantWorker(queue, FakeMeetings(), FakeQAService(), worker_id="worker-1")
     assert worker.run_once() is True
     assert queue.completed[0][0:2] == ("job-1", "worker-1")
     assert queue.completed[0][2]["answer"] == "Friday."
@@ -108,9 +105,7 @@ def test_assistant_worker_does_not_expose_inference_exception_details(monkeypatc
             max_attempts=3,
         )
     )
-    worker = MeetingAssistantWorker(
-        queue, FakeMeetings(), FailingQAService(), owner_id="owner-1", worker_id="worker-2"
-    )
+    worker = MeetingAssistantWorker(queue, FakeMeetings(), FailingQAService(), worker_id="worker-2")
 
     assert worker.run_once() is True
     assert queue.failed[0][2] == "MEETING_ASSISTANT_INFERENCE_FAILED"
@@ -149,7 +144,6 @@ def test_assistant_worker_retries_model_validation_errors(monkeypatch):
         queue,
         FakeMeetings(),
         InvalidModelResponse(),
-        owner_id="owner-1",
         worker_id="worker-invalid-response",
     )
 
