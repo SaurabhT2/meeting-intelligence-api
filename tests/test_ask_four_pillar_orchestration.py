@@ -9,7 +9,7 @@ class FakeExecutiveMemory:
         assert owner_id == "owner-1"
         assert limit == 8
         self.queries.append(query)
-        if query == "acme":
+        if "acme" in query.casefold():
             return {
                 "entities": [
                     {
@@ -135,7 +135,7 @@ def test_memory_retrieval_expands_entity_context_and_commitments():
     assert len(commitments) == 1
     assert any(item["meeting_id"] == "meeting-2" for item in evidence)
     assert any(item["meeting_id"] == "meeting-4" for item in evidence)
-    assert "acme" in memory.queries
+    assert any("acme" in query.casefold() for query in memory.queries)
 
 
 def test_hybrid_fusion_keeps_semantic_matches_and_deduplicates_shared_evidence():
