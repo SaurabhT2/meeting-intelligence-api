@@ -343,7 +343,6 @@ def enqueue_meeting_assistant_job(
     metadata_query = False
     metadata_count: int | None = None
     metadata_result: dict | None = None
-    mixed_todo_query = False
     intent_plan = plan_ask_intents(payload.question)
     deterministic_result: dict | None = None
 
@@ -362,9 +361,6 @@ def enqueue_meeting_assistant_job(
             metadata_count = int(period_data.get("meeting_count") or 0)
             meetings = period_data.get("meetings") or []
             metadata_query = True
-            mixed_todo_query = any(
-                item["id"] == "open_todos" for item in intent_plan
-            )
             meeting_ids = [str(row["id"]) for row in meetings]
             metadata_result = build_meeting_count_result(
                 payload.question,
@@ -409,13 +405,19 @@ def enqueue_meeting_assistant_job(
             "contradictions": [],
         }
         settings = get_settings()
-        try:
-            if not settings.supabase_url or not settings.supabase_service_role_key:
-                raise RuntimeError("COMMITMENT_STORE_UNAVAILABLE")
-            commitment_store = CommitmentRepository(
-                settings.supabase_url, settings.supabase_service_role_key
-            )
-            if open_todo_requested:
+        commitment_store = None
+        if settings.supabase_url and settings.supabase_service_role_key:
+            try:
+                commitment_store = CommitmentRepository(
+                    settings.supabase_url, settings.supabase_service_role_key
+                )
+            except Exception:
+                commitment_store = None
+
+        if open_todo_requested:
+            try:
+                if commitment_store is None:
+                    raise RuntimeError("COMMITMENT_STORE_UNAVAILABLE")
                 open_items = (
                     commitment_store.list_open_commitments(account.user_id, limit=50)
                     if full_library
@@ -426,25 +428,34 @@ def enqueue_meeting_assistant_job(
                 deterministic_result = append_open_todos(
                     deterministic_result, open_items
                 )
-            if overdue_todo_requested:
+            except Exception:
+                deterministic_result = append_open_todos(
+                    deterministic_result, [], retrieval_error=True
+                )
+
+        if overdue_todo_requested:
+            try:
+                if commitment_store is None:
+                    raise RuntimeError("COMMITMENT_STORE_UNAVAILABLE")
                 timezone_name = (
                     require_library(library_repository).get_owner_timezone(account.user_id)
                     if full_library
                     else "Asia/Kolkata"
                 )
                 as_of_date = datetime.now(ZoneInfo(timezone_name)).date().isoformat()
-                overdue_items = commitment_store.list_overdue_commitments(
-                    account.user_id, as_of_date, limit=50
+                overdue_items = (
+                    commitment_store.list_overdue_commitments(
+                        account.user_id, as_of_date, limit=50
+                    )
+                    if full_library
+                    else commitment_store.list_overdue_for_meetings(
+                        account.user_id, meeting_ids, as_of_date, limit=50
+                    )
                 )
                 deterministic_result = append_overdue_todos(
                     deterministic_result, overdue_items
                 )
-        except Exception:
-            if open_todo_requested:
-                deterministic_result = append_open_todos(
-                    deterministic_result, [], retrieval_error=True
-                )
-            if overdue_todo_requested:
+            except Exception:
                 deterministic_result = append_overdue_todos(
                     deterministic_result, [], retrieval_error=True
                 )
