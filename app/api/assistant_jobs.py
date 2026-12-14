@@ -21,8 +21,10 @@ from app.schemas.meeting_assistant_job import MeetingAssistantJobRequest
 from app.services.meeting_embeddings import validate_embedding_response
 from app.services.meeting_qa import MeetingQAService, build_evidence, rank_evidence
 from app.services.meeting_query_intents import (
+    append_open_todos,
     build_meeting_count_result,
     parse_meeting_count_period,
+    requests_open_todos,
 )
 
 router = APIRouter(tags=["meeting-assistant-jobs"])
@@ -338,6 +340,7 @@ def enqueue_meeting_assistant_job(
     metadata_query = False
     metadata_count: int | None = None
     metadata_result: dict | None = None
+    mixed_todo_query = False
 
     if full_library:
         library = require_library(library_repository)
@@ -354,6 +357,7 @@ def enqueue_meeting_assistant_job(
             metadata_count = int(period_data.get("meeting_count") or 0)
             meetings = period_data.get("meetings") or []
             metadata_query = True
+            mixed_todo_query = requests_open_todos(payload.question)
             meeting_ids = [str(row["id"]) for row in meetings]
             metadata_result = build_meeting_count_result(
                 payload.question,
@@ -383,7 +387,7 @@ def enqueue_meeting_assistant_job(
         for meeting_id in meeting_ids:
             _require_meeting(job_repository, account.user_id, meeting_id)
 
-    if metadata_query:
+    if metadata_query and not mixed_todo_query:
         try:
             job = assistant_repository.enqueue_full_library(
                 account.user_id, meeting_ids, payload.question, None
@@ -402,6 +406,42 @@ def enqueue_meeting_assistant_job(
             "meeting_count": metadata_count,
             "retrieval_scope": "full_library",
             "result": metadata_result,
+        }
+
+    if metadata_query and mixed_todo_query:
+        settings = get_settings()
+        todo_error = False
+        commitments: list[dict] = []
+        if settings.supabase_url and settings.supabase_service_role_key:
+            try:
+                commitments = CommitmentRepository(
+                    settings.supabase_url, settings.supabase_service_role_key
+                ).list_open_commitments(account.user_id, limit=50)
+            except Exception:
+                todo_error = True
+        else:
+            todo_error = True
+        combined_result = append_open_todos(
+            metadata_result or {}, commitments, retrieval_error=todo_error
+        )
+        try:
+            job = assistant_repository.enqueue_full_library(
+                account.user_id, meeting_ids, payload.question, None
+            )
+            assistant_repository.complete_metadata(
+                str(job["id"]), account.user_id, combined_result
+            )
+        except Exception as exc:
+            raise HTTPException(
+                status_code=502, detail={"code": "ASSISTANT_METADATA_RESULT_FAILED"}
+            ) from exc
+        return {
+            "job_id": job["id"],
+            "status": "succeeded",
+            "created_at": job["created_at"],
+            "meeting_count": metadata_count,
+            "retrieval_scope": "full_library",
+            "result": combined_result,
         }
 
     if inference_repository is None:
