@@ -66,3 +66,76 @@ def test_semantic_inference_failure_keeps_other_intents_independently_unavailabl
     result = unavailable_semantic_result(plan, "Inference unavailable.")
     assert [item["intent_id"] for item in result["intent_results"]] == ["decisions", "risks"]
     assert all(item["status"] == "unavailable" for item in result["intent_results"])
+
+
+
+def test_compose_intent_results_keeps_repeated_deterministic_instances_separate():
+    from app.services.ask_intent_planner import compose_intent_results
+
+    plan = [
+        {"id": "count_today", "type": "meeting_count", "execution": "deterministic_metadata"},
+        {"id": "count_last_week", "type": "meeting_count", "execution": "deterministic_metadata"},
+        {"id": "open_tasks", "type": "open_todos", "execution": "deterministic_commitments"},
+    ]
+    deterministic = {
+        "by_intent": {
+            "count_today": {
+                "answer": "Today: 2 meetings.",
+                "citations": [{"evidence_id": "COUNT-TODAY"}],
+            },
+            "count_last_week": {
+                "answer": "Last week: 7 meetings.",
+                "citations": [{"evidence_id": "COUNT-LAST-WEEK"}],
+            },
+            "open_tasks": {
+                "answer": "Open tasks: 3.",
+                "citations": [{"evidence_id": "OPEN-TASKS"}],
+            },
+        }
+    }
+    result = compose_intent_results(
+        {"answer": "", "citations": [], "intent_results": []},
+        deterministic,
+        plan,
+    )
+    assert result["answer"].split("\\n\\n") == [
+        "Today: 2 meetings.",
+        "Last week: 7 meetings.",
+        "Open tasks: 3.",
+    ]
+    assert [item["intent_id"] for item in result["intent_results"]] == [
+        "count_today",
+        "count_last_week",
+        "open_tasks",
+    ]
+    assert all(item["status"] == "completed" for item in result["intent_results"])
+    assert [item["evidence_id"] for item in result["citations"]] == [
+        "COUNT-TODAY",
+        "COUNT-LAST-WEEK",
+        "OPEN-TASKS",
+    ]
+
+
+def test_compose_intent_results_isolates_one_deterministic_failure():
+    from app.services.ask_intent_planner import compose_intent_results
+
+    plan = [
+        {"id": "count_today", "type": "meeting_count", "execution": "deterministic_metadata"},
+        {"id": "count_week", "type": "meeting_count", "execution": "deterministic_metadata"},
+    ]
+    result = compose_intent_results(
+        {"answer": "", "citations": [], "intent_results": []},
+        {
+            "by_intent": {
+                "count_today": {"answer": "Today: 2 meetings.", "citations": []},
+                "count_week": {"answer": "Last week: unavailable.", "citations": [], "status": "unavailable"},
+            }
+        },
+        plan,
+    )
+    assert "Today: 2 meetings." in result["answer"]
+    assert "Last week: unavailable." in result["answer"]
+    assert [item["status"] for item in result["intent_results"]] == [
+        "completed",
+        "unavailable",
+    ]
