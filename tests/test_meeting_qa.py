@@ -591,3 +591,23 @@ def test_answer_never_returns_citations_without_meeting_provenance():
 
     assert len(result["citations"]) == 1
     assert result["citations"][0]["meeting_id"] == "meeting-1"
+
+
+def test_saved_metadata_answer_can_have_no_source_meeting_ids():
+    from app.schemas.meeting_qa import SaveMeetingAnswerRequest
+
+    payload = SaveMeetingAnswerRequest(
+        question="How many meetings were recorded today?",
+        answer="There were 2 meetings recorded today.",
+        citations=[{
+            "evidence_id": "META-COUNT-1",
+            "meeting_id": None,
+            "title": "Meeting library metadata",
+            "start_seconds": None,
+            "quote": "There were 2 meetings recorded today.",
+            "source_type": "meeting_metadata",
+        }],
+        meeting_ids=[],
+    )
+
+    assert payload.meeting_ids == []
