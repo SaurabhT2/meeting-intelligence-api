@@ -94,12 +94,6 @@ def enqueue_meeting_assistant_job(
             )
             metadata_query = True
             meeting_ids = [str(row["id"]) for row in meetings]
-            if not meeting_ids:
-                # The durable assistant-job schema requires an owned meeting anchor.
-                # Keep the evidence count at zero; use the latest owned meeting only
-                # as the job's authorization/association anchor.
-                recent = library.list_recent_meetings(account.user_id, limit=1)
-                meeting_ids = [str(row["id"]) for row in recent]
             titles = [
                 str(row.get("title") or "Untitled meeting")
                 for row in meetings
@@ -135,7 +129,7 @@ def enqueue_meeting_assistant_job(
     elif payload.meeting_ids:
         meeting_ids = list(dict.fromkeys(str(value) for value in payload.meeting_ids))
 
-    if not meeting_ids:
+    if not meeting_ids and not metadata_query:
         raise HTTPException(status_code=422, detail={"code": "NO_RELEVANT_MEETINGS"})
 
     if not metadata_query:
