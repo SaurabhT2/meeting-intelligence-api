@@ -6,9 +6,10 @@ from app.services.ask_semantic_planner import (
 )
 
 
-def _intent(intent_id, query, kind="unspecified"):
+def _intent(intent_type, query, kind="unspecified", instance_id=None):
     return {
-        "id": intent_id,
+        "id": instance_id or intent_type,
+        "type": intent_type,
         "query": query,
         "scope": {
             "kind": kind,
@@ -17,7 +18,6 @@ def _intent(intent_id, query, kind="unspecified"):
             "end_date": None,
         },
     }
-
 
 def test_planner_request_is_json_only_and_catalog_driven():
     request = build_intent_planning_request("How many meetings do I have?", "qwen2.5:7b")
