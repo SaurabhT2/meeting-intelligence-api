@@ -386,7 +386,7 @@ def enqueue_meeting_assistant_job(
                     **item,
                     "execution": (
                         "grounded_semantic"
-                        if item.get("id") == "meeting_count"
+                        if item.get("type", item.get("id")) == "meeting_count"
                         else item.get("execution")
                     ),
                 }
@@ -434,8 +434,8 @@ def enqueue_meeting_assistant_job(
         deterministic_result = metadata_result
 
     deterministic_only = all(item.get("execution") != "grounded_semantic" for item in intent_plan)
-    open_todo_requested = any(item.get("id") == "open_todos" for item in intent_plan)
-    overdue_todo_requested = any(item.get("id") == "overdue_todos" for item in intent_plan)
+    open_todo_requested = any(item.get("type", item.get("id")) == "open_todos" for item in intent_plan)
+    overdue_todo_requested = any(item.get("type", item.get("id")) == "overdue_todos" for item in intent_plan)
     if open_todo_requested or overdue_todo_requested:
         deterministic_result = metadata_result or {
             "answer": "",
@@ -784,7 +784,7 @@ def get_meeting_assistant_job(
                             "prompt_version": "semantic-metadata-v1",
                         }
                     if any(
-                        item.get("id") in {"open_todos", "overdue_todos"} for item in intent_plan
+                        item.get("type", item.get("id")) in {"open_todos", "overdue_todos"} for item in intent_plan
                     ):
                         settings = get_settings()
                         if not settings.supabase_url or not settings.supabase_service_role_key:
@@ -815,7 +815,7 @@ def get_meeting_assistant_job(
                             )
                             as_of_date = datetime.now(ZoneInfo(timezone_name)).date().isoformat()
                             overdue_items = (
-                                commitment_store.list_overdue_commitments(account.user_id, as_of_date, limit=50)
+                                commitment_store.list_overdue_commitments(\n                                    account.user_id, as_of_date, limit=50\n                                )
                                 if full_library
                                 else commitment_store.list_overdue_for_meetings(
                                     account.user_id, scoped_ids, as_of_date, limit=50
