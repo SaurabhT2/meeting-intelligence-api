@@ -803,7 +803,10 @@ def get_meeting_assistant_job(
                         )
                         deterministic_result.setdefault("answer", "")
                         deterministic_result.setdefault("citations", [])
-                        if any(item.get("type", item.get("id")) == "open_todos" for item in intent_plan):
+                        if any(
+                            item.get("type", item.get("id")) == "open_todos"
+                            for item in intent_plan
+                        ):
                             open_items = (
                                 commitment_store.list_open_commitments(account.user_id, limit=50)
                                 if full_library
@@ -814,7 +817,10 @@ def get_meeting_assistant_job(
                             deterministic_result = append_open_todos(
                                 deterministic_result, open_items
                             )
-                        if any(item.get("type", item.get("id")) == "overdue_todos" for item in intent_plan):
+                        if any(
+                            item.get("type", item.get("id")) == "overdue_todos"
+                            for item in intent_plan
+                        ):
                             timezone_name = (
                                 require_library(library_repository).get_owner_timezone(
                                     account.user_id
