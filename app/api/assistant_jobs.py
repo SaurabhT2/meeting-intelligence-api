@@ -566,37 +566,38 @@ def get_meeting_assistant_job(
                     ]
 
                     lexical_evidence: list[dict] = []
-                    meeting_ids = list(dict.fromkeys(str(value) for value in scoped_ids))
+                    lexical_meeting_ids = (
+                        [] if full_library else list(dict.fromkeys(str(value) for value in scoped_ids))
+                    )
                     if full_library:
                         try:
                             library = require_library(library_repository)
                             lexical_matches = library.search(
                                 account.user_id, str(workflow_state.get("question") or ""), limit=12
                             )
-                            meeting_ids.extend(
+                            lexical_meeting_ids.extend(
                                 str(row["meeting_id"])
                                 for row in lexical_matches
                                 if row.get("meeting_id")
                             )
                         except Exception:
                             pass
-                    meeting_ids.extend(
-                        str(row["meeting_id"]) for row in semantic_evidence if row.get("meeting_id")
-                    )
-                    meeting_ids = list(dict.fromkeys(meeting_ids))
-                    if full_library and not meeting_ids:
+                    lexical_meeting_ids = list(dict.fromkeys(lexical_meeting_ids))
+                    if full_library and not lexical_meeting_ids and not semantic_evidence:
                         try:
                             recent = require_library(library_repository).list_recent_meetings(
                                 account.user_id, limit=12
                             )
-                            meeting_ids.extend(str(row["id"]) for row in recent if row.get("id"))
+                            lexical_meeting_ids.extend(
+                                str(row["id"]) for row in recent if row.get("id")
+                            )
                         except Exception:
                             pass
-                    meeting_ids = meeting_ids[:80]
+                    lexical_meeting_ids = lexical_meeting_ids[:20]
                     durable = require_repository(job_repository)
                     if not isinstance(durable, SupabaseJobRepository):
                         raise RuntimeError("DURABLE_SYNC_STORE_REQUIRED")
-                    for index, meeting_id in enumerate(meeting_ids):
+                    for index, meeting_id in enumerate(lexical_meeting_ids):
                         meeting = durable.get_meeting(account.user_id, meeting_id)
                         if meeting:
                             segments = build_evidence(meeting, prefix=f"LEX{index + 1}-")
