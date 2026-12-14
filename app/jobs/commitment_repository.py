@@ -150,11 +150,75 @@ class CommitmentRepository:
         self, owner_id: str, query: str, limit: int = 25
     ) -> list[dict[str, Any]]:
         cleaned = re.sub(r"[%*(),\\\\]", " ", query)
-        terms = list(dict.fromkeys(
-            token
-            for token in re.findall(r"[\w'-]+", cleaned.casefold())
-            if len(token) >= 4
-        ))[:6]
+        stopwords = {
+            "a",
+            "an",
+            "and",
+            "are",
+            "as",
+            "at",
+            "be",
+            "before",
+            "between",
+            "by",
+            "can",
+            "could",
+            "did",
+            "do",
+            "does",
+            "for",
+            "from",
+            "had",
+            "has",
+            "have",
+            "he",
+            "her",
+            "how",
+            "i",
+            "in",
+            "into",
+            "is",
+            "it",
+            "meeting",
+            "meetings",
+            "of",
+            "on",
+            "or",
+            "our",
+            "she",
+            "should",
+            "that",
+            "the",
+            "their",
+            "them",
+            "there",
+            "these",
+            "they",
+            "this",
+            "those",
+            "to",
+            "was",
+            "we",
+            "were",
+            "what",
+            "when",
+            "where",
+            "which",
+            "who",
+            "why",
+            "will",
+            "with",
+            "would",
+            "you",
+            "your",
+        }
+        terms = list(
+            dict.fromkeys(
+                token
+                for token in re.findall(r"[\w'-]+", cleaned.casefold())
+                if len(token) >= 3 and token not in stopwords
+            )
+        )[:6]
         if not terms:
             terms = [cleaned.strip()]
         if not terms or not terms[0]:
