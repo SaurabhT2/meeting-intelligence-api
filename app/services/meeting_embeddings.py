@@ -41,10 +41,29 @@ class OllamaEmbeddingService:
 def validate_embedding_response(
     payload: dict[str, Any], expected_count: int, dimensions: int = 768
 ) -> list[list[float]]:
-    """Validate an untrusted Local Agent result before API persistence."""
+    """Validate Ollama native or OpenAI-compatible embeddings before persistence."""
     if expected_count < 0 or dimensions <= 0:
         raise ValueError("Embedding validation bounds are invalid.")
+
     embeddings = payload.get("embeddings")
+    if not isinstance(embeddings, list):
+        # The Local Agent uses Ollama's OpenAI-compatible /v1/embeddings response:
+        # {"data": [{"index": 0, "embedding": [...], "object": "embedding"}]}.
+        data = payload.get("data")
+        if isinstance(data, list):
+            indexed: list[tuple[int, Any]] = []
+            for position, item in enumerate(data):
+                if not isinstance(item, dict):
+                    raise RuntimeError("Ollama returned an invalid embedding item.")
+                index = item.get("index", position)
+                if not isinstance(index, int) or index < 0:
+                    raise RuntimeError("Ollama returned an invalid embedding index.")
+                indexed.append((index, item.get("embedding")))
+            indexed.sort(key=lambda entry: entry[0])
+            if [index for index, _ in indexed] != list(range(len(indexed))):
+                raise RuntimeError("Ollama returned non-contiguous embedding indexes.")
+            embeddings = [vector for _, vector in indexed]
+
     if not isinstance(embeddings, list) or len(embeddings) != expected_count:
         raise RuntimeError("Ollama returned an unexpected embedding batch.")
     output: list[list[float]] = []
