@@ -113,7 +113,9 @@ def test_semantic_plan_preserves_repeated_types_as_distinct_instances():
     }
     response["intents"][0]["scope"]["relative_day"] = "today"
     response["intents"][1]["scope"]["relative_day"] = "last_week"
-    result = parse_intent_plan_response(response, "Count today and last week's meetings and open todos")
+    result = parse_intent_plan_response(
+        response, "Count today and last week's meetings and open todos"
+    )
     intents = result["intents"]
     assert [item["id"] for item in intents] == ["intent_1", "intent_2", "intent_3"]
     assert [item["type"] for item in intents] == [
