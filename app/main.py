@@ -202,7 +202,6 @@ def create_app() -> FastAPI:
         meetings.router,
         prefix=f"{settings.api_v1_prefix}/meetings",
     )
-    # Per-meeting Q&A is mounted under /assistant/meetings/{meeting_id}/ask.
     return application
 
 
