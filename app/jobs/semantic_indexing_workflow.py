@@ -98,9 +98,16 @@ def run_semantic_indexing_workflow_once() -> dict[str, Any]:
             )
             return {"advanced": True, "status": "failed", "job_id": job["id"]}
         payload = (inference_job.get("result") or {}).get("response")
-        if not isinstance(payload, dict):
-            raise RuntimeError("LOCAL_EMBEDDING_RESPONSE_INVALID")
-        vectors = validate_embedding_response(payload, len(state.get("chunks") or []), 768)
+        try:
+            if not isinstance(payload, dict):
+                raise RuntimeError("LOCAL_EMBEDDING_RESPONSE_INVALID")
+            vectors = validate_embedding_response(payload, len(state.get("chunks") or []), 768)
+        except (RuntimeError, TypeError, ValueError):
+            assistant.fail_index_from_inference(
+                str(job["id"]), str(job["owner_id"]), inference_id,
+                "LOCAL_EMBEDDING_RESPONSE_INVALID",
+            )
+            return {"advanced": True, "status": "failed", "job_id": job["id"]}
         chunks = [dict(chunk, embedding=vector)
                   for chunk, vector in zip(state.get("chunks") or [], vectors, strict=True)]
         assistant.upsert_chunks(
