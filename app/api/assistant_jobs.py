@@ -435,7 +435,9 @@ def enqueue_meeting_assistant_job(
         }
         deterministic_result = metadata_result
 
-    deterministic_only = all(item.get("execution") != "grounded_semantic" for item in intent_plan)
+    # Always let the semantic planner decompose the complete request; the legacy
+    # heuristic plan is only a bootstrap checkpoint, never an execution authority.
+    deterministic_only = False
     open_todo_requested = any(
         item.get("type", item.get("id")) == "open_todos" for item in intent_plan
     )
