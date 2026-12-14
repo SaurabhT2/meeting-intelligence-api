@@ -549,3 +549,45 @@ def test_structured_evidence_is_empty_when_model_omits_or_malforms_fields():
     )
     assert result["unanswered_question_evidence"] == []
     assert result["contradiction_evidence"] == []
+
+
+def test_answer_never_returns_citations_without_meeting_provenance():
+    evidence = [
+        {
+            "evidence_id": "P4-entity-1",
+            "meeting_id": None,
+            "title": "Executive memory entity",
+            "start_seconds": None,
+            "text": "account: Acme",
+        },
+        {
+            "evidence_id": "E1",
+            "meeting_id": "meeting-1",
+            "title": "Planning",
+            "start_seconds": 10.0,
+            "end_seconds": 12.0,
+            "text": "Acme approved the pilot.",
+        },
+    ]
+
+    def handler(_: httpx.Request) -> httpx.Response:
+        payload = {
+            "answer": "Acme approved the pilot.",
+            "citations": [
+                {"evidence_id": "P4-entity-1", "quote": "account: Acme"},
+                {"evidence_id": "E1", "quote": "Acme approved the pilot."},
+            ],
+            "confidence": "high",
+        }
+        return httpx.Response(
+            200,
+            json={"choices": [{"message": {"content": json.dumps(payload)}}]},
+        )
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    result = MeetingQAService("http://local/v1", "qwen2.5:7b", client=client).answer(
+        "What did Acme approve?", evidence
+    )
+
+    assert len(result["citations"]) == 1
+    assert result["citations"][0]["meeting_id"] == "meeting-1"
