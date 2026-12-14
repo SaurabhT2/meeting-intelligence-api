@@ -271,6 +271,7 @@ def enqueue_meeting_semantic_index(
         "operation": "index",
     }
 
+
 @router.get("/jobs/{job_id}")
 def get_meeting_assistant_job(
     job_id: UUID,
