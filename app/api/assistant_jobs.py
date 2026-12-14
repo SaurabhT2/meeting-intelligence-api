@@ -681,8 +681,12 @@ def get_meeting_assistant_job(
                     question = str(workflow_state.get("question") or "")
                     full_library = workflow_state.get("scope") == "full_library"
                     scoped_ids = workflow_state.get("meeting_ids") or []
-                    deterministic_result = {}
-                    meeting_count = None
+                    deterministic_result = (
+                        workflow_state.get("deterministic_result")
+                        if isinstance(workflow_state.get("deterministic_result"), dict)
+                        else {}
+                    )
+                    meeting_count = workflow_state.get("meeting_count")
                     if full_library and any(item.get("id") == "meeting_count" for item in intent_plan):
                         library = require_library(library_repository)
                         count_intent = next(item for item in intent_plan if item.get("id") == "meeting_count")
