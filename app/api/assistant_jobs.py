@@ -768,14 +768,26 @@ def get_meeting_assistant_job(
                         intent_type = intent.get("type", intent.get("id"))
                         if intent_type == "meeting_count":
                             try:
-                                if full_library:
+                                scope_kind = (intent.get("scope") or {}).get("kind")
+                                if full_library or scope_kind in {"relative_day", "date_range"}:
+                                    scope_library = library or require_library(library_repository)
                                     period_start, period_end, period_label = intent_period(intent)
-                                    period_data = library.get_meetings_between(
+                                    period_data = scope_library.get_meetings_between(
                                         account.user_id, period_start, period_end, limit=1000
                                     )
-                                    count = int(period_data.get("meeting_count") or 0)
+                                    period_ids = {
+                                        str(row["id"])
+                                        for row in period_data.get("meetings") or []
+                                        if row.get("id")
+                                    }
+                                    count = (
+                                        int(period_data.get("meeting_count") or 0)
+                                        if full_library
+                                        else sum(1 for value in scoped_ids if value in period_ids)
+                                    )
                                     source_record_id = (
-                                        f"created_at:{period_start.isoformat()}..{period_end.isoformat()}"
+                                        f"created_at:{period_start.isoformat()}.."
+                                        f"{period_end.isoformat()}"
                                     )
                                 else:
                                     count = len(scoped_ids)
