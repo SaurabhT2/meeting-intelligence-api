@@ -77,10 +77,12 @@ def test_semantic_plan_parses_openai_chat_completion_and_date_range():
 
 def test_semantic_plan_rejects_invalid_date_and_empty_plan():
     invalid = {
-        "intents": [{
-            **_intent("meeting_count", "Count meetings", "date_range"),
-            "scope": {"kind": "date_range", "start_date": "Dec 1", "end_date": "2026-12-14"},
-        }]
+        "intents": [
+            {
+                **_intent("meeting_count", "Count meetings", "date_range"),
+                "scope": {"kind": "date_range", "start_date": "Dec 1", "end_date": "2026-12-14"},
+            }
+        ]
     }
     with pytest.raises(ValueError, match="invalid date"):
         parse_intent_plan_response(invalid, "Count meetings")
