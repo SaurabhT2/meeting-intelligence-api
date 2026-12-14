@@ -232,6 +232,7 @@ def test_job_poll_completes_only_after_local_agent_inference_succeeds(monkeypatc
     assistant_repo = FakeAssistantRepository(
         {
             "id": JOB_ID,
+            "operation": "ask",
             "status": "waiting_inference",
             "created_at": "2026-12-14T00:00:00Z",
             "updated_at": "2026-12-14T00:00:00Z",

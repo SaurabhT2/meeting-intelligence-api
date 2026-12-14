@@ -4,6 +4,7 @@ from app.services.meeting_embeddings import (
     OllamaEmbeddingService,
     build_meeting_chunks,
     fuse_evidence,
+    validate_embedding_response,
 )
 
 
@@ -94,3 +95,33 @@ def test_fuse_evidence_keeps_semantic_results_when_lexical_retrieval_is_empty():
     fused = fuse_evidence([], semantic)
 
     assert fused == semantic
+
+
+def test_validate_embedding_response_accepts_exact_batch_and_dimensions():
+    vectors = validate_embedding_response(
+        {"embeddings": [[0.1, 0.2], [0.3, 0.4]]}, expected_count=2, dimensions=2
+    )
+    assert vectors == [[0.1, 0.2], [0.3, 0.4]]
+
+
+def test_validate_embedding_response_rejects_wrong_batch_count():
+    import pytest
+
+    with pytest.raises(RuntimeError, match="unexpected embedding batch"):
+        validate_embedding_response({"embeddings": [[0.1]]}, expected_count=2, dimensions=1)
+
+
+def test_validate_embedding_response_rejects_wrong_dimensions_and_non_finite_values():
+    import pytest
+
+    with pytest.raises(RuntimeError, match="dimension mismatch"):
+        validate_embedding_response({"embeddings": [[0.1, 0.2]]}, 1, dimensions=3)
+    with pytest.raises(RuntimeError, match="non-finite"):
+        validate_embedding_response({"embeddings": [[float("nan")]]}, 1, dimensions=1)
+
+
+def test_validate_embedding_response_rejects_non_numeric_values():
+    import pytest
+
+    with pytest.raises(RuntimeError, match="non-numeric"):
+        validate_embedding_response({"embeddings": [["not-a-number"]]}, 1, dimensions=1)

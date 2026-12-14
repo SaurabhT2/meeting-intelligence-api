@@ -35,18 +35,30 @@ class OllamaEmbeddingService:
         )
         response.raise_for_status()
         payload = response.json()
-        embeddings = payload.get("embeddings")
-        if not isinstance(embeddings, list) or len(embeddings) != len(texts):
-            raise RuntimeError("Ollama returned an unexpected embedding batch.")
-        output: list[list[float]] = []
-        for vector in embeddings:
-            if not isinstance(vector, list) or len(vector) != self.dimensions:
-                raise RuntimeError(f"Embedding dimension mismatch; expected {self.dimensions}.")
+        return validate_embedding_response(payload, len(texts), self.dimensions)
+
+
+def validate_embedding_response(
+    payload: dict[str, Any], expected_count: int, dimensions: int = 768
+) -> list[list[float]]:
+    """Validate an untrusted Local Agent result before API persistence."""
+    if expected_count < 0 or dimensions <= 0:
+        raise ValueError("Embedding validation bounds are invalid.")
+    embeddings = payload.get("embeddings")
+    if not isinstance(embeddings, list) or len(embeddings) != expected_count:
+        raise RuntimeError("Ollama returned an unexpected embedding batch.")
+    output: list[list[float]] = []
+    for vector in embeddings:
+        if not isinstance(vector, list) or len(vector) != dimensions:
+            raise RuntimeError(f"Embedding dimension mismatch; expected {dimensions}.")
+        try:
             values = [float(value) for value in vector]
-            if not all(math.isfinite(value) for value in values):
-                raise RuntimeError("Ollama returned a non-finite embedding value.")
-            output.append(values)
-        return output
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise RuntimeError("Ollama returned a non-numeric embedding value.") from exc
+        if not all(math.isfinite(value) for value in values):
+            raise RuntimeError("Ollama returned a non-finite embedding value.")
+        output.append(values)
+    return output
 
 
 def build_meeting_chunks(meeting: dict[str, Any], max_chars: int = 1200) -> list[dict[str, Any]]:

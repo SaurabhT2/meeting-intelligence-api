@@ -2,6 +2,7 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import Field
 
 from app.api.dependencies import get_current_account, require_feature_enabled
 from app.api.library import get_library_repository, require_library
@@ -13,11 +14,16 @@ from app.jobs.local_inference_repository import LocalInferenceJobRepository
 from app.jobs.repository import JobRepository
 from app.jobs.supabase_repository import SupabaseJobRepository
 from app.schemas.account import AuthenticatedAccount
+from app.schemas.common import APIModel
 from app.schemas.meeting_assistant_job import MeetingAssistantJobRequest
 from app.services.meeting_qa import MeetingQAService, build_evidence, rank_evidence
 from app.services.meeting_query_intents import parse_meeting_count_period
 
 router = APIRouter(tags=["meeting-assistant-jobs"])
+
+
+class MeetingIndexRequest(APIModel):
+    meeting_ids: list[UUID] = Field(min_length=1, max_length=20)
 
 
 def get_assistant_job_repository() -> MeetingAssistantJobRepository | None:
@@ -236,16 +242,34 @@ def enqueue_meeting_assistant_job(
     }
 
 
-@router.post("/index", status_code=status.HTTP_503_SERVICE_UNAVAILABLE)
-def enqueue_full_library_index(
+@router.post("/index", status_code=status.HTTP_202_ACCEPTED)
+def enqueue_meeting_semantic_index(
+    payload: MeetingIndexRequest,
     account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    job_repository: Annotated[JobRepository | None, Depends(get_job_repository)],
+    assistant_repository: Annotated[
+        MeetingAssistantJobRepository | None, Depends(get_assistant_job_repository)
+    ],
 ) -> dict:
-    """Semantic indexing is not exposed until its API-owned resumable workflow is enabled."""
+    """Queue owner-scoped semantic indexing for asynchronous API/Local Agent execution."""
     require_feature_enabled("meeting_assistant")
-    raise HTTPException(
-        status_code=503,
-        detail={"code": "ASSISTANT_SEMANTIC_INDEXING_NOT_AVAILABLE"},
-    )
+    if assistant_repository is None:
+        raise HTTPException(status_code=503, detail={"code": "ASSISTANT_JOB_STORE_REQUIRED"})
+    ids = [str(value) for value in payload.meeting_ids]
+    for meeting_id in ids:
+        _require_meeting(job_repository, account.user_id, meeting_id)
+    try:
+        job = assistant_repository.enqueue_index(account.user_id, ids)
+    except Exception as exc:
+        raise HTTPException(
+            status_code=502, detail={"code": "ASSISTANT_INDEX_ENQUEUE_FAILED"}
+        ) from exc
+    return {
+        "job_id": job["id"],
+        "status": job["status"],
+        "meeting_count": len(ids),
+        "operation": "index",
+    }
 
 
 @router.get("/jobs/{job_id}")
@@ -265,7 +289,7 @@ def get_meeting_assistant_job(
     if job is None:
         raise HTTPException(status_code=404, detail={"code": "ASSISTANT_JOB_NOT_FOUND"})
 
-    if job.get("status") == "waiting_inference":
+    if job.get("status") == "waiting_inference" and job.get("operation") == "ask":
         if inference_repository is None:
             raise HTTPException(status_code=503, detail={"code": "LOCAL_INFERENCE_STORE_REQUIRED"})
         checkpoint = job.get("result") or {}

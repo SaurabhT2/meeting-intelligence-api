@@ -55,7 +55,10 @@ def test_job_status_is_scoped_to_owner():
         assert request.method == "GET"
         assert request.url.params["owner_id"] == "eq.owner-2"
         assert request.url.params["id"] == "eq.job-2"
-        return httpx.Response(200, json=[{"id": "job-2", "status": "succeeded"}])
+        assert "operation" in request.url.params["select"]
+        return httpx.Response(
+            200, json=[{"id": "job-2", "operation": "ask", "status": "succeeded"}]
+        )
 
     client = httpx.Client(
         base_url="https://supabase.local/rest/v1",
@@ -63,6 +66,7 @@ def test_job_status_is_scoped_to_owner():
     )
     repository = MeetingAssistantJobRepository("https://supabase.local", "service-role", client)
     assert repository.get("owner-2", "job-2")["status"] == "succeeded"
+    assert repository.get("owner-2", "job-2")["operation"] == "ask"
 
 
 def test_vector_chunk_search_is_owner_and_meeting_scoped():
