@@ -67,13 +67,16 @@ def _memory_evidence_for_question(
         for row in commitments.search_commitments(owner_id, question, limit=12)
     }
     related_entity_ids: list[str] = []
+    expanded_records: set[tuple[str, str]] = set()
     for entity_id in list(dict.fromkeys(entity_ids))[:2]:
         context = memory.get_entity_context(owner_id, entity_id, limit=20)
         if not context:
             continue
         entity = context.get("entity")
         if entity:
-            collections["entities"].setdefault(str(entity.get("id")), entity)
+            entity_record_id = str(entity.get("id"))
+            collections["entities"].setdefault(entity_record_id, entity)
+            expanded_records.add(("entities", entity_record_id))
         for name, key in (
             ("aliases", "aliases"),
             ("observations", "observations"),
@@ -86,11 +89,17 @@ def _memory_evidence_for_question(
                     "implemented",
                 }:
                     continue
-                collections[name].setdefault(str(row.get("id")), row)
+                record_id = str(row.get("id"))
+                collections[name].setdefault(record_id, row)
+                expanded_records.add((name, record_id))
         for row in context.get("recent_interactions", []):
-            collections["timeline"].setdefault(str(row.get("id")), row)
+            record_id = str(row.get("id"))
+            collections["timeline"].setdefault(record_id, row)
+            expanded_records.add(("timeline", record_id))
         for row in context.get("relationships", []):
-            collections["relationships"].setdefault(str(row.get("id")), row)
+            record_id = str(row.get("id"))
+            collections["relationships"].setdefault(record_id, row)
+            expanded_records.add(("relationships", record_id))
             source_id = str(row.get("source_entity_id") or "")
             target_id = str(row.get("target_entity_id") or "")
             related_id = target_id if source_id == entity_id else source_id
@@ -104,7 +113,9 @@ def _memory_evidence_for_question(
             continue
         entity = context.get("entity")
         if entity:
-            collections["entities"].setdefault(str(entity.get("id")), entity)
+            entity_record_id = str(entity.get("id"))
+            collections["entities"].setdefault(entity_record_id, entity)
+            expanded_records.add(("entities", entity_record_id))
         for name, key in (
             ("aliases", "aliases"),
             ("observations", "observations"),
@@ -117,9 +128,13 @@ def _memory_evidence_for_question(
                     "implemented",
                 }:
                     continue
-                collections[name].setdefault(str(row.get("id")), row)
+                record_id = str(row.get("id"))
+                collections[name].setdefault(record_id, row)
+                expanded_records.add((name, record_id))
         for row in context.get("recent_interactions", []):
-            collections["timeline"].setdefault(str(row.get("id")), row)
+            record_id = str(row.get("id"))
+            collections["timeline"].setdefault(record_id, row)
+            expanded_records.add(("timeline", record_id))
 
     evidence: list[dict] = []
     for name, rows in collections.items():
@@ -157,6 +172,7 @@ def _memory_evidence_for_question(
                     "meeting_id": row.get("source_meeting_id") or row.get("meeting_id"),
                     "source_type": source_type,
                     "source_record_id": row.get("id"),
+                    "entity_expanded": (name, str(row.get("id"))) in expanded_records,
                     "title": (
                         "Decision · "
                         f"{row.get('title') or 'Untitled'} · "
@@ -198,6 +214,7 @@ def _fuse_ask_evidence(
         rank_evidence(question, lexical, limit=120),
         semantic[:120],
         rank_evidence(question, memory, limit=100),
+        [item for item in memory if item.get("entity_expanded")][:60],
     ]
     merged: dict[str, dict] = {}
     canonical: dict[tuple, str] = {}
