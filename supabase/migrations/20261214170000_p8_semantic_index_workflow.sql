@@ -109,7 +109,7 @@ as $$
        and exists (
          select 1 from public.local_inference_jobs inference
           where inference.id = p_inference_job_id
-            and inference.status in ('failed', 'cancelled')
+            and inference.status in ('failed', 'cancelled', 'succeeded')
        )
     returning job.*;
 $$;
