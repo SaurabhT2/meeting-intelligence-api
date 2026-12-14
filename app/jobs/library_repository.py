@@ -454,6 +454,30 @@ class LibraryRepository:
         timezone_name = str(rows[0].get("timezone") or "").strip() if rows else ""
         return timezone_name or "Asia/Kolkata"
 
+    def count_meetings_between(
+        self, owner_id: str, start: datetime, end: datetime
+    ) -> int:
+        """Return an exact owner-scoped count for a half-open timestamp interval."""
+        response = self._client.get(
+            "meetings",
+            params={
+                "select": "id",
+                "owner_id": f"eq.{owner_id}",
+                "created_at": f"gte.{start.isoformat()}",
+                "and": f"(created_at.lt.{end.isoformat()})",
+                "limit": "1",
+            },
+            headers={"Prefer": "count=exact"},
+        )
+        response.raise_for_status()
+        content_range = response.headers.get("Content-Range", "")
+        if "/" not in content_range:
+            raise RuntimeError("Supabase did not return an exact meeting count.")
+        total = content_range.rsplit("/", 1)[1]
+        if total == "*":
+            raise RuntimeError("Supabase returned an unknown meeting count.")
+        return int(total)
+
     def list_meetings_between(
         self, owner_id: str, start: datetime, end: datetime, limit: int = 1000
     ) -> list[dict[str, Any]]:
