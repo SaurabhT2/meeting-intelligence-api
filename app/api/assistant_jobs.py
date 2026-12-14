@@ -825,19 +825,21 @@ def get_meeting_assistant_job(
                                 scope_kind = (intent.get("scope") or {}).get("kind")
                                 intent_meeting_ids = list(scoped_ids)
                                 if scope_kind in {"relative_day", "date_range"}:
-                                    if not full_library or library is None:
-                                        raise ValueError(
-                                            "Date-scoped commitments require a full-library query"
-                                        )
+                                    scope_library = library or require_library(library_repository)
                                     period_start, period_end, _ = intent_period(intent)
-                                    period_data = library.get_meetings_between(
+                                    period_data = scope_library.get_meetings_between(
                                         account.user_id, period_start, period_end, limit=1000
                                     )
-                                    intent_meeting_ids = [
+                                    period_meeting_ids = {
                                         str(row["id"])
                                         for row in period_data.get("meetings") or []
                                         if row.get("id")
-                                    ]
+                                    }
+                                    intent_meeting_ids = (
+                                        sorted(period_meeting_ids)
+                                        if full_library
+                                        else [value for value in scoped_ids if value in period_meeting_ids]
+                                    )
                                 if intent_type == "open_todos":
                                     items = (
                                         commitment_store.list_open_commitments(account.user_id, limit=50)
