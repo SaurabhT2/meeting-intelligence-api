@@ -187,6 +187,7 @@ def _memory_evidence_for_question(
 
     for row in commitment_rows.values():
         text = str(row.get("text") or "")
+        due_date = row.get("due_date") or "date not set"
         if text.strip():
             evidence.append(
                 {
@@ -194,7 +195,7 @@ def _memory_evidence_for_question(
                     "meeting_id": row.get("meeting_id"),
                     "source_type": "commitment",
                     "source_record_id": row.get("id"),
-                    "title": f"Confirmed open commitment · due {row.get('due_date') or 'date not set'}",
+                    "title": f"Confirmed open commitment · due {due_date}",
                     "start_seconds": row.get("evidence_start_seconds"),
                     "text": text,
                 }
