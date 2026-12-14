@@ -545,7 +545,16 @@ def get_meeting_assistant_job(
                     meeting_ids.extend(
                         str(row["meeting_id"]) for row in semantic_evidence if row.get("meeting_id")
                     )
-                    meeting_ids = list(dict.fromkeys(meeting_ids))[:80]
+                    meeting_ids = list(dict.fromkeys(meeting_ids))
+                    if full_library and not meeting_ids:
+                        try:
+                            recent = require_library(library_repository).list_recent_meetings(
+                                account.user_id, limit=12
+                            )
+                            meeting_ids.extend(str(row["id"]) for row in recent if row.get("id"))
+                        except Exception:
+                            pass
+                    meeting_ids = meeting_ids[:80]
                     durable = require_repository(job_repository)
                     if not isinstance(durable, SupabaseJobRepository):
                         raise RuntimeError("DURABLE_SYNC_STORE_REQUIRED")
