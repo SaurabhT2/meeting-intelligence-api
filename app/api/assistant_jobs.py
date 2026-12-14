@@ -409,7 +409,9 @@ def enqueue_meeting_assistant_job(
         for meeting_id in meeting_ids:
             _require_meeting(job_repository, account.user_id, meeting_id)
 
-    if not full_library and any(\n        item.get("type", item.get("id")) == "meeting_count" for item in intent_plan\n    ):
+    if not full_library and any(
+        item.get("type", item.get("id")) == "meeting_count" for item in intent_plan
+    ):
         metadata_count = len(meeting_ids)
         metadata_query = True
         answer = f"There are {metadata_count} meetings in the selected scope."
@@ -434,8 +436,12 @@ def enqueue_meeting_assistant_job(
         deterministic_result = metadata_result
 
     deterministic_only = all(item.get("execution") != "grounded_semantic" for item in intent_plan)
-    open_todo_requested = any(\n        item.get("type", item.get("id")) == "open_todos" for item in intent_plan\n    )
-    overdue_todo_requested = any(\n        item.get("type", item.get("id")) == "overdue_todos" for item in intent_plan\n    )
+    open_todo_requested = any(
+        item.get("type", item.get("id")) == "open_todos" for item in intent_plan
+    )
+    overdue_todo_requested = any(
+        item.get("type", item.get("id")) == "overdue_todos" for item in intent_plan
+    )
     if open_todo_requested or overdue_todo_requested:
         deterministic_result = metadata_result or {
             "answer": "",
@@ -698,7 +704,8 @@ def get_meeting_assistant_job(
                     ):
                         library = require_library(library_repository)
                         count_intent = next(
-                            item\n                            for item in intent_plan\n                            if item.get("type", item.get("id")) == "meeting_count"
+                            item
+                            for item in intent_plan\n                            if item.get("type", item.get("id")) == "meeting_count"
                         )
                         scope = count_intent.get("scope") or {}
                         timezone_name = library.get_owner_timezone(account.user_id)
@@ -784,7 +791,8 @@ def get_meeting_assistant_job(
                             "prompt_version": "semantic-metadata-v1",
                         }
                     if any(
-                        item.get("type", item.get("id")) in {"open_todos", "overdue_todos"}\n                        for item in intent_plan
+                        item.get("type", item.get("id")) in {"open_todos", "overdue_todos"}
+                        for item in intent_plan
                     ):
                         settings = get_settings()
                         if not settings.supabase_url or not settings.supabase_service_role_key:
@@ -815,7 +823,9 @@ def get_meeting_assistant_job(
                             )
                             as_of_date = datetime.now(ZoneInfo(timezone_name)).date().isoformat()
                             overdue_items = (
-                                commitment_store.list_overdue_commitments(\n                                    account.user_id, as_of_date, limit=50\n                                )
+                                commitment_store.list_overdue_commitments(
+                                account.user_id, as_of_date, limit=50
+                            )
                                 if full_library
                                 else commitment_store.list_overdue_for_meetings(
                                     account.user_id, scoped_ids, as_of_date, limit=50
