@@ -2,7 +2,7 @@ from app.api import v1
 from app.core.config import Settings
 
 
-def test_feature_flags_disable_optional_workers_without_inference_endpoint(monkeypatch):
+def test_assistant_feature_remains_enabled_without_direct_model_endpoint(monkeypatch):
     monkeypatch.setattr(
         v1,
         "get_settings",
@@ -21,7 +21,7 @@ def test_feature_flags_disable_optional_workers_without_inference_endpoint(monke
     assert response.live_transcription is False
     assert response.shared_gpu_transcription is True
     assert response.meeting_notes is False
-    assert response.meeting_assistant is False
+    assert response.meeting_assistant is True
     assert response.cloud_inference is False
 
 
@@ -56,7 +56,7 @@ def test_meeting_assistant_defaults_on_when_local_inference_is_configured(monkey
     assert response.meeting_assistant is True
 
 
-def test_feature_flags_default_to_disabled(monkeypatch):
+def test_other_optional_feature_flags_default_off_without_dependencies(monkeypatch):
     for name in (
         "FEATURE_LIVE_TRANSCRIPTION_ENABLED",
         "FEATURE_SHARED_GPU_TRANSCRIPTION_ENABLED",
@@ -72,7 +72,7 @@ def test_feature_flags_default_to_disabled(monkeypatch):
     assert response.live_transcription is False
     assert response.shared_gpu_transcription is False
     assert response.meeting_notes is False
-    assert response.meeting_assistant is False
+    assert response.meeting_assistant is True
     assert response.cloud_inference is False
 
 
