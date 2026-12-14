@@ -7,7 +7,7 @@ class FakeExecutiveMemory:
 
     def search_memory(self, owner_id, query, limit):
         assert owner_id == "owner-1"
-        assert limit == 8
+        assert limit == 12
         self.queries.append(query)
         if "acme" in query.casefold():
             return {
