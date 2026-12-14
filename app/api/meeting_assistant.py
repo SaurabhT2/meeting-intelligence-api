@@ -1,7 +1,7 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 
 from app.api.dependencies import get_current_account, require_feature_enabled
 from app.api.assistant_jobs import (
@@ -187,6 +187,7 @@ def ask_across_meetings(
     inference_repository: Annotated[
         LocalInferenceJobRepository | None, Depends(get_local_inference_repository)
     ],
+    request: Request,
     response: Response,
 ) -> dict:
     """Compatibility adapter: submit to the canonical four-pillar asynchronous Ask pipeline."""
@@ -200,7 +201,7 @@ def ask_across_meetings(
     )
     if result.get("status") == "waiting_inference":
         response.status_code = status.HTTP_202_ACCEPTED
-        result["polling_endpoint"] = f"/assistant/jobs/{result['job_id']}"
+        result["polling_endpoint"] = f"{request.url.path.rsplit('/ask', 1)[0]}/jobs/{result['job_id']}"
         result["poll_interval_ms"] = 1500
     return result
 
