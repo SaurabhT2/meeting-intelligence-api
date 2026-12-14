@@ -109,11 +109,14 @@ def parse_intent_plan_response(response: dict[str, Any], original_question: str)
 
     intents: list[dict[str, Any]] = []
     seen: set[str] = set()
-    for raw in raw_intents[:16]:
+    for index, raw in enumerate(raw_intents, start=1):
         if not isinstance(raw, dict):
             continue
-        intent_id = str(raw.get("id") or "").strip()
-        if intent_id not in INTENT_CATALOG or intent_id in seen:
+        intent_id = str(raw.get("id") or f"intent_{index}").strip()
+        intent_type = str(raw.get("type") or "").strip()
+        if not intent_type and intent_id in INTENT_CATALOG:
+            intent_type = intent_id
+        if intent_type not in INTENT_CATALOG or not intent_id or intent_id in seen:
             continue
         query = str(raw.get("query") or "").strip()
         if not query:
@@ -125,7 +128,7 @@ def parse_intent_plan_response(response: dict[str, Any], original_question: str)
             "relative_day",
             "date_range",
             "selected_meetings",
-            "unspecified"
+            "unspecified",
         }:
             kind = "unspecified"
         relative_day = raw_scope.get("relative_day")
@@ -136,14 +139,14 @@ def parse_intent_plan_response(response: dict[str, Any], original_question: str)
             "this_week",
             "last_week",
             "this_month",
-            "last_month"
+            "last_month",
         }:
             relative_day = None
         start_date = raw_scope.get("start_date")
         end_date = raw_scope.get("end_date")
         for value in (start_date, end_date):
             if value is not None and (
-                not isinstance(value, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value)
+                not isinstance(value, str) or not re.fullmatch(r"\\d{4}-\\d{2}-\\d{2}", value)
             ):
                 raise ValueError("Intent planner returned an invalid date.")
         if kind == "date_range" and (not start_date or not end_date):
@@ -159,7 +162,8 @@ def parse_intent_plan_response(response: dict[str, Any], original_question: str)
         intents.append(
             {
                 "id": intent_id,
-                "label": intent_id.replace("_", " ").title(),
+                "type": intent_type,
+                "label": intent_type.replace("_", " ").title(),
                 "query": query,
                 "execution": execution,
                 "scope": {
