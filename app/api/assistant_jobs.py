@@ -21,7 +21,10 @@ from app.schemas.common import APIModel
 from app.schemas.meeting_assistant_job import MeetingAssistantJobRequest
 from app.services.meeting_embeddings import validate_embedding_response
 from app.services.meeting_qa import MeetingQAService, build_evidence, rank_evidence
-from app.services.meeting_query_intents import parse_meeting_count_period
+from app.services.meeting_query_intents import (
+    build_meeting_count_result,
+    parse_meeting_count_period,
+)
 
 router = APIRouter(tags=["meeting-assistant-jobs"])
 
@@ -286,44 +289,15 @@ def enqueue_meeting_assistant_job(
             metadata_query = True
             meeting_ids = [str(row["id"]) for row in meetings]
             titles = [str(row.get("title") or "Untitled meeting") for row in meetings]
-            local_date = period_start.date().isoformat()
-            answer = (
-                f"There were {metadata_count} meetings recorded {period_label} "
-                f"({local_date}, {timezone_name})."
+            metadata_result = build_meeting_count_result(
+                payload.question,
+                metadata_count,
+                meetings,
+                period_start,
+                period_end,
+                timezone_name,
+                period_label,
             )
-            if metadata_count == 0:
-                answer = (
-                    f"No meetings were recorded {period_label} "
-                    + f"({local_date}, {timezone_name})."
-                )
-            if any(term in normalized_question for term in ("title", "titles", "list meetings")):
-                title_list = "; ".join(titles) or "None"
-                if metadata_count > len(titles):
-                    title_list = f"First {len(titles)} of {metadata_count}: {title_list}"
-                answer = f"{answer} Meeting titles: {title_list}."
-            source_record_id = f"created_at:{period_start.isoformat()}..{period_end.isoformat()}"
-            metadata_result = {
-                "answer": answer,
-                "citations": [
-                    {
-                        "evidence_id": "META-COUNT-1",
-                        "meeting_id": None,
-                        "title": "Meeting library metadata",
-                        "start_seconds": None,
-                        "quote": answer,
-                        "source_type": "meeting_metadata",
-                        "source_record_id": source_record_id,
-                    }
-                ],
-                "confidence": "high",
-                "abstained": False,
-                "unanswered_questions": [],
-                "contradictions": [],
-                "unanswered_question_evidence": [],
-                "contradiction_evidence": [],
-                "model": "database",
-                "prompt_version": "metadata-query-v1",
-            }
 
         if not metadata_query:
             matches = library.search(account.user_id, payload.question, limit=12)
