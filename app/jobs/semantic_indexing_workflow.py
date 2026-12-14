@@ -41,17 +41,17 @@ def _advance(job: dict[str, Any], assistant: MeetingAssistantJobRepository,
         chunks = build_meeting_chunks(meeting)
         existing = assistant.get_chunk_hashes(owner_id, meeting_id, settings.meeting_embedding_model)
         pending = [chunk for chunk in chunks if existing.get(chunk["chunk_index"]) != chunk["content_hash"]]
-        if batch_offset >= len(pending):
-            # An empty transcript is a valid no-op; chunk_count also removes stale rows.
-            if not pending:
-                assistant.upsert_chunks(owner_id, meeting_id, settings.meeting_embedding_model, [], len(chunks))
+        if not pending:
+            # Also removes stale trailing chunks after transcript edits or truncation.
+            assistant.upsert_chunks(owner_id, meeting_id, settings.meeting_embedding_model, [], len(chunks))
             meeting_index += 1
             batch_offset = 0
             state = {"meeting_index": meeting_index, "batch_offset": 0}
             continue
 
         batch_size = max(1, min(settings.meeting_embedding_batch_size, 64))
-        batch = pending[batch_offset:batch_offset + batch_size]
+        # Persisted batches disappear from pending on the next pass; always take its head.
+        batch = pending[:batch_size]
         request = {
             "model": settings.meeting_embedding_model,
             "input": [chunk["text"] for chunk in batch],
