@@ -2,7 +2,8 @@
 -- The local inference worker claims from the shared queue, while every job and
 -- every source lookup remains scoped to the owner_id stored on that job.
 
-drop function if exists public.claim_meeting_assistant_job(uuid, text, integer);
+-- Keep the owner-scoped overload during rollout so an older Local Agent
+-- can continue claiming its own jobs until the updated agent is installed.
 
 create or replace function public.claim_meeting_assistant_job(
     p_worker_id text,
