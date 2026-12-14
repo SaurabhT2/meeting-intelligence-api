@@ -33,8 +33,26 @@ class FakeExecutiveMemory:
 
     def get_entity_context(self, owner_id, entity_id, limit):
         assert owner_id == "owner-1"
+        assert limit in {12, 20}
+        if entity_id == "entity-2":
+            return {
+                "entity": {
+                    "id": "entity-2",
+                    "entity_type": "project",
+                    "canonical_name": "Project Beta",
+                },
+                "aliases": [],
+                "observations": [{
+                    "id": "observation-2",
+                    "source_meeting_id": "meeting-4",
+                    "content": "Project Beta delivery depends on Acme approval.",
+                    "evidence_start_seconds": 44.0,
+                }],
+                "decisions": [],
+                "relationships": [],
+                "recent_interactions": [],
+            }
         assert entity_id == "entity-1"
-        assert limit == 20
         return {
             "entity": {
                 "id": "entity-1",
@@ -116,6 +134,7 @@ def test_memory_retrieval_expands_entity_context_and_commitments():
     }.issubset(source_types)
     assert len(commitments) == 1
     assert any(item["meeting_id"] == "meeting-2" for item in evidence)
+    assert any(item["meeting_id"] == "meeting-4" for item in evidence)
     assert "acme" in memory.queries
 
 
