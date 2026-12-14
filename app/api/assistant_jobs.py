@@ -186,8 +186,7 @@ def _memory_evidence_for_question(
                     "source_type": "commitment",
                     "source_record_id": row.get("id"),
                     "title": (
-                        "Confirmed open commitment · due "
-                        f"{row.get('due_date') or 'date not set'}"
+                        f"Confirmed open commitment · due {row.get('due_date') or 'date not set'}"
                     ),
                     "start_seconds": row.get("evidence_start_seconds"),
                     "text": text,
