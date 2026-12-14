@@ -56,7 +56,9 @@ def test_job_status_is_scoped_to_owner():
         assert request.url.params["owner_id"] == "eq.owner-2"
         assert request.url.params["id"] == "eq.job-2"
         assert "operation" in request.url.params["select"]
-        return httpx.Response(200, json=[{"id": "job-2", "operation": "ask", "status": "succeeded"}])
+        return httpx.Response(
+            200, json=[{"id": "job-2", "operation": "ask", "status": "succeeded"}]
+        )
 
     client = httpx.Client(
         base_url="https://supabase.local/rest/v1",
