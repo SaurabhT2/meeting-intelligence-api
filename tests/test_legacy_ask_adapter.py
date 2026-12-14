@@ -118,5 +118,5 @@ def test_legacy_per_meeting_ask_uses_the_same_pipeline_with_meeting_scope(monkey
 
     assert str(captured["payload"].meeting_id) == meeting_id
     assert captured["payload"].question == "What was the agreed launch date?"
-    assert result["polling_endpoint"] == f"/api/v1/assistant/jobs/job-3"
+    assert result["polling_endpoint"] == "/api/v1/assistant/jobs/job-3"
     assert response.status_code == 202
