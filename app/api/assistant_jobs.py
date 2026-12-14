@@ -98,10 +98,7 @@ def enqueue_meeting_assistant_job(
             )
             metadata_query = True
             meeting_ids = [str(row["id"]) for row in meetings]
-            titles = [
-                str(row.get("title") or "Untitled meeting")
-                for row in meetings
-            ]
+            titles = [str(row.get("title") or "Untitled meeting") for row in meetings]
             local_date = period_start.date().isoformat()
             evidence.append(
                 {
