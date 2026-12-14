@@ -352,3 +352,11 @@ class MeetingAssistantJobRepository:
         if not rows:
             raise RuntimeError("Semantic index job could not be completed.")
         return rows[0]
+
+    def list_waiting_index_jobs(self, limit: int = 20) -> list[dict[str, Any]]:
+        return self._request(
+            "GET", "/meeting_assistant_jobs",
+            params={"select": "id,owner_id,meeting_ids,result,status",
+                    "operation": "eq.index", "status": "eq.waiting_inference",
+                    "order": "updated_at.asc", "limit": str(min(max(limit, 1), 100))},
+        ) or []
