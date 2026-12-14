@@ -122,8 +122,13 @@ class FakeAssistantRepository:
             "similarity": 0.98,
         }]
 
-    def advance_inference(self, job_id, owner_id, previous_inference_job_id, next_inference_job_id, workflow_state):
-        self.calls.append(("advance_inference", job_id, owner_id, previous_inference_job_id, next_inference_job_id, workflow_state))
+    def advance_inference(
+        self, job_id, owner_id, previous_inference_job_id, next_inference_job_id, workflow_state
+    ):
+        self.calls.append((
+            "advance_inference", job_id, owner_id, previous_inference_job_id,
+            next_inference_job_id, workflow_state
+        ))
         self.job = {
             **self.job,
             "status": "waiting_inference",
