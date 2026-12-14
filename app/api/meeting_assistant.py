@@ -1,30 +1,16 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi import APIRouter, Depends, HTTPException, status
 
-from app.api.assistant_jobs import (
-    enqueue_meeting_assistant_job,
-    get_assistant_job_repository,
-    get_local_inference_repository,
-)
 from app.api.dependencies import get_current_account, require_feature_enabled
-from app.api.library import get_library_repository
 from app.api.transcriptions import get_job_repository, require_repository
 from app.core.config import get_settings
-from app.jobs.assistant_job_repository import MeetingAssistantJobRepository
 from app.jobs.assistant_repository import AssistantRepository
-from app.jobs.library_repository import LibraryRepository
-from app.jobs.local_inference_repository import LocalInferenceJobRepository
 from app.jobs.repository import JobRepository
 from app.jobs.supabase_repository import SupabaseJobRepository
 from app.schemas.account import AuthenticatedAccount
-from app.schemas.meeting_assistant_job import MeetingAssistantJobRequest
-from app.schemas.meeting_qa import (
-    MeetingQuestionRequest,
-    MeetingReportRequest,
-    SaveMeetingAnswerRequest,
-)
+from app.schemas.meeting_qa import MeetingReportRequest, SaveMeetingAnswerRequest
 from app.services.meeting_qa import MeetingQAService, build_evidence, rank_evidence
 
 router = APIRouter(tags=["meeting-assistant"])
@@ -61,95 +47,6 @@ def _meeting(
     if meeting is None:
         raise HTTPException(status_code=404, detail={"code": "MEETING_NOT_FOUND"})
     return meeting
-
-
-def _submit_legacy_ask(
-    payload: MeetingQuestionRequest,
-    account: AuthenticatedAccount,
-    library_repository: LibraryRepository | None,
-    job_repository: JobRepository | None,
-    assistant_repository: MeetingAssistantJobRepository | None,
-    inference_repository: LocalInferenceJobRepository | None,
-    request: Request,
-    response: Response,
-    meeting_id: UUID | None = None,
-) -> dict:
-    """Adapt legacy Ask endpoints to the canonical four-pillar job pipeline."""
-    result = enqueue_meeting_assistant_job(
-        MeetingAssistantJobRequest(
-            question=payload.question,
-            meeting_id=meeting_id,
-            model=payload.model,
-        ),
-        account,
-        job_repository,
-        assistant_repository,
-        inference_repository,
-        library_repository,
-    )
-    if result.get("status") == "waiting_inference":
-        response.status_code = status.HTTP_202_ACCEPTED
-        result["polling_endpoint"] = (
-            f"{request.url.path.rsplit('/assistant/', 1)[0]}/assistant/jobs/{result['job_id']}"
-        )
-        result["poll_interval_ms"] = 1500
-    return result
-
-
-@router.post("/meetings/{meeting_id}/ask", deprecated=True)
-def ask_about_meeting(
-    meeting_id: UUID,
-    payload: MeetingQuestionRequest,
-    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
-    library_repository: Annotated[LibraryRepository | None, Depends(get_library_repository)],
-    job_repository: Annotated[JobRepository | None, Depends(get_job_repository)],
-    assistant_repository: Annotated[
-        MeetingAssistantJobRepository | None, Depends(get_assistant_job_repository)
-    ],
-    inference_repository: Annotated[
-        LocalInferenceJobRepository | None, Depends(get_local_inference_repository)
-    ],
-    request: Request,
-    response: Response,
-) -> dict:
-    return _submit_legacy_ask(
-        payload,
-        account,
-        library_repository,
-        job_repository,
-        assistant_repository,
-        inference_repository,
-        request,
-        response,
-        meeting_id,
-    )
-
-
-@router.post("/ask", deprecated=True)
-def ask_across_meetings(
-    payload: MeetingQuestionRequest,
-    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
-    library_repository: Annotated[LibraryRepository | None, Depends(get_library_repository)],
-    job_repository: Annotated[JobRepository | None, Depends(get_job_repository)],
-    assistant_repository: Annotated[
-        MeetingAssistantJobRepository | None, Depends(get_assistant_job_repository)
-    ],
-    inference_repository: Annotated[
-        LocalInferenceJobRepository | None, Depends(get_local_inference_repository)
-    ],
-    request: Request,
-    response: Response,
-) -> dict:
-    return _submit_legacy_ask(
-        payload,
-        account,
-        library_repository,
-        job_repository,
-        assistant_repository,
-        inference_repository,
-        request,
-        response,
-    )
 
 
 @router.post("/reports")
