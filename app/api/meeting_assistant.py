@@ -106,6 +106,7 @@ def _executive_memory_evidence(
         )
     return [item for item in evidence if item["text"].strip()]
 
+
 def get_qa_service() -> MeetingQAService:
     require_feature_enabled("meeting_assistant")
     settings = get_settings()
