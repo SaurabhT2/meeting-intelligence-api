@@ -167,6 +167,7 @@ def test_claim_next_is_worker_wide_and_returns_tenant_owner():
     assert claimed.owner_id == "tenant-5"
     assert claimed.meeting_ids == ["meeting-5"]
 
+
 def test_foreign_owner_cannot_retrieve_an_assistant_job():
     def handler(request: httpx.Request) -> httpx.Response:
         assert request.method == "GET"
