@@ -445,6 +445,24 @@ class LibraryRepository:
             or []
         )
 
+    def get_meetings_between(
+        self, owner_id: str, start: datetime, end: datetime, limit: int = 1000
+    ) -> dict[str, Any]:
+        """Return an exact owner-scoped count and bounded meeting list by meeting time."""
+        result = self._request(
+            "POST",
+            "/rpc/get_owner_meetings_in_period",
+            json={
+                "p_owner_id": owner_id,
+                "p_start": start.isoformat(),
+                "p_end": end.isoformat(),
+                "p_limit": min(max(limit, 1), 1000),
+            },
+        )
+        if not isinstance(result, dict):
+            raise RuntimeError("Supabase did not return meeting-period metadata.")
+        return result
+
     def get_owner_timezone(self, owner_id: str) -> str:
         rows = self._request(
             "GET",
