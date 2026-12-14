@@ -174,6 +174,10 @@ def _fuse_ask_evidence(
                 continue
             source_type = str(item.get("source_type") or "transcript")
             meeting_id = str(item.get("meeting_id") or "")
+            # Every user-facing citation must resolve to a real meeting so the
+            # web client can navigate to its transcript/audio and save the answer.
+            if not meeting_id:
+                continue
             dedupe_key = (
                 ("meeting", meeting_id, text)
                 if meeting_id
