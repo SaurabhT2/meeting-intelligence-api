@@ -242,6 +242,25 @@ class CommitmentRepository:
             or []
         )
 
+    def list_open_commitments(self, owner_id: str, limit: int = 50) -> list[dict[str, Any]]:
+        """Return the owner's confirmed, open, uncarried commitments."""
+        return (
+            self._request(
+                "GET",
+                "/action_items",
+                params={
+                    "select": "*",
+                    "owner_id": f"eq.{owner_id}",
+                    "status": "eq.open",
+                    "review_state": "eq.confirmed",
+                    "carried_to": "is.null",
+                    "order": "due_date.asc.nullslast,updated_at.desc",
+                    "limit": str(min(max(limit, 1), 200)),
+                },
+            )
+            or []
+        )
+
     def list_for_meetings(
         self, owner_id: str, meeting_ids: list[str], limit: int = 100
     ) -> list[dict[str, Any]]:
