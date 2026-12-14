@@ -604,3 +604,92 @@ def test_query_embedding_stage_fuses_semantic_and_lexical_evidence_before_answer
         assert next_state["evidence"][0]["text"] == "The pilot date is Friday."
     finally:
         app.dependency_overrides.clear()
+
+
+
+def test_compound_semantic_ask_embeds_and_retrieves_each_intent_independently(monkeypatch):
+    class MultiIntentLibrary(FakeLibraryRepository):
+        def search(self, owner_id, question, limit):
+            assert owner_id == OWNER
+            assert limit == 12
+            return [{"meeting_id": "33333333-3333-4333-8333-333333333333"}]
+
+    class MultiIntentAssistant(FakeAssistantRepository):
+        def __init__(self):
+            super().__init__()
+            self.search_calls = []
+
+        def search_chunks(self, owner_id, embedding, embedding_model, meeting_ids, limit):
+            self.search_calls.append((embedding, meeting_ids, limit))
+            return [
+                {
+                    "evidence_id": f"chunk-{len(self.search_calls)}",
+                    "meeting_id": "33333333-3333-4333-8333-333333333333",
+                    "title": "Planning",
+                    "start_seconds": 10,
+                    "end_seconds": 15,
+                    "content": f"Evidence for intent {len(self.search_calls)}.",
+                }
+            ]
+
+    class MultiEmbeddingInference(FakeTwoStageInferenceRepository):
+        def get(self, job_id):
+            if job_id == INFERENCE_ID:
+                return {
+                    "status": "succeeded",
+                    "result": {
+                        "response": {
+                            "data": [
+                                {"index": 0, "embedding": [0.1] * 768},
+                                {"index": 1, "embedding": [0.2] * 768},
+                            ]
+                        }
+                    },
+                }
+            return {"status": "queued", "result": None}
+
+    assistant_repo = MultiIntentAssistant()
+    inference_repo = MultiEmbeddingInference(status="succeeded")
+    setup_dependencies(monkeypatch, assistant_repo, inference_repo)
+    app.dependency_overrides[assistant_jobs.get_library_repository] = lambda: (
+        MultiIntentLibrary()
+    )
+    monkeypatch.setattr(
+        assistant_jobs,
+        "get_settings",
+        lambda: type(
+            "Settings",
+            (),
+            {
+                "meeting_embedding_model": "nomic-embed-text",
+                "meeting_notes_model": "qwen2.5:7b",
+                "supabase_url": None,
+                "supabase_service_role_key": None,
+            },
+        )(),
+    )
+    client = TestClient(app)
+    try:
+        response = client.post(
+            "/api/v1/assistant/jobs",
+            json={"question": "What decisions were made and what risks were raised?"},
+            headers={"Authorization": "Bearer test-token"},
+        )
+        assert response.status_code == 202
+        assert inference_repo.enqueued[0][0]["input"] == [
+            "What decisions were made",
+            "what risks were raised",
+        ]
+
+        poll = client.get(
+            f"/api/v1/assistant/jobs/{JOB_ID}",
+            headers={"Authorization": "Bearer test-token"},
+        )
+        assert poll.status_code == 200
+        assert len(assistant_repo.search_calls) == 2
+        next_state = assistant_repo.calls[-1][-1]
+        assert set(next_state["intent_evidence"]) == {"decisions", "risks"}
+        assert all(next_state["intent_evidence"].values())
+        assert len(next_state["evidence"]) == 2
+    finally:
+        app.dependency_overrides.clear()

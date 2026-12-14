@@ -85,3 +85,30 @@ def test_append_open_todos_preserves_count_and_reports_partial_retrieval():
     empty = append_open_todos(base, [])
     assert "No confirmed, outstanding items were found." in empty["answer"]
     assert empty["todo_count"] == 0
+
+
+
+def test_append_overdue_todos_preserves_partial_answer_and_reports_unavailable_count():
+    from app.services.meeting_query_intents import append_overdue_todos
+
+    base = {"answer": "There were 2 meetings today.", "citations": []}
+    unavailable = append_overdue_todos(base, [], retrieval_error=True)
+    assert "There were 2 meetings today." in unavailable["answer"]
+    assert "couldn't retrieve overdue to-dos" in unavailable["answer"]
+    assert unavailable["overdue_todo_count"] is None
+    assert unavailable["overdue_todo_retrieval_status"] == "unavailable"
+
+    complete = append_overdue_todos(
+        base,
+        [
+            {
+                "id": "late-1",
+                "meeting_id": "meeting-1",
+                "text": "Send the revised plan",
+                "due_date": "2026-12-10",
+            }
+        ],
+    )
+    assert "Send the revised plan" in complete["answer"]
+    assert complete["overdue_todo_count"] == 1
+    assert complete["overdue_todo_retrieval_status"] == "complete"

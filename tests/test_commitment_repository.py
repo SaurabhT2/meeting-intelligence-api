@@ -260,3 +260,51 @@ def test_list_overdue_commitments_is_owner_scoped_and_filters_before_local_date(
     assert requests[0].url.params["carried_to"] == "is.null"
     assert requests[0].url.params["due_date"] == "lt.2026-12-14"
     assert requests[0].url.params["limit"] == "25"
+
+
+
+def test_list_overdue_commitments_is_owner_scoped_and_before_date():
+    requests: list[httpx.Request] = []
+
+    def responder(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(200, json=[], request=request)
+
+    repository = _repository(responder)
+    try:
+        assert repository.list_overdue_commitments(
+            "owner-a", "2026-12-14", limit=25
+        ) == []
+    finally:
+        repository._client.close()
+
+    assert requests[0].url.params["owner_id"] == "eq.owner-a"
+    assert requests[0].url.params["due_date"] == "lt.2026-12-14"
+    assert requests[0].url.params["status"] == "eq.open"
+    assert requests[0].url.params["review_state"] == "eq.confirmed"
+    assert requests[0].url.params["carried_to"] == "is.null"
+
+
+def test_list_overdue_for_meetings_is_scoped_to_selected_meetings():
+    requests: list[httpx.Request] = []
+
+    def responder(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(200, json=[], request=request)
+
+    repository = _repository(responder)
+    try:
+        assert repository.list_overdue_for_meetings(
+            "owner-a",
+            ["00000000-0000-0000-0000-000000000001"],
+            "2026-12-14",
+            limit=15,
+        ) == []
+    finally:
+        repository._client.close()
+
+    assert requests[0].url.params["owner_id"] == "eq.owner-a"
+    assert requests[0].url.params["meeting_id"] == (
+        "in.(00000000-0000-0000-0000-000000000001)"
+    )
+    assert requests[0].url.params["due_date"] == "lt.2026-12-14"

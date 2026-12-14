@@ -43,3 +43,10 @@ def test_compose_intent_results_keeps_deterministic_and_semantic_answers_and_cit
     assert [item["evidence_id"] for item in result["citations"]] == ["M1", "D1"]
     assert result["intent_count"] == 2
     assert result["intent_results"][0]["status"] == "completed"
+
+
+
+def test_overdue_todos_are_a_deterministic_commitment_intent():
+    plan = plan_ask_intents("Show overdue action items")
+    overdue = next(item for item in plan if item["id"] == "overdue_todos")
+    assert overdue["execution"] == "deterministic_commitments"
