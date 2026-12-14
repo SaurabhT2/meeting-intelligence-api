@@ -143,6 +143,7 @@ def append_overdue_todos(
         "overdue_todo_retrieval_status",
     )
 
+
 def build_meeting_count_result(
     question: str,
     meeting_count: int,

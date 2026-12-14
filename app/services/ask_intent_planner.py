@@ -158,7 +158,6 @@ def compose_intent_results(
     }
 
 
-
 def unavailable_semantic_result(
     intent_plan: list[dict[str, Any]],
     message: str,

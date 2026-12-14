@@ -1,6 +1,7 @@
 from app.services.ask_intent_planner import plan_ask_intents
 
 
+
 def test_planner_decomposes_more_than_two_intents_without_pairwise_handlers():
     question = (
         "How many meetings did I have today, what decisions were made, "
@@ -17,6 +18,7 @@ def test_planner_decomposes_more_than_two_intents_without_pairwise_handlers():
     assert len(plan) == 5
     assert all(item["query"] for item in plan)
 
+
 def test_planner_recognizes_multiple_semantic_intents():
     plan = plan_ask_intents(
         "Summarise the discussion, identify attendees, risks, and topics discussed"
@@ -24,10 +26,12 @@ def test_planner_recognizes_multiple_semantic_intents():
     assert {item["id"] for item in plan} == {"summaries", "participants", "risks", "topics"}
     assert all(item["execution"] == "grounded_semantic" for item in plan)
 
+
 def test_planner_falls_back_to_one_general_intent():
     plan = plan_ask_intents("What happened?")
     assert len(plan) == 1
     assert plan[0]["id"] == "general_question"
+
 
 def test_compose_intent_results_keeps_deterministic_and_semantic_answers_and_citations():
     from app.services.ask_intent_planner import compose_intent_results
@@ -45,10 +49,12 @@ def test_compose_intent_results_keeps_deterministic_and_semantic_answers_and_cit
     assert result["intent_count"] == 2
     assert result["intent_results"][0]["status"] == "completed"
 
+
 def test_overdue_todos_are_a_deterministic_commitment_intent():
     plan = plan_ask_intents("Show overdue action items")
     overdue = next(item for item in plan if item["id"] == "overdue_todos")
     assert overdue["execution"] == "deterministic_commitments"
+
 
 def test_semantic_inference_failure_keeps_other_intents_independently_unavailable():
     from app.services.ask_intent_planner import unavailable_semantic_result
