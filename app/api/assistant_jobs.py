@@ -468,9 +468,7 @@ def enqueue_meeting_assistant_job(
                 if commitment_store is None:
                     raise RuntimeError("COMMITMENT_STORE_UNAVAILABLE")
                 open_items = (
-                    commitment_store.list_open_commitments(
-                                account.user_id, limit=50
-                            )
+                    commitment_store.list_open_commitments(account.user_id, limit=50)
                     if full_library
                     else commitment_store.list_for_meetings(account.user_id, meeting_ids, limit=50)
                 )
@@ -491,9 +489,7 @@ def enqueue_meeting_assistant_job(
                 )
                 as_of_date = datetime.now(ZoneInfo(timezone_name)).date().isoformat()
                 overdue_items = (
-                    commitment_store.list_overdue_commitments(
-                                account.user_id, as_of_date, limit=50
-                            )
+                    commitment_store.list_overdue_commitments(account.user_id, as_of_date, limit=50)
                     if full_library
                     else commitment_store.list_overdue_for_meetings(
                         account.user_id, meeting_ids, as_of_date, limit=50
@@ -749,10 +745,9 @@ def get_meeting_assistant_job(
                             label = str(relative_day).replace("_", " ")
                         elif kind == "date_range":
                             start_date = datetime.fromisoformat(str(scope["start_date"])).date()
-                            end_date = (
-                                datetime.fromisoformat(str(scope["end_date"])).date()
-                                + timedelta(days=1)
-                            )
+                            end_date = datetime.fromisoformat(
+                                str(scope["end_date"])
+                            ).date() + timedelta(days=1)
                             label = "in the requested date range"
                         elif kind in {"all_time", "unspecified"}:
                             start_date = datetime(1970, 1, 1).date()
@@ -799,15 +794,17 @@ def get_meeting_assistant_job(
                                 answer = f"You have {count} meetings recorded {period_label}."
                                 deterministic_by_intent[intent_id] = {
                                     "answer": answer,
-                                    "citations": [{
-                                        "evidence_id": f"META-COUNT-{intent_id}",
-                                        "meeting_id": None,
-                                        "title": "Meeting library metadata",
-                                        "start_seconds": None,
-                                        "quote": answer,
-                                        "source_type": "meeting_metadata",
-                                        "source_record_id": source_record_id,
-                                    }],
+                                    "citations": [
+                                        {
+                                            "evidence_id": f"META-COUNT-{intent_id}",
+                                            "meeting_id": None,
+                                            "title": "Meeting library metadata",
+                                            "start_seconds": None,
+                                            "quote": answer,
+                                            "source_type": "meeting_metadata",
+                                            "source_record_id": source_record_id,
+                                        }
+                                    ],
                                     "confidence": "high",
                                     "abstained": False,
                                     "model": "database",
@@ -826,7 +823,8 @@ def get_meeting_assistant_job(
                                 }
 
                     todo_intents = [
-                        item for item in intent_plan
+                        item
+                        for item in intent_plan
                         if item.get("type", item.get("id")) in {"open_todos", "overdue_todos"}
                     ]
                     if todo_intents:
