@@ -21,9 +21,10 @@ def test_semantic_indexing_queues_owner_scoped_meetings(monkeypatch):
         lambda token: {"sub": OWNER, "role": "authenticated"},
     )
     monkeypatch.setattr(assistant_jobs, "require_feature_enabled", lambda feature: None)
-    monkeypatch.setattr(
-        assistant_jobs, "get_assistant_job_repository", lambda: FakeAssistantRepository()
+    app.dependency_overrides[assistant_jobs.get_assistant_job_repository] = (
+        lambda: FakeAssistantRepository()
     )
+    app.dependency_overrides[assistant_jobs.get_job_repository] = lambda: object()
     monkeypatch.setattr(
         assistant_jobs,
         "_require_meeting",
