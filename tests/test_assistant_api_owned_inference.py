@@ -145,8 +145,8 @@ def setup_dependencies(monkeypatch, assistant_repo, inference_repo):
     app.dependency_overrides[assistant_jobs.get_job_repository] = lambda: FakeDurableRepository()
     app.dependency_overrides[assistant_jobs.get_assistant_job_repository] = lambda: assistant_repo
     app.dependency_overrides[assistant_jobs.get_local_inference_repository] = lambda: inference_repo
-    app.dependency_overrides[assistant_jobs.get_library_repository] = (
-        lambda: FakeLibraryRepository()
+    app.dependency_overrides[assistant_jobs.get_library_repository] = lambda: (
+        FakeLibraryRepository()
     )
 
 
