@@ -85,7 +85,6 @@ def test_legacy_cross_meeting_ask_keeps_immediate_metadata_response(monkeypatch)
     assert response.status_code == 200
 
 
-
 def test_legacy_per_meeting_ask_uses_the_same_pipeline_with_meeting_scope(monkeypatch):
     captured = {}
 
@@ -104,6 +103,9 @@ def test_legacy_per_meeting_ask_uses_the_same_pipeline_with_meeting_scope(monkey
     response = Response()
     meeting_id = "33333333-3333-4333-8333-333333333333"
 
+    request = SimpleNamespace(
+        url=SimpleNamespace(path=f"/api/v1/assistant/meetings/{meeting_id}/ask")
+    )
     result = meeting_assistant.ask_about_meeting(
         meeting_id,
         MeetingQuestionRequest(question="What was the agreed launch date?"),
@@ -112,7 +114,7 @@ def test_legacy_per_meeting_ask_uses_the_same_pipeline_with_meeting_scope(monkey
         object(),
         object(),
         object(),
-        SimpleNamespace(url=SimpleNamespace(path=f"/api/v1/assistant/meetings/{meeting_id}/ask")),
+        request,
         response,
     )
 
