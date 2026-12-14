@@ -210,3 +210,46 @@ def test_foreign_owner_vector_search_returns_no_chunks():
         )
         == []
     )
+
+
+def test_vector_chunk_search_supports_owner_wide_scope():
+    def handler(request: httpx.Request) -> httpx.Response:
+        payload = json.loads(request.content)
+        assert payload["p_owner_id"] == "owner-7"
+        assert payload["p_meeting_ids"] is None
+        return httpx.Response(200, json=[])
+
+    client = httpx.Client(
+        base_url="https://supabase.local/rest/v1",
+        transport=httpx.MockTransport(handler),
+    )
+    repository = MeetingAssistantJobRepository("https://supabase.local", "service-role", client)
+    assert repository.search_chunks("owner-7", [0.1] * 768, "nomic-embed-text", None) == []
+
+
+def test_advance_inference_uses_compare_and_swap_checkpoint():
+    def handler(request: httpx.Request) -> httpx.Response:
+        payload = json.loads(request.content)
+        assert request.url.path.endswith("/rpc/advance_meeting_assistant_inference")
+        assert payload == {
+            "p_job_id": "job-8",
+            "p_owner_id": "owner-8",
+            "p_previous_inference_job_id": "embedding-job-8",
+            "p_next_inference_job_id": "answer-job-8",
+            "p_workflow_state": {"stage": "answer_generation", "evidence": []},
+        }
+        return httpx.Response(200, json=[{"id": "job-8", "status": "waiting_inference"}])
+
+    client = httpx.Client(
+        base_url="https://supabase.local/rest/v1",
+        transport=httpx.MockTransport(handler),
+    )
+    repository = MeetingAssistantJobRepository("https://supabase.local", "service-role", client)
+    result = repository.advance_inference(
+        "job-8",
+        "owner-8",
+        "embedding-job-8",
+        "answer-job-8",
+        {"stage": "answer_generation", "evidence": []},
+    )
+    assert result["status"] == "waiting_inference"
