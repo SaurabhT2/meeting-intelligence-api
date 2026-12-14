@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import json
+from datetime import datetime
+
 import httpx
 
 from app.jobs.library_repository import LibraryRepository
@@ -108,14 +111,14 @@ def test_get_meetings_between_uses_owner_scoped_period_rpc():
 
     result = repository.get_meetings_between(
         OWNER,
-        __import__("datetime").datetime.fromisoformat(start),
-        __import__("datetime").datetime.fromisoformat(end),
+        datetime.fromisoformat(start),
+        datetime.fromisoformat(end),
         limit=1000,
     )
 
     assert result["meeting_count"] == 2
     assert result["meetings"][0]["id"] == MEETING
-    payload = __import__("json").loads(requests[0].content)
+    payload = json.loads(requests[0].content)
     assert payload == {
         "p_owner_id": OWNER,
         "p_start": start,
