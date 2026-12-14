@@ -25,7 +25,6 @@ from app.services.meeting_query_intents import (
     append_open_todos,
     build_meeting_count_result,
     parse_meeting_count_period,
-    requests_open_todos,
 )
 
 router = APIRouter(tags=["meeting-assistant-jobs"])
@@ -744,6 +743,11 @@ def get_meeting_assistant_job(
                                 "memory": len(memory_evidence),
                             },
                         }
+                        deterministic_result = workflow_state.get("deterministic_result")
+                        if isinstance(deterministic_result, dict):
+                            result = compose_intent_results(
+                                result, deterministic_result, workflow_state.get("intent_plan") or []
+                            )
                         repository.complete_from_inference(
                             str(job_id), account.user_id, inference_job_id, result
                         )
