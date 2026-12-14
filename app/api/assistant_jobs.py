@@ -38,7 +38,7 @@ def _memory_evidence_for_question(
         "where", "which", "while", "with", "would", "your",
     }
     terms = list(dict.fromkeys(
-        token for token in re.findall(r"[\\w'-]+", question.casefold())
+        token for token in re.findall(r"[\w'-]+", question.casefold())
         if len(token) >= 4 and token not in stopwords
     ))[:6]
     if not terms:
@@ -46,7 +46,7 @@ def _memory_evidence_for_question(
 
     collections = {
         "entities": {}, "aliases": {}, "observations": {},
-        "decisions": {}, "timeline": {},
+        "decisions": {}, "timeline": {}, "relationships": {},
     }
     entity_ids: list[str] = []
     commitment_rows: dict[str, dict] = {}
@@ -80,6 +80,8 @@ def _memory_evidence_for_question(
                 collections[name].setdefault(str(row.get("id")), row)
         for row in context.get("recent_interactions", []):
             collections["timeline"].setdefault(str(row.get("id")), row)
+        for row in context.get("relationships", []):
+            collections["relationships"].setdefault(str(row.get("id")), row)
 
     evidence: list[dict] = []
     for name, rows in collections.items():
@@ -98,9 +100,16 @@ def _memory_evidence_for_question(
             elif name == "decisions":
                 text = str(row.get("decision_text") or "")
                 source_type = "memory_decision"
-            else:
+            elif name == "timeline":
                 text = str(row.get("summary") or "")
                 source_type = "interaction_timeline"
+            else:
+                text = (
+                    f"Entity relationship: {row.get('source_entity_id')} "
+                    f"{row.get('relationship_type') or 'related_to'} "
+                    f"{row.get('target_entity_id')}."
+                )
+                source_type = "memory_relationship"
             if not text.strip():
                 continue
             evidence.append({
@@ -315,7 +324,7 @@ def enqueue_meeting_assistant_job(
     elif payload.meeting_ids:
         meeting_ids = list(dict.fromkeys(str(value) for value in payload.meeting_ids))
 
-    if not meeting_ids and not metadata_query:
+    if not meeting_ids and not metadata_query and not full_library:
         raise HTTPException(status_code=422, detail={"code": "NO_RELEVANT_MEETINGS"})
 
     if metadata_query:
@@ -562,7 +571,7 @@ def get_meeting_assistant_job(
                             "contradiction_evidence": [],
                             "model": "database",
                             "prompt_version": "retrieval-abstention-v1",
-                            "retrieval_mode": "hybrid",
+                            "retrieval_mode": "hybrid" if semantic_evidence else "lexical_memory",
                             "retrieval_counts": {
                                 "semantic": len(semantic_evidence),
                                 "lexical": len(lexical_evidence),
