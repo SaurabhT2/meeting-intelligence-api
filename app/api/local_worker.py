@@ -18,6 +18,7 @@ from app.jobs.live_chunk_repository import ClaimedLiveChunk, LiveChunkLeaseLost,
 from app.jobs.local_inference_repository import LocalInferenceJobRepository
 from app.jobs.meeting_intelligence_workflow_executor import run_meeting_intelligence_workflow_once
 from app.jobs.meeting_intelligence_workflow_repository import MeetingIntelligenceWorkflowRepository
+from app.jobs.semantic_indexing_workflow import run_semantic_indexing_workflow_once
 from app.jobs.supabase_repository import JobLeaseLost, SupabaseJobRepository
 from app.jobs.worker_heartbeat_repository import WorkerHeartbeatRepository
 from app.schemas.common import APIModel
@@ -195,6 +196,10 @@ def claim_task(
                 run_meeting_intelligence_workflow_once()
             except Exception:
                 logger.exception("Unable to advance API workflow during inference-job polling")
+            try:
+                run_semantic_indexing_workflow_once()
+            except Exception:
+                logger.exception("Unable to advance API-owned semantic indexing workflow")
             claimed = inference.claim_next(
                 payload.worker_id, payload.lease_seconds, capabilities=payload.capabilities
             )
@@ -362,6 +367,10 @@ def complete_task(payload: CompleteRequest) -> dict[str, bool]:
                 run_meeting_intelligence_workflow_once()
             except Exception:
                 logger.exception("Unable to advance API-owned meeting-intelligence workflow")
+            try:
+                run_semantic_indexing_workflow_once()
+            except Exception:
+                logger.exception("Unable to resume semantic indexing after local inference completion")
         elif payload.job_type == "live_chunk":
             claimed = _live_identity(payload.session_id, payload.chunk_index)
             live_chunks.complete(
@@ -416,6 +425,10 @@ def fail_task(payload: FailRequest) -> dict[str, bool]:
                 logger.exception(
                     "Unable to advance meeting-intelligence workflow after inference failure"
                 )
+            try:
+                run_semantic_indexing_workflow_once()
+            except Exception:
+                logger.exception("Unable to resume semantic indexing after inference failure")
         elif payload.job_type == "live_chunk":
             live_chunks.fail(
                 _live_identity(payload.session_id, payload.chunk_index),
