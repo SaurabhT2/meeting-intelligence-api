@@ -90,7 +90,7 @@ def _submit_legacy_ask(
     if result.get("status") == "waiting_inference":
         response.status_code = status.HTTP_202_ACCEPTED
         result["polling_endpoint"] = (
-            f"{request.url.path.rsplit('/ask', 1)[0]}/jobs/{result['job_id']}"
+            f"{request.url.path.rsplit('/assistant/', 1)[0]}/assistant/jobs/{result['job_id']}"
         )
         result["poll_interval_ms"] = 1500
     return result
