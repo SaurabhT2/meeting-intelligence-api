@@ -129,8 +129,7 @@ def compose_intent_results(
         if isinstance(item, dict) and item.get("intent_id")
     }
     semantic_statuses = {
-        key: str(value.get("status") or "unverified")
-        for key, value in semantic_by_id.items()
+        key: str(value.get("status") or "unverified") for key, value in semantic_by_id.items()
     }
     semantic_rendered = {
         line.split(":", 1)[0].strip(): line
@@ -149,9 +148,10 @@ def compose_intent_results(
             if answer:
                 parts.append(answer)
             citations.extend(fragment.get("citations") or [])
-            status = str(fragment.get("status") or (
-                "unavailable" if fragment.get("abstained") else "completed"
-            ))
+            status = str(
+                fragment.get("status")
+                or ("unavailable" if fragment.get("abstained") else "completed")
+            )
         elif key in semantic_statuses:
             label = str(intent.get("label") or key)
             rendered = semantic_rendered.get(label)
@@ -168,7 +168,8 @@ def compose_intent_results(
 
     if semantic_statuses:
         citations.extend(
-            citation for citation in semantic_result.get("citations", [])
+            citation
+            for citation in semantic_result.get("citations", [])
             if isinstance(citation, dict)
         )
     if not by_intent and not semantic_statuses:
