@@ -103,7 +103,6 @@ def test_enabled_flags_require_their_inference_dependencies(
         feature_meeting_notes_enabled=True,
         feature_meeting_assistant_enabled=True,
         meeting_notes_base_url="http://127.0.0.1:11434",
-        meeting_assistant_owner_id=str(UUID("11111111-1111-4111-8111-111111111111")),
     )
     monkeypatch.setattr(api_dependencies, "get_settings", lambda: settings)
 
@@ -122,7 +121,6 @@ def test_notes_and_assistant_fail_closed_without_local_model_endpoint(
         feature_meeting_notes_enabled=True,
         feature_meeting_assistant_enabled=True,
         meeting_notes_base_url=None,
-        meeting_assistant_owner_id="11111111-1111-4111-8111-111111111111",
     )
     monkeypatch.setattr(api_dependencies, "get_settings", lambda: settings)
 
