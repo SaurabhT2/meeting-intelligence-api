@@ -57,6 +57,10 @@ def _memory_evidence_for_question(
         found = memory.search_memory(owner_id, term, limit=8)
         for name in collections:
             for row in found.get(name, []):
+                if name == "decisions" and row.get("status") not in {
+                    None, "proposed", "accepted", "implemented"
+                }:
+                    continue
                 collections[name].setdefault(str(row.get("id")), row)
         for row in found.get("entities", []):
             entity_ids.append(str(row.get("id")))
