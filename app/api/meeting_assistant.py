@@ -3,17 +3,17 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 
-from app.api.dependencies import get_current_account, require_feature_enabled
 from app.api.assistant_jobs import (
     enqueue_meeting_assistant_job,
     get_assistant_job_repository,
     get_local_inference_repository,
 )
+from app.api.dependencies import get_current_account, require_feature_enabled
 from app.api.library import get_library_repository
 from app.api.transcriptions import get_job_repository, require_repository
 from app.core.config import get_settings
-from app.jobs.assistant_repository import AssistantRepository
 from app.jobs.assistant_job_repository import MeetingAssistantJobRepository
+from app.jobs.assistant_repository import AssistantRepository
 from app.jobs.library_repository import LibraryRepository
 from app.jobs.local_inference_repository import LocalInferenceJobRepository
 from app.jobs.repository import JobRepository
