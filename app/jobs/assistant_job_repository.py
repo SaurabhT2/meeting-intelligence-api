@@ -314,3 +314,41 @@ class MeetingAssistantJobRepository:
         )
         if not rows:
             raise RuntimeError(f"Worker {worker_id} no longer owns assistant job {job_id}.")
+
+    def claim_next_index(self) -> dict[str, Any] | None:
+        rows = self._request("POST", "/rpc/claim_meeting_assistant_index_job", json={})
+        return rows[0] if rows else None
+
+    def checkpoint_index_inference(
+        self, job_id: str, owner_id: str, inference_job_id: str, workflow_state: dict[str, Any]
+    ) -> dict[str, Any]:
+        rows = self._request(
+            "POST", "/rpc/checkpoint_meeting_assistant_index_inference",
+            json={"p_job_id": job_id, "p_owner_id": owner_id,
+                  "p_inference_job_id": inference_job_id, "p_workflow_state": workflow_state},
+        )
+        if not rows:
+            raise RuntimeError("Semantic index inference checkpoint was rejected.")
+        return rows[0]
+
+    def resume_index_after_inference(
+        self, job_id: str, owner_id: str, inference_job_id: str,
+        workflow_state: dict[str, Any]
+    ) -> dict[str, Any]:
+        rows = self._request(
+            "POST", "/rpc/resume_meeting_assistant_index_job",
+            json={"p_job_id": job_id, "p_owner_id": owner_id,
+                  "p_inference_job_id": inference_job_id, "p_workflow_state": workflow_state},
+        )
+        if not rows:
+            raise RuntimeError("Semantic index job could not resume after inference.")
+        return rows[0]
+
+    def complete_index(self, job_id: str, owner_id: str, result: dict[str, Any]) -> dict[str, Any]:
+        rows = self._request(
+            "POST", "/rpc/complete_meeting_assistant_index_job",
+            json={"p_job_id": job_id, "p_owner_id": owner_id, "p_result": result},
+        )
+        if not rows:
+            raise RuntimeError("Semantic index job could not be completed.")
+        return rows[0]
