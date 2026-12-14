@@ -214,8 +214,8 @@ def test_carry_forward_suggestions_return_none_for_unowned_target_meeting():
     assert len(requests) == 1
     assert requests[0].url.path.endswith("/meetings")
 
-    
-    
+
+
 def test_list_open_commitments_is_owner_scoped_and_excludes_unconfirmed_or_carried_items():
     requests: list[httpx.Request] = []
 
