@@ -86,8 +86,6 @@ def test_append_open_todos_preserves_count_and_reports_partial_retrieval():
     assert "No confirmed, outstanding items were found." in empty["answer"]
     assert empty["todo_count"] == 0
 
-
-
 def test_append_overdue_todos_preserves_partial_answer_and_reports_unavailable_count():
     from app.services.meeting_query_intents import append_overdue_todos
 

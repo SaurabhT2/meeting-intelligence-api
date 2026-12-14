@@ -548,9 +548,7 @@ def test_compound_intent_response_validates_citations_per_intent_and_isolates_fa
             {
                 "intent_id": "risks",
                 "answer": "The vendor API is not ready.",
-                "citations": [
-                    {"evidence_id": "DEC-1", "quote": "The launch date is Friday."}
-                ],
+                "citations": [{"evidence_id": "DEC-1", "quote": "The launch date is Friday."}],
             },
         ],
     }
@@ -569,7 +567,9 @@ def test_compound_intent_response_validates_citations_per_intent_and_isolates_fa
     assert "Risks: I couldn't verify this part" in result["answer"]
     assert "Participants: I couldn't verify this part" in result["answer"]
     assert [item["status"] for item in result["intent_results"]] == [
-        "answered_from_evidence", "unverified", "unverified"
+        "answered_from_evidence",
+        "unverified",
+        "unverified",
     ]
     assert [item["evidence_id"] for item in result["citations"]] == ["DEC-1"]
 
