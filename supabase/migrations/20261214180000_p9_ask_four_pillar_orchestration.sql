@@ -32,6 +32,7 @@ begin
            updated_at = now()
      where id = p_job_id
        and owner_id = p_owner_id
+       and operation = 'ask'
        and status = 'queued'
        and exists (
            select 1 from public.local_inference_jobs inference
@@ -72,6 +73,7 @@ begin
            updated_at = now()
      where job.id = p_job_id
        and job.owner_id = p_owner_id
+       and job.operation = 'ask'
        and job.status = 'waiting_inference'
        and job.result->>'local_inference_job_id' = p_previous_inference_job_id::text
        and exists (
