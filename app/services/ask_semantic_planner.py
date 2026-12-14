@@ -71,7 +71,7 @@ def build_intent_planning_request(question: str, model: str) -> dict[str, Any]:
         "messages": [
             {
                 "role": "system",
-                "content": PLANNER_SYSTEM_PROMPT.format(catalog=catalog),
+                "content": PLANNER_SYSTEM_PROMPT.replace("{catalog}", catalog),
             },
             {
                 "role": "user",
