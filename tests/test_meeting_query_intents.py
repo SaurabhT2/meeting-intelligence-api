@@ -58,3 +58,26 @@ def test_meeting_count_answer_is_deterministic_and_includes_auditable_metadata_c
     assert result["model"] == "database"
     assert result["citations"][0]["source_type"] == "meeting_metadata"
     assert result["citations"][0]["source_record_id"].startswith("created_at:")
+
+    
+def test_open_todo_intent_recognizes_common_phrasing():
+    from app.services.meeting_query_intents import requests_open_todos
+
+    assert requests_open_todos("How many meetings today and what are the Todo?")
+    assert requests_open_todos("How many meetings today and what are my action items?")
+    assert requests_open_todos("Count meetings today and list pending tasks")
+    assert not requests_open_todos("How many meetings did I have today?")
+
+
+def test_append_open_todos_preserves_count_and_reports_partial_retrieval():
+    from app.services.meeting_query_intents import append_open_todos
+
+    base = {"answer": "There were 2 meetings today.", "citations": [{"source_type": "meeting_metadata"}]}
+    unavailable = append_open_todos(base, [], retrieval_error=True)
+    assert "There were 2 meetings today." in unavailable["answer"]
+    assert "couldn't retrieve your open to-dos" in unavailable["answer"]
+    assert unavailable["todo_retrieval_status"] == "unavailable"
+
+    empty = append_open_todos(base, [])
+    assert "No confirmed, outstanding items were found." in empty["answer"]
+    assert empty["todo_count"] == 0
