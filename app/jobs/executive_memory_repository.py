@@ -494,7 +494,8 @@ class ExecutiveMemoryRepository:
             )
             entity = next(
                 (
-                    row for row in existing
+                    row
+                    for row in existing
                     if str(row.get("canonical_name") or "").casefold() == name.casefold()
                 ),
                 None,
@@ -537,7 +538,8 @@ class ExecutiveMemoryRepository:
                     )
                     entity = next(
                         (
-                            row for row in retry_rows
+                            row
+                            for row in retry_rows
                             if str(row.get("canonical_name") or "").casefold() == name.casefold()
                         ),
                         None,
@@ -672,9 +674,7 @@ class ExecutiveMemoryRepository:
             if transcript_id
             else []
         )
-        transcript_text = (
-            str(transcript_rows[0].get("content") or "") if transcript_rows else ""
-        )
+        transcript_text = str(transcript_rows[0].get("content") or "") if transcript_rows else ""
         participant_entities = self._ensure_grounded_participant_entities(
             owner_id, meeting_id, transcript_text, notes.get("participants") or []
         )
