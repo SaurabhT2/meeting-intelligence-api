@@ -42,12 +42,14 @@ class FakeExecutiveMemory:
                     "canonical_name": "Project Beta",
                 },
                 "aliases": [],
-                "observations": [{
-                    "id": "observation-2",
-                    "source_meeting_id": "meeting-4",
-                    "content": "Project Beta delivery milestones remain on track.",
-                    "evidence_start_seconds": 44.0,
-                }],
+                "observations": [
+                    {
+                        "id": "observation-2",
+                        "source_meeting_id": "meeting-4",
+                        "content": "Project Beta delivery milestones remain on track.",
+                        "evidence_start_seconds": 44.0,
+                    }
+                ],
                 "decisions": [],
                 "relationships": [],
                 "recent_interactions": [],
