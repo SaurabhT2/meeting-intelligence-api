@@ -914,8 +914,20 @@ class ExecutiveMemoryRepository:
         self, owner_id: str, query: str, limit: int = 25
     ) -> dict[str, list[dict[str, Any]]]:
         cleaned = re.sub(r"[%*(),\\\\]", " ", query)
-        cleaned = " ".join(cleaned.split())
-        if len(cleaned) < 2:
+        stopwords = {
+            "about", "after", "again", "also", "and", "are", "before", "between",
+            "could", "does", "from", "have", "into", "meeting", "meetings", "should",
+            "that", "their", "there", "these", "this", "those", "what", "when",
+            "where", "which", "while", "with", "would", "your",
+        }
+        terms = list(dict.fromkeys(
+            token
+            for token in re.findall(r"[\\w'-]+", cleaned.casefold())
+            if len(token) >= 4 and token not in stopwords
+        ))[:6]
+        if not terms:
+            terms = [cleaned.strip()]
+        if not terms or not terms[0]:
             return {
                 "entities": [],
                 "aliases": [],
@@ -923,8 +935,12 @@ class ExecutiveMemoryRepository:
                 "decisions": [],
                 "timeline": [],
             }
-        pattern = f"*{cleaned}*"
+
         safe_limit = min(max(limit, 1), 50)
+        def any_term(field: str) -> str:
+            clauses = ",".join(f"{field}.ilike.*{term}*" for term in terms)
+            return f"({clauses})"
+
         entities = (
             self._request(
                 "GET",
@@ -932,7 +948,7 @@ class ExecutiveMemoryRepository:
                 params={
                     "select": "*",
                     "owner_id": f"eq.{owner_id}",
-                    "canonical_name": f"ilike.{pattern}",
+                    "or": any_term("canonical_name"),
                     "order": "updated_at.desc",
                     "limit": str(safe_limit),
                 },
@@ -946,7 +962,7 @@ class ExecutiveMemoryRepository:
                 params={
                     "select": "*,entity:memory_entities(id,entity_type,canonical_name)",
                     "owner_id": f"eq.{owner_id}",
-                    "alias": f"ilike.{pattern}",
+                    "or": any_term("alias"),
                     "order": "created_at.desc",
                     "limit": str(safe_limit),
                 },
@@ -960,7 +976,7 @@ class ExecutiveMemoryRepository:
                 params={
                     "select": "*",
                     "owner_id": f"eq.{owner_id}",
-                    "content": f"ilike.{pattern}",
+                    "or": any_term("content"),
                     "review_state": "in.(confirmed,corrected)",
                     "order": "created_at.desc",
                     "limit": str(safe_limit),
@@ -968,6 +984,11 @@ class ExecutiveMemoryRepository:
             )
             or []
         )
+        decision_clauses = [
+            f"{field}.ilike.*{term}*"
+            for term in terms
+            for field in ("title", "decision_text")
+        ]
         decisions = (
             self._request(
                 "GET",
@@ -975,7 +996,8 @@ class ExecutiveMemoryRepository:
                 params={
                     "select": "*",
                     "owner_id": f"eq.{owner_id}",
-                    "or": f"(title.ilike.{pattern},decision_text.ilike.{pattern})",
+                    "or": f"({','.join(decision_clauses)})",
+                    "status": "in.(proposed,accepted,implemented)",
                     "order": "updated_at.desc",
                     "limit": str(safe_limit),
                 },
@@ -989,7 +1011,7 @@ class ExecutiveMemoryRepository:
                 params={
                     "select": "*",
                     "owner_id": f"eq.{owner_id}",
-                    "summary": f"ilike.{pattern}",
+                    "or": any_term("summary"),
                     "order": "occurred_at.desc.nullslast,created_at.desc",
                     "limit": str(safe_limit),
                 },
