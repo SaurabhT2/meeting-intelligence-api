@@ -32,6 +32,74 @@ def parse_meeting_count_period(
     return start, end, label
 
 
+def requests_open_todos(question: str) -> bool:
+    """Recognize explicit requests for outstanding tasks or action items."""
+    normalized = " ".join(question.casefold().replace("–", "-").replace("—", "-").split())
+    return any(
+        phrase in normalized
+        for phrase in (
+            "todo",
+            "to-do",
+            "to do",
+            "action item",
+            "action items",
+            "open task",
+            "open tasks",
+            "pending task",
+            "pending tasks",
+            "commitment",
+            "commitments",
+        )
+    )
+
+
+def append_open_todos(
+    result: dict,
+    commitments: list[dict],
+    retrieval_error: bool = False,
+) -> dict:
+    """Append independently retrieved open to-dos with source provenance."""
+    answer = str(result.get("answer") or "")
+    citations = list(result.get("citations") or [])
+    valid_items = [item for item in commitments if str(item.get("text") or "").strip()]
+    if retrieval_error:
+        answer += "\n\nI couldn't retrieve your open to-dos just now."
+    elif not valid_items:
+        answer += "\n\nOpen to-dos: No confirmed, outstanding items were found."
+    else:
+        answer += "\n\nOpen to-dos:"
+        for index, item in enumerate(valid_items, start=1):
+            text = str(item.get("text") or "").strip()
+            assignee = str(item.get("assignee") or item.get("owner") or "").strip()
+            due_date = str(item.get("due_date") or "").strip()
+            detail = text
+            if assignee:
+                detail += f" (Owner: {assignee})"
+            if due_date:
+                detail += f" (Due: {due_date})"
+            answer += f"\n{index}. {detail}"
+            meeting_id = item.get("meeting_id")
+            citations.append(
+                {
+                    "evidence_id": f"TODO-{item.get('id') or index}",
+                    "meeting_id": str(meeting_id) if meeting_id else None,
+                    "title": "Open to-do",
+                    "start_seconds": item.get("evidence_start_seconds"),
+                    "quote": text,
+                    "source_type": "commitment",
+                    "source_record_id": str(item.get("id") or ""),
+                }
+            )
+    return {
+        **result,
+        "answer": answer,
+        "citations": citations,
+        "todo_count": len(valid_items),
+        "todo_retrieval_status": "unavailable" if retrieval_error else "complete",
+        "abstained": False,
+    }
+
+
 def build_meeting_count_result(
     question: str,
     meeting_count: int,
