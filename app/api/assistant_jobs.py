@@ -679,6 +679,7 @@ def get_meeting_assistant_job(
                         "lexical": 0,
                         "memory": 0,
                     }
+                    per_intent_limit = max(3, 60 // max(len(semantic_intents), 1))
                     for intent, vector in zip(semantic_intents, vectors, strict=True):
                         intent_id = str(intent.get("id") or "intent")
                         intent_question = str(intent.get("query") or question)
@@ -766,7 +767,6 @@ def get_meeting_assistant_job(
                         for item in selected_for_intent:
                             selected_by_id.setdefault(str(item["evidence_id"]), item)
 
-                    per_intent_limit = max(3, 60 // max(len(semantic_intents), 1))
                     # Bound the union while preserving a retrieval slice for every intent.
                     selected = list(selected_by_id.values())[:60]
                     allowed_ids = {str(item["evidence_id"]) for item in selected}
@@ -844,11 +844,7 @@ def get_meeting_assistant_job(
                             "scope": workflow_state.get("scope"),
                             "evidence": bounded_evidence,
                             "retrieval_mode": retrieval_mode,
-                            "retrieval_counts": {
-                                "semantic": len(semantic_evidence),
-                                "lexical": len(lexical_evidence),
-                                "memory": len(memory_evidence),
-                            },
+                            "retrieval_counts": retrieval_counts,
                             "meeting_count": len(
                                 {
                                     str(item.get("meeting_id"))
@@ -856,8 +852,6 @@ def get_meeting_assistant_job(
                                     if item.get("meeting_id")
                                 }
                             ),
-                            "intent_plan": workflow_state.get("intent_plan") or [],
-                            "deterministic_result": workflow_state.get("deterministic_result"),
                         }
                         repository.advance_inference(
                             str(job_id),
@@ -889,10 +883,11 @@ def get_meeting_assistant_job(
                     result["retrieval_counts"] = workflow_state.get("retrieval_counts", {})
                     result["meeting_count"] = workflow_state.get("meeting_count")
                     deterministic_result = workflow_state.get("deterministic_result")
-                    if isinstance(deterministic_result, dict):
-                        result = compose_intent_results(
-                            result, deterministic_result, workflow_state.get("intent_plan") or []
-                        )
+                    result = compose_intent_results(
+                        result,
+                        deterministic_result if isinstance(deterministic_result, dict) else {},
+                        workflow_state.get("intent_plan") or [],
+                    )
                     repository.complete_from_inference(
                         str(job_id), account.user_id, inference_job_id, result
                     )

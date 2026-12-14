@@ -153,7 +153,7 @@ def compose_intent_results(
     citations.extend(semantic_result.get("citations") or [])
     return {
         **semantic_result,
-        "answer": "\\n\\n".join(parts),
+        "answer": "\n\n".join(parts),
         "citations": citations,
         "intent_results": statuses,
         "intent_count": len(intent_plan),

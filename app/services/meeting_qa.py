@@ -101,7 +101,7 @@ without an answer. For each contradiction, cite at least two distinct evidence I
 the conflicting claims. Do not emit structured items if the evidence IDs cannot be verified.
 If evidence does not answer the question, set answer to an explicit insufficient-evidence
 message and citations to []. Distinguish proposals from confirmed decisions. If sources
-conflict, state the conflict and cite both sources. Keep the answer concise and specific."""
+conflict, state the conflict and cite both sources. When an intent plan is supplied, include an intent_results array with one object per requested intent: intent_id, answer, and citations. Keep each intent independent; do not use another intent’s evidence. Keep the answer concise and specific."""
 
 
 def _parse_json(content: str) -> dict[str, Any]:
@@ -152,7 +152,7 @@ class MeetingQAService:
                 f"- {intent_id}: {intent.get('query') or intent.get('label')}; "
                 f"allowed evidence IDs: {', '.join(evidence_ids) if evidence_ids else 'none'}"
             )
-        return "\\n".join(lines) + "\\n\\n"
+        return "\n".join(lines) + "\n\n"
 
     @staticmethod
     def _parse_intent_response(
@@ -220,7 +220,7 @@ class MeetingQAService:
         if confidence not in {"high", "medium", "low"}:
             confidence = "low"
         return {
-            "answer": "\\n\\n".join(rendered),
+            "answer": "\n\n".join(rendered),
             "citations": combined_citations,
             "confidence": confidence if combined_citations else "low",
             "abstained": not bool(combined_citations),
