@@ -243,8 +243,6 @@ def _fuse_ask_evidence(
                     "title",
                     "start_seconds",
                     "end_seconds",
-                    "source_type",
-                    "source_record_id",
                 ):
                     if item.get(field) is not None:
                         merged[key][field] = item[field]
