@@ -1,8 +1,10 @@
-from datetime import date, datetime, time, timedelta
+from datetime import datetime, time, timedelta
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 
-def parse_meeting_count_period(question: str, timezone_name: str) -> tuple[datetime, datetime, str] | None:
+def parse_meeting_count_period(
+    question: str, timezone_name: str
+) -> tuple[datetime, datetime, str] | None:
     """Recognize narrowly-scoped meeting-count questions with an unambiguous date period."""
     normalized = " ".join(question.casefold().split())
     if not any(term in normalized for term in ("how many", "count", "number of")):
