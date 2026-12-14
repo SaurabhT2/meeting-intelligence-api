@@ -317,6 +317,10 @@ class FakeMetadataLibraryRepository(FakeLibraryRepository):
         assert owner_id == OWNER
         return "Asia/Kolkata"
 
+    def count_meetings_between(self, owner_id, start, end):
+        assert owner_id == OWNER
+        return 2
+
     def list_meetings_between(self, owner_id, start, end, limit):
         assert owner_id == OWNER
         assert start.tzinfo is not None and end.tzinfo is not None
@@ -357,6 +361,10 @@ def test_meeting_count_question_uses_database_metadata_as_evidence(monkeypatch):
 
 
 class FakeEmptyMetadataLibraryRepository(FakeMetadataLibraryRepository):
+    def count_meetings_between(self, owner_id, start, end):
+        assert owner_id == OWNER
+        return 0
+
     def list_meetings_between(self, owner_id, start, end, limit):
         assert owner_id == OWNER
         return []
