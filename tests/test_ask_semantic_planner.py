@@ -88,3 +88,41 @@ def test_semantic_plan_rejects_invalid_date_and_empty_plan():
         parse_intent_plan_response(invalid, "Count meetings")
     with pytest.raises(ValueError, match="empty intent plan"):
         parse_intent_plan_response({"intents": []}, "Anything")
+
+
+
+def test_semantic_plan_preserves_repeated_types_as_distinct_instances():
+    response = {
+        "intents": [
+            _intent(
+                "meeting_count",
+                "How many meetings happened today?",
+                "relative_day",
+                "intent_1",
+            ),
+            _intent(
+                "meeting_count",
+                "How many meetings happened last week?",
+                "relative_day",
+                "intent_2",
+            ),
+            _intent("open_todos", "Which tasks remain open?", instance_id="intent_3"),
+        ],
+        "overall_scope": "unspecified",
+        "clarifications": [],
+    }
+    response["intents"][0]["scope"]["relative_day"] = "today"
+    response["intents"][1]["scope"]["relative_day"] = "last_week"
+    result = parse_intent_plan_response(response, "Count today and last week's meetings and open todos")
+    intents = result["intents"]
+    assert [item["id"] for item in intents] == ["intent_1", "intent_2", "intent_3"]
+    assert [item["type"] for item in intents] == [
+        "meeting_count",
+        "meeting_count",
+        "open_todos",
+    ]
+    assert [item["scope"]["relative_day"] for item in intents] == [
+        "today",
+        "last_week",
+        None,
+    ]
