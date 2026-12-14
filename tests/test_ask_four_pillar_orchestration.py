@@ -11,11 +11,13 @@ class FakeExecutiveMemory:
         self.queries.append(query)
         if query == "acme":
             return {
-                "entities": [{
-                    "id": "entity-1",
-                    "entity_type": "account",
-                    "canonical_name": "Acme",
-                }],
+                "entities": [
+                    {
+                        "id": "entity-1",
+                        "entity_type": "account",
+                        "canonical_name": "Acme",
+                    }
+                ],
                 "aliases": [],
                 "observations": [],
                 "decisions": [],
@@ -40,31 +42,39 @@ class FakeExecutiveMemory:
                 "canonical_name": "Acme",
             },
             "aliases": [{"id": "alias-1", "alias": "ACME", "entity": {"canonical_name": "Acme"}}],
-            "observations": [{
-                "id": "observation-1",
-                "source_meeting_id": "meeting-1",
-                "content": "Acme approved the pilot.",
-                "evidence_start_seconds": 12.0,
-            }],
-            "decisions": [{
-                "id": "decision-1",
-                "source_meeting_id": "meeting-2",
-                "title": "Pilot",
-                "decision_text": "Proceed with the Acme pilot.",
-                "status": "accepted",
-                "evidence_start_seconds": 20.0,
-            }],
-            "relationships": [{
-                "id": "relationship-1",
-                "source_entity_id": "entity-1",
-                "target_entity_id": "entity-2",
-                "relationship_type": "customer_of",
-            }],
-            "recent_interactions": [{
-                "id": "timeline-1",
-                "meeting_id": "meeting-3",
-                "summary": "Reviewed Acme account progress.",
-            }],
+            "observations": [
+                {
+                    "id": "observation-1",
+                    "source_meeting_id": "meeting-1",
+                    "content": "Acme approved the pilot.",
+                    "evidence_start_seconds": 12.0,
+                }
+            ],
+            "decisions": [
+                {
+                    "id": "decision-1",
+                    "source_meeting_id": "meeting-2",
+                    "title": "Pilot",
+                    "decision_text": "Proceed with the Acme pilot.",
+                    "status": "accepted",
+                    "evidence_start_seconds": 20.0,
+                }
+            ],
+            "relationships": [
+                {
+                    "id": "relationship-1",
+                    "source_entity_id": "entity-1",
+                    "target_entity_id": "entity-2",
+                    "relationship_type": "customer_of",
+                }
+            ],
+            "recent_interactions": [
+                {
+                    "id": "timeline-1",
+                    "meeting_id": "meeting-3",
+                    "summary": "Reviewed Acme account progress.",
+                }
+            ],
         }
 
 
@@ -73,13 +83,15 @@ class FakeCommitments:
         assert owner_id == "owner-1"
         assert limit == 8
         if query == "acme":
-            return [{
-                "id": "commitment-1",
-                "meeting_id": "meeting-3",
-                "text": "Send Acme the revised pilot plan.",
-                "due_date": "2026-12-18",
-                "evidence_start_seconds": 31.0,
-            }]
+            return [
+                {
+                    "id": "commitment-1",
+                    "meeting_id": "meeting-3",
+                    "text": "Send Acme the revised pilot plan.",
+                    "due_date": "2026-12-18",
+                    "evidence_start_seconds": 31.0,
+                }
+            ]
         return []
 
 
@@ -108,14 +120,16 @@ def test_memory_retrieval_expands_entity_context_and_commitments():
 
 
 def test_hybrid_fusion_keeps_semantic_matches_and_deduplicates_shared_evidence():
-    lexical = [{
-        "evidence_id": "LEX-E1",
-        "meeting_id": "meeting-1",
-        "title": "Planning",
-        "start_seconds": 12.0,
-        "text": "The pilot date is Friday.",
-        "source_type": "transcript_segment",
-    }]
+    lexical = [
+        {
+            "evidence_id": "LEX-E1",
+            "meeting_id": "meeting-1",
+            "title": "Planning",
+            "start_seconds": 12.0,
+            "text": "The pilot date is Friday.",
+            "source_type": "transcript_segment",
+        }
+    ]
     semantic = [
         {
             "evidence_id": "SEM-meeting-1:0",
@@ -134,13 +148,15 @@ def test_hybrid_fusion_keeps_semantic_matches_and_deduplicates_shared_evidence()
             "source_type": "semantic_chunk",
         },
     ]
-    memory = [{
-        "evidence_id": "P4-observation-1",
-        "meeting_id": "meeting-3",
-        "source_type": "memory_observation",
-        "source_record_id": "observation-1",
-        "text": "Acme approved the pilot.",
-    }]
+    memory = [
+        {
+            "evidence_id": "P4-observation-1",
+            "meeting_id": "meeting-3",
+            "source_type": "memory_observation",
+            "source_record_id": "observation-1",
+            "text": "Acme approved the pilot.",
+        }
+    ]
 
     selected = _fuse_ask_evidence(
         "When is the pilot date?",
@@ -159,13 +175,15 @@ def test_hybrid_fusion_keeps_semantic_matches_and_deduplicates_shared_evidence()
 
 
 def test_semantic_only_evidence_is_not_discarded_by_keyword_ranker():
-    semantic = [{
-        "evidence_id": "SEM-meeting-4:2",
-        "meeting_id": "meeting-4",
-        "title": "Release planning",
-        "text": "The team expects deployment late this week.",
-        "source_type": "semantic_chunk",
-    }]
+    semantic = [
+        {
+            "evidence_id": "SEM-meeting-4:2",
+            "meeting_id": "meeting-4",
+            "title": "Release planning",
+            "text": "The team expects deployment late this week.",
+            "source_type": "semantic_chunk",
+        }
+    ]
     selected = _fuse_ask_evidence(
         "When is the rollout expected?",
         [],
