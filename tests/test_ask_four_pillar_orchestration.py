@@ -99,8 +99,8 @@ class FakeExecutiveMemory:
 class FakeCommitments:
     def search_commitments(self, owner_id, query, limit):
         assert owner_id == "owner-1"
-        assert limit == 8
-        if query == "acme":
+        assert limit == 12
+        if "acme" in query.casefold():
             return [
                 {
                     "id": "commitment-1",
