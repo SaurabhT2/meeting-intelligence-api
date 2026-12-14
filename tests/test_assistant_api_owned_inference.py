@@ -632,7 +632,7 @@ def test_compound_semantic_ask_embeds_and_retrieves_each_intent_independently(mo
                 }
             ]
 
-    class MultiEmbeddingInference(FakeTwoStageInferenceRepository):
+    class MultiEmbeddingInference(FakeInferenceRepository):
         def get(self, job_id):
             if job_id == INFERENCE_ID:
                 return {
