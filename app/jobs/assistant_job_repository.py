@@ -175,9 +175,7 @@ class MeetingAssistantJobRepository:
         )
         return rows or []
 
-    def claim_next(
-        self, worker_id: str, lease_seconds: int
-    ) -> ClaimedMeetingAssistantJob | None:
+    def claim_next(self, worker_id: str, lease_seconds: int) -> ClaimedMeetingAssistantJob | None:
         """Claim the next job across tenants; each claimed row retains its owner_id."""
         rows = self._request(
             "POST",
