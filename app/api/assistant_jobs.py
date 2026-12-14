@@ -409,6 +409,28 @@ def enqueue_meeting_assistant_job(
         for meeting_id in meeting_ids:
             _require_meeting(job_repository, account.user_id, meeting_id)
 
+    if not full_library and any(item.get("id") == "meeting_count" for item in intent_plan):
+        metadata_count = len(meeting_ids)
+        metadata_query = True
+        answer = f"There are {metadata_count} meetings in the selected scope."
+        metadata_result = {
+            "answer": answer,
+            "citations": [{
+                "evidence_id": "META-SELECTED-COUNT",
+                "meeting_id": None,
+                "title": "Selected meeting metadata",
+                "start_seconds": None,
+                "quote": answer,
+                "source_type": "meeting_metadata",
+                "source_record_id": "selected_meeting_ids",
+            }],
+            "confidence": "high",
+            "abstained": False,
+            "model": "database",
+            "prompt_version": "selected-metadata-v1",
+        }
+        deterministic_result = metadata_result
+
     deterministic_only = all(item.get("execution") != "grounded_semantic" for item in intent_plan)
     open_todo_requested = any(item.get("id") == "open_todos" for item in intent_plan)
     overdue_todo_requested = any(item.get("id") == "overdue_todos" for item in intent_plan)
