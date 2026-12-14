@@ -429,6 +429,79 @@ class FakeEmptyMetadataLibraryRepository(FakeMetadataLibraryRepository):
         return {"meeting_count": 0, "meetings": []}
 
 
+def test_mixed_meeting_count_and_todo_question_returns_both_answers(monkeypatch):
+    from types import SimpleNamespace
+
+    assistant_repo = FakeAssistantRepository()
+    inference_repo = FakeInferenceRepository()
+    setup_dependencies(monkeypatch, assistant_repo, inference_repo)
+    app.dependency_overrides[assistant_jobs.get_library_repository] = lambda: (
+        FakeMetadataLibraryRepository()
+    )
+
+    class FakeCommitmentStore:
+        def list_open_commitments(self, owner_id, limit):
+            assert owner_id == OWNER
+            assert limit == 50
+            return [
+                {
+                    "id": "todo-1",
+                    "meeting_id": "33333333-3333-4333-8333-333333333333",
+                    "text": "Share the revised proposal",
+                    "assignee": "Saurabh",
+                    "due_date": "2026-12-15",
+                    "evidence_start_seconds": 42.0,
+                },
+                {
+                    "id": "todo-2",
+                    "meeting_id": "44444444-4444-4444-8444-444444444444",
+                    "text": "Confirm the review date",
+                    "status": "open",
+                },
+            ]
+
+    monkeypatch.setattr(
+        assistant_jobs,
+        "get_settings",
+        lambda: SimpleNamespace(
+            supabase_url="https://supabase.local",
+            supabase_service_role_key="service-role",
+        ),
+    )
+    monkeypatch.setattr(
+        assistant_jobs,
+        "CommitmentRepository",
+        lambda *_args, **_kwargs: FakeCommitmentStore(),
+    )
+
+    client = TestClient(app)
+    try:
+        response = client.post(
+            "/api/v1/assistant/jobs",
+            json={"question": "How many meetings today and what are my to-dos?"},
+            headers={"Authorization": "Bearer test-token"},
+        )
+
+        assert response.status_code == 202
+        body = response.json()
+        assert body["status"] == "succeeded"
+        result = body["result"]
+        assert result["answer"].startswith("There were 2 meetings recorded today")
+        assert "Share the revised proposal" in result["answer"]
+        assert "Confirm the review date" in result["answer"]
+        assert result["todo_count"] == 2
+        assert result["todo_retrieval_status"] == "complete"
+        assert result["citations"][0]["source_type"] == "meeting_metadata"
+        assert {item["source_record_id"] for item in result["citations"][1:]} == {
+            "todo-1",
+            "todo-2",
+        }
+        assert inference_repo.enqueued == []
+        assert assistant_repo.calls[1][0] == "complete_metadata"
+    finally:
+        app.dependency_overrides.clear()
+
+
 def test_meeting_count_question_can_return_zero_without_meeting_ids(monkeypatch):
     assistant_repo = FakeAssistantRepository()
     inference_repo = FakeInferenceRepository()
