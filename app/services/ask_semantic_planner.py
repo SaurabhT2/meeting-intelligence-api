@@ -99,9 +99,7 @@ def _parse_payload(response: dict[str, Any]) -> dict[str, Any]:
     raise ValueError("Intent planner returned no valid JSON object.")
 
 
-def parse_intent_plan_response(
-    response: dict[str, Any], original_question: str
-) -> dict[str, Any]:
+def parse_intent_plan_response(response: dict[str, Any], original_question: str) -> dict[str, Any]:
     """Validate planner output, preserve N intents, and safely fall back on malformed items."""
     payload = _parse_payload(response)
     raw_intents = payload.get("intents")
@@ -122,12 +120,22 @@ def parse_intent_plan_response(
         raw_scope = raw.get("scope") if isinstance(raw.get("scope"), dict) else {}
         kind = str(raw_scope.get("kind") or "unspecified")
         if kind not in {
-            "all_time", "relative_day", "date_range", "selected_meetings", "unspecified"
+            "all_time",
+            "relative_day",
+            "date_range",
+            "selected_meetings",
+            "unspecified"
         }:
             kind = "unspecified"
         relative_day = raw_scope.get("relative_day")
         if relative_day not in {
-            None, "today", "yesterday", "this_week", "last_week", "this_month", "last_month"
+            None,
+            "today",
+            "yesterday",
+            "this_week",
+            "last_week",
+            "this_month",
+            "last_month"
         }:
             relative_day = None
         start_date = raw_scope.get("start_date")
@@ -141,27 +149,35 @@ def parse_intent_plan_response(
             raise ValueError("Date-range intent requires both boundary dates.")
         seen.add(intent_id)
         execution = (
-            "deterministic_metadata" if intent_id == "meeting_count"
-            else "deterministic_commitments" if intent_id in {"open_todos", "overdue_todos"}
+            "deterministic_metadata"
+            if intent_id == "meeting_count"
+            else "deterministic_commitments"
+            if intent_id in {"open_todos", "overdue_todos"}
             else "grounded_semantic"
         )
-        intents.append({
-            "id": intent_id,
-            "label": intent_id.replace("_", " ").title(),
-            "query": query,
-            "execution": execution,
-            "scope": {
-                "kind": kind,
-                "relative_day": relative_day,
-                "start_date": start_date,
-                "end_date": end_date,
-            },
-        })
+        intents.append(
+            {
+                "id": intent_id,
+                "label": intent_id.replace("_", " ").title(),
+                "query": query,
+                "execution": execution,
+                "scope": {
+                    "kind": kind,
+                    "relative_day": relative_day,
+                    "start_date": start_date,
+                    "end_date": end_date,
+                },
+            }
+        )
     if not intents:
         raise ValueError("Intent planner returned no supported intents.")
     overall_scope = str(payload.get("overall_scope") or "unspecified")
     if overall_scope not in {
-        "all_time", "relative_day", "date_range", "selected_meetings", "unspecified"
+        "all_time",
+        "relative_day",
+        "date_range",
+        "selected_meetings",
+        "unspecified"
     }:
         overall_scope = "unspecified"
     clarifications = payload.get("clarifications")
@@ -169,7 +185,8 @@ def parse_intent_plan_response(
         "intents": intents,
         "overall_scope": overall_scope,
         "clarifications": [str(item) for item in clarifications if str(item).strip()]
-        if isinstance(clarifications, list) else [],
+        if isinstance(clarifications, list)
+        else [],
         "planner": "llm",
         "original_question": original_question,
     }
