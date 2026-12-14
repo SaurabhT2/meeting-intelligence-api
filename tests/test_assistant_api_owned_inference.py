@@ -112,23 +112,31 @@ class FakeAssistantRepository:
         assert len(embedding) == 768
         assert meeting_ids is None
         assert limit == 80
-        return [{
-            "evidence_id": "33333333-3333-4333-8333-333333333333:0",
-            "meeting_id": "33333333-3333-4333-8333-333333333333",
-            "title": "Pilot planning",
-            "start_seconds": 12.5,
-            "end_seconds": 18.0,
-            "content": "The pilot date is Friday.",
-            "similarity": 0.98,
-        }]
+        return [
+            {
+                "evidence_id": "33333333-3333-4333-8333-333333333333:0",
+                "meeting_id": "33333333-3333-4333-8333-333333333333",
+                "title": "Pilot planning",
+                "start_seconds": 12.5,
+                "end_seconds": 18.0,
+                "content": "The pilot date is Friday.",
+                "similarity": 0.98,
+            }
+        ]
 
     def advance_inference(
         self, job_id, owner_id, previous_inference_job_id, next_inference_job_id, workflow_state
     ):
-        self.calls.append((
-            "advance_inference", job_id, owner_id, previous_inference_job_id,
-            next_inference_job_id, workflow_state
-        ))
+        self.calls.append(
+            (
+                "advance_inference",
+                job_id,
+                owner_id,
+                previous_inference_job_id,
+                next_inference_job_id,
+                workflow_state,
+            )
+        )
         self.job = {
             **self.job,
             "status": "waiting_inference",
@@ -477,16 +485,18 @@ def test_query_embedding_stage_fuses_semantic_and_lexical_evidence_before_answer
         "scope": "full_library",
         "meeting_ids": ["33333333-3333-4333-8333-333333333333"],
     }
-    assistant_repo = FakeAssistantRepository({
-        "id": JOB_ID,
-        "operation": "ask",
-        "status": "waiting_inference",
-        "created_at": "2026-12-14T00:00:00Z",
-        "updated_at": "2026-12-14T00:00:00Z",
-        "completed_at": None,
-        "result": {"local_inference_job_id": INFERENCE_ID, "workflow_state": workflow_state},
-        "error_code": None,
-    })
+    assistant_repo = FakeAssistantRepository(
+        {
+            "id": JOB_ID,
+            "operation": "ask",
+            "status": "waiting_inference",
+            "created_at": "2026-12-14T00:00:00Z",
+            "updated_at": "2026-12-14T00:00:00Z",
+            "completed_at": None,
+            "result": {"local_inference_job_id": INFERENCE_ID, "workflow_state": workflow_state},
+            "error_code": None,
+        }
+    )
     inference_repo = FakeTwoStageInferenceRepository(status="succeeded")
     setup_dependencies(monkeypatch, assistant_repo, inference_repo)
     monkeypatch.setattr(
