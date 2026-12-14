@@ -854,9 +854,11 @@ def get_meeting_assistant_job(
                                     )
                                 if intent_type == "open_todos":
                                     items = (
-                                        commitment_store.list_open_commitments(account.user_id, limit=50)
+                                        commitment_store.list_open_commitments(
+                                            account.user_id, limit=50
+                                        )
                                         if full_library
-                                and scope_kind in {"all_time", "unspecified"}
+                                        and scope_kind in {"all_time", "unspecified"}
                                         else commitment_store.list_for_meetings(
                                             account.user_id, intent_meeting_ids, limit=50
                                         )
@@ -881,12 +883,13 @@ def get_meeting_assistant_job(
                                         commitment_store.list_overdue_commitments(
                                             account.user_id, as_of_date, limit=50
                                         )
-                                        if full_library and scope_kind in {"all_time", "unspecified"}
+                                        if full_library
+                                        and scope_kind in {"all_time", "unspecified"}
                                         else commitment_store.list_overdue_for_meetings(
                                             account.user_id,
-                                intent_meeting_ids,
-                                as_of_date,
-                                limit=50
+                                            intent_meeting_ids,
+                                            as_of_date,
+                                            limit=50,
                                         )
                                     )
                                     fragment = append_overdue_todos(
