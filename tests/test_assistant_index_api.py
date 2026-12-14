@@ -25,10 +25,12 @@ def test_semantic_indexing_queues_owner_scoped_meetings(monkeypatch):
         assistant_jobs, "get_assistant_job_repository", lambda: FakeAssistantRepository()
     )
     monkeypatch.setattr(
-        assistant_jobs, "_require_meeting", lambda repository, owner_id, meeting_id: {
+        assistant_jobs,
+        "_require_meeting",
+        lambda repository, owner_id, meeting_id: {
             "id": meeting_id,
             "owner_id": owner_id,
-        }
+        },
     )
     client = TestClient(app)
     try:
