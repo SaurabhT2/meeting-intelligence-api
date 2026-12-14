@@ -3,6 +3,7 @@ from zoneinfo import ZoneInfo
 
 from app.services.meeting_query_intents import parse_meeting_count_period
 
+
 def test_today_meeting_count_uses_owner_timezone():
     period = parse_meeting_count_period("How many meetings are done today?", "Asia/Kolkata")
     assert period is not None

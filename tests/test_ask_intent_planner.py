@@ -1,5 +1,6 @@
 from app.services.ask_intent_planner import plan_ask_intents
 
+
 def test_planner_decomposes_more_than_two_intents_without_pairwise_handlers():
     question = (
         "How many meetings did I have today, what decisions were made, "
