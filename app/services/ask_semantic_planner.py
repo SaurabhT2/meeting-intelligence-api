@@ -129,7 +129,7 @@ def parse_intent_plan_response(
         end_date = raw_scope.get("end_date")
         for value in (start_date, end_date):
             if value is not None and (
-                not isinstance(value, str) or not re.fullmatch(r"\d{4}-\\d{2}-\\d{2}", value)
+                not isinstance(value, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value)
             ):
                 raise ValueError("Intent planner returned an invalid date.")
         if kind == "date_range" and (not start_date or not end_date):
