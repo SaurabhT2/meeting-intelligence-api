@@ -45,7 +45,7 @@ class FakeExecutiveMemory:
                 "observations": [{
                     "id": "observation-2",
                     "source_meeting_id": "meeting-4",
-                    "content": "Project Beta delivery depends on Acme approval.",
+                    "content": "Project Beta delivery milestones remain on track.",
                     "evidence_start_seconds": 44.0,
                 }],
                 "decisions": [],
@@ -134,7 +134,11 @@ def test_memory_retrieval_expands_entity_context_and_commitments():
     }.issubset(source_types)
     assert len(commitments) == 1
     assert any(item["meeting_id"] == "meeting-2" for item in evidence)
-    assert any(item["meeting_id"] == "meeting-4" for item in evidence)
+    related = next(item for item in evidence if item["source_record_id"] == "observation-2")
+    assert related["meeting_id"] == "meeting-4"
+    assert related["entity_expanded"] is True
+    expanded = _fuse_ask_evidence("When is the pilot date?", [], [], [related])
+    assert expanded[0]["evidence_id"] == related["evidence_id"]
     assert any("acme" in query.casefold() for query in memory.queries)
 
 
