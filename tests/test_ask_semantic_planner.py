@@ -1,0 +1,82 @@
+import pytest
+
+from app.services.ask_semantic_planner import (
+    build_intent_planning_request,
+    parse_intent_plan_response,
+)
+
+
+def _intent(intent_id, query, kind="unspecified"):
+    return {
+        "id": intent_id,
+        "query": query,
+        "scope": {
+            "kind": kind,
+            "relative_day": None,
+            "start_date": None,
+            "end_date": None,
+        },
+    }
+
+
+def test_planner_request_is_json_only_and_catalog_driven():
+    request = build_intent_planning_request("How many meetings do I have?", "qwen2.5:7b")
+    assert request["temperature"] == 0
+    assert request["response_format"] == {"type": "json_object"}
+    assert "meeting_count" in request["messages"][0]["content"]
+    assert "three or more" in request["messages"][0]["content"]
+
+
+def test_semantic_plan_preserves_four_or_more_independent_intents_and_all_time_scope():
+    response = {
+        "intents": [
+            _intent("meeting_count", "How many meetings are in my library?", "all_time"),
+            _intent("decisions", "What decisions were made?"),
+            _intent("open_todos", "What tasks remain open?"),
+            _intent("risks", "What risks were raised?"),
+            _intent("participants", "Who participated?"),
+        ],
+        "overall_scope": "all_time",
+        "clarifications": [],
+    }
+    result = parse_intent_plan_response(response, "Give me count, decisions, tasks, risks and participants")
+    assert len(result["intents"]) == 5
+    count = result["intents"][0]
+    assert count["scope"]["kind"] == "all_time"
+    assert count["execution"] == "deterministic_metadata"
+    assert result["planner"] == "llm"
+
+
+def test_semantic_plan_parses_openai_chat_completion_and_date_range():
+    payload = {
+        "intents": [
+            {
+                **_intent("meeting_count", "How many meetings happened in this period?", "date_range"),
+                "scope": {
+                    "kind": "date_range",
+                    "relative_day": None,
+                    "start_date": "2026-12-01",
+                    "end_date": "2026-12-14",
+                },
+            }
+        ],
+        "overall_scope": "date_range",
+        "clarifications": [],
+    }
+    response = {"choices": [{"message": {"content": __import__("json").dumps(payload)}}]}
+    result = parse_intent_plan_response(response, "Count meetings between Dec 1 and Dec 14")
+    assert result["intents"][0]["scope"]["start_date"] == "2026-12-01"
+    assert result["intents"][0]["scope"]["end_date"] == "2026-12-14"
+
+
+def test_semantic_plan_rejects_invalid_date_and_empty_plan():
+    invalid = {
+        "intents": [{
+            **_intent("meeting_count", "Count meetings", "date_range"),
+            "scope": {"kind": "date_range", "start_date": "Dec 1", "end_date": "2026-12-14"},
+        }]
+    }
+    with pytest.raises(ValueError, match="invalid date"):
+        parse_intent_plan_response(invalid, "Count meetings")
+    with pytest.raises(ValueError, match="empty intent plan"):
+        parse_intent_plan_response({"intents": []}, "Anything")
