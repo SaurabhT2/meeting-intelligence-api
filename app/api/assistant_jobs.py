@@ -300,7 +300,6 @@ def enqueue_meeting_assistant_job(
             meetings = period_data.get("meetings") or []
             metadata_query = True
             meeting_ids = [str(row["id"]) for row in meetings]
-            titles = [str(row.get("title") or "Untitled meeting") for row in meetings]
             metadata_result = build_meeting_count_result(
                 payload.question,
                 metadata_count,
@@ -585,6 +584,15 @@ def get_meeting_assistant_job(
                     )
                     model = str(workflow_state.get("model") or settings.meeting_notes_model)
                     qa = MeetingQAService("http://local/v1", model)
+                    retrieval_mode = (
+                        "hybrid"
+                        if semantic_evidence and (lexical_evidence or memory_evidence)
+                        else "semantic"
+                        if semantic_evidence
+                        else "lexical_memory"
+                        if (lexical_evidence or memory_evidence)
+                        else "none"
+                    )
                     if not selected:
                         result = {
                             "answer": (
@@ -622,15 +630,6 @@ def get_meeting_assistant_job(
                             idempotency_key=f"meeting-assistant:{job_id}:answer",
                             priority=60,
                         )
-                        retrieval_mode = (
-                            "hybrid"
-                            if semantic_evidence and (lexical_evidence or memory_evidence)
-                            else "semantic"
-                            if semantic_evidence
-                            else "lexical_memory"
-                            if (lexical_evidence or memory_evidence)
-                            else "none"
-                        )
                         next_state = {
                             "stage": "answer_generation",
                             "question": str(workflow_state.get("question") or ""),
@@ -638,7 +637,7 @@ def get_meeting_assistant_job(
                             "embedding_model": embedding_model,
                             "scope": workflow_state.get("scope"),
                             "evidence": bounded_evidence,
-                            "retrieval_mode": "hybrid",
+                            "retrieval_mode": retrieval_mode,
                             "retrieval_counts": {
                                 "semantic": len(semantic_evidence),
                                 "lexical": len(lexical_evidence),
