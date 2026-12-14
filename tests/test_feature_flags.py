@@ -44,6 +44,18 @@ def test_feature_flags_enable_assistant_without_single_owner_configuration(monke
     assert response.cloud_inference is False
 
 
+def test_meeting_assistant_defaults_on_when_local_inference_is_configured(monkeypatch):
+    monkeypatch.setattr(
+        v1,
+        "get_settings",
+        lambda: Settings(_env_file=None, meeting_notes_base_url="http://127.0.0.1:11434"),
+    )
+
+    response = v1.feature_flags()
+
+    assert response.meeting_assistant is True
+
+
 def test_feature_flags_default_to_disabled(monkeypatch):
     for name in (
         "FEATURE_LIVE_TRANSCRIPTION_ENABLED",
