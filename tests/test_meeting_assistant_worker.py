@@ -108,7 +108,7 @@ def test_assistant_worker_does_not_expose_inference_exception_details(monkeypatc
         )
     )
     worker = MeetingAssistantWorker(
-        queue, FakeMeetings(), FailingQAService(), owner_id="owner-1", worker_id="worker-2"
+        queue, FakeMeetings(), FailingQAService(), worker_id="worker-2"
     )
 
     assert worker.run_once() is True
@@ -148,7 +148,6 @@ def test_assistant_worker_retries_model_validation_errors(monkeypatch):
         queue,
         FakeMeetings(),
         InvalidModelResponse(),
-        owner_id="owner-1",
         worker_id="worker-invalid-response",
     )
 
