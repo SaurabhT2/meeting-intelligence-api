@@ -370,7 +370,9 @@ def complete_task(payload: CompleteRequest) -> dict[str, bool]:
             try:
                 run_semantic_indexing_workflow_once()
             except Exception:
-                logger.exception("Unable to resume semantic indexing after local inference completion")
+                logger.exception(
+                    "Unable to resume semantic indexing after local inference completion"
+                )
         elif payload.job_type == "live_chunk":
             claimed = _live_identity(payload.session_id, payload.chunk_index)
             live_chunks.complete(
