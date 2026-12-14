@@ -30,26 +30,61 @@ router = APIRouter(tags=["meeting-assistant-jobs"])
 
 
 def _memory_evidence_for_question(
-    owner_id: str, question: str, memory: ExecutiveMemoryRepository,
+    owner_id: str,
+    question: str,
+    memory: ExecutiveMemoryRepository,
     commitments: CommitmentRepository,
 ) -> tuple[list[dict], list[dict]]:
     """Retrieve owner-scoped memory by salient terms, then expand matched entities."""
     stopwords = {
-        "about", "after", "again", "also", "and", "are", "before", "between",
-        "could", "does", "from", "have", "into", "meeting", "meetings", "should",
-        "that", "their", "there", "these", "this", "those", "what", "when",
-        "where", "which", "while", "with", "would", "your",
+        "about",
+        "after",
+        "again",
+        "also",
+        "and",
+        "are",
+        "before",
+        "between",
+        "could",
+        "does",
+        "from",
+        "have",
+        "into",
+        "meeting",
+        "meetings",
+        "should",
+        "that",
+        "their",
+        "there",
+        "these",
+        "this",
+        "those",
+        "what",
+        "when",
+        "where",
+        "which",
+        "while",
+        "with",
+        "would",
+        "your",
     }
-    terms = list(dict.fromkeys(
-        token for token in re.findall(r"[\w'-]+", question.casefold())
-        if len(token) >= 4 and token not in stopwords
-    ))[:6]
+    terms = list(
+        dict.fromkeys(
+            token
+            for token in re.findall(r"[\w'-]+", question.casefold())
+            if len(token) >= 4 and token not in stopwords
+        )
+    )[:6]
     if not terms:
         terms = [question[:80]]
 
     collections = {
-        "entities": {}, "aliases": {}, "observations": {},
-        "decisions": {}, "timeline": {}, "relationships": {},
+        "entities": {},
+        "aliases": {},
+        "observations": {},
+        "decisions": {},
+        "timeline": {},
+        "relationships": {},
     }
     entity_ids: list[str] = []
     commitment_rows: dict[str, dict] = {}
@@ -58,7 +93,10 @@ def _memory_evidence_for_question(
         for name in collections:
             for row in found.get(name, []):
                 if name == "decisions" and row.get("status") not in {
-                    None, "proposed", "accepted", "implemented"
+                    None,
+                    "proposed",
+                    "accepted",
+                    "implemented",
                 }:
                     continue
                 collections[name].setdefault(str(row.get("id")), row)
@@ -120,34 +158,38 @@ def _memory_evidence_for_question(
                 source_type = "memory_relationship"
             if not text.strip():
                 continue
-            evidence.append({
-                "evidence_id": f"P4-{name}-{row.get('id')}",
-                "meeting_id": row.get("source_meeting_id") or row.get("meeting_id"),
-                "source_type": source_type,
-                "source_record_id": row.get("id"),
-                "title": (
-                    "Decision · "
-                    f"{row.get('title') or 'Untitled'} · "
-                    f"{row.get('status') or 'unknown'}"
-                    if name == "decisions"
-                    else f"Executive memory · {name[:-1] if name.endswith('s') else name}"
-                ),
-                "start_seconds": row.get("evidence_start_seconds"),
-                "text": text,
-            })
+            evidence.append(
+                {
+                    "evidence_id": f"P4-{name}-{row.get('id')}",
+                    "meeting_id": row.get("source_meeting_id") or row.get("meeting_id"),
+                    "source_type": source_type,
+                    "source_record_id": row.get("id"),
+                    "title": (
+                        "Decision · "
+                        f"{row.get('title') or 'Untitled'} · "
+                        f"{row.get('status') or 'unknown'}"
+                        if name == "decisions"
+                        else f"Executive memory · {name[:-1] if name.endswith('s') else name}"
+                    ),
+                    "start_seconds": row.get("evidence_start_seconds"),
+                    "text": text,
+                }
+            )
 
     for row in commitment_rows.values():
         text = str(row.get("text") or "")
         if text.strip():
-            evidence.append({
-                "evidence_id": f"P4-commitment-{row.get('id')}",
-                "meeting_id": row.get("meeting_id"),
-                "source_type": "commitment",
-                "source_record_id": row.get("id"),
-                "title": f"Confirmed open commitment · due {row.get('due_date') or 'date not set'}",
-                "start_seconds": row.get("evidence_start_seconds"),
-                "text": text,
-            })
+            evidence.append(
+                {
+                    "evidence_id": f"P4-commitment-{row.get('id')}",
+                    "meeting_id": row.get("meeting_id"),
+                    "source_type": "commitment",
+                    "source_record_id": row.get("id"),
+                    "title": f"Confirmed open commitment · due {row.get('due_date') or 'date not set'}",
+                    "start_seconds": row.get("evidence_start_seconds"),
+                    "text": text,
+                }
+            )
     return evidence, list(commitment_rows.values())
 
 
@@ -195,7 +237,11 @@ def _fuse_ask_evidence(
                 sequence += 1
             else:
                 for field in (
-                    "title", "start_seconds", "end_seconds", "source_type", "source_record_id"
+                    "title",
+                    "start_seconds",
+                    "end_seconds",
+                    "source_type",
+                    "source_record_id",
                 ):
                     if item.get(field) is not None:
                         merged[key][field] = item[field]
@@ -477,7 +523,9 @@ def get_meeting_assistant_job(
             response = (inference_job.get("result") or {}).get("response")
             if not isinstance(response, dict):
                 repository.fail_from_inference(
-                    str(job_id), account.user_id, inference_job_id,
+                    str(job_id),
+                    account.user_id,
+                    inference_job_id,
                     "LOCAL_INFERENCE_RESPONSE_INVALID",
                 )
             elif stage == "query_embedding":
@@ -643,10 +691,13 @@ def get_meeting_assistant_job(
                                 "lexical": len(lexical_evidence),
                                 "memory": len(memory_evidence),
                             },
-                            "meeting_count": len({
-                                str(item.get("meeting_id"))
-                                for item in selected if item.get("meeting_id")
-                            }),
+                            "meeting_count": len(
+                                {
+                                    str(item.get("meeting_id"))
+                                    for item in selected
+                                    if item.get("meeting_id")
+                                }
+                            ),
                         }
                         repository.advance_inference(
                             str(job_id),
@@ -657,7 +708,9 @@ def get_meeting_assistant_job(
                         )
                 except Exception:
                     repository.fail_from_inference(
-                        str(job_id), account.user_id, inference_job_id,
+                        str(job_id),
+                        account.user_id,
+                        inference_job_id,
                         "ASSISTANT_HYBRID_RETRIEVAL_FAILED",
                     )
             else:
@@ -678,7 +731,9 @@ def get_meeting_assistant_job(
                     )
                 except (KeyError, TypeError, ValueError):
                     repository.fail_from_inference(
-                        str(job_id), account.user_id, inference_job_id,
+                        str(job_id),
+                        account.user_id,
+                        inference_job_id,
                         "ASSISTANT_RESPONSE_VALIDATION_FAILED",
                     )
         elif inference_job.get("status") in {"failed", "cancelled"}:
