@@ -976,11 +976,13 @@ class ExecutiveMemoryRepository:
             "you",
             "your",
         }
-        terms = list(dict.fromkeys(
-            token
-            for token in re.findall(r"[\w'-]+", cleaned.casefold())
-            if len(token) >= 3 and token not in stopwords
-        ))[:6]
+        terms = list(
+            dict.fromkeys(
+                token
+                for token in re.findall(r"[\w'-]+", cleaned.casefold())
+                if len(token) >= 3 and token not in stopwords
+            )
+        )[:6]
         if not terms:
             terms = [cleaned.strip()]
         if not terms or not terms[0]:
@@ -993,6 +995,7 @@ class ExecutiveMemoryRepository:
             }
 
         safe_limit = min(max(limit, 1), 50)
+
         def any_term(field: str) -> str:
             clauses = ",".join(f"{field}.ilike.*{term}*" for term in terms)
             return f"({clauses})"
@@ -1041,9 +1044,7 @@ class ExecutiveMemoryRepository:
             or []
         )
         decision_clauses = [
-            f"{field}.ilike.*{term}*"
-            for term in terms
-            for field in ("title", "decision_text")
+            f"{field}.ilike.*{term}*" for term in terms for field in ("title", "decision_text")
         ]
         decisions = (
             self._request(
