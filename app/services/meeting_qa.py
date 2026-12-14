@@ -151,8 +151,10 @@ class MeetingQAService:
         for intent in intent_plan:
             intent_id = str(intent.get("id") or "")
             evidence_ids = intent_evidence.get(intent_id, [])
+            intent_type = intent.get("type") or intent.get("id")
+            intent_query = intent.get("query") or intent.get("label")
             lines.append(
-                f"- {intent_id} [{intent.get('type') or intent.get('id')}]: {intent.get('query') or intent.get('label')}; "
+                f"- {intent_id} [{intent_type}]: {intent_query}; "
                 f"allowed evidence IDs: {', '.join(evidence_ids) if evidence_ids else 'none'}"
             )
         return "\n".join(lines) + "\n\n"
