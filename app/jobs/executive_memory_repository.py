@@ -671,7 +671,7 @@ class ExecutiveMemoryRepository:
                     "limit": "1",
                 },
             )
-            if transcript_id
+            if transcript_id and notes.get("participants")
             else []
         )
         transcript_text = str(transcript_rows[0].get("content") or "") if transcript_rows else ""
