@@ -15,6 +15,7 @@ from app.jobs.supabase_repository import SupabaseJobRepository
 from app.schemas.account import AuthenticatedAccount
 from app.schemas.meeting_assistant_job import MeetingAssistantJobRequest
 from app.services.meeting_qa import MeetingQAService, build_evidence, rank_evidence
+from app.services.meeting_query_intents import parse_meeting_count_period
 
 router = APIRouter(tags=["meeting-assistant-jobs"])
 
@@ -78,30 +79,64 @@ def enqueue_meeting_assistant_job(
         raise HTTPException(status_code=503, detail={"code": "ASSISTANT_JOB_STORE_REQUIRED"})
 
     full_library = not payload.meeting_id and not payload.meeting_ids
-    if payload.meeting_id:
+    evidence: list[dict] = []
+    meeting_ids: list[str] = []
+    metadata_query = False
+
+    if full_library:
+        library = require_library(library_repository)
+        timezone_name = library.get_owner_timezone(account.user_id)
+        period = parse_meeting_count_period(payload.question, timezone_name)
+        if period:
+            period_start, period_end, period_label = period
+            meetings = library.list_meetings_between(
+                account.user_id, period_start, period_end, limit=1000
+            )
+            if meetings:
+                metadata_query = True
+                meeting_ids = [str(row["id"]) for row in meetings]
+                titles = [
+                    str(row.get("title") or "Untitled meeting")
+                    for row in meetings
+                ]
+                local_date = period_start.date().isoformat()
+                evidence.append(
+                    {
+                        "evidence_id": "META-COUNT-1",
+                        "meeting_id": None,
+                        "title": "Meeting library metadata",
+                        "start_seconds": None,
+                        "end_seconds": None,
+                        "source_type": "meeting_metadata",
+                        "source_record_id": (
+                            f"created_at:{period_start.isoformat()}..{period_end.isoformat()}"
+                        ),
+                        "text": (
+                            f"Database-verified meeting count for {period_label} "
+                            f"({local_date}, timezone {timezone_name}): {len(meetings)}. "
+                            f"Meeting titles in this period: {'; '.join(titles)}."
+                        ),
+                    }
+                )
+
+        if not metadata_query:
+            matches = library.search(account.user_id, payload.question, limit=12)
+            meeting_ids = list(dict.fromkeys(str(row["meeting_id"]) for row in matches))
+            if not meeting_ids:
+                recent = library.list_recent_meetings(account.user_id, limit=12)
+                meeting_ids = list(dict.fromkeys(str(row["id"]) for row in recent))
+    elif payload.meeting_id:
         meeting_ids = [str(payload.meeting_id)]
     elif payload.meeting_ids:
         meeting_ids = list(dict.fromkeys(str(value) for value in payload.meeting_ids))
-    else:
-        # Search spans the owner's complete library. Only the strongest 12 matching
-        # meetings are loaded into this bounded inference request.
-        library = require_library(library_repository)
-        matches = library.search(account.user_id, payload.question, limit=12)
-        meeting_ids = list(dict.fromkeys(str(row["meeting_id"]) for row in matches))
-        if not meeting_ids:
-            # Broad questions ("summarise my latest meeting", "what is pending?")
-            # often have no lexical overlap with transcript wording. Fall back to
-            # recent owner-scoped meetings instead of failing before inference.
-            recent = library.list_recent_meetings(account.user_id, limit=12)
-            meeting_ids = list(dict.fromkeys(str(row["id"]) for row in recent))
 
     if not meeting_ids:
         raise HTTPException(status_code=422, detail={"code": "NO_RELEVANT_MEETINGS"})
 
-    evidence: list[dict] = []
-    for index, meeting_id in enumerate(meeting_ids):
-        meeting = _require_meeting(job_repository, account.user_id, meeting_id)
-        evidence.extend(build_evidence(meeting, prefix=f"M{index + 1}-"))
+    if not metadata_query:
+        for index, meeting_id in enumerate(meeting_ids):
+            meeting = _require_meeting(job_repository, account.user_id, meeting_id)
+            evidence.extend(build_evidence(meeting, prefix=f"M{index + 1}-"))
 
     if not evidence:
         raise HTTPException(status_code=422, detail={"code": "MEETING_TRANSCRIPT_EMPTY"})
