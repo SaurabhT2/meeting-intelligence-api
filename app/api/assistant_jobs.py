@@ -749,7 +749,10 @@ def get_meeting_assistant_job(
                             label = str(relative_day).replace("_", " ")
                         elif kind == "date_range":
                             start_date = datetime.fromisoformat(str(scope["start_date"])).date()
-                            end_date = datetime.fromisoformat(str(scope["end_date"])).date() + timedelta(days=1)
+                            end_date = (
+                                datetime.fromisoformat(str(scope["end_date"])).date()
+                                + timedelta(days=1)
+                            )
                             label = "in the requested date range"
                         elif kind in {"all_time", "unspecified"}:
                             start_date = datetime(1970, 1, 1).date()
