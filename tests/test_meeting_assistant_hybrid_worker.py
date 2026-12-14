@@ -13,7 +13,7 @@ class HybridQueue:
     def claim_next(self, worker_id: str, lease_seconds: int):
         return ClaimedMeetingAssistantJob(
             job_id="hybrid-job",
-                meeting_ids=["meeting-1"],
+            meeting_ids=["meeting-1"],
             question="When will we ship?",
             requested_model=None,
             attempt_count=1,
