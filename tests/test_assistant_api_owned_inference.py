@@ -1,4 +1,5 @@
 import json
+from datetime import timedelta
 
 from fastapi.testclient import TestClient
 
@@ -319,7 +320,7 @@ class FakeMetadataLibraryRepository(FakeLibraryRepository):
     def list_meetings_between(self, owner_id, start, end, limit):
         assert owner_id == OWNER
         assert start.tzinfo is not None and end.tzinfo is not None
-        assert end - start == __import__("datetime").timedelta(days=1)
+        assert end - start == timedelta(days=1)
         assert limit == 1000
         return [
             {"id": "33333333-3333-4333-8333-333333333333", "title": "Product review"},
