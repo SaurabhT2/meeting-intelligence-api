@@ -213,3 +213,26 @@ def test_carry_forward_suggestions_return_none_for_unowned_target_meeting():
     assert rows is None
     assert len(requests) == 1
     assert requests[0].url.path.endswith("/meetings")
+
+    
+    
+def test_list_open_commitments_is_owner_scoped_and_excludes_unconfirmed_or_carried_items():
+    requests: list[httpx.Request] = []
+
+    def responder(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(200, json=[], request=request)
+
+    repository = _repository(responder)
+    try:
+        assert repository.list_open_commitments("owner-a", limit=50) == []
+    finally:
+        repository._client.close()
+
+    assert len(requests) == 1
+    assert requests[0].url.path.endswith("/action_items")
+    assert requests[0].url.params["owner_id"] == "eq.owner-a"
+    assert requests[0].url.params["status"] == "eq.open"
+    assert requests[0].url.params["review_state"] == "eq.confirmed"
+    assert requests[0].url.params["carried_to"] == "is.null"
+    assert requests[0].url.params["limit"] == "50"
