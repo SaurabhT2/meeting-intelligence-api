@@ -39,7 +39,9 @@ def test_semantic_plan_preserves_four_or_more_independent_intents_and_all_time_s
         "overall_scope": "all_time",
         "clarifications": [],
     }
-    result = parse_intent_plan_response(response, "Give me count, decisions, tasks, risks and participants")
+    result = parse_intent_plan_response(
+        response, "Give me count, decisions, tasks, risks and participants"
+    )
     assert len(result["intents"]) == 5
     count = result["intents"][0]
     assert count["scope"]["kind"] == "all_time"
@@ -51,7 +53,11 @@ def test_semantic_plan_parses_openai_chat_completion_and_date_range():
     payload = {
         "intents": [
             {
-                **_intent("meeting_count", "How many meetings happened in this period?", "date_range"),
+                **_intent(
+                    "meeting_count",
+                    "How many meetings happened in this period?",
+                    "date_range",
+                ),
                 "scope": {
                     "kind": "date_range",
                     "relative_day": None,
