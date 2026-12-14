@@ -20,6 +20,10 @@ from app.schemas.meeting_qa import (
     SaveMeetingAnswerRequest,
 )
 from app.services.meeting_qa import MeetingQAService, build_evidence, rank_evidence
+from app.services.meeting_query_intents import (
+    build_meeting_count_result,
+    parse_meeting_count_period,
+)
 
 router = APIRouter(tags=["meeting-assistant"])
 
@@ -172,6 +176,26 @@ def ask_across_meetings(
     service: Annotated[MeetingQAService, Depends(get_qa_service)],
 ) -> dict:
     library = require_library(repository)
+    normalized_question = payload.question.casefold()
+    timezone_name = "Asia/Kolkata"
+    if "today" in normalized_question or "yesterday" in normalized_question:
+        timezone_name = library.get_owner_timezone(account.user_id)
+    period = parse_meeting_count_period(payload.question, timezone_name)
+    if period:
+        period_start, period_end, period_label = period
+        period_data = library.get_meetings_between(
+            account.user_id, period_start, period_end, limit=1000
+        )
+        return build_meeting_count_result(
+            payload.question,
+            int(period_data.get("meeting_count") or 0),
+            period_data.get("meetings") or [],
+            period_start,
+            period_end,
+            timezone_name,
+            period_label,
+        )
+
     matches = library.search(account.user_id, payload.question, limit=12)
     evidence: list[dict] = []
     durable = require_repository(job_repository)
