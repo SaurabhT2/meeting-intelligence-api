@@ -169,7 +169,6 @@ def test_memory_search_uses_owner_filters_for_all_evidence_sources() -> None:
     assert requests[4].url.params["or"] == "(summary.ilike.*launch*,summary.ilike.*plan*)"
 
 
-
 def test_memory_search_removes_postgrest_filter_operators_from_query() -> None:
     requests: list[httpx.Request] = []
 
@@ -184,8 +183,7 @@ def test_memory_search_removes_postgrest_filter_operators_from_query() -> None:
         client.close()
 
     assert requests[0].url.params["or"] == (
-        "(canonical_name.ilike.*launch*,canonical_name.ilike.*status*,"
-        "canonical_name.ilike.*open*)"
+        "(canonical_name.ilike.*launch*,canonical_name.ilike.*status*,canonical_name.ilike.*open*)"
     )
 
 
