@@ -9,13 +9,11 @@ from app.api.assistant_jobs import (
     get_assistant_job_repository,
     get_local_inference_repository,
 )
-from app.api.library import get_library_repository, require_library
+from app.api.library import get_library_repository
 from app.api.transcriptions import get_job_repository, require_repository
 from app.core.config import get_settings
 from app.jobs.assistant_repository import AssistantRepository
 from app.jobs.assistant_job_repository import MeetingAssistantJobRepository
-from app.jobs.commitment_repository import CommitmentRepository
-from app.jobs.executive_memory_repository import ExecutiveMemoryRepository
 from app.jobs.library_repository import LibraryRepository
 from app.jobs.local_inference_repository import LocalInferenceJobRepository
 from app.jobs.repository import JobRepository
@@ -28,103 +26,8 @@ from app.schemas.meeting_qa import (
     SaveMeetingAnswerRequest,
 )
 from app.services.meeting_qa import MeetingQAService, build_evidence, rank_evidence
-from app.services.meeting_query_intents import (
-    build_meeting_count_result,
-    parse_meeting_count_period,
-)
 
 router = APIRouter(tags=["meeting-assistant"])
-
-
-def _executive_memory_evidence(
-    results: dict[str, list[dict]],
-    commitments: list[dict],
-) -> list[dict]:
-    evidence: list[dict] = []
-    for item in results.get("entities", []):
-        entity_type = item.get("entity_type") or "entity"
-        name = item.get("canonical_name") or "Unnamed entity"
-        evidence.append(
-            {
-                "evidence_id": f"P4-entity-{item['id']}",
-                "meeting_id": None,
-                "source_type": "memory_entity",
-                "source_record_id": item["id"],
-                "title": f"Executive memory entity · {entity_type}",
-                "start_seconds": None,
-                "text": f"{entity_type}: {name}",
-            }
-        )
-    for item in results.get("aliases", []):
-        entity = item.get("entity") or {}
-        evidence.append(
-            {
-                "evidence_id": f"P4-alias-{item['id']}",
-                "meeting_id": None,
-                "source_type": "memory_alias",
-                "source_record_id": item["id"],
-                "title": f"Known alias · {entity.get('canonical_name') or 'Entity'}",
-                "start_seconds": None,
-                "text": (
-                    f"Alias {item.get('alias')} refers to "
-                    f"{entity.get('canonical_name') or 'a known entity'}."
-                ),
-            }
-        )
-    for item in results.get("observations", []):
-        evidence.append(
-            {
-                "evidence_id": f"P4-observation-{item['id']}",
-                "meeting_id": item.get("source_meeting_id"),
-                "source_type": "memory_observation",
-                "source_record_id": item["id"],
-                "title": f"Confirmed memory · {item.get('observation_type') or 'observation'}",
-                "start_seconds": item.get("evidence_start_seconds"),
-                "text": str(item.get("content") or ""),
-            }
-        )
-    for item in results.get("decisions", []):
-        evidence.append(
-            {
-                "evidence_id": f"P4-decision-{item['id']}",
-                "meeting_id": item.get("source_meeting_id"),
-                "source_type": "memory_decision",
-                "source_record_id": item["id"],
-                "title": (
-                    f"Decision · {item.get('title') or 'Untitled'} · "
-                    f"{item.get('status') or 'unknown status'}"
-                ),
-                "start_seconds": item.get("evidence_start_seconds"),
-                "text": str(item.get("decision_text") or ""),
-            }
-        )
-    for item in results.get("timeline", []):
-        evidence.append(
-            {
-                "evidence_id": f"P4-timeline-{item['id']}",
-                "meeting_id": item.get("meeting_id"),
-                "source_type": "interaction_timeline",
-                "source_record_id": item["id"],
-                "title": "Interaction timeline",
-                "start_seconds": None,
-                "text": str(item.get("summary") or ""),
-            }
-        )
-    for item in commitments:
-        evidence.append(
-            {
-                "evidence_id": f"P4-commitment-{item['id']}",
-                "meeting_id": item.get("meeting_id"),
-                "source_type": "commitment",
-                "source_record_id": item["id"],
-                "title": (
-                    f"Confirmed open commitment · due {item.get('due_date') or 'date not set'}"
-                ),
-                "start_seconds": item.get("evidence_start_seconds"),
-                "text": str(item.get("text") or ""),
-            }
-        )
-    return [item for item in evidence if item["text"].strip()]
 
 
 def get_qa_service() -> MeetingQAService:
@@ -201,7 +104,9 @@ def ask_across_meetings(
     )
     if result.get("status") == "waiting_inference":
         response.status_code = status.HTTP_202_ACCEPTED
-        result["polling_endpoint"] = f"{request.url.path.rsplit('/ask', 1)[0]}/jobs/{result['job_id']}"
+        result["polling_endpoint"] = (
+            f"{request.url.path.rsplit('/ask', 1)[0]}/jobs/{result['job_id']}"
+        )
         result["poll_interval_ms"] = 1500
     return result
 
