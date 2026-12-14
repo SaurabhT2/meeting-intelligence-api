@@ -57,10 +57,7 @@ def require_feature_enabled(
         "meeting_notes": (
             settings.feature_meeting_notes_enabled and bool(settings.meeting_notes_base_url)
         ),
-        "meeting_assistant": (
-            settings.feature_meeting_assistant_enabled
-            and bool(settings.meeting_notes_base_url)
-        ),
+        "meeting_assistant": settings.feature_meeting_assistant_enabled,
     }[feature]
     if not enabled:
         label = feature.replace("_", " ")
