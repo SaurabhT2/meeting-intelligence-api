@@ -323,22 +323,31 @@ class MeetingAssistantJobRepository:
         self, job_id: str, owner_id: str, inference_job_id: str, workflow_state: dict[str, Any]
     ) -> dict[str, Any]:
         rows = self._request(
-            "POST", "/rpc/checkpoint_meeting_assistant_index_inference",
-            json={"p_job_id": job_id, "p_owner_id": owner_id,
-                  "p_inference_job_id": inference_job_id, "p_workflow_state": workflow_state},
+            "POST",
+            "/rpc/checkpoint_meeting_assistant_index_inference",
+            json={
+                "p_job_id": job_id,
+                "p_owner_id": owner_id,
+                "p_inference_job_id": inference_job_id,
+                "p_workflow_state": workflow_state,
+            },
         )
         if not rows:
             raise RuntimeError("Semantic index inference checkpoint was rejected.")
         return rows[0]
 
     def resume_index_after_inference(
-        self, job_id: str, owner_id: str, inference_job_id: str,
-        workflow_state: dict[str, Any]
+        self, job_id: str, owner_id: str, inference_job_id: str, workflow_state: dict[str, Any]
     ) -> dict[str, Any]:
         rows = self._request(
-            "POST", "/rpc/resume_meeting_assistant_index_job",
-            json={"p_job_id": job_id, "p_owner_id": owner_id,
-                  "p_inference_job_id": inference_job_id, "p_workflow_state": workflow_state},
+            "POST",
+            "/rpc/resume_meeting_assistant_index_job",
+            json={
+                "p_job_id": job_id,
+                "p_owner_id": owner_id,
+                "p_inference_job_id": inference_job_id,
+                "p_workflow_state": workflow_state,
+            },
         )
         if not rows:
             raise RuntimeError("Semantic index job could not resume after inference.")
@@ -346,7 +355,8 @@ class MeetingAssistantJobRepository:
 
     def complete_index(self, job_id: str, owner_id: str, result: dict[str, Any]) -> dict[str, Any]:
         rows = self._request(
-            "POST", "/rpc/complete_meeting_assistant_index_job",
+            "POST",
+            "/rpc/complete_meeting_assistant_index_job",
             json={"p_job_id": job_id, "p_owner_id": owner_id, "p_result": result},
         )
         if not rows:
@@ -354,20 +364,33 @@ class MeetingAssistantJobRepository:
         return rows[0]
 
     def list_waiting_index_jobs(self, limit: int = 20) -> list[dict[str, Any]]:
-        return self._request(
-            "GET", "/meeting_assistant_jobs",
-            params={"select": "id,owner_id,meeting_ids,result,status",
-                    "operation": "eq.index", "status": "eq.waiting_inference",
-                    "order": "updated_at.asc", "limit": str(min(max(limit, 1), 100))},
-        ) or []
+        return (
+            self._request(
+                "GET",
+                "/meeting_assistant_jobs",
+                params={
+                    "select": "id,owner_id,meeting_ids,result,status",
+                    "operation": "eq.index",
+                    "status": "eq.waiting_inference",
+                    "order": "updated_at.asc",
+                    "limit": str(min(max(limit, 1), 100)),
+                },
+            )
+            or []
+        )
 
     def fail_index_from_inference(
         self, job_id: str, owner_id: str, inference_job_id: str, error_code: str
     ) -> dict[str, Any]:
         rows = self._request(
-            "POST", "/rpc/fail_meeting_assistant_index_job_from_inference",
-            json={"p_job_id": job_id, "p_owner_id": owner_id,
-                  "p_inference_job_id": inference_job_id, "p_error_code": error_code[:100]},
+            "POST",
+            "/rpc/fail_meeting_assistant_index_job_from_inference",
+            json={
+                "p_job_id": job_id,
+                "p_owner_id": owner_id,
+                "p_inference_job_id": inference_job_id,
+                "p_error_code": error_code[:100],
+            },
         )
         if not rows:
             raise RuntimeError("Semantic index failure could not be committed.")
