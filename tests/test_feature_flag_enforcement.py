@@ -109,10 +109,21 @@ def test_enabled_flags_require_their_inference_dependencies(
     require_feature_enabled("meeting_assistant")
 
 
-@pytest.mark.parametrize("feature", ["meeting_notes", "meeting_assistant"])
-def test_notes_and_assistant_fail_closed_without_local_model_endpoint(
+def test_meeting_assistant_is_enabled_without_direct_model_endpoint(
     monkeypatch: pytest.MonkeyPatch,
-    feature: str,
+) -> None:
+    settings = Settings(
+        _env_file=None,
+        feature_meeting_assistant_enabled=True,
+        meeting_notes_base_url=None,
+    )
+    monkeypatch.setattr(api_dependencies, "get_settings", lambda: settings)
+
+    require_feature_enabled("meeting_assistant")
+
+
+def test_meeting_notes_fail_closed_without_local_model_endpoint(
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     settings = Settings(
         _env_file=None,
@@ -123,7 +134,7 @@ def test_notes_and_assistant_fail_closed_without_local_model_endpoint(
     monkeypatch.setattr(api_dependencies, "get_settings", lambda: settings)
 
     with pytest.raises(HTTPException) as error:
-        require_feature_enabled(feature)
+        require_feature_enabled("meeting_notes")
 
     assert error.value.status_code == 403
     assert error.value.detail["code"] == "FEATURE_DISABLED"
