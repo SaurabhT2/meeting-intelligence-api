@@ -109,6 +109,7 @@ def _memory_evidence_for_question(
         for row in commitments.search_commitments(owner_id, term, limit=8):
             commitment_rows.setdefault(str(row.get("id")), row)
 
+    related_entity_ids: list[str] = []
     for entity_id in list(dict.fromkeys(entity_ids))[:6]:
         context = memory.get_entity_context(owner_id, entity_id, limit=20)
         if not context:
@@ -127,6 +128,36 @@ def _memory_evidence_for_question(
             collections["timeline"].setdefault(str(row.get("id")), row)
         for row in context.get("relationships", []):
             collections["relationships"].setdefault(str(row.get("id")), row)
+            source_id = str(row.get("source_entity_id") or "")
+            target_id = str(row.get("target_entity_id") or "")
+            related_id = target_id if source_id == entity_id else source_id
+            if related_id and related_id != entity_id:
+                related_entity_ids.append(related_id)
+
+    # Follow a small, bounded number of first-degree entity relationships so an
+    # account question can also retrieve evidence attached to its linked project/person.
+    for related_id in list(dict.fromkeys(related_entity_ids))[:3]:
+        context = memory.get_entity_context(owner_id, related_id, limit=12)
+        if not context:
+            continue
+        entity = context.get("entity")
+        if entity:
+            collections["entities"].setdefault(str(entity.get("id")), entity)
+        for name, key in (
+            ("aliases", "aliases"),
+            ("observations", "observations"),
+            ("decisions", "decisions"),
+        ):
+            for row in context.get(key, []):
+                if name == "decisions" and row.get("status") not in {
+                    "proposed",
+                    "accepted",
+                    "implemented",
+                }:
+                    continue
+                collections[name].setdefault(str(row.get("id")), row)
+        for row in context.get("recent_interactions", []):
+            collections["timeline"].setdefault(str(row.get("id")), row)
 
     evidence: list[dict] = []
     for name, rows in collections.items():
