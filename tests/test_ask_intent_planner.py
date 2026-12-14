@@ -1,0 +1,28 @@
+from app.services.ask_intent_planner import plan_ask_intents
+
+
+def test_planner_decomposes_more_than_two_intents_without_pairwise_handlers():
+    question = (
+        "How many meetings did I have today, what decisions were made, "
+        "what are my pending to-dos, which are overdue, and what follow-ups should I send?"
+    )
+    plan = plan_ask_intents(question)
+    assert [item["id"] for item in plan] == [
+        "meeting_count", "decisions", "open_todos", "overdue_todos", "followups"
+    ]
+    assert len(plan) == 5
+    assert all(item["query"] for item in plan)
+
+
+def test_planner_recognizes_multiple_semantic_intents():
+    plan = plan_ask_intents(
+        "Summarise the discussion, identify attendees, risks, and topics discussed"
+    )
+    assert {item["id"] for item in plan} == {"summaries", "participants", "risks", "topics"}
+    assert all(item["execution"] == "grounded_semantic" for item in plan)
+
+
+def test_planner_falls_back_to_one_general_intent():
+    plan = plan_ask_intents("What happened?")
+    assert len(plan) == 1
+    assert plan[0]["id"] == "general_question"

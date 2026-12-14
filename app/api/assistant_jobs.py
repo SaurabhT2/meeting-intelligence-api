@@ -20,6 +20,7 @@ from app.schemas.common import APIModel
 from app.schemas.meeting_assistant_job import MeetingAssistantJobRequest
 from app.services.meeting_embeddings import validate_embedding_response
 from app.services.meeting_qa import MeetingQAService, build_evidence, rank_evidence
+from app.services.ask_intent_planner import plan_ask_intents
 from app.services.meeting_query_intents import (
     append_open_todos,
     build_meeting_count_result,
@@ -482,6 +483,7 @@ def enqueue_meeting_assistant_job(
             {
                 "stage": "query_embedding",
                 "question": payload.question,
+                "intent_plan": plan_ask_intents(payload.question),
                 "model": model,
                 "embedding_model": embedding_model,
                 "scope": "full_library" if full_library else "selected_meetings",
@@ -719,8 +721,20 @@ def get_meeting_assistant_job(
                             str(job_id), account.user_id, inference_job_id, result
                         )
                     else:
+                        planned_question = str(workflow_state.get("question") or "")
+                        intent_plan = workflow_state.get("intent_plan") or []
+                        if intent_plan:
+                            intent_lines = "\n".join(
+                                f"- {item.get('label')}: {item.get('query')}"
+                                for item in intent_plan
+                            )
+                            planned_question += (
+                                "\n\nAnswer every requested part below. Treat each as an "
+                                "independent intent, cover all of them, and explicitly state "
+                                "when evidence is unavailable:\n" + intent_lines
+                            )
                         inference_request, bounded_evidence = qa.build_request(
-                            str(workflow_state.get("question") or ""), selected, model
+                            planned_question, selected, model
                         )
                         if inference_request is None:
                             raise RuntimeError("MEETING_EVIDENCE_EMPTY")
