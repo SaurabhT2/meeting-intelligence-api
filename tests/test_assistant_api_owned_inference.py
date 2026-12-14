@@ -77,6 +77,18 @@ class FakeAssistantRepository:
         self.calls.append(("enqueue", owner_id, meeting_ids, question, model))
         return self.job
 
+    def complete_metadata(self, job_id, owner_id, result):
+        assert job_id == JOB_ID
+        assert owner_id == OWNER
+        self.calls.append(("complete_metadata", job_id, owner_id, result))
+        self.job = {
+            **self.job,
+            "status": "succeeded",
+            "result": result,
+            "completed_at": "2026-12-14T00:01:00Z",
+        }
+        return self.job
+
     def start_inference(self, job_id, owner_id, inference_job_id, workflow_state):
         self.calls.append(("start_inference", job_id, owner_id, inference_job_id, workflow_state))
         self.job = {
@@ -354,12 +366,11 @@ def test_meeting_count_question_uses_database_metadata_as_evidence(monkeypatch):
         assert response.status_code == 202
         body = response.json()
         assert body["meeting_count"] == 2
-        workflow_state = assistant_repo.calls[1][4]
-        assert workflow_state["evidence"][0]["source_type"] == "meeting_metadata"
-        assert "Database-verified meeting count" in workflow_state["evidence"][0]["text"]
-        assert "Product review" in workflow_state["evidence"][0]["text"]
-        assert "Engineering sync" in workflow_state["evidence"][0]["text"]
-        assert inference_repo.enqueued[0][1] == "chat_completions"
+        assert body["status"] == "succeeded"
+        assert body["result"]["answer"].startswith("There were 2 meetings recorded today")
+        assert body["result"]["citations"][0]["source_type"] == "meeting_metadata"
+        assert assistant_repo.calls[1][0] == "complete_metadata"
+        assert inference_repo.enqueued == []
     finally:
         app.dependency_overrides.clear()
 
@@ -391,8 +402,10 @@ def test_meeting_count_question_can_return_zero_without_meeting_ids(monkeypatch)
 
         assert response.status_code == 202
         assert response.json()["meeting_count"] == 0
-        workflow_state = assistant_repo.calls[1][4]
-        assert "): 0." in workflow_state["evidence"][0]["text"]
+        assert response.json()["status"] == "succeeded"
+        assert response.json()["result"]["answer"].startswith("No meetings were recorded today")
+        assert assistant_repo.calls[1][0] == "complete_metadata"
         assert assistant_repo.calls[0][2] == []
+        assert inference_repo.enqueued == []
     finally:
         app.dependency_overrides.clear()
