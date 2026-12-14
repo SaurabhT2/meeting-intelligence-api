@@ -97,7 +97,6 @@ def test_fuse_evidence_keeps_semantic_results_when_lexical_retrieval_is_empty():
     assert fused == semantic
 
 
-
 def test_validate_embedding_response_accepts_exact_batch_and_dimensions():
     vectors = validate_embedding_response(
         {"embeddings": [[0.1, 0.2], [0.3, 0.4]]}, expected_count=2, dimensions=2
