@@ -63,19 +63,66 @@ def _meeting(
     return meeting
 
 
-@router.post("/meetings/{meeting_id}/ask")
+def _submit_legacy_ask(
+    payload: MeetingQuestionRequest,
+    account: AuthenticatedAccount,
+    library_repository: LibraryRepository | None,
+    job_repository: JobRepository | None,
+    assistant_repository: MeetingAssistantJobRepository | None,
+    inference_repository: LocalInferenceJobRepository | None,
+    request: Request,
+    response: Response,
+    meeting_id: UUID | None = None,
+) -> dict:
+    """Adapt legacy Ask endpoints to the canonical four-pillar job pipeline."""
+    result = enqueue_meeting_assistant_job(
+        MeetingAssistantJobRequest(
+            question=payload.question,
+            meeting_id=meeting_id,
+            model=payload.model,
+        ),
+        account,
+        job_repository,
+        assistant_repository,
+        inference_repository,
+        library_repository,
+    )
+    if result.get("status") == "waiting_inference":
+        response.status_code = status.HTTP_202_ACCEPTED
+        result["polling_endpoint"] = (
+            f"{request.url.path.rsplit('/ask', 1)[0]}/jobs/{result['job_id']}"
+        )
+        result["poll_interval_ms"] = 1500
+    return result
+
+
+@router.post("/meetings/{meeting_id}/ask", deprecated=True)
 def ask_about_meeting(
     meeting_id: UUID,
     payload: MeetingQuestionRequest,
     account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
-    repository: Annotated[JobRepository | None, Depends(get_job_repository)],
-    service: Annotated[MeetingQAService, Depends(get_qa_service)],
+    library_repository: Annotated[LibraryRepository | None, Depends(get_library_repository)],
+    job_repository: Annotated[JobRepository | None, Depends(get_job_repository)],
+    assistant_repository: Annotated[
+        MeetingAssistantJobRepository | None, Depends(get_assistant_job_repository)
+    ],
+    inference_repository: Annotated[
+        LocalInferenceJobRepository | None, Depends(get_local_inference_repository)
+    ],
+    request: Request,
+    response: Response,
 ) -> dict:
-    meeting = _meeting(account.user_id, str(meeting_id), repository)
-    evidence = rank_evidence(payload.question, build_evidence(meeting))
-    if not evidence:
-        raise HTTPException(status_code=422, detail={"code": "MEETING_TRANSCRIPT_EMPTY"})
-    return service.answer(payload.question, evidence, payload.model)
+    return _submit_legacy_ask(
+        payload,
+        account,
+        library_repository,
+        job_repository,
+        assistant_repository,
+        inference_repository,
+        request,
+        response,
+        meeting_id,
+    )
 
 
 @router.post("/ask", deprecated=True)
@@ -93,22 +140,16 @@ def ask_across_meetings(
     request: Request,
     response: Response,
 ) -> dict:
-    """Compatibility adapter: submit to the canonical four-pillar asynchronous Ask pipeline."""
-    result = enqueue_meeting_assistant_job(
-        MeetingAssistantJobRequest(question=payload.question, model=payload.model),
+    return _submit_legacy_ask(
+        payload,
         account,
+        library_repository,
         job_repository,
         assistant_repository,
         inference_repository,
-        library_repository,
+        request,
+        response,
     )
-    if result.get("status") == "waiting_inference":
-        response.status_code = status.HTTP_202_ACCEPTED
-        result["polling_endpoint"] = (
-            f"{request.url.path.rsplit('/ask', 1)[0]}/jobs/{result['job_id']}"
-        )
-        result["poll_interval_ms"] = 1500
-    return result
 
 
 @router.post("/reports")
