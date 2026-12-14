@@ -24,7 +24,6 @@ class MeetingAssistantWorker:
         queue: MeetingAssistantJobRepository,
         meetings: SupabaseJobRepository,
         service: MeetingQAService,
-        owner_id: str,
         worker_id: str | None = None,
         embedding_service: OllamaEmbeddingService | None = None,
         embedding_model: str = "nomic-embed-text",
@@ -33,7 +32,6 @@ class MeetingAssistantWorker:
         self.meetings = meetings
         self.service = service
         self.worker_id = worker_id or str(uuid4())
-        self.owner_id = owner_id
         self.embedding_service = embedding_service
         self.embedding_model = embedding_model
 
@@ -41,9 +39,7 @@ class MeetingAssistantWorker:
         settings = get_settings()
         if not 0 < settings.worker_heartbeat_seconds < settings.worker_lease_seconds:
             raise RuntimeError("Worker heartbeat must be positive and shorter than the lease.")
-        claimed = self.queue.claim_next(
-            self.owner_id, self.worker_id, settings.worker_lease_seconds
-        )
+        claimed = self.queue.claim_next(self.worker_id, settings.worker_lease_seconds)
         if claimed is None:
             return False
 
