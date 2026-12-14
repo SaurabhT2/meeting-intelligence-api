@@ -39,6 +39,18 @@ class FakeLibraryRepository:
         return [{"meeting_id": "33333333-3333-4333-8333-333333333333"}]
 
 
+class FakeNoMatchLibraryRepository(FakeLibraryRepository):
+    def search(self, owner_id, question, limit):
+        assert owner_id == OWNER
+        assert limit == 12
+        return []
+
+    def list_recent_meetings(self, owner_id, limit):
+        assert owner_id == OWNER
+        assert limit == 12
+        return [{"id": "33333333-3333-4333-8333-333333333333"}]
+
+
 class FakeAssistantRepository:
     def __init__(self, waiting_job=None):
         self.calls = []
@@ -266,5 +278,34 @@ def test_job_poll_hides_internal_evidence_while_local_agent_is_processing(monkey
         body = response.json()
         assert body["status"] == "waiting_inference"
         assert body["result"] is None
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_full_library_ask_falls_back_to_recent_meetings_when_lexical_search_misses(monkeypatch):
+    assistant_repo = FakeAssistantRepository()
+    inference_repo = FakeInferenceRepository()
+    setup_dependencies(monkeypatch, assistant_repo, inference_repo)
+    app.dependency_overrides[assistant_jobs.get_library_repository] = lambda: (
+        FakeNoMatchLibraryRepository()
+    )
+    client = TestClient(app)
+    try:
+        response = client.post(
+            "/api/v1/assistant/jobs",
+            json={"question": "Summarise my most recent meeting"},
+            headers={"Authorization": "Bearer test-token"},
+        )
+
+        assert response.status_code == 202
+        body = response.json()
+        assert body["status"] == "waiting_inference"
+        assert body["meeting_count"] == 1
+        assert body["retrieval_scope"] == "full_library"
+        assert assistant_repo.calls[0][1:3] == (
+            OWNER,
+            ["33333333-3333-4333-8333-333333333333"],
+        )
+        assert inference_repo.enqueued[0][1] == "chat_completions"
     finally:
         app.dependency_overrides.clear()

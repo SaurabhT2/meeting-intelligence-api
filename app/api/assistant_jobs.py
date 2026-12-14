@@ -85,10 +85,15 @@ def enqueue_meeting_assistant_job(
     else:
         # Search spans the owner's complete library. Only the strongest 12 matching
         # meetings are loaded into this bounded inference request.
-        matches = require_library(library_repository).search(
-            account.user_id, payload.question, limit=12
-        )
+        library = require_library(library_repository)
+        matches = library.search(account.user_id, payload.question, limit=12)
         meeting_ids = list(dict.fromkeys(str(row["meeting_id"]) for row in matches))
+        if not meeting_ids:
+            # Broad questions ("summarise my latest meeting", "what is pending?")
+            # often have no lexical overlap with transcript wording. Fall back to
+            # recent owner-scoped meetings instead of failing before inference.
+            recent = library.list_recent_meetings(account.user_id, limit=12)
+            meeting_ids = list(dict.fromkeys(str(row["id"]) for row in recent))
 
     if not meeting_ids:
         raise HTTPException(status_code=422, detail={"code": "NO_RELEVANT_MEETINGS"})

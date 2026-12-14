@@ -429,6 +429,22 @@ class LibraryRepository:
             or []
         )
 
+    def list_recent_meetings(self, owner_id: str, limit: int = 12) -> list[dict[str, Any]]:
+        """Return recent meetings for this owner as a fallback when lexical search misses."""
+        return (
+            self._request(
+                "GET",
+                "/meetings",
+                params={
+                    "select": "id",
+                    "owner_id": f"eq.{owner_id}",
+                    "order": "created_at.desc",
+                    "limit": str(min(max(limit, 1), 50)),
+                },
+            )
+            or []
+        )
+
     def list_search_facets(self, owner_id: str, meeting_ids: list[str]) -> list[dict[str, Any]]:
         if not meeting_ids:
             return []
