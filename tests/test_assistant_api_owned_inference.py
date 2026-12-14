@@ -333,19 +333,18 @@ class FakeMetadataLibraryRepository(FakeLibraryRepository):
         assert owner_id == OWNER
         return "Asia/Kolkata"
 
-    def count_meetings_between(self, owner_id, start, end):
-        assert owner_id == OWNER
-        return 2
-
-    def list_meetings_between(self, owner_id, start, end, limit):
+    def get_meetings_between(self, owner_id, start, end, limit):
         assert owner_id == OWNER
         assert start.tzinfo is not None and end.tzinfo is not None
         assert end - start == timedelta(days=1)
         assert limit == 1000
-        return [
-            {"id": "33333333-3333-4333-8333-333333333333", "title": "Product review"},
-            {"id": "44444444-4444-4444-8444-444444444444", "title": "Engineering sync"},
-        ]
+        return {
+            "meeting_count": 2,
+            "meetings": [
+                {"id": "33333333-3333-4333-8333-333333333333", "title": "Product review"},
+                {"id": "44444444-4444-4444-8444-444444444444", "title": "Engineering sync"},
+            ],
+        }
 
 
 def test_meeting_count_question_uses_database_metadata_as_evidence(monkeypatch):
@@ -376,13 +375,9 @@ def test_meeting_count_question_uses_database_metadata_as_evidence(monkeypatch):
 
 
 class FakeEmptyMetadataLibraryRepository(FakeMetadataLibraryRepository):
-    def count_meetings_between(self, owner_id, start, end):
+    def get_meetings_between(self, owner_id, start, end, limit):
         assert owner_id == OWNER
-        return 0
-
-    def list_meetings_between(self, owner_id, start, end, limit):
-        assert owner_id == OWNER
-        return []
+        return {"meeting_count": 0, "meetings": []}
 
 
 def test_meeting_count_question_can_return_zero_without_meeting_ids(monkeypatch):
