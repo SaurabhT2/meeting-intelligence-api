@@ -77,6 +77,7 @@ def test_append_open_todos_preserves_count_and_reports_partial_retrieval():
     assert "There were 2 meetings today." in unavailable["answer"]
     assert "couldn't retrieve your open to-dos" in unavailable["answer"]
     assert unavailable["todo_retrieval_status"] == "unavailable"
+    assert unavailable["todo_count"] is None
 
     empty = append_open_todos(base, [])
     assert "No confirmed, outstanding items were found." in empty["answer"]
