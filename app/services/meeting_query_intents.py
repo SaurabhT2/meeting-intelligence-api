@@ -191,6 +191,3 @@ def build_meeting_count_result(
         "model": "database",
         "prompt_version": "metadata-query-v1",
     }
-
-
-

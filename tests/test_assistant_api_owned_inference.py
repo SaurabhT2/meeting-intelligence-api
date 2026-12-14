@@ -605,8 +605,6 @@ def test_query_embedding_stage_fuses_semantic_and_lexical_evidence_before_answer
     finally:
         app.dependency_overrides.clear()
 
-
-
 def test_compound_semantic_ask_embeds_and_retrieves_each_intent_independently(monkeypatch):
     class MultiIntentLibrary(FakeLibraryRepository):
         def search(self, owner_id, question, limit):
@@ -651,9 +649,7 @@ def test_compound_semantic_ask_embeds_and_retrieves_each_intent_independently(mo
     assistant_repo = MultiIntentAssistant()
     inference_repo = MultiEmbeddingInference(status="succeeded")
     setup_dependencies(monkeypatch, assistant_repo, inference_repo)
-    app.dependency_overrides[assistant_jobs.get_library_repository] = lambda: (
-        MultiIntentLibrary()
-    )
+    app.dependency_overrides[assistant_jobs.get_library_repository] = lambda: MultiIntentLibrary()
     monkeypatch.setattr(
         assistant_jobs,
         "get_settings",
