@@ -304,17 +304,15 @@ def delete_assistant_answer(
 @router.get("/capabilities")
 def assistant_capabilities() -> dict:
     settings = get_settings()
-    enabled = (
-        settings.feature_meeting_assistant_enabled
-        and bool(settings.meeting_notes_base_url)
-    )
+    enabled = settings.feature_meeting_assistant_enabled
+    direct_model_configured = bool(settings.meeting_notes_base_url)
     return {
-        "per_meeting_qa": enabled,
-        "cross_meeting_qa": enabled,
+        "per_meeting_qa": enabled and direct_model_configured,
+        "cross_meeting_qa": enabled and direct_model_configured,
         "evidence_citations": enabled,
         "audio_timestamp_navigation": enabled,
         "abstention": enabled,
-        "reports_from_selected_meetings": enabled,
+        "reports_from_selected_meetings": enabled and direct_model_configured,
         "semantic_vector_retrieval": enabled,
         "hybrid_lexical_vector_retrieval": enabled,
         "multilingual_vector_retrieval": False,
@@ -323,8 +321,8 @@ def assistant_capabilities() -> dict:
         "retrieval_candidate_meeting_limit": 1000,
         "full_library_indexing": enabled,
         "saved_answers": True,
-        "unanswered_question_detection": True,
-        "contradiction_detection": True,
+        "unanswered_question_detection": enabled and direct_model_configured,
+        "contradiction_detection": enabled and direct_model_configured,
         "cloud_model_fallback": False,
         "model_configured": bool(settings.meeting_notes_base_url),
     }
