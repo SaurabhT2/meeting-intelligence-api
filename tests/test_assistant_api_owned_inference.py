@@ -615,7 +615,18 @@ def test_compound_semantic_ask_embeds_and_retrieves_each_intent_independently(mo
 
     class MultiIntentAssistant(FakeAssistantRepository):
         def __init__(self):
-            super().__init__()
+            super().__init__(
+                {
+                    "id": JOB_ID,
+                    "operation": "ask",
+                    "status": "queued",
+                    "created_at": "2026-12-14T00:00:00Z",
+                    "updated_at": "2026-12-14T00:00:00Z",
+                    "completed_at": None,
+                    "result": None,
+                    "error_code": None,
+                }
+            )
             self.search_calls = []
 
         def search_chunks(self, owner_id, embedding, embedding_model, meeting_ids, limit):

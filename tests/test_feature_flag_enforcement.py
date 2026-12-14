@@ -71,13 +71,13 @@ def test_disabled_meeting_notes_flag_blocks_generation(client: TestClient) -> No
     _assert_feature_disabled(response)
 
 
-def test_disabled_meeting_assistant_flag_blocks_sync_qa(client: TestClient) -> None:
+def test_removed_sync_meeting_assistant_route_is_not_registered(client: TestClient) -> None:
     response = client.post(
         "/api/v1/assistant/meetings/11111111-1111-4111-8111-111111111111/ask",
         json={"question": "What decision was made?"},
     )
 
-    _assert_feature_disabled(response)
+    assert response.status_code == 404
 
 
 def test_disabled_meeting_assistant_flag_blocks_async_job(client: TestClient) -> None:
