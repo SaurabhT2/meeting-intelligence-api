@@ -99,7 +99,8 @@ def _memory_evidence_for_question(
                 source_type = "memory_entity"
             elif name == "aliases":
                 entity = row.get("entity") or {}
-                text = f"Alias {row.get('alias')} refers to {entity.get('canonical_name') or 'a known entity'}."
+                canonical_name = entity.get("canonical_name") or "a known entity"
+                text = f"Alias {row.get('alias')} refers to {canonical_name}."
                 source_type = "memory_alias"
             elif name == "observations":
                 text = str(row.get("content") or "")
@@ -125,7 +126,9 @@ def _memory_evidence_for_question(
                 "source_type": source_type,
                 "source_record_id": row.get("id"),
                 "title": (
-                    f"Decision · {row.get('title') or 'Untitled'} · {row.get('status') or 'unknown'}"
+                    "Decision · "
+                    f"{row.get('title') or 'Untitled'} · "
+                    f"{row.get('status') or 'unknown'}"
                     if name == "decisions"
                     else f"Executive memory · {name[:-1] if name.endswith('s') else name}"
                 ),
@@ -191,7 +194,9 @@ def _fuse_ask_evidence(
                 first_seen[key] = sequence
                 sequence += 1
             else:
-                for field in ("title", "start_seconds", "end_seconds", "source_type", "source_record_id"):
+                for field in (
+                    "title", "start_seconds", "end_seconds", "source_type", "source_record_id"
+                ):
                     if item.get(field) is not None:
                         merged[key][field] = item[field]
             scores[key] = scores.get(key, 0.0) + 1.0 / (60 + rank)
@@ -274,7 +279,6 @@ def enqueue_meeting_assistant_job(
         raise HTTPException(status_code=503, detail={"code": "ASSISTANT_JOB_STORE_REQUIRED"})
 
     full_library = not payload.meeting_id and not payload.meeting_ids
-    evidence: list[dict] = []
     meeting_ids: list[str] = []
     metadata_query = False
     metadata_count: int | None = None
@@ -499,7 +503,9 @@ def get_meeting_assistant_job(
                     semantic_evidence = [
                         {
                             "evidence_id": f"SEM-{row.get('evidence_id')}",
-                            "meeting_id": str(row.get("meeting_id")) if row.get("meeting_id") else None,
+                            "meeting_id": (
+                                str(row.get("meeting_id")) if row.get("meeting_id") else None
+                            ),
                             "title": str(row.get("title") or "Meeting transcript"),
                             "start_seconds": row.get("start_seconds"),
                             "end_seconds": row.get("end_seconds"),
@@ -520,7 +526,9 @@ def get_meeting_assistant_job(
                                 account.user_id, str(workflow_state.get("question") or ""), limit=12
                             )
                             meeting_ids.extend(
-                                str(row["meeting_id"]) for row in lexical_matches if row.get("meeting_id")
+                                str(row["meeting_id"])
+                                for row in lexical_matches
+                                if row.get("meeting_id")
                             )
                         except Exception:
                             pass
@@ -579,7 +587,10 @@ def get_meeting_assistant_job(
                     qa = MeetingQAService("http://local/v1", model)
                     if not selected:
                         result = {
-                            "answer": "I couldn't find sufficient indexed or recorded meeting evidence to verify an answer.",
+                            "answer": (
+                                "I couldn't find sufficient indexed or recorded meeting evidence "
+                                "to verify an answer."
+                            ),
                             "citations": [],
                             "confidence": "low",
                             "abstained": True,
@@ -589,7 +600,7 @@ def get_meeting_assistant_job(
                             "contradiction_evidence": [],
                             "model": "database",
                             "prompt_version": "retrieval-abstention-v1",
-                            "retrieval_mode": ("hybrid" if semantic_evidence and (lexical_evidence or memory_evidence) else "semantic" if semantic_evidence else "lexical_memory" if (lexical_evidence or memory_evidence) else "none"),
+                            "retrieval_mode": retrieval_mode,
                             "retrieval_counts": {
                                 "semantic": len(semantic_evidence),
                                 "lexical": len(lexical_evidence),
@@ -610,6 +621,15 @@ def get_meeting_assistant_job(
                             operation="chat_completions",
                             idempotency_key=f"meeting-assistant:{job_id}:answer",
                             priority=60,
+                        )
+                        retrieval_mode = (
+                            "hybrid"
+                            if semantic_evidence and (lexical_evidence or memory_evidence)
+                            else "semantic"
+                            if semantic_evidence
+                            else "lexical_memory"
+                            if (lexical_evidence or memory_evidence)
+                            else "none"
                         )
                         next_state = {
                             "stage": "answer_generation",
