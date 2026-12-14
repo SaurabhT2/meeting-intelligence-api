@@ -1,4 +1,3 @@
-import re
 from typing import Annotated
 from uuid import UUID
 
@@ -35,49 +34,7 @@ def _memory_evidence_for_question(
     memory: ExecutiveMemoryRepository,
     commitments: CommitmentRepository,
 ) -> tuple[list[dict], list[dict]]:
-    """Retrieve owner-scoped memory by salient terms, then expand matched entities."""
-    stopwords = {
-        "about",
-        "after",
-        "again",
-        "also",
-        "and",
-        "are",
-        "before",
-        "between",
-        "could",
-        "does",
-        "from",
-        "have",
-        "into",
-        "meeting",
-        "meetings",
-        "should",
-        "that",
-        "their",
-        "there",
-        "these",
-        "this",
-        "those",
-        "what",
-        "when",
-        "where",
-        "which",
-        "while",
-        "with",
-        "would",
-        "your",
-    }
-    terms = list(
-        dict.fromkeys(
-            token
-            for token in re.findall(r"[\w'-]+", question.casefold())
-            if len(token) >= 4 and token not in stopwords
-        )
-    )[:6]
-    if not terms:
-        terms = [question[:80]]
-
+    """Retrieve owner-scoped memory once, then expand a bounded entity neighborhood."""
     collections = {
         "entities": {},
         "aliases": {},
@@ -86,31 +43,31 @@ def _memory_evidence_for_question(
         "timeline": {},
         "relationships": {},
     }
+    found = memory.search_memory(owner_id, question, limit=12)
     entity_ids: list[str] = []
-    commitment_rows: dict[str, dict] = {}
-    for term in terms:
-        found = memory.search_memory(owner_id, term, limit=8)
-        for name in collections:
-            for row in found.get(name, []):
-                if name == "decisions" and row.get("status") not in {
-                    None,
-                    "proposed",
-                    "accepted",
-                    "implemented",
-                }:
-                    continue
-                collections[name].setdefault(str(row.get("id")), row)
-        for row in found.get("entities", []):
-            entity_ids.append(str(row.get("id")))
-        for row in found.get("aliases", []):
-            entity = row.get("entity") or {}
-            if entity.get("id"):
-                entity_ids.append(str(entity["id"]))
-        for row in commitments.search_commitments(owner_id, term, limit=8):
-            commitment_rows.setdefault(str(row.get("id")), row)
+    for name in collections:
+        for row in found.get(name, []):
+            if name == "decisions" and row.get("status") not in {
+                None,
+                "proposed",
+                "accepted",
+                "implemented",
+            }:
+                continue
+            collections[name].setdefault(str(row.get("id")), row)
+    for row in found.get("entities", []):
+        entity_ids.append(str(row.get("id")))
+    for row in found.get("aliases", []):
+        entity = row.get("entity") or {}
+        if entity.get("id"):
+            entity_ids.append(str(entity["id"]))
 
+    commitment_rows = {
+        str(row.get("id")): row
+        for row in commitments.search_commitments(owner_id, question, limit=12)
+    }
     related_entity_ids: list[str] = []
-    for entity_id in list(dict.fromkeys(entity_ids))[:6]:
+    for entity_id in list(dict.fromkeys(entity_ids))[:2]:
         context = memory.get_entity_context(owner_id, entity_id, limit=20)
         if not context:
             continue
@@ -123,6 +80,12 @@ def _memory_evidence_for_question(
             ("decisions", "decisions"),
         ):
             for row in context.get(key, []):
+                if name == "decisions" and row.get("status") not in {
+                    "proposed",
+                    "accepted",
+                    "implemented",
+                }:
+                    continue
                 collections[name].setdefault(str(row.get("id")), row)
         for row in context.get("recent_interactions", []):
             collections["timeline"].setdefault(str(row.get("id")), row)
@@ -134,9 +97,8 @@ def _memory_evidence_for_question(
             if related_id and related_id != entity_id:
                 related_entity_ids.append(related_id)
 
-    # Follow a small, bounded number of first-degree entity relationships so an
-    # account question can also retrieve evidence attached to its linked project/person.
-    for related_id in list(dict.fromkeys(related_entity_ids))[:3]:
+    # Follow only one bounded relationship hop to avoid an unbounded graph walk.
+    for related_id in list(dict.fromkeys(related_entity_ids))[:1]:
         context = memory.get_entity_context(owner_id, related_id, limit=12)
         if not context:
             continue
@@ -216,9 +178,7 @@ def _memory_evidence_for_question(
                     "meeting_id": row.get("meeting_id"),
                     "source_type": "commitment",
                     "source_record_id": row.get("id"),
-                    "title": (
-                        f"Confirmed open commitment · due {row.get('due_date') or 'date not set'}"
-                    ),
+                    "title": f"Confirmed open commitment · due {row.get('due_date') or 'date not set'}",
                     "start_seconds": row.get("evidence_start_seconds"),
                     "text": text,
                 }
