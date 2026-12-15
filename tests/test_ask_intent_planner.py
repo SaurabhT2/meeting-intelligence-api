@@ -144,7 +144,6 @@ def test_compose_intent_results_isolates_one_deterministic_failure():
     ]
 
 
-
 def test_compose_keeps_repeated_semantic_instances_separate_when_labels_match():
     from app.services.ask_intent_planner import compose_intent_results
 
