@@ -66,9 +66,7 @@ def test_create_google_meet_subscription_persists_completed_operation(monkeypatc
         def __init__(self, *, access_token, client):
             assert access_token == "access-token"
 
-        async def create_meet_space_subscription(
-            self, *, target_resource, pubsub_topic_name
-        ):
+        async def create_meet_space_subscription(self, *, target_resource, pubsub_topic_name):
             assert target_resource == "//meet.googleapis.com/spaces/space-1"
             assert pubsub_topic_name == "projects/mi-dev/topics/owner-1"
             return {
@@ -78,9 +76,7 @@ def test_create_google_meet_subscription_persists_completed_operation(monkeypatc
                     "name": "subscriptions/sub-1",
                     "targetResource": target_resource,
                     "expireTime": expiry,
-                    "notificationEndpoint": {
-                        "pubsubTopic": "projects/mi-dev/topics/owner-1"
-                    },
+                    "notificationEndpoint": {"pubsubTopic": "projects/mi-dev/topics/owner-1"},
                     "eventTypes": [
                         "google.workspace.meet.conference.v2.started",
                         "google.workspace.meet.transcript.v2.fileGenerated",
