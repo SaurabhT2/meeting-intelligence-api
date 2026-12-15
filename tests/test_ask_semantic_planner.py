@@ -90,6 +90,7 @@ def test_semantic_plan_rejects_invalid_date_and_empty_plan():
     with pytest.raises(ValueError, match="empty intent plan"):
         parse_intent_plan_response({"intents": []}, "Anything")
 
+
 def test_semantic_plan_preserves_repeated_types_as_distinct_instances():
     response = {
         "intents": [

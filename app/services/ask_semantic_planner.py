@@ -4,7 +4,6 @@ The planner identifies intent and query scope only. It never answers factual que
 or retrieves data; execution remains owner-scoped and deterministic/grounded downstream.
 """
 
-
 from __future__ import annotations
 
 import json
