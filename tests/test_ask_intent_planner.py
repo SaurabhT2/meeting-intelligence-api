@@ -225,3 +225,76 @@ def test_compose_preserves_legacy_deterministic_result_when_deterministic_intent
         {"intent_id": "open_todos", "status": "completed"},
     ]
     assert [item["evidence_id"] for item in result["citations"]] == ["TODO-1"]
+
+
+
+def test_meeting_qa_returns_rendered_answer_for_each_semantic_intent_id():
+    from app.services.meeting_qa import MeetingQAService
+
+    plan = [
+        {"id": "risk_product", "label": "Risks"},
+        {"id": "risk_engineering", "label": "Risks"},
+    ]
+    evidence = {
+        "PRODUCT-RISK": {
+            "meeting_id": "meeting-1",
+            "title": "Product review",
+            "start_seconds": 10,
+            "end_seconds": 15,
+            "text": "The product launch depends on vendor approval.",
+        },
+        "ENGINEERING-RISK": {
+            "meeting_id": "meeting-2",
+            "title": "Engineering review",
+            "start_seconds": 20,
+            "end_seconds": 25,
+            "text": "Engineering capacity is the primary delivery risk.",
+        },
+    }
+    result = MeetingQAService._parse_intent_response(
+        {
+            "intent_results": [
+                {
+                    "intent_id": "risk_product",
+                    "answer": "Vendor approval may delay launch.",
+                    "citations": [
+                        {
+                            "evidence_id": "PRODUCT-RISK",
+                            "quote": "The product launch depends on vendor approval.",
+                        }
+                    ],
+                },
+                {
+                    "intent_id": "risk_engineering",
+                    "answer": "Engineering capacity may delay delivery.",
+                    "citations": [
+                        {
+                            "evidence_id": "ENGINEERING-RISK",
+                            "quote": "Engineering capacity is the primary delivery risk.",
+                        }
+                    ],
+                },
+            ],
+            "confidence": "high",
+        },
+        evidence,
+        plan,
+        {
+            "risk_product": ["PRODUCT-RISK"],
+            "risk_engineering": ["ENGINEERING-RISK"],
+        },
+        "qwen2.5:7b",
+    )
+
+    assert result["intent_results"] == [
+        {
+            "intent_id": "risk_product",
+            "status": "answered_from_evidence",
+            "answer": "Risks: Vendor approval may delay launch.",
+        },
+        {
+            "intent_id": "risk_engineering",
+            "status": "answered_from_evidence",
+            "answer": "Risks: Engineering capacity may delay delivery.",
+        },
+    ]
