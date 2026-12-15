@@ -157,6 +157,21 @@ class MeetingCaptureRepository:
             raise RuntimeError("Meeting capture artifact was not saved.")
         return rows[0]
 
+    def ingest_transcript(
+        self, owner_id: str, artifact_id: str, transcript: str, language: str | None = None
+    ) -> dict[str, Any]:
+        result = self._request(
+            "POST",
+            "/rpc/ingest_meeting_capture_transcript",
+            json={
+                "p_owner_id": owner_id,
+                "p_artifact_id": artifact_id,
+                "p_transcript": transcript,
+                "p_language": language,
+            },
+        )
+        return self._rpc_row(result)
+
     def list_pending_artifacts(self, limit: int = 50) -> list[dict[str, Any]]:
         retry_cutoff = datetime.now(UTC).isoformat()
         return (
