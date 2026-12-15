@@ -25,11 +25,7 @@ def _event(**overrides) -> dict:
         "id": "cloud-event-1",
         "type": "google.workspace.meet.transcript.v2.fileGenerated",
         "subject": "//meet.googleapis.com/spaces/space-123/conferenceRecords/conf-123",
-        "data": {
-            "transcript": {
-                "name": "conferenceRecords/conf-123/transcripts/transcript-1"
-            }
-        },
+        "data": {"transcript": {"name": "conferenceRecords/conf-123/transcripts/transcript-1"}},
     }
     event.update(overrides)
     return event
