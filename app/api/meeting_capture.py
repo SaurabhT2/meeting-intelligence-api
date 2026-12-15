@@ -1,3 +1,4 @@
+import asyncio
 import hashlib
 import secrets
 from datetime import UTC, datetime, timedelta
@@ -8,6 +9,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.api.dependencies import get_current_account
 from app.core.config import get_settings
+from app.meeting_capture.contracts import canonical_meeting_key
+from app.meeting_capture.google_meet_adapter import GoogleMeetAdapter
 from app.meeting_capture.repository import MeetingCaptureRepository
 from app.providers.google_meet_capture import (
     GOOGLE_MEET_READONLY_SCOPE,
@@ -17,6 +20,7 @@ from app.providers.google_workspace import (
     create_pkce_pair,
     exchange_authorization_code,
     fetch_google_profile,
+    ensure_fresh_access_token,
 )
 from app.schemas.account import AuthenticatedAccount
 
@@ -190,3 +194,215 @@ def complete_google_meet_oauth(
         expires_at=expires_at,
     )
     return {"connection": connection}
+
+
+
+@router.post("/google-meet/connections/{connection_id}/sync")
+async def sync_google_meet_connection(
+    connection_id: str,
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[
+        MeetingCaptureRepository,
+        Depends(require_meeting_capture_repository),
+    ],
+    time_min: datetime = Query(),
+    time_max: datetime = Query(),
+    max_meetings: int = Query(default=50, ge=1, le=100),
+) -> dict:
+    """Discover and ingest a bounded window of Google Meet transcripts into MI."""
+    if time_min.tzinfo is None or time_max.tzinfo is None or time_min >= time_max:
+        raise HTTPException(
+            status_code=422,
+            detail={"code": "INVALID_SYNC_TIME_RANGE"},
+        )
+    if time_max - time_min > timedelta(days=90):
+        raise HTTPException(
+            status_code=422,
+            detail={"code": "SYNC_WINDOW_EXCEEDS_90_DAYS"},
+        )
+
+    try:
+        stored = repository.get_credentials(account.user_id, connection_id)
+    except httpx.HTTPStatusError as exc:
+        raise HTTPException(
+            status_code=404,
+            detail={"code": "GOOGLE_MEET_CONNECTION_NOT_FOUND"},
+        ) from exc
+    if stored.get("provider") != "google_meet":
+        raise HTTPException(
+            status_code=404,
+            detail={"code": "GOOGLE_MEET_CONNECTION_NOT_FOUND"},
+        )
+
+    scopes = stored.get("granted_scopes") or []
+    if GOOGLE_MEET_READONLY_SCOPE not in scopes:
+        raise HTTPException(
+            status_code=403,
+            detail={"code": "GOOGLE_MEET_READONLY_SCOPE_NOT_GRANTED"},
+        )
+    settings = get_settings()
+    if not settings.google_meet_oauth_client_id or not settings.google_meet_oauth_client_secret:
+        raise HTTPException(
+            status_code=503,
+            detail={"code": "GOOGLE_MEET_OAUTH_NOT_CONFIGURED"},
+        )
+
+    credentials = stored.get("credentials") or {}
+    try:
+        with httpx.Client(timeout=20.0, trust_env=False) as token_client:
+            fresh = ensure_fresh_access_token(
+                token_client,
+                credentials,
+                settings.google_meet_oauth_client_id,
+                settings.google_meet_oauth_client_secret,
+            )
+        if fresh != credentials:
+            metadata = stored.get("metadata") or {}
+            repository.store_credentials(
+                owner_id=account.user_id,
+                provider="google_meet",
+                external_account_id=stored["external_account_id"],
+                scopes=scopes,
+                metadata=metadata,
+                access_token=fresh["access_token"],
+                refresh_token=fresh["refresh_token"],
+                expires_at=int(fresh["expires_at"]),
+            )
+    except (httpx.HTTPError, KeyError, ValueError) as exc:
+        raise HTTPException(
+            status_code=502,
+            detail={"code": "GOOGLE_MEET_TOKEN_REFRESH_FAILED"},
+        ) from exc
+
+    adapter = GoogleMeetAdapter(
+        owner_id=account.user_id,
+        provider_account_id=stored["external_account_id"],
+        access_token=fresh["access_token"],
+    )
+    discovered = 0
+    ingested = 0
+    skipped = 0
+    processed_meetings = 0
+    page_token = None
+
+    try:
+        async with adapter._client:
+            while processed_meetings < max_meetings:
+                identities, page_token = await adapter.list_meetings(
+                    provider_account_id=stored["external_account_id"],
+                    time_min=time_min,
+                    time_max=time_max,
+                    page_token=page_token,
+                )
+                if not identities:
+                    break
+                for identity in identities:
+                    if processed_meetings >= max_meetings:
+                        break
+                    processed_meetings += 1
+                    link = repository.upsert_external_meeting_link(
+                        account.user_id,
+                        {
+                            "connection_id": connection_id,
+                            "meeting_id": None,
+                            "provider": "google_meet",
+                            "external_account_id": stored["external_account_id"],
+                            "provider_meeting_id": identity.provider_meeting_id,
+                            "provider_occurrence_id": identity.provider_occurrence_id or "",
+                            "canonical_key": canonical_meeting_key(identity),
+                            "provider_title": identity.provider_title or "Google Meet meeting",
+                            "provider_started_at": (
+                                identity.started_at.isoformat() if identity.started_at else None
+                            ),
+                            "provider_ended_at": (
+                                identity.ended_at.isoformat() if identity.ended_at else None
+                            ),
+                            "provider_timezone": identity.provider_timezone,
+                            "provider_metadata": {},
+                        },
+                    )
+                    artifacts = await adapter.list_artifacts(identity=identity)
+                    for artifact in artifacts:
+                        discovered += 1
+                        saved = repository.upsert_artifact(
+                            account.user_id,
+                            {
+                                "external_meeting_link_id": link["id"],
+                                "provider": "google_meet",
+                                "artifact_type": "transcript",
+                                "provider_artifact_id": artifact.provider_artifact_id,
+                                "source_uri": artifact.source_uri,
+                                "captured_at": (
+                                    artifact.captured_at.isoformat()
+                                    if artifact.captured_at
+                                    else None
+                                ),
+                                "provider_metadata": artifact.provenance,
+                            },
+                        )
+                        if saved.get("status") == "ingested" and saved.get("transcript_id"):
+                            skipped += 1
+                            continue
+                        entries = await adapter.fetch_transcript_entries(
+                            identity=identity,
+                            transcript_resource_name=artifact.provider_artifact_id,
+                        )
+                        transcript_lines = []
+                        for entry in entries:
+                            text_value = str(entry.get("text") or "").strip()
+                            if not text_value:
+                                continue
+                            start = entry.get("start_time")
+                            timestamp = start.isoformat() if start else ""
+                            participant = entry.get("participant") or {}
+                            speaker = (
+                                participant.get("earliestStartTime")
+                                or participant.get("name")
+                                or participant.get("resourceName")
+                                if isinstance(participant, dict)
+                                else ""
+                            )
+                            prefix = f"[{timestamp}] " if timestamp else ""
+                            speaker_prefix = f"{speaker}: " if speaker else ""
+                            transcript_lines.append(f"{prefix}{speaker_prefix}{text_value}")
+                        transcript_text = "\n".join(transcript_lines).strip()
+                        if not transcript_text:
+                            skipped += 1
+                            continue
+                        repository.ingest_transcript(
+                            account.user_id,
+                            saved["id"],
+                            transcript_text,
+                        )
+                        ingested += 1
+                if not page_token:
+                    break
+    except httpx.HTTPStatusError as exc:
+        status = exc.response.status_code
+        code = (
+            "GOOGLE_MEET_ACCESS_DENIED"
+            if status in (401, 403)
+            else "GOOGLE_MEET_RATE_LIMITED"
+            if status == 429
+            else "GOOGLE_MEET_SYNC_FAILED"
+        )
+        raise HTTPException(
+            status_code=403 if status in (401, 403) else 429 if status == 429 else 502,
+            detail={"code": code},
+        ) from exc
+    except (httpx.HTTPError, ValueError, RuntimeError) as exc:
+        raise HTTPException(
+            status_code=502,
+            detail={"code": "GOOGLE_MEET_SYNC_FAILED"},
+        ) from exc
+
+    return {
+        "provider": "google_meet",
+        "meetings_processed": processed_meetings,
+        "artifacts_discovered": discovered,
+        "transcripts_ingested": ingested,
+        "artifacts_skipped": skipped,
+        "time_min": time_min.isoformat(),
+        "time_max": time_max.isoformat(),
+        "bounded_by_max_meetings": processed_meetings >= max_meetings,
+    }
