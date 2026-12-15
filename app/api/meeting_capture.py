@@ -827,7 +827,7 @@ async def list_google_meet_calendar_events(
                         "title": event.get("summary") or "Google Meet meeting",
                         "start": event.get("start"),
                         "end": event.get("end"),
-                        "space_resource_name": space["name"],
+                        "space_resource_name": f"//meet.googleapis.com/{space['name']}",
                     }
                 )
     except (httpx.HTTPError, KeyError, ValueError) as exc:
