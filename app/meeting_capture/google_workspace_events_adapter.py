@@ -1,4 +1,5 @@
 """Google Workspace Events API adapter for Meet per-space subscriptions."""
+
 from __future__ import annotations
 
 import re
