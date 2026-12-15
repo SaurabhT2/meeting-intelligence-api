@@ -744,6 +744,7 @@ async def list_google_meet_calendar_events(
     time_min: datetime = Query(),
     time_max: datetime = Query(),
     page_token: str | None = Query(default=None, max_length=2048),
+    connection_id: str | None = Query(default=None, max_length=128),
     max_results: int = Query(default=100, ge=1, le=100),
 ) -> dict:
     """Discover only primary-calendar events that contain resolvable Google Meet links."""
@@ -768,7 +769,9 @@ async def list_google_meet_calendar_events(
         (
             item
             for item in connections
-            if item.get("provider") == "google_meet" and item.get("status") == "connected"
+            if item.get("provider") == "google_meet"
+            and item.get("status") == "connected"
+            and (connection_id is None or item.get("id") == connection_id)
         ),
         None,
     )
