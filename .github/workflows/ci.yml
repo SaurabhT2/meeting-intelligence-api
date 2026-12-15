@@ -10,7 +10,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: api-ci-${{ github.ref }}
+  # PR runs use the source branch so a stale merge-ref run cannot block newer commits.
+  group: api-ci-${{ github.head_ref || github.ref }}
   cancel-in-progress: true
 
 jobs:
