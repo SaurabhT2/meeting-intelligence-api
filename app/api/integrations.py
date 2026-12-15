@@ -30,12 +30,12 @@ router = APIRouter(tags=["integrations"])
 
 def _google_workspace_oauth_client_id(settings: Any) -> str | None:
     """Reuse the production Google OAuth client shared with Google Meet."""
-    return _google_workspace_oauth_client_id(settings) or settings.google_meet_oauth_client_id
+    return settings.google_oauth_client_id or settings.google_meet_oauth_client_id
 
 
 def _google_workspace_oauth_client_secret(settings: Any) -> str | None:
     """Reuse the production Google OAuth client secret shared with Google Meet."""
-    return _google_workspace_oauth_client_secret(settings) or settings.google_meet_oauth_client_secret
+    return settings.google_oauth_client_secret or settings.google_meet_oauth_client_secret
 
 
 PROVIDERS = [
