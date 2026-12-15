@@ -25,6 +25,8 @@ class Settings(BaseSettings):
     google_meet_oauth_client_id: str | None = None
     google_meet_oauth_client_secret: str | None = None
     google_meet_oauth_redirect_uri: str | None = None
+    # Separate callback for the explicit read-only Calendar consent step.
+    google_meet_calendar_oauth_redirect_uri: str | None = None
     # Optional fixed Web Integrations landing page after successful Meet consent.
     google_meet_oauth_success_redirect_uri: str | None = None
     # Google Workspace Events push ingress is disabled until an owner-scoped
@@ -33,6 +35,25 @@ class Settings(BaseSettings):
     google_workspace_events_project_id: str | None = None
     google_workspace_events_push_audience: str | None = None
     google_workspace_events_push_service_account_email: str | None = None
+
+    @field_validator("google_meet_calendar_oauth_redirect_uri")
+    @classmethod
+    def _validate_google_meet_calendar_redirect(cls, value: str | None) -> str | None:
+        if value:
+            from urllib.parse import urlsplit
+
+            parsed = urlsplit(value)
+            local_http = parsed.scheme == "http" and parsed.hostname in {
+                "localhost",
+                "127.0.0.1",
+            }
+            invalid_scheme = parsed.scheme != "https" and not local_http
+            if invalid_scheme or not parsed.netloc or parsed.query or parsed.fragment:
+                raise ValueError(
+                    "GOOGLE_MEET_CALENDAR_OAUTH_REDIRECT_URI must be an HTTPS app URL "
+                    "(or localhost) without query or fragment."
+                )
+        return value
 
     @field_validator("google_meet_oauth_success_redirect_uri")
     @classmethod
