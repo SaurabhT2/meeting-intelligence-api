@@ -717,7 +717,9 @@ async def receive_google_workspace_event(
             settings.supabase_service_role_key or "",
         )
         index_repository.enqueue_index(owner_id, [meeting_id])
-        completed = repository.complete_google_workspace_event_delivery(str(delivery_id), success=True)
+        completed = repository.complete_google_workspace_event_delivery(
+            str(delivery_id), success=True
+        )
         if not completed:
             raise RuntimeError("Workspace event delivery lease was lost.")
     except (httpx.HTTPError, KeyError, PermissionError, RuntimeError, ValueError) as exc:
