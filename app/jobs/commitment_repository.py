@@ -336,7 +336,9 @@ class CommitmentRepository:
                     "owner_id": f"eq.{owner_id}",
                     "meeting_id": f"in.({','.join(safe_ids)})",
                     "status": "eq.open",
-                    "review_state": "in.(confirmed,suggested)" if include_suggested else "eq.confirmed",
+                    "review_state": (
+                        "in.(confirmed,suggested)" if include_suggested else "eq.confirmed"
+                    ),
                     "carried_to": "is.null",
                     "order": "due_date.asc.nullslast,updated_at.desc",
                     "limit": str(min(max(limit, 1), 200)),
