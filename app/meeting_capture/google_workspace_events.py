@@ -3,6 +3,7 @@
 This module validates the transport envelope only. It does not infer an owner from
 provider payload data; ownership is resolved from the registered subscription in MI.
 """
+
 from __future__ import annotations
 
 import base64
