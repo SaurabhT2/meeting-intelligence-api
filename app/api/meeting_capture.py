@@ -457,7 +457,6 @@ async def sync_google_meet_connection(
     }
 
 
-
 def _google_meet_credentials_for_owner(
     repository: MeetingCaptureRepository,
     owner_id: str,
@@ -568,7 +567,6 @@ def _workspace_subscription_from_operation(
         "status": "active",
         "expires_at": expiry.astimezone(UTC).isoformat(),
     }
-
 
 
 @router.post("/google-meet/calendar/oauth/start")
