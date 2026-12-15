@@ -98,6 +98,59 @@ def test_google_meet_adapter_lists_conferences_and_structured_transcripts() -> N
     asyncio.run(run())
 
 
+def test_google_meet_adapter_resolves_meeting_code_to_canonical_space() -> None:
+    requests = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(
+            200,
+            json={
+                "name": "spaces/canonical-space-id",
+                "meetingCode": "abc-mnop-xyz",
+                "meetingUri": "https://meet.google.com/abc-mnop-xyz",
+            },
+        )
+
+    async def run() -> None:
+        client = httpx.AsyncClient(
+            base_url="https://meet.googleapis.com/v2",
+            transport=httpx.MockTransport(handler),
+        )
+        adapter = GoogleMeetAdapter(
+            owner_id="owner-1",
+            provider_account_id="google-sub-1",
+            access_token="test-access-token",
+            client=client,
+        )
+        space = await adapter.get_space_by_meeting_code("abc-mnop-xyz")
+        assert space["name"] == "spaces/canonical-space-id"
+        assert requests[0].url.path == "/v2/spaces/abc-mnop-xyz"
+        assert requests[0].headers["Authorization"] == "Bearer test-access-token"
+        await client.aclose()
+
+    asyncio.run(run())
+
+
+def test_google_meet_adapter_rejects_invalid_meeting_code_before_request() -> None:
+    async def run() -> None:
+        client = httpx.AsyncClient(
+            base_url="https://meet.googleapis.com/v2",
+            transport=httpx.MockTransport(lambda request: httpx.Response(200, json={})),
+        )
+        adapter = GoogleMeetAdapter(
+            owner_id="owner-1",
+            provider_account_id="google-sub-1",
+            access_token="test-access-token",
+            client=client,
+        )
+        with pytest.raises(ValueError, match="Invalid Google Meet meeting code"):
+            await adapter.get_space_by_meeting_code("https://evil.example/path")
+        await client.aclose()
+
+    asyncio.run(run())
+
+
 def test_google_meet_adapter_rejects_cross_account_and_cross_owner_access() -> None:
     async def run() -> None:
         client = httpx.AsyncClient(
