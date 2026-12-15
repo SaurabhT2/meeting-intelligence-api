@@ -192,7 +192,7 @@ begin
     update public.meeting_capture_event_deliveries d
        set status = 'processing',
            attempt_count = attempt_count + 1,
-           lease_expires_at = now() + interval '90 seconds',
+           lease_expires_at = now() + interval '360 seconds',
            last_error_code = null
      where d.id = p_delivery_id
     returning * into v_delivery;
