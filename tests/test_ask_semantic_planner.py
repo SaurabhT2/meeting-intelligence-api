@@ -130,7 +130,6 @@ def test_semantic_plan_preserves_repeated_types_as_distinct_instances():
     ]
 
 
-
 def test_semantic_plan_rejects_invalid_calendar_date():
     invalid = {
         "intents": [
