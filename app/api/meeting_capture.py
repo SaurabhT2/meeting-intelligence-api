@@ -1083,8 +1083,8 @@ async def renew_google_meet_event_subscription(
 async def renew_due_google_meet_subscriptions(
     request: Request,
     repository: Annotated[
-        MeetingCaptureRepository,
-        Depends(require_meeting_capture_repository),
+        MeetingCaptureRepository | None,
+        Depends(get_meeting_capture_repository),
     ],
 ) -> dict:
     """Renew near-expiry subscriptions from an authenticated Vercel Cron invocation."""
@@ -1102,6 +1102,12 @@ async def renew_due_google_meet_subscriptions(
         )
     if not settings.google_workspace_events_enabled:
         return {"enabled": False, "due": 0, "renewed": 0, "expired": 0, "failed": 0}
+
+    if repository is None:
+        raise HTTPException(
+            status_code=503,
+            detail={"code": "MEETING_CAPTURE_STORE_UNAVAILABLE"},
+        )
 
     now = datetime.now(UTC)
     try:
