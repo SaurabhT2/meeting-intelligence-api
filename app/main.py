@@ -23,6 +23,7 @@ from app.api import (
     locations,
     mcp,
     meeting_assistant,
+    meeting_capture,
     meetings,
     notes_templates,
     notifications,
@@ -181,6 +182,10 @@ def create_app() -> FastAPI:
     application.include_router(
         notifications.router,
         prefix=f"{settings.api_v1_prefix}/notifications",
+    )
+    application.include_router(
+        meeting_capture.router,
+        prefix=f"{settings.api_v1_prefix}/meeting-capture",
     )
     application.include_router(
         integrations.router,

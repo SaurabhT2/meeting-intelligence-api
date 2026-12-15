@@ -21,6 +21,60 @@ class Settings(BaseSettings):
     google_oauth_client_id: str | None = None
     google_oauth_client_secret: str | None = None
     google_oauth_redirect_uri: str | None = None
+    # Separate OAuth client/redirect so Meet read-only consent never expands Workspace grants.
+    google_meet_oauth_client_id: str | None = None
+    google_meet_oauth_client_secret: str | None = None
+    google_meet_oauth_redirect_uri: str | None = None
+    # Separate callback for the explicit read-only Calendar consent step.
+    google_meet_calendar_oauth_redirect_uri: str | None = None
+    # Optional fixed Web Integrations landing page after successful Meet consent.
+    google_meet_oauth_success_redirect_uri: str | None = None
+    # Google Workspace Events push ingress is disabled until an owner-scoped
+    # subscription and the matching Google push identity/audience are configured.
+    google_workspace_events_enabled: bool = False
+    google_workspace_events_project_id: str | None = None
+    google_workspace_events_push_audience: str | None = None
+    google_workspace_events_push_service_account_email: str | None = None
+    # Vercel Cron bearer secret; scheduled maintenance stays disabled without it.
+    cron_secret: str | None = None
+
+    @field_validator("google_meet_calendar_oauth_redirect_uri")
+    @classmethod
+    def _validate_google_meet_calendar_redirect(cls, value: str | None) -> str | None:
+        if value:
+            from urllib.parse import urlsplit
+
+            parsed = urlsplit(value)
+            local_http = parsed.scheme == "http" and parsed.hostname in {
+                "localhost",
+                "127.0.0.1",
+            }
+            invalid_scheme = parsed.scheme != "https" and not local_http
+            if invalid_scheme or not parsed.netloc or parsed.query or parsed.fragment:
+                raise ValueError(
+                    "GOOGLE_MEET_CALENDAR_OAUTH_REDIRECT_URI must be an HTTPS app URL "
+                    "(or localhost) without query or fragment."
+                )
+        return value
+
+    @field_validator("google_meet_oauth_success_redirect_uri")
+    @classmethod
+    def _validate_google_meet_success_redirect(cls, value: str | None) -> str | None:
+        if value:
+            from urllib.parse import urlsplit
+
+            parsed = urlsplit(value)
+            local_http = parsed.scheme == "http" and parsed.hostname in {
+                "localhost",
+                "127.0.0.1",
+            }
+            invalid_scheme = parsed.scheme != "https" and not local_http
+            if invalid_scheme or not parsed.netloc or parsed.query or parsed.fragment:
+                raise ValueError(
+                    "GOOGLE_MEET_OAUTH_SUCCESS_REDIRECT_URI must be an HTTPS app URL "
+                    "(or localhost) without query or fragment."
+                )
+        return value
 
     @field_validator("local_agent_token")
     @classmethod

@@ -175,6 +175,7 @@ def list_google_calendar_events(
     page_token: str | None = None,
     sync_token: str | None = None,
     max_results: int = 100,
+    conference_data_version: int | None = None,
 ) -> dict[str, Any]:
     """List one page or fetch an incremental primary-calendar sync page."""
     params: dict[str, Any] = {"maxResults": min(max(max_results, 1), 2500)}
@@ -191,6 +192,10 @@ def list_google_calendar_events(
             params["timeMax"] = time_max
     if page_token:
         params["pageToken"] = page_token
+    if conference_data_version is not None:
+        if conference_data_version not in (0, 1):
+            raise ValueError("conference_data_version must be 0 or 1.")
+        params["conferenceDataVersion"] = conference_data_version
     response = client.get(
         GOOGLE_CALENDAR_EVENTS_URL,
         headers={"Authorization": f"Bearer {access_token}"},

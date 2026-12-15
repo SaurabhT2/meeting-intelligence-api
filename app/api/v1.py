@@ -1,6 +1,7 @@
 from fastapi import APIRouter
 
 from app.core.config import get_settings
+from app.meeting_capture.registry import MeetingCaptureRegistry
 from app.providers.registry import ProviderRegistry
 from app.schemas.common import FeatureFlagsResponse, MetaResponse
 
@@ -37,6 +38,19 @@ def metadata() -> MetaResponse:
 @router.get("/providers", tags=["providers"])
 def list_providers() -> dict[str, list]:
     return {"providers": [item.model_dump() for item in provider_registry.capabilities()]}
+
+
+@router.get("/meeting-capture/providers", tags=["meeting-capture"])
+def list_meeting_capture_providers() -> dict[str, list]:
+    """Describe external meeting capture capabilities without enabling any provider."""
+    settings = get_settings()
+    google_meet_oauth_configured = bool(
+        settings.google_meet_oauth_client_id
+        and settings.google_meet_oauth_client_secret
+        and settings.google_meet_oauth_redirect_uri
+    )
+    registry = MeetingCaptureRegistry(google_meet_oauth_configured=google_meet_oauth_configured)
+    return {"providers": [item.model_dump(mode="json") for item in registry.capabilities()]}
 
 
 @router.get("/features", response_model=FeatureFlagsResponse, tags=["system"])

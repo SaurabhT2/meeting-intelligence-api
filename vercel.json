@@ -1,6 +1,20 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "git": {
-    "deploymentEnabled": false
+    "deploymentEnabled": {
+      "**": false,
+      "feature/unified-meeting-capture": true
+    }
+  },
+  "crons": [
+    {
+      "path": "/api/v1/meeting-capture/internal/cron/google-meet-subscriptions/renew",
+      "schedule": "0 6 * * *"
+    }
+  ],
+  "functions": {
+    "app/main.py": {
+      "maxDuration": 60
+    }
   }
 }

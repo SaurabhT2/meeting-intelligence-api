@@ -126,6 +126,7 @@ def test_google_calendar_list_supports_time_window_and_pagination() -> None:
             time_max="2026-12-31T23:59:59+05:30",
             page_token="page-1",
             max_results=75,
+            conference_data_version=1,
         )
 
     from urllib.parse import parse_qs, urlparse
@@ -136,6 +137,7 @@ def test_google_calendar_list_supports_time_window_and_pagination() -> None:
     assert params["timeMax"] == ["2026-12-31T23:59:59+05:30"]
     assert params["pageToken"] == ["page-1"]
     assert params["maxResults"] == ["75"]
+    assert params["conferenceDataVersion"] == ["1"]
     assert result["items"][0]["id"] == "event-1"
     assert result["next_page_token"] == "page-2"
     assert result["next_sync_token"] == "sync-1"
