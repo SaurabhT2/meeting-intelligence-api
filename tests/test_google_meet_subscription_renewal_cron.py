@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 from fastapi.testclient import TestClient
 
-from app.api.meeting_capture import require_meeting_capture_repository
+from app.api.meeting_capture import get_meeting_capture_repository
 from app.main import app
 
 client = TestClient(app)
@@ -28,7 +28,7 @@ class FakeRenewalRepository:
 
 
 def _install_repository(repository):
-    app.dependency_overrides[require_meeting_capture_repository] = lambda: repository
+    app.dependency_overrides[get_meeting_capture_repository] = lambda: repository
 
 
 def test_subscription_renewal_cron_requires_configured_secret(monkeypatch):
@@ -176,3 +176,27 @@ def test_subscription_renewal_cron_marks_already_expired_rows(monkeypatch):
     assert response.json()["expired"] == 1
     assert response.json()["renewed"] == 0
     assert repository.updates == [("owner-1", "subscription-expired", {"status": "expired"})]
+
+
+def test_subscription_renewal_cron_is_noop_without_database_when_disabled(monkeypatch):
+    import app.api.meeting_capture as capture_api
+
+    monkeypatch.setattr(
+        capture_api,
+        "get_settings",
+        lambda: SimpleNamespace(cron_secret="cron-secret", google_workspace_events_enabled=False),
+    )
+    app.dependency_overrides[get_meeting_capture_repository] = lambda: None
+    try:
+        response = client.get(CRON_PATH, headers={"Authorization": "Bearer cron-secret"})
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "enabled": False,
+        "due": 0,
+        "renewed": 0,
+        "expired": 0,
+        "failed": 0,
+    }
