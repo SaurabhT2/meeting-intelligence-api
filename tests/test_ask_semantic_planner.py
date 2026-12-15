@@ -128,3 +128,38 @@ def test_semantic_plan_preserves_repeated_types_as_distinct_instances():
         "last_week",
         None,
     ]
+
+
+
+def test_semantic_plan_rejects_invalid_calendar_date():
+    invalid = {
+        "intents": [
+            {
+                **_intent("meeting_count", "Count meetings", "date_range"),
+                "scope": {
+                    "kind": "date_range",
+                    "start_date": "2026-02-30",
+                    "end_date": "2026-03-01",
+                },
+            }
+        ]
+    }
+    with pytest.raises(ValueError, match="invalid calendar date"):
+        parse_intent_plan_response(invalid, "Count meetings in February")
+
+
+def test_semantic_plan_rejects_reversed_date_range():
+    reversed_range = {
+        "intents": [
+            {
+                **_intent("meeting_count", "Count meetings", "date_range"),
+                "scope": {
+                    "kind": "date_range",
+                    "start_date": "2026-12-15",
+                    "end_date": "2026-12-01",
+                },
+            }
+        ]
+    }
+    with pytest.raises(ValueError, match="must not follow"):
+        parse_intent_plan_response(reversed_range, "Count meetings in December")
