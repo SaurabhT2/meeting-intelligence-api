@@ -274,6 +274,31 @@ class MeetingCaptureRepository:
             or []
         )
 
+    def list_due_google_workspace_event_subscriptions(
+        self, expires_before: datetime, limit: int = 10
+    ) -> list[dict[str, Any]]:
+        """List active subscriptions nearing expiry for the trusted maintenance job."""
+        bounded_limit = min(max(limit, 1), 50)
+        return (
+            self._request(
+                "GET",
+                "/meeting_capture_event_subscriptions",
+                params={
+                    "select": (
+                        "id,owner_id,connection_id,workspace_subscription_name,"
+                        "provider_resource_name,expires_at,status"
+                    ),
+                    "provider": "eq.google_meet",
+                    "status": "eq.active",
+                    "workspace_subscription_name": "not.is.null",
+                    "expires_at": f"lte.{expires_before.astimezone(UTC).isoformat()}",
+                    "order": "expires_at.asc",
+                    "limit": str(bounded_limit),
+                },
+            )
+            or []
+        )
+
     def get_google_workspace_event_subscription(
         self, owner_id: str, subscription_id: str
     ) -> dict[str, Any] | None:
