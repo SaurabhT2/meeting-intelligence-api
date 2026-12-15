@@ -145,3 +145,98 @@ def test_google_workspace_event_completion_uses_service_role_rpc() -> None:
         "p_success": False,
         "p_error_code": "TRANSIENT_PROVIDER_FAILURE",
     }
+
+def test_active_pubsub_endpoint_lookup_is_owner_and_provider_scoped() -> None:
+    requests = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(
+            200,
+            json=[
+                {
+                    "id": "endpoint-1",
+                    "owner_id": "owner-1",
+                    "pubsub_topic_name": "projects/mi-dev/topics/owner-1",
+                    "pubsub_subscription_name": "projects/mi-dev/subscriptions/owner-1",
+                    "status": "active",
+                }
+            ],
+        )
+
+    result = _repository(handler).get_active_pubsub_endpoint("owner-1")
+
+    assert result["id"] == "endpoint-1"
+    assert requests[0].url.path == "/rest/v1/meeting_capture_pubsub_endpoints"
+    assert requests[0].url.params["owner_id"] == "eq.owner-1"
+    assert requests[0].url.params["provider"] == "eq.google_meet"
+    assert requests[0].url.params["status"] == "eq.active"
+
+
+def test_workspace_subscription_upsert_is_owner_resource_idempotent() -> None:
+    requests = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(
+            201,
+            json=[
+                {
+                    "id": "subscription-1",
+                    "owner_id": "owner-1",
+                    "provider_resource_name": "//meet.googleapis.com/spaces/space-1",
+                    "status": "pending",
+                }
+            ],
+        )
+
+    result = _repository(handler).upsert_google_workspace_event_subscription(
+        "owner-1",
+        {
+            "connection_id": "connection-1",
+            "pubsub_endpoint_id": "endpoint-1",
+            "workspace_subscription_name": None,
+            "workspace_operation_name": "operations/op-1",
+            "provider_resource_name": "//meet.googleapis.com/spaces/space-1",
+            "event_types": ["google.workspace.meet.transcript.v2.fileGenerated"],
+            "status": "pending",
+            "expires_at": None,
+        },
+    )
+
+    assert result["status"] == "pending"
+    assert requests[0].url.path == "/rest/v1/meeting_capture_event_subscriptions"
+    assert requests[0].url.params["on_conflict"] == "owner_id,provider_resource_name"
+    assert requests[0].headers["Prefer"] == "resolution=merge-duplicates,return=representation"
+    body = json.loads(requests[0].read())
+    assert body["owner_id"] == "owner-1"
+    assert body["workspace_operation_name"] == "operations/op-1"
+
+
+def test_workspace_subscription_lookup_and_update_are_owner_filtered() -> None:
+    requests = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(
+            200,
+            json=[{"id": "subscription-1", "owner_id": "owner-1", "status": "active"}],
+        )
+
+    repository = _repository(handler)
+    row = repository.get_google_workspace_event_subscription_by_resource(
+        "owner-1", "//meet.googleapis.com/spaces/space-1"
+    )
+    updated = repository.update_google_workspace_event_subscription(
+        "owner-1", "subscription-1", {"status": "revoked"}
+    )
+
+    assert row["id"] == "subscription-1"
+    assert updated["status"] == "active"
+    assert requests[0].url.params["owner_id"] == "eq.owner-1"
+    assert requests[0].url.params["provider_resource_name"] == (
+        "eq.//meet.googleapis.com/spaces/space-1"
+    )
+    assert requests[1].method == "PATCH"
+    assert requests[1].url.params["owner_id"] == "eq.owner-1"
+    assert requests[1].url.params["id"] == "eq.subscription-1"
