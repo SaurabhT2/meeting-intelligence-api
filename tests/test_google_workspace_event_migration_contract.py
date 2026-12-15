@@ -21,7 +21,9 @@ def test_workspace_event_tables_are_owner_scoped_and_service_role_only() -> None
 
     assert "foreign key (connection_id, owner_id)" in sql
     assert "foreign key (pubsub_endpoint_id, owner_id)" in sql
-    assert "workspace_subscription_name text not null unique" in sql
+    assert "workspace_subscription_name text unique" in sql
+    assert "workspace_operation_name text unique" in sql
+    assert "status = 'pending' and workspace_operation_name is not null" in sql
     assert "provider_resource_name ~ '^//meet\\.googleapis\\.com/spaces/" in sql
     assert "pubsub_subscription_name text not null unique" in sql
     assert "foreign key (subscription_id, owner_id)" in sql
