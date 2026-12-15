@@ -19,7 +19,7 @@ class FakeRenewalRepository:
     def list_due_google_workspace_event_subscriptions(self, expires_before, limit):
         self.list_calls += 1
         assert expires_before.tzinfo is not None
-        assert limit == 8
+        assert limit == 20
         return self.rows
 
     def update_google_workspace_event_subscription(self, owner_id, subscription_id, payload):
