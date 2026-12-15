@@ -747,3 +747,81 @@ def test_compound_semantic_ask_embeds_and_retrieves_each_intent_independently(mo
         assert len(next_state["evidence"]) == 3
     finally:
         app.dependency_overrides.clear()
+
+def test_failed_semantic_planning_preserves_deterministic_meeting_count(monkeypatch):
+    intent_plan = [
+        {
+            "id": "meeting_count",
+            "type": "meeting_count",
+            "label": "Meeting count",
+            "execution": "deterministic_metadata",
+        },
+        {
+            "id": "decisions",
+            "type": "decisions",
+            "label": "Decisions",
+            "execution": "grounded_semantic",
+        },
+    ]
+    deterministic_result = {
+        "answer": "There were 2 meetings recorded today.",
+        "citations": [
+            {
+                "evidence_id": "META-COUNT",
+                "source_type": "meeting_metadata",
+                "source_record_id": "created_at:today",
+            }
+        ],
+        "confidence": "high",
+        "abstained": False,
+    }
+    workflow_state = {
+        "stage": "intent_planning",
+        "question": "How many meetings today and what decisions were made?",
+        "intent_plan": intent_plan,
+        "deterministic_result": deterministic_result,
+        "model": "qwen2.5:7b",
+        "embedding_model": "nomic-embed-text",
+        "scope": "full_library",
+        "meeting_ids": [],
+    }
+    assistant_repo = FakeAssistantRepository(
+        {
+            "id": JOB_ID,
+            "operation": "ask",
+            "status": "waiting_inference",
+            "created_at": "2026-12-14T00:00:00Z",
+            "updated_at": "2026-12-14T00:00:00Z",
+            "completed_at": None,
+            "result": {
+                "local_inference_job_id": INFERENCE_ID,
+                "workflow_state": workflow_state,
+            },
+            "error_code": None,
+        }
+    )
+    inference_repo = FakeInferenceRepository(status="failed")
+    setup_dependencies(monkeypatch, assistant_repo, inference_repo)
+    client = TestClient(app)
+    try:
+        response = client.get(
+            f"/api/v1/assistant/jobs/{JOB_ID}",
+            headers={"Authorization": "Bearer test-token"},
+        )
+
+        assert response.status_code == 200
+        body = response.json()
+        assert body["status"] == "succeeded"
+        result = body["result"]
+        assert "There were 2 meetings recorded today." in result["answer"]
+        assert "couldn't complete this part" in result["answer"]
+        assert result["intent_results"] == [
+            {"intent_id": "meeting_count", "status": "completed"},
+            {"intent_id": "decisions", "status": "unavailable"},
+        ]
+        assert result["citations"][0]["source_type"] == "meeting_metadata"
+        assert result["abstained"] is False
+        assert assistant_repo.calls[0][0] == "complete_from_inference"
+    finally:
+        app.dependency_overrides.clear()
+
