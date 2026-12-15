@@ -242,8 +242,10 @@ class CommitmentRepository:
             or []
         )
 
-    def list_open_commitments(self, owner_id: str, limit: int = 50) -> list[dict[str, Any]]:
-        """Return the owner's confirmed, open, uncarried commitments."""
+    def list_open_commitments(
+        self, owner_id: str, limit: int = 50, include_suggested: bool = False
+    ) -> list[dict[str, Any]]:
+        """Return open, uncarried commitments; suggestions are opt-in."""
         return (
             self._request(
                 "GET",
@@ -252,7 +254,7 @@ class CommitmentRepository:
                     "select": "*",
                     "owner_id": f"eq.{owner_id}",
                     "status": "eq.open",
-                    "review_state": "eq.confirmed",
+                    "review_state": "in.(confirmed,suggested)" if include_suggested else "eq.confirmed",
                     "carried_to": "is.null",
                     "order": "due_date.asc.nullslast,updated_at.desc",
                     "limit": str(min(max(limit, 1), 200)),
@@ -314,7 +316,11 @@ class CommitmentRepository:
         )
 
     def list_for_meetings(
-        self, owner_id: str, meeting_ids: list[str], limit: int = 100
+        self,
+        owner_id: str,
+        meeting_ids: list[str],
+        limit: int = 100,
+        include_suggested: bool = False,
     ) -> list[dict[str, Any]]:
         safe_ids = [str(UUID(meeting_id)) for meeting_id in meeting_ids]
         if not safe_ids:
@@ -328,7 +334,7 @@ class CommitmentRepository:
                     "owner_id": f"eq.{owner_id}",
                     "meeting_id": f"in.({','.join(safe_ids)})",
                     "status": "eq.open",
-                    "review_state": "eq.confirmed",
+                    "review_state": "in.(confirmed,suggested)" if include_suggested else "eq.confirmed",
                     "carried_to": "is.null",
                     "order": "due_date.asc.nullslast,updated_at.desc",
                     "limit": str(min(max(limit, 1), 200)),
