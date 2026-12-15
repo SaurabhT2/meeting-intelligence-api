@@ -239,3 +239,86 @@ class MeetingCaptureRepository:
             },
         )
         return result is True
+
+
+    def get_active_pubsub_endpoint(self, owner_id: str) -> dict[str, Any] | None:
+        rows = self._request(
+            "GET",
+            "/meeting_capture_pubsub_endpoints",
+            params={
+                "select": "id,owner_id,pubsub_topic_name,pubsub_subscription_name,status",
+                "owner_id": f"eq.{owner_id}",
+                "provider": "eq.google_meet",
+                "status": "eq.active",
+                "order": "created_at.asc",
+                "limit": "1",
+            },
+        )
+        return rows[0] if rows else None
+
+    def list_google_workspace_event_subscriptions(self, owner_id: str) -> list[dict[str, Any]]:
+        return (
+            self._request(
+                "GET",
+                "/meeting_capture_event_subscriptions",
+                params={
+                    "select": (
+                        "id,owner_id,connection_id,pubsub_endpoint_id,workspace_subscription_name,"
+                        "workspace_operation_name,provider_resource_name,event_types,status,"
+                        "expires_at,created_at,updated_at"
+                    ),
+                    "owner_id": f"eq.{owner_id}",
+                    "provider": "eq.google_meet",
+                    "order": "created_at.desc",
+                },
+            )
+            or []
+        )
+
+    def get_google_workspace_event_subscription(
+        self, owner_id: str, subscription_id: str
+    ) -> dict[str, Any] | None:
+        rows = self._request(
+            "GET",
+            "/meeting_capture_event_subscriptions",
+            params={
+                "select": (
+                    "id,owner_id,connection_id,pubsub_endpoint_id,workspace_subscription_name,"
+                    "workspace_operation_name,provider_resource_name,event_types,status,"
+                    "expires_at,created_at,updated_at"
+                ),
+                "owner_id": f"eq.{owner_id}",
+                "id": f"eq.{subscription_id}",
+                "provider": "eq.google_meet",
+                "limit": "1",
+            },
+        )
+        return rows[0] if rows else None
+
+    def upsert_google_workspace_event_subscription(
+        self, owner_id: str, payload: dict[str, Any]
+    ) -> dict[str, Any]:
+        rows = self._request(
+            "POST",
+            "/meeting_capture_event_subscriptions",
+            params={"on_conflict": "owner_id,provider_resource_name"},
+            json={"owner_id": owner_id, "provider": "google_meet", **payload},
+            headers={"Prefer": "resolution=merge-duplicates,return=representation"},
+        )
+        if not rows:
+            raise RuntimeError("Google Workspace event subscription was not saved.")
+        return rows[0]
+
+    def update_google_workspace_event_subscription(
+        self, owner_id: str, subscription_id: str, payload: dict[str, Any]
+    ) -> dict[str, Any]:
+        rows = self._request(
+            "PATCH",
+            "/meeting_capture_event_subscriptions",
+            params={"owner_id": f"eq.{owner_id}", "id": f"eq.{subscription_id}"},
+            json=payload,
+            headers={"Prefer": "return=representation"},
+        )
+        if not rows:
+            raise RuntimeError("Google Workspace event subscription was not updated.")
+        return rows[0]
