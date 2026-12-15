@@ -2,6 +2,7 @@ import asyncio
 import hashlib
 import hmac
 import json
+import logging
 import secrets
 from datetime import UTC, datetime, timedelta
 from typing import Annotated
@@ -45,6 +46,7 @@ from app.providers.google_workspace import (
 )
 from app.schemas.account import AuthenticatedAccount
 
+logger = logging.getLogger(__name__)
 router = APIRouter(tags=["meeting-capture"])
 MAX_GOOGLE_MEET_TRANSCRIPT_WINDOW = timedelta(days=30)
 
@@ -410,6 +412,10 @@ async def sync_google_meet_connection(
                     break
     except httpx.HTTPStatusError as exc:
         status = exc.response.status_code
+        logger.warning(
+            "Google Meet sync provider request failed: status=%s",
+            status,
+        )
         code = (
             "GOOGLE_MEET_ACCESS_DENIED"
             if status in (401, 403)
@@ -422,6 +428,10 @@ async def sync_google_meet_connection(
             detail={"code": code},
         ) from exc
     except (httpx.HTTPError, ValueError, RuntimeError) as exc:
+        logger.warning(
+            "Google Meet sync failed: exception=%s",
+            type(exc).__name__,
+        )
         raise HTTPException(
             status_code=502,
             detail={"code": "GOOGLE_MEET_SYNC_FAILED"},
@@ -666,6 +676,7 @@ def complete_google_meet_calendar_oauth(
             status_code=503,
             detail={"code": "GOOGLE_MEET_CALENDAR_OAUTH_NOT_CONFIGURED"},
         )
+    stage = "token_exchange"
     try:
         with httpx.Client(timeout=20.0, follow_redirects=False, trust_env=False) as client:
             token = exchange_authorization_code(
@@ -676,7 +687,9 @@ def complete_google_meet_calendar_oauth(
                 client_secret=settings.google_meet_oauth_client_secret,
                 redirect_uri=settings.google_meet_calendar_oauth_redirect_uri,
             )
+            stage = "profile_lookup"
             profile = fetch_google_profile(client, token["access_token"])
+        stage = "scope_validation"
         granted_scopes = set(str(token.get("scope") or "").split())
         required_scopes = {
             GOOGLE_MEET_READONLY_SCOPE,
@@ -684,6 +697,7 @@ def complete_google_meet_calendar_oauth(
         }
         if not required_scopes.issubset(granted_scopes):
             raise ValueError("Google did not grant both required read-only scopes.")
+        stage = "credential_persistence"
         repository.store_credentials(
             owner_id=str(state_row["owner_id"]),
             provider="google_meet",
@@ -695,6 +709,15 @@ def complete_google_meet_calendar_oauth(
             expires_at=int(datetime.now(UTC).timestamp()) + int(token.get("expires_in", 3600)),
         )
     except (httpx.HTTPError, ValueError, KeyError) as exc:
+        upstream_status = (
+            exc.response.status_code if isinstance(exc, httpx.HTTPStatusError) else None
+        )
+        logger.warning(
+            "Google Meet Calendar OAuth failed at stage=%s exception=%s upstream_status=%s",
+            stage,
+            type(exc).__name__,
+            upstream_status,
+        )
         raise HTTPException(
             status_code=502,
             detail={"code": "GOOGLE_MEET_CALENDAR_OAUTH_EXCHANGE_FAILED"},
