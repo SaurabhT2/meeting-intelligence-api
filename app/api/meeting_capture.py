@@ -17,9 +17,9 @@ from app.providers.google_meet_capture import (
 )
 from app.providers.google_workspace import (
     create_pkce_pair,
+    ensure_fresh_access_token,
     exchange_authorization_code,
     fetch_google_profile,
-    ensure_fresh_access_token,
 )
 from app.schemas.account import AuthenticatedAccount
 
@@ -204,9 +204,9 @@ async def sync_google_meet_connection(
         MeetingCaptureRepository,
         Depends(require_meeting_capture_repository),
     ],
-    time_min: datetime = Query(),
-    time_max: datetime = Query(),
-    max_meetings: int = Query(default=50, ge=1, le=100),
+    time_min: Annotated[datetime, Query()],
+    time_max: Annotated[datetime, Query()],
+    max_meetings: Annotated[int, Query(ge=1, le=100)] = 50,
 ) -> dict:
     """Discover and ingest a bounded window of Google Meet transcripts into MI."""
     if time_min.tzinfo is None or time_max.tzinfo is None or time_min >= time_max:
