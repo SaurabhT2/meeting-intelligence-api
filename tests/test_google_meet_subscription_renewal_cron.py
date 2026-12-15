@@ -175,6 +175,4 @@ def test_subscription_renewal_cron_marks_already_expired_rows(monkeypatch):
     assert response.status_code == 200
     assert response.json()["expired"] == 1
     assert response.json()["renewed"] == 0
-    assert repository.updates == [
-        ("owner-1", "subscription-expired", {"status": "expired"})
-    ]
+    assert repository.updates == [("owner-1", "subscription-expired", {"status": "expired"})]
