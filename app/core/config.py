@@ -35,6 +35,8 @@ class Settings(BaseSettings):
     google_workspace_events_project_id: str | None = None
     google_workspace_events_push_audience: str | None = None
     google_workspace_events_push_service_account_email: str | None = None
+    # Vercel Cron bearer secret; scheduled maintenance stays disabled without it.
+    cron_secret: str | None = None
 
     @field_validator("google_meet_calendar_oauth_redirect_uri")
     @classmethod
