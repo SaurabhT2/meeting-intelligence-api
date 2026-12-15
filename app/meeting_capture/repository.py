@@ -213,3 +213,29 @@ class MeetingCaptureRepository:
             },
         )
         return self._rpc_row(result)
+
+    def claim_google_workspace_event_delivery(self, delivery_id: str) -> dict[str, Any]:
+        result = self._request(
+            "POST",
+            "/rpc/claim_google_workspace_event_delivery",
+            json={"p_delivery_id": delivery_id},
+        )
+        return self._rpc_row(result)
+
+    def complete_google_workspace_event_delivery(
+        self,
+        delivery_id: str,
+        *,
+        success: bool,
+        error_code: str | None = None,
+    ) -> bool:
+        result = self._request(
+            "POST",
+            "/rpc/complete_google_workspace_event_delivery",
+            json={
+                "p_delivery_id": delivery_id,
+                "p_success": success,
+                "p_error_code": error_code,
+            },
+        )
+        return result is True
