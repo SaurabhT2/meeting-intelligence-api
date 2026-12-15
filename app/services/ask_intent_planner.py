@@ -150,11 +150,10 @@ def compose_intent_results(
             if answer:
                 parts.append(answer)
             status = str(semantic_item.get("status") or "unverified")
-        elif (
-            legacy_answer
-            and intent.get("execution")
-            in {"deterministic_metadata", "deterministic_commitments"}
-        ):
+        elif legacy_answer and intent.get("execution") in {
+            "deterministic_metadata",
+            "deterministic_commitments",
+        }:
             # Older checkpoints contain one aggregate deterministic fragment.
             # Attach it once, but mark each deterministic intent independently.
             if not legacy_attached:
