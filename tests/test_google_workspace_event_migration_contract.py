@@ -34,7 +34,7 @@ def test_workspace_event_rpc_checks_active_subscription_owner_resource_and_event
     assert "s.status = 'active'" in sql
     assert "s.expires_at > now()" in sql
     assert "p_event_type = any(s.event_types)" in sql
-    assert "p_subject like s.provider_resource_name || '%'" in sql
+    assert "left(p_subject, char_length(s.provider_resource_name)) = s.provider_resource_name" in sql
     assert "on conflict (subscription_id, provider_event_id) do nothing" in sql
     assert "grant execute on function public.accept_google_workspace_event" in sql
     assert "from public, anon, authenticated" in sql
