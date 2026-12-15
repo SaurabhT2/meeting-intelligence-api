@@ -1091,7 +1091,7 @@ def get_meeting_assistant_job(
                     durable = require_repository(job_repository)
                     if not isinstance(durable, SupabaseJobRepository):
                         raise RuntimeError("DURABLE_SYNC_STORE_REQUIRED")
-                    library = require_library(library_repository) if full_library else None
+                    library = require_library(library_repository)
                     settings = get_settings()
                     memory = None
                     commitment_store = None
@@ -1119,15 +1119,15 @@ def get_meeting_assistant_job(
                     for intent, vector in zip(semantic_intents, vectors, strict=True):
                         intent_id = str(intent.get("id") or "intent")
                         intent_question = str(intent.get("query") or question)
+                        intent_meeting_ids = _meeting_ids_for_intent_scope(
+                            account.user_id,
+                            intent,
+                            full_library,
+                            scoped_ids,
+                            library,
+                            timezone_name,
+                        )
                         try:
-                            intent_meeting_ids = _meeting_ids_for_intent_scope(
-                                account.user_id,
-                                intent,
-                                full_library,
-                                scoped_ids,
-                                library,
-                                timezone_name,
-                            )
                             semantic_rows = repository.search_chunks(
                                 account.user_id,
                                 vector,
@@ -1137,7 +1137,6 @@ def get_meeting_assistant_job(
                             )
                         except Exception:
                             semantic_rows = []
-                            intent_meeting_ids = []
                         semantic_evidence = [
                             {
                                 "evidence_id": f"SEM-{intent_id}-{row.get('evidence_id')}",
