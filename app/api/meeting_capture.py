@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from app.api.dependencies import get_current_account
 from app.core.config import get_settings
 from app.meeting_capture.contracts import canonical_meeting_key
-from app.meeting_capture.google_meet_adapter import GoogleMeetAdapter
+from app.meeting_capture.google_meet_adapter import MEET_API_BASE_URL, GoogleMeetAdapter
 from app.meeting_capture.repository import MeetingCaptureRepository
 from app.providers.google_meet_capture import (
     GOOGLE_MEET_READONLY_SCOPE,
@@ -273,11 +273,6 @@ async def sync_google_meet_connection(
             detail={"code": "GOOGLE_MEET_TOKEN_REFRESH_FAILED"},
         ) from exc
 
-    adapter = GoogleMeetAdapter(
-        owner_id=account.user_id,
-        provider_account_id=stored["external_account_id"],
-        access_token=fresh["access_token"],
-    )
     discovered = 0
     ingested = 0
     skipped = 0
@@ -285,7 +280,13 @@ async def sync_google_meet_connection(
     page_token = None
 
     try:
-        async with adapter._client:
+        async with httpx.AsyncClient(base_url=MEET_API_BASE_URL, timeout=30.0) as meet_client:
+            adapter = GoogleMeetAdapter(
+                owner_id=account.user_id,
+                provider_account_id=stored["external_account_id"],
+                access_token=fresh["access_token"],
+                client=meet_client,
+            )
             while processed_meetings < max_meetings:
                 identities, page_token = await adapter.list_meetings(
                     provider_account_id=stored["external_account_id"],
