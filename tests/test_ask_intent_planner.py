@@ -142,3 +142,86 @@ def test_compose_intent_results_isolates_one_deterministic_failure():
         "completed",
         "unavailable",
     ]
+
+
+
+def test_compose_keeps_repeated_semantic_instances_separate_when_labels_match():
+    from app.services.ask_intent_planner import compose_intent_results
+
+    plan = [
+        {"id": "risk_product", "label": "Risks", "execution": "grounded_semantic"},
+        {"id": "risk_engineering", "label": "Risks", "execution": "grounded_semantic"},
+    ]
+    result = compose_intent_results(
+        {
+            "answer": "Risks: Product launch dependency.\\n\\nRisks: Engineering capacity.",
+            "citations": [
+                {"evidence_id": "RISK-PRODUCT"},
+                {"evidence_id": "RISK-ENGINEERING"},
+            ],
+            "intent_results": [
+                {
+                    "intent_id": "risk_product",
+                    "status": "answered_from_evidence",
+                    "answer": "Risks: Product launch dependency.",
+                },
+                {
+                    "intent_id": "risk_engineering",
+                    "status": "answered_from_evidence",
+                    "answer": "Risks: Engineering capacity.",
+                },
+            ],
+        },
+        {},
+        plan,
+    )
+
+    assert result["answer"].split("\\n\\n") == [
+        "Risks: Product launch dependency.",
+        "Risks: Engineering capacity.",
+    ]
+    assert [item["intent_id"] for item in result["intent_results"]] == [
+        "risk_product",
+        "risk_engineering",
+    ]
+    assert [item["evidence_id"] for item in result["citations"]] == [
+        "RISK-PRODUCT",
+        "RISK-ENGINEERING",
+    ]
+
+
+def test_compose_preserves_legacy_deterministic_result_when_deterministic_intent_is_not_first():
+    from app.services.ask_intent_planner import compose_intent_results
+
+    plan = [
+        {"id": "decisions", "label": "Decisions", "execution": "grounded_semantic"},
+        {"id": "open_todos", "label": "Open to-dos", "execution": "deterministic_commitments"},
+    ]
+    result = compose_intent_results(
+        {
+            "answer": "Decisions: unavailable.",
+            "citations": [],
+            "intent_results": [
+                {
+                    "intent_id": "decisions",
+                    "status": "unavailable",
+                    "answer": "Decisions: unavailable.",
+                }
+            ],
+        },
+        {
+            "answer": "Open to-dos: Share the revised proposal.",
+            "citations": [{"evidence_id": "TODO-1"}],
+        },
+        plan,
+    )
+
+    assert result["answer"].split("\\n\\n") == [
+        "Decisions: unavailable.",
+        "Open to-dos: Share the revised proposal.",
+    ]
+    assert result["intent_results"] == [
+        {"intent_id": "decisions", "status": "unavailable"},
+        {"intent_id": "open_todos", "status": "completed"},
+    ]
+    assert [item["evidence_id"] for item in result["citations"]] == ["TODO-1"]
