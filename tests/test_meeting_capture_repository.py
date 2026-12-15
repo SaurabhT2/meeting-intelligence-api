@@ -1,3 +1,5 @@
+import json
+
 import httpx
 
 from app.meeting_capture.repository import MeetingCaptureRepository
@@ -18,7 +20,13 @@ def test_oauth_state_consumption_uses_atomic_rpc() -> None:
         requests.append(request)
         return httpx.Response(
             200,
-            json=[{"owner_id": "owner-1", "provider": "google_meet", "code_verifier": "v" * 43}],
+            json=[
+                {
+                    "owner_id": "owner-1",
+                    "provider": "google_meet",
+                    "code_verifier": "v" * 43,
+                }
+            ],
         )
 
     repository = _repository(handler)
@@ -26,8 +34,6 @@ def test_oauth_state_consumption_uses_atomic_rpc() -> None:
 
     assert result["owner_id"] == "owner-1"
     assert requests[0].url.path == "/rest/v1/rpc/consume_meeting_capture_oauth_state"
-    import json
-
     assert json.loads(requests[0].read()) == {"p_state_hash": "a" * 64}
     assert requests[0].headers["Authorization"] == "Bearer service-role-test"
 
@@ -61,6 +67,7 @@ def test_pending_artifact_query_is_bounded_and_uses_retry_cutoff() -> None:
     assert params["status"] == "in.(discovered,queued,retryable_error)"
     assert "next_attempt_at.lte." in params["or"]
 
+
 def test_google_workspace_event_delivery_uses_owner_resolving_rpc() -> None:
     requests = []
 
@@ -83,12 +90,11 @@ def test_google_workspace_event_delivery_uses_owner_resolving_rpc() -> None:
 
     assert result["delivery_id"] == "delivery-1"
     assert requests[0].url.path == "/rest/v1/rpc/accept_google_workspace_event"
-    import json
-
     payload = json.loads(requests[0].read())
     assert payload["p_subscription_name"] == "projects/mi-dev/subscriptions/meet-events"
     assert payload["p_event_id"] == "event-1"
     assert payload["p_event_data"] == {"transcript": {"name": "transcript-1"}}
+
 
 def test_google_workspace_event_claim_uses_delivery_lease_rpc() -> None:
     requests = []
@@ -107,7 +113,11 @@ def test_google_workspace_event_claim_uses_delivery_lease_rpc() -> None:
                     "provider_resource_name": "//meet.googleapis.com/spaces/space-1",
                     "event_type": "google.workspace.meet.transcript.v2.fileGenerated",
                     "event_subject": "//meet.googleapis.com/spaces/space-1",
-                    "event_data": {"transcript": {"name": "conferenceRecords/c1/transcripts/t1"}},
+                    "event_data": {
+                        "transcript": {
+                            "name": "conferenceRecords/c1/transcripts/t1"
+                        }
+                    },
                 }
             ],
         )
@@ -116,8 +126,6 @@ def test_google_workspace_event_claim_uses_delivery_lease_rpc() -> None:
 
     assert result["claimed"] is True
     assert requests[0].url.path == "/rest/v1/rpc/claim_google_workspace_event_delivery"
-    import json
-
     assert json.loads(requests[0].read()) == {"p_delivery_id": "delivery-1"}
 
 
@@ -136,8 +144,6 @@ def test_google_workspace_event_completion_uses_service_role_rpc() -> None:
 
     assert result is True
     assert requests[0].url.path == "/rest/v1/rpc/complete_google_workspace_event_delivery"
-    import json
-
     assert json.loads(requests[0].read()) == {
         "p_delivery_id": "delivery-1",
         "p_success": False,
