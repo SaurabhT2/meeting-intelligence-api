@@ -88,6 +88,7 @@ def test_google_meet_adapter_lists_conferences_and_structured_transcripts() -> N
         )
 
         assert meetings[0].provider_meeting_id == "conferenceRecords/conf-1"
+        assert meetings[0].provider_title is None
         assert next_page == "next-conference"
         assert artifacts[0].artifact_type == ArtifactType.TRANSCRIPT
         assert entries[0]["text"] == "Agenda confirmed."
