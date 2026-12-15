@@ -66,8 +66,7 @@ def test_workspace_event_migration_defines_each_table_and_rpc_once() -> None:
     assert sql.count("create table if not exists public.meeting_capture_event_deliveries") == 1
     assert sql.count("create or replace function public.accept_google_workspace_event(") == 1
     assert (
-        sql.count("create or replace function public.claim_google_workspace_event_delivery(")
-        == 1
+        sql.count("create or replace function public.claim_google_workspace_event_delivery(") == 1
     )
     assert (
         sql.count("create or replace function public.complete_google_workspace_event_delivery(")
