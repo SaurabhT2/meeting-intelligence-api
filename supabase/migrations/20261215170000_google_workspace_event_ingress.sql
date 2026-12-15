@@ -97,7 +97,7 @@ begin
            'google.workspace.meet.transcript.v2.fileGenerated'
        )
        or coalesce(p_subject, '') = ''
-       or jsonb_typeof(p_event_data) <> 'object'
+       or coalesce(jsonb_typeof(p_event_data), '') <> 'object'
        or coalesce(p_pubsub_message_id, '') = '' then
         raise exception 'Invalid Google Workspace event payload' using errcode = '22023';
     end if;
