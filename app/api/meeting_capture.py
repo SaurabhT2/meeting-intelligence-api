@@ -864,6 +864,18 @@ async def create_google_meet_event_subscription(
         Depends(require_meeting_capture_repository),
     ],
 ) -> dict:
+    settings = get_settings()
+    if not settings.google_workspace_events_enabled or not all(
+        (
+            settings.google_workspace_events_project_id,
+            settings.google_workspace_events_push_audience,
+            settings.google_workspace_events_push_service_account_email,
+        )
+    ):
+        raise HTTPException(
+            status_code=503,
+            detail={"code": "GOOGLE_WORKSPACE_EVENTS_NOT_ENABLED"},
+        )
     connection_id = payload.get("connection_id")
     resource_name = payload.get("space_resource_name")
     if not isinstance(connection_id, str) or not isinstance(resource_name, str):
@@ -1017,6 +1029,12 @@ async def renew_google_meet_event_subscription(
         Depends(require_meeting_capture_repository),
     ],
 ) -> dict:
+    settings = get_settings()
+    if not settings.google_workspace_events_enabled:
+        raise HTTPException(
+            status_code=503,
+            detail={"code": "GOOGLE_WORKSPACE_EVENTS_NOT_ENABLED"},
+        )
     row = repository.get_google_workspace_event_subscription(account.user_id, subscription_id)
     if not row or row.get("status") != "active" or not row.get("workspace_subscription_name"):
         raise HTTPException(status_code=404, detail={"code": "GOOGLE_MEET_SUBSCRIPTION_NOT_FOUND"})
