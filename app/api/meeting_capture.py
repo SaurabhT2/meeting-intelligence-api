@@ -582,6 +582,29 @@ async def create_google_meet_event_subscription(
             status_code=422,
             detail={"code": "GOOGLE_MEET_SUBSCRIPTION_INPUT_INVALID"},
         )
+    try:
+        existing = repository.get_google_workspace_event_subscription_by_resource(
+            account.user_id, resource_name
+        )
+    except (httpx.HTTPError, RuntimeError, ValueError) as exc:
+        raise HTTPException(
+            status_code=503,
+            detail={"code": "GOOGLE_WORKSPACE_SUBSCRIPTION_LOOKUP_FAILED"},
+        ) from exc
+    if existing and existing.get("status") == "pending":
+        return {"subscription": existing, "operation_pending": True}
+    if existing and existing.get("status") == "active":
+        expiry_value = existing.get("expires_at")
+        try:
+            expiry = datetime.fromisoformat(str(expiry_value).replace("Z", "+00:00"))
+        except ValueError:
+            expiry = datetime.min.replace(tzinfo=UTC)
+        if expiry.tzinfo is not None and expiry > datetime.now(UTC):
+            return {"subscription": existing, "operation_pending": False}
+        repository.update_google_workspace_event_subscription(
+            account.user_id, str(existing["id"]), {"status": "expired"}
+        )
+
     endpoint = repository.get_active_pubsub_endpoint(account.user_id)
     if not endpoint:
         raise HTTPException(
