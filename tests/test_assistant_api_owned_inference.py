@@ -1173,6 +1173,8 @@ def test_assignee_specific_ask_includes_suggested_and_confirmed_actions_with_tim
         lambda: SimpleNamespace(
             supabase_url="https://supabase.local",
             supabase_service_role_key="service-role",
+            meeting_notes_model="qwen2.5:7b",
+            meeting_embedding_model="nomic-embed-text",
         ),
     )
     monkeypatch.setattr(
