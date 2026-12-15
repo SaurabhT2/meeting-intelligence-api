@@ -508,6 +508,7 @@ def _google_meet_credentials_for_owner(
 def _workspace_subscription_from_operation(
     operation: dict,
     expected_resource: str,
+    expected_topic: str,
 ) -> dict | None:
     if operation.get("error"):
         raise HTTPException(
@@ -525,11 +526,21 @@ def _workspace_subscription_from_operation(
     name = subscription.get("name")
     resource = subscription.get("targetResource")
     expires = subscription.get("expireTime")
+    notification_endpoint = subscription.get("notificationEndpoint")
+    event_types = subscription.get("eventTypes")
     if (
         not isinstance(name, str)
         or not name.startswith("subscriptions/")
         or resource != expected_resource
         or not isinstance(expires, str)
+        or not isinstance(notification_endpoint, dict)
+        or notification_endpoint.get("pubsubTopic") != expected_topic
+        or not isinstance(event_types, list)
+        or set(event_types)
+        != {
+            "google.workspace.meet.conference.v2.started",
+            "google.workspace.meet.transcript.v2.fileGenerated",
+        }
     ):
         raise HTTPException(
             status_code=502,
@@ -640,7 +651,9 @@ async def create_google_meet_event_subscription(
             status_code=502,
             detail={"code": "GOOGLE_WORKSPACE_SUBSCRIPTION_OPERATION_INVALID"},
         )
-    completed = _workspace_subscription_from_operation(operation, resource_name)
+    completed = _workspace_subscription_from_operation(
+        operation, resource_name, str(endpoint["pubsub_topic_name"])
+    )
     subscription = repository.upsert_google_workspace_event_subscription(
         account.user_id,
         {
@@ -698,8 +711,16 @@ async def sync_google_meet_event_subscription(
             status_code=502,
             detail={"code": "GOOGLE_WORKSPACE_SUBSCRIPTION_OPERATION_LOOKUP_FAILED"},
         ) from exc
+    endpoint = repository.get_active_pubsub_endpoint(account.user_id)
+    if not endpoint:
+        raise HTTPException(
+            status_code=409,
+            detail={"code": "GOOGLE_MEET_PUBSUB_ENDPOINT_NOT_CONFIGURED"},
+        )
     completed = _workspace_subscription_from_operation(
-        operation, str(row["provider_resource_name"])
+        operation,
+        str(row["provider_resource_name"]),
+        str(endpoint["pubsub_topic_name"]),
     )
     if completed is None:
         return {"subscription": row, "operation_pending": True}
@@ -812,11 +833,11 @@ async def receive_google_workspace_event(
         Depends(require_meeting_capture_repository),
     ],
 ) -> dict:
-    """Receive authenticated Google Workspace Events pushes on the Vercel-hosted API.
+    """Receive and process authenticated Google Meet events on the Vercel-hosted API.
 
-    This endpoint stores a deduplicated, owner-bound delivery only. A separate
-    Vercel-side processor will retrieve transcript resources after subscription
-    lifecycle and processing gates are completed.
+    The database binds each Pub/Sub subscription to one MI owner and Meet space.
+    Transcript events are fetched with that owner's token and passed to the
+    existing MI ingestion and semantic-index pipeline.
     """
     settings = get_settings()
     if not settings.google_workspace_events_enabled:
