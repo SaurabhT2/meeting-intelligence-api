@@ -35,7 +35,7 @@ def test_workspace_event_rpc_checks_active_subscription_owner_resource_and_event
 
 def test_workspace_event_delivery_lease_and_completion_are_service_role_only() -> None:
     sql = MIGRATION.read_text(encoding="utf-8")
-    assert "lease_expires_at = now() + interval '90 seconds'" in sql
+    assert "lease_expires_at = now() + interval '360 seconds'" in sql
     assert "status = 'processing'" in sql
     assert "grant execute on function public.claim_google_workspace_event_delivery" in sql
     assert "grant execute on function public.complete_google_workspace_event_delivery" in sql
