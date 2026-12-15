@@ -44,3 +44,4 @@ def test_append_open_todos_labels_review_state_and_formats_transcript_timestamps
     assert "Timestamp: 05:39" in result["answer"]
     assert result["todo_count"] == 2
     assert [item["start_seconds"] for item in result["citations"]] == [512.98, 339.14]
+
