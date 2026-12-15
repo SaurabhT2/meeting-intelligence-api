@@ -263,6 +263,9 @@ def test_mixed_deterministic_and_paraphrased_question_uses_semantic_planner(monk
     assistant_repo = FakeAssistantRepository()
     inference_repo = FakeInferenceRepository()
     setup_dependencies(monkeypatch, assistant_repo, inference_repo)
+    app.dependency_overrides[assistant_jobs.get_library_repository] = lambda: (
+        FakeMetadataLibraryRepository()
+    )
     client = TestClient(app)
     question = "How many meetings did I have today, and what did we agree?"
     try:
