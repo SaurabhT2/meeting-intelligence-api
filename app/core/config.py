@@ -25,6 +25,8 @@ class Settings(BaseSettings):
     google_meet_oauth_client_id: str | None = None
     google_meet_oauth_client_secret: str | None = None
     google_meet_oauth_redirect_uri: str | None = None
+    # Optional fixed Web Integrations landing page after successful Meet consent.
+    google_meet_oauth_success_redirect_uri: str | None = None
 
     @field_validator("local_agent_token")
     @classmethod
