@@ -18,14 +18,14 @@ from app.meeting_capture.contracts import (
     canonical_meeting_key,
 )
 from app.meeting_capture.google_meet_adapter import MEET_API_BASE_URL, GoogleMeetAdapter
-from app.meeting_capture.google_workspace_events_adapter import (
-    GOOGLE_WORKSPACE_EVENTS_BASE_URL,
-    GoogleWorkspaceEventsAdapter,
-)
 from app.meeting_capture.google_workspace_events import (
     GooglePushValidationError,
     parse_google_meet_pubsub_push,
     verify_google_pubsub_push_token,
+)
+from app.meeting_capture.google_workspace_events_adapter import (
+    GOOGLE_WORKSPACE_EVENTS_BASE_URL,
+    GoogleWorkspaceEventsAdapter,
 )
 from app.meeting_capture.repository import MeetingCaptureRepository
 from app.providers.google_meet_capture import (
@@ -741,8 +741,8 @@ async def list_google_meet_calendar_events(
         MeetingCaptureRepository,
         Depends(require_meeting_capture_repository),
     ],
-    time_min: datetime = Query(),
-    time_max: datetime = Query(),
+    time_min: datetime = Query(...),
+    time_max: datetime = Query(...),
     page_token: str | None = Query(default=None, max_length=2048),
     connection_id: str | None = Query(default=None, max_length=128),
     max_results: int = Query(default=100, ge=1, le=100),
