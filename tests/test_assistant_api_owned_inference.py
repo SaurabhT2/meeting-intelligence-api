@@ -945,7 +945,6 @@ def test_malformed_intent_plan_preserves_deterministic_result(monkeypatch):
         app.dependency_overrides.clear()
 
 
-
 def test_multi_intent_scopes_stay_within_selected_meetings_when_one_retrieval_fails(monkeypatch):
     from types import SimpleNamespace
 
@@ -962,10 +961,14 @@ def test_multi_intent_scopes_stay_within_selected_meetings_when_one_retrieval_fa
             assert start.tzinfo is not None and end.tzinfo is not None
             assert limit == 1000
             self.scope_calls.append((start, end))
-            meeting_ids = [selected_one, outside] if len(self.scope_calls) == 1 else [
-                selected_two,
-                outside,
-            ]
+            meeting_ids = (
+                [selected_one, outside]
+                if len(self.scope_calls) == 1
+                else [
+                    selected_two,
+                    outside,
+                ]
+            )
             return {"meetings": [{"id": meeting_id} for meeting_id in meeting_ids]}
 
     class ScopedAssistant(FakeAssistantRepository):
@@ -1109,8 +1112,8 @@ def test_multi_intent_scopes_stay_within_selected_meetings_when_one_retrieval_fa
         }
         assert all(next_state["intent_evidence"].values())
         assert next_state["evidence"]
-        assert {
-            item["meeting_id"] for item in next_state["evidence"]
-        }.issubset({selected_one, selected_two})
+        assert {item["meeting_id"] for item in next_state["evidence"]}.issubset(
+            {selected_one, selected_two}
+        )
     finally:
         app.dependency_overrides.clear()
