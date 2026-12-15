@@ -1,10 +1,11 @@
 import hashlib
 import secrets
 from datetime import UTC, datetime, timedelta
+import json
 from typing import Annotated
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import RedirectResponse
 
 from app.api.dependencies import get_current_account
@@ -12,6 +13,11 @@ from app.core.config import get_settings
 from app.jobs.assistant_job_repository import MeetingAssistantJobRepository
 from app.meeting_capture.contracts import canonical_meeting_key
 from app.meeting_capture.google_meet_adapter import MEET_API_BASE_URL, GoogleMeetAdapter
+from app.meeting_capture.google_workspace_events import (
+    GooglePushValidationError,
+    parse_google_meet_pubsub_push,
+    verify_google_pubsub_push_token,
+)
 from app.meeting_capture.repository import MeetingCaptureRepository
 from app.providers.google_meet_capture import (
     GOOGLE_MEET_READONLY_SCOPE,
@@ -436,4 +442,97 @@ async def sync_google_meet_connection(
         "time_min": time_min.isoformat(),
         "time_max": time_max.isoformat(),
         "bounded_by_max_meetings": processed_meetings >= max_meetings,
+    }
+
+@router.post("/google-workspace/events/pubsub", status_code=202)
+async def receive_google_workspace_event(
+    request: Request,
+    repository: Annotated[
+        MeetingCaptureRepository,
+        Depends(require_meeting_capture_repository),
+    ],
+) -> dict:
+    """Receive authenticated Google Workspace Events pushes on the Vercel-hosted API.
+
+    This endpoint stores a deduplicated, owner-bound delivery only. A separate
+    Vercel-side processor will retrieve transcript resources after subscription
+    lifecycle and processing gates are completed.
+    """
+    settings = get_settings()
+    if not settings.google_workspace_events_enabled:
+        raise HTTPException(
+            status_code=503,
+            detail={"code": "GOOGLE_WORKSPACE_EVENTS_INGRESS_DISABLED"},
+        )
+    if not all(
+        (
+            settings.google_workspace_events_project_id,
+            settings.google_workspace_events_push_audience,
+            settings.google_workspace_events_push_service_account_email,
+        )
+    ):
+        raise HTTPException(
+            status_code=503,
+            detail={"code": "GOOGLE_WORKSPACE_EVENTS_INGRESS_NOT_CONFIGURED"},
+        )
+
+    try:
+        verify_google_pubsub_push_token(
+            request.headers.get("authorization"),
+            audience=settings.google_workspace_events_push_audience or "",
+            service_account_email=settings.google_workspace_events_push_service_account_email or "",
+        )
+    except GooglePushValidationError as exc:
+        raise HTTPException(
+            status_code=401,
+            detail={"code": "GOOGLE_WORKSPACE_PUSH_AUTH_INVALID"},
+        ) from exc
+
+    body = await request.body()
+    if not body or len(body) > 1_000_000:
+        raise HTTPException(
+            status_code=413 if len(body) > 1_000_000 else 400,
+            detail={"code": "GOOGLE_WORKSPACE_PUSH_BODY_INVALID"},
+        )
+    try:
+        payload = json.loads(body)
+        event = parse_google_meet_pubsub_push(
+            payload,
+            expected_project_id=settings.google_workspace_events_project_id or "",
+        )
+    except (json.JSONDecodeError, UnicodeDecodeError, GooglePushValidationError) as exc:
+        raise HTTPException(
+            status_code=400,
+            detail={"code": "GOOGLE_WORKSPACE_PUSH_ENVELOPE_INVALID"},
+        ) from exc
+
+    try:
+        result = repository.accept_google_workspace_event(
+            subscription_name=event.subscription_name,
+            event_id=event.event_id,
+            event_type=event.event_type,
+            subject=event.subject,
+            event_data=event.event_data,
+            pubsub_message_id=event.pubsub_message_id,
+        )
+    except httpx.HTTPStatusError as exc:
+        if exc.response.status_code == 404:
+            raise HTTPException(
+                status_code=404,
+                detail={"code": "GOOGLE_WORKSPACE_SUBSCRIPTION_NOT_ACTIVE"},
+            ) from exc
+        raise HTTPException(
+            status_code=503,
+            detail={"code": "GOOGLE_WORKSPACE_EVENT_PERSISTENCE_UNAVAILABLE"},
+        ) from exc
+    except (httpx.HTTPError, RuntimeError, ValueError) as exc:
+        raise HTTPException(
+            status_code=503,
+            detail={"code": "GOOGLE_WORKSPACE_EVENT_PERSISTENCE_UNAVAILABLE"},
+        ) from exc
+
+    return {
+        "accepted": True,
+        "duplicate": bool(result.get("duplicate")),
+        "delivery_id": result.get("delivery_id"),
     }
