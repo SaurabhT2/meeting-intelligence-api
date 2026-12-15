@@ -84,7 +84,9 @@ def _meeting_ids_for_intent_scope(
         else:
             raise ValueError("Unsupported relative date scope")
         period_start = datetime.combine(start_date, datetime.min.time(), tzinfo=zone)
-        period_end = datetime.combine(end_date + timedelta(days=1), datetime.min.time(), tzinfo=zone)
+        period_end = datetime.combine(
+            end_date + timedelta(days=1), datetime.min.time(), tzinfo=zone
+        )
         rows = library.get_meetings_between(owner_id, period_start, period_end, limit=1000)
         in_period = list(dict.fromkeys(
             str(row["id"]) for row in rows.get("meetings") or [] if row.get("id")
@@ -1166,7 +1168,9 @@ def get_meeting_assistant_job(
                         ]
                         retrieval_counts["semantic"] += len(semantic_evidence)
 
-                        lexical_meeting_ids = list(intent_meeting_ids or []) if not full_library else []
+                        lexical_meeting_ids = (
+                            list(intent_meeting_ids or []) if not full_library else []
+                        )
                         if full_library and library is not None:
                             try:
                                 lexical_matches = library.search(
@@ -1181,7 +1185,10 @@ def get_meeting_assistant_job(
                                     str(row["meeting_id"])
                                     for row in lexical_matches
                                     if row.get("meeting_id")
-                                    and (permitted_ids is None or str(row["meeting_id"]) in permitted_ids)
+                                    and (
+                                        permitted_ids is None
+                                        or str(row["meeting_id"]) in permitted_ids
+                                    )
                                 )
                             except Exception:
                                 pass
