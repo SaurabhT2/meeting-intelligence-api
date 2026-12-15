@@ -60,3 +60,32 @@ def test_pending_artifact_query_is_bounded_and_uses_retry_cutoff() -> None:
     assert params["limit"] == "200"
     assert params["status"] == "in.(discovered,queued,retryable_error)"
     assert "next_attempt_at.lte." in params["or"]
+
+def test_google_workspace_event_delivery_uses_owner_resolving_rpc() -> None:
+    requests = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(
+            200,
+            json=[{"owner_id": "owner-1", "delivery_id": "delivery-1", "duplicate": False}],
+        )
+
+    repository = _repository(handler)
+    result = repository.accept_google_workspace_event(
+        subscription_name="projects/mi-dev/subscriptions/meet-events",
+        event_id="event-1",
+        event_type="google.workspace.meet.transcript.v2.fileGenerated",
+        subject="//meet.googleapis.com/spaces/space-1/conferenceRecords/conf-1",
+        event_data={"transcript": {"name": "transcript-1"}},
+        pubsub_message_id="pubsub-1",
+    )
+
+    assert result["delivery_id"] == "delivery-1"
+    assert requests[0].url.path == "/rest/v1/rpc/accept_google_workspace_event"
+    import json
+
+    payload = json.loads(requests[0].read())
+    assert payload["p_subscription_name"] == "projects/mi-dev/subscriptions/meet-events"
+    assert payload["p_event_id"] == "event-1"
+    assert payload["p_event_data"] == {"transcript": {"name": "transcript-1"}}
