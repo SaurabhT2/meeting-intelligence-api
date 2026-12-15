@@ -1124,7 +1124,11 @@ async def renew_due_google_meet_subscriptions(
         connection_id = str(row.get("connection_id") or "")
         subscription_name = row.get("workspace_subscription_name")
         if not all((subscription_id, owner_id, connection_id, subscription_name)):
-            return {"subscription_id": subscription_id, "status": "failed", "code": "SUBSCRIPTION_ROW_INVALID"}
+            return {
+                "subscription_id": subscription_id,
+                "status": "failed",
+                "code": "SUBSCRIPTION_ROW_INVALID",
+            }
         try:
             expiry_value = row.get("expires_at")
             expiry = datetime.fromisoformat(str(expiry_value).replace("Z", "+00:00"))
@@ -1176,7 +1180,7 @@ async def renew_due_google_meet_subscriptions(
                 "status": "failed",
                 "code": str(detail.get("code") or "GOOGLE_MEET_RENEWAL_FAILED"),
             }
-        except (httpx.HTTPError, KeyError, TypeError, ValueError, RuntimeError) as exc:
+        except (httpx.HTTPError, KeyError, TypeError, ValueError, RuntimeError):
             return {
                 "subscription_id": subscription_id,
                 "status": "failed",
