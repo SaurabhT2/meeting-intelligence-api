@@ -303,7 +303,6 @@ async def sync_google_meet_connection(
                         account.user_id,
                         {
                             "connection_id": connection_id,
-                            "meeting_id": None,
                             "provider": "google_meet",
                             "external_account_id": stored["external_account_id"],
                             "provider_meeting_id": identity.provider_meeting_id,
