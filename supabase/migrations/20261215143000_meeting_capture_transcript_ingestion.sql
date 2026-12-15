@@ -114,7 +114,6 @@ begin
     update public.meeting_capture_artifacts
        set status = 'ingested',
            transcript_id = v_transcript_id,
-           content_sha256 = encode(digest(p_transcript, 'sha256'), 'hex'),
            ingested_at = now(),
            updated_at = now(),
            last_error_code = null,
