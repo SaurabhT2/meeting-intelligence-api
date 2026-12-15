@@ -916,4 +916,3 @@ def test_malformed_intent_plan_preserves_deterministic_result(monkeypatch):
         assert result["abstained"] is False
     finally:
         app.dependency_overrides.clear()
-
