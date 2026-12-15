@@ -96,7 +96,7 @@ class GoogleMeetAdapter:
         if page_token:
             params["pageToken"] = page_token
 
-        payload = await self._get("/conferenceRecords", params)
+        payload = await self._get("conferenceRecords", params)
         identities = []
         for record in payload.get("conferenceRecords", []):
             resource_name = record.get("name")
@@ -124,11 +124,15 @@ class GoogleMeetAdapter:
         artifacts: list[NormalizedMeetingArtifact] = []
         page_token: str | None = None
 
+        page_count = 0
         while True:
+            page_count += 1
+            if page_count > 500:
+                raise RuntimeError("Google Meet transcript listing exceeded the safe page limit.")
             params: dict[str, Any] = {"pageSize": 100}
             if page_token:
                 params["pageToken"] = page_token
-            payload = await self._get(f"/{conference_path}/transcripts", params)
+            payload = await self._get(f"{conference_path}/transcripts", params)
             for transcript in payload.get("transcripts", []):
                 resource_name = transcript.get("name")
                 if not isinstance(resource_name, str) or not resource_name.startswith(
@@ -172,7 +176,7 @@ class GoogleMeetAdapter:
             params: dict[str, Any] = {"pageSize": 100}
             if page_token:
                 params["pageToken"] = page_token
-            payload = await self._get(f"/{resource_path}/entries", params)
+            payload = await self._get(f"{resource_path}/entries", params)
             for entry in payload.get("transcriptEntries", []):
                 entries.append(
                     {
