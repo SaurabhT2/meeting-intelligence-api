@@ -153,7 +153,7 @@ def test_compose_keeps_repeated_semantic_instances_separate_when_labels_match():
     ]
     result = compose_intent_results(
         {
-            "answer": "Risks: Product launch dependency.\\n\\nRisks: Engineering capacity.",
+            "answer": "Risks: Product launch dependency.\n\nRisks: Engineering capacity.",
             "citations": [
                 {"evidence_id": "RISK-PRODUCT"},
                 {"evidence_id": "RISK-ENGINEERING"},
@@ -175,7 +175,7 @@ def test_compose_keeps_repeated_semantic_instances_separate_when_labels_match():
         plan,
     )
 
-    assert result["answer"].split("\\n\\n") == [
+    assert result["answer"].split("\n\n") == [
         "Risks: Product launch dependency.",
         "Risks: Engineering capacity.",
     ]
@@ -215,7 +215,7 @@ def test_compose_preserves_legacy_deterministic_result_when_deterministic_intent
         plan,
     )
 
-    assert result["answer"].split("\\n\\n") == [
+    assert result["answer"].split("\n\n") == [
         "Decisions: unavailable.",
         "Open to-dos: Share the revised proposal.",
     ]
