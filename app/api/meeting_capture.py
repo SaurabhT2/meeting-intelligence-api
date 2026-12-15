@@ -11,7 +11,11 @@ from fastapi.responses import RedirectResponse
 from app.api.dependencies import get_current_account
 from app.core.config import get_settings
 from app.jobs.assistant_job_repository import MeetingAssistantJobRepository
-from app.meeting_capture.contracts import canonical_meeting_key
+from app.meeting_capture.contracts import (
+    ExternalMeetingIdentity,
+    MeetingCaptureProvider,
+    canonical_meeting_key,
+)
 from app.meeting_capture.google_meet_adapter import MEET_API_BASE_URL, GoogleMeetAdapter
 from app.meeting_capture.google_workspace_events import (
     GooglePushValidationError,
@@ -531,8 +535,198 @@ async def receive_google_workspace_event(
             detail={"code": "GOOGLE_WORKSPACE_EVENT_PERSISTENCE_UNAVAILABLE"},
         ) from exc
 
+    delivery_id = result.get("delivery_id")
+    if not delivery_id:
+        raise HTTPException(
+            status_code=503,
+            detail={"code": "GOOGLE_WORKSPACE_EVENT_DELIVERY_ID_MISSING"},
+        )
+    try:
+        claimed = repository.claim_google_workspace_event_delivery(str(delivery_id))
+    except (httpx.HTTPError, RuntimeError, ValueError) as exc:
+        raise HTTPException(
+            status_code=503,
+            detail={"code": "GOOGLE_WORKSPACE_EVENT_CLAIM_FAILED"},
+        ) from exc
+
+    if not claimed.get("claimed"):
+        if claimed.get("delivery_status") == "processed":
+            return {"accepted": True, "duplicate": True, "processed": True}
+        # Ask Pub/Sub to retry after the current Vercel invocation's lease expires.
+        raise HTTPException(
+            status_code=503,
+            detail={"code": "GOOGLE_WORKSPACE_EVENT_ALREADY_PROCESSING"},
+        )
+
+    try:
+        if event.event_type == "google.workspace.meet.conference.v2.started":
+            # Invitees can receive this event, but transcript ingestion is driven
+            # by the later transcript-file-generated event.
+            repository.complete_google_workspace_event_delivery(
+                str(delivery_id), success=True
+            )
+            return {"accepted": True, "duplicate": bool(result.get("duplicate")), "processed": True}
+
+        transcript = claimed.get("event_data", {}).get("transcript")
+        transcript_resource_name = transcript.get("name") if isinstance(transcript, dict) else None
+        if not isinstance(transcript_resource_name, str):
+            raise ValueError("Transcript resource is missing from the Workspace event.")
+        resource_parts = transcript_resource_name.split("/")
+        if (
+            len(resource_parts) != 4
+            or resource_parts[0] != "conferenceRecords"
+            or resource_parts[2] != "transcripts"
+        ):
+            raise ValueError("Transcript resource name is not canonical.")
+        conference_resource_name = "/".join(resource_parts[:2])
+
+        owner_id = str(claimed["owner_id"])
+        connection_id = str(claimed["connection_id"])
+        external_account_id = str(claimed["external_account_id"])
+        stored = repository.get_credentials(owner_id, connection_id)
+        if stored.get("provider") != "google_meet":
+            raise ValueError("Event connection is not a Google Meet connection.")
+        scopes = stored.get("granted_scopes") or []
+        if GOOGLE_MEET_READONLY_SCOPE not in scopes:
+            raise PermissionError("Google Meet read-only scope is not granted.")
+
+        settings = get_settings()
+        if not settings.google_meet_oauth_client_id or not settings.google_meet_oauth_client_secret:
+            raise RuntimeError("Google Meet OAuth client is not configured.")
+        credentials = stored.get("credentials") or {}
+        with httpx.Client(timeout=20.0, trust_env=False) as token_client:
+            fresh = ensure_fresh_access_token(
+                token_client,
+                credentials,
+                settings.google_meet_oauth_client_id,
+                settings.google_meet_oauth_client_secret,
+            )
+        if fresh != credentials:
+            repository.store_credentials(
+                owner_id=owner_id,
+                provider="google_meet",
+                external_account_id=external_account_id,
+                scopes=scopes,
+                metadata=stored.get("metadata") or {},
+                access_token=fresh["access_token"],
+                refresh_token=fresh["refresh_token"],
+                expires_at=int(fresh["expires_at"]),
+            )
+
+        identity = ExternalMeetingIdentity(
+            owner_id=owner_id,
+            provider=MeetingCaptureProvider.GOOGLE_MEET,
+            provider_account_id=external_account_id,
+            provider_meeting_id=conference_resource_name,
+            provider_title="Google Meet meeting",
+        )
+        link = repository.upsert_external_meeting_link(
+            owner_id,
+            {
+                "connection_id": connection_id,
+                "provider": "google_meet",
+                "external_account_id": external_account_id,
+                "provider_meeting_id": conference_resource_name,
+                "provider_occurrence_id": "",
+                "canonical_key": canonical_meeting_key(identity),
+                "provider_title": "Google Meet meeting",
+                "provider_started_at": None,
+                "provider_ended_at": None,
+                "provider_timezone": "UTC",
+                "provider_metadata": {
+                    "space_resource": claimed.get("provider_resource_name"),
+                    "capture_path": "workspace_event",
+                },
+            },
+        )
+        artifact = repository.upsert_artifact(
+            owner_id,
+            {
+                "external_meeting_link_id": link["id"],
+                "provider": "google_meet",
+                "artifact_type": "transcript",
+                "provider_artifact_id": transcript_resource_name,
+                "source_uri": f"{MEET_API_BASE_URL}/{transcript_resource_name}/entries",
+                "provider_metadata": {
+                    "event_subject": claimed.get("event_subject"),
+                    "capture_path": "workspace_event",
+                },
+            },
+        )
+
+        meeting_id = str(link["meeting_id"]) if link.get("meeting_id") else None
+        if artifact.get("status") != "ingested":
+            async with httpx.AsyncClient(
+                base_url=MEET_API_BASE_URL,
+                timeout=30.0,
+            ) as meet_client:
+                adapter = GoogleMeetAdapter(
+                    owner_id=owner_id,
+                    provider_account_id=external_account_id,
+                    access_token=fresh["access_token"],
+                    client=meet_client,
+                )
+                entries = await adapter.fetch_transcript_entries(
+                    identity=identity,
+                    transcript_resource_name=transcript_resource_name,
+                )
+
+            transcript_lines: list[str] = []
+            for entry in entries:
+                text_value = str(entry.get("text") or "").strip()
+                if not text_value:
+                    continue
+                start = entry.get("start_time")
+                timestamp = start.isoformat() if start else ""
+                participant = entry.get("participant") or {}
+                speaker = (
+                    participant.get("displayName")
+                    or participant.get("name")
+                    or participant.get("resourceName")
+                    if isinstance(participant, dict)
+                    else ""
+                )
+                prefix = f"[{timestamp}] " if timestamp else ""
+                speaker_prefix = f"{speaker}: " if speaker else ""
+                transcript_lines.append(f"{prefix}{speaker_prefix}{text_value}")
+            transcript_text = "\n".join(transcript_lines).strip()
+            if not transcript_text:
+                raise RuntimeError("Google Meet transcript contains no readable entries.")
+            ingestion = repository.ingest_transcript(
+                owner_id,
+                str(artifact["id"]),
+                transcript_text,
+            )
+            if ingestion.get("meeting_id"):
+                meeting_id = str(ingestion["meeting_id"])
+
+        if not meeting_id:
+            raise RuntimeError("Google Meet transcript is not linked to a canonical MI meeting.")
+        index_repository = MeetingAssistantJobRepository(
+            settings.supabase_url or "",
+            settings.supabase_service_role_key or "",
+        )
+        index_repository.enqueue_index(owner_id, [meeting_id])
+        repository.complete_google_workspace_event_delivery(
+            str(delivery_id), success=True
+        )
+    except (httpx.HTTPError, KeyError, PermissionError, RuntimeError, ValueError) as exc:
+        try:
+            repository.complete_google_workspace_event_delivery(
+                str(delivery_id),
+                success=False,
+                error_code="GOOGLE_MEET_EVENT_PROCESSING_FAILED",
+            )
+        except (httpx.HTTPError, RuntimeError, ValueError):
+            pass
+        raise HTTPException(
+            status_code=503,
+            detail={"code": "GOOGLE_MEET_EVENT_PROCESSING_FAILED"},
+        ) from exc
+
     return {
         "accepted": True,
         "duplicate": bool(result.get("duplicate")),
-        "delivery_id": result.get("delivery_id"),
+        "processed": True,
+        "delivery_id": delivery_id,
     }
