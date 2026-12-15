@@ -1,12 +1,13 @@
 
-
-
 def test_extract_assignee_filter_requires_an_explicit_person_reference():
     from app.services.meeting_query_intents import extract_assignee_filter
 
-    assert extract_assignee_filter(
-        "List the actions assigned to Sorab in the High-Tech Client Strategy Discussion meeting"
-    ) == "Sorab"
+    assert (
+        extract_assignee_filter(
+            "List the actions assigned to Sorab in the High-Tech Client Strategy Discussion meeting"
+        )
+        == "Sorab"
+    )
     assert extract_assignee_filter("Show open actions for me") is None
     assert extract_assignee_filter("What are my open action items?") is None
 
@@ -44,4 +45,3 @@ def test_append_open_todos_labels_review_state_and_formats_transcript_timestamps
     assert "Timestamp: 05:39" in result["answer"]
     assert result["todo_count"] == 2
     assert [item["start_seconds"] for item in result["citations"]] == [512.98, 339.14]
-
