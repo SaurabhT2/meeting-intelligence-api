@@ -160,10 +160,7 @@ def parse_intent_plan_response(response: dict[str, Any], original_question: str)
                 raise ValueError("Intent planner returned an invalid calendar date.") from exc
         if kind == "date_range" and (not start_date or not end_date):
             raise ValueError("Date-range intent requires both boundary dates.")
-        if (
-            kind == "date_range"
-            and parsed_dates["start_date"] > parsed_dates["end_date"]
-        ):
+        if kind == "date_range" and parsed_dates["start_date"] > parsed_dates["end_date"]:
             raise ValueError("Date-range intent start date must not follow its end date.")
         seen.add(intent_id)
         execution = (
