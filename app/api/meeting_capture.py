@@ -1,4 +1,6 @@
+import asyncio
 import hashlib
+import hmac
 import json
 import secrets
 from datetime import UTC, datetime, timedelta
@@ -1075,6 +1077,121 @@ async def renew_google_meet_event_subscription(
         {"expires_at": expiry.astimezone(UTC).isoformat()},
     )
     return {"subscription": updated}
+
+
+@router.get("/internal/cron/google-meet-subscriptions/renew")
+async def renew_due_google_meet_subscriptions(
+    request: Request,
+    repository: Annotated[
+        MeetingCaptureRepository,
+        Depends(require_meeting_capture_repository),
+    ],
+) -> dict:
+    """Renew near-expiry subscriptions from an authenticated Vercel Cron invocation."""
+    settings = get_settings()
+    if not settings.cron_secret:
+        raise HTTPException(
+            status_code=503,
+            detail={"code": "CRON_SECRET_NOT_CONFIGURED"},
+        )
+    authorization = request.headers.get("authorization", "")
+    if not hmac.compare_digest(authorization, f"Bearer {settings.cron_secret}"):
+        raise HTTPException(
+            status_code=401,
+            detail={"code": "CRON_AUTHENTICATION_FAILED"},
+        )
+    if not settings.google_workspace_events_enabled:
+        return {"enabled": False, "due": 0, "renewed": 0, "expired": 0, "failed": 0}
+
+    now = datetime.now(UTC)
+    try:
+        due_rows = await asyncio.to_thread(
+            repository.list_due_google_workspace_event_subscriptions,
+            now + timedelta(days=2),
+            8,
+        )
+    except (httpx.HTTPError, RuntimeError, ValueError) as exc:
+        raise HTTPException(
+            status_code=503,
+            detail={"code": "GOOGLE_MEET_RENEWAL_QUEUE_UNAVAILABLE"},
+        ) from exc
+
+    semaphore = asyncio.Semaphore(4)
+
+    async def renew_one(row: dict) -> dict:
+        subscription_id = str(row.get("id") or "")
+        owner_id = str(row.get("owner_id") or "")
+        connection_id = str(row.get("connection_id") or "")
+        subscription_name = row.get("workspace_subscription_name")
+        if not all((subscription_id, owner_id, connection_id, subscription_name)):
+            return {"subscription_id": subscription_id, "status": "failed", "code": "SUBSCRIPTION_ROW_INVALID"}
+        try:
+            expiry_value = row.get("expires_at")
+            expiry = datetime.fromisoformat(str(expiry_value).replace("Z", "+00:00"))
+            if expiry.tzinfo is None or expiry.utcoffset() is None:
+                raise ValueError("Subscription expiry must include a timezone.")
+            if expiry <= now:
+                await asyncio.to_thread(
+                    repository.update_google_workspace_event_subscription,
+                    owner_id,
+                    subscription_id,
+                    {"status": "expired"},
+                )
+                return {"subscription_id": subscription_id, "status": "expired"}
+
+            async with semaphore:
+                _stored, credentials, _settings = await asyncio.to_thread(
+                    _google_meet_credentials_for_owner,
+                    repository,
+                    owner_id,
+                    connection_id,
+                )
+                async with httpx.AsyncClient(
+                    base_url=GOOGLE_WORKSPACE_EVENTS_BASE_URL,
+                    timeout=15.0,
+                    trust_env=False,
+                ) as client:
+                    adapter = GoogleWorkspaceEventsAdapter(
+                        access_token=credentials["access_token"],
+                        client=client,
+                    )
+                    renewed = await adapter.renew_subscription(str(subscription_name))
+                expires = renewed.get("expireTime")
+                if not isinstance(expires, str):
+                    raise ValueError("Google did not return a subscription expiry.")
+                renewed_expiry = datetime.fromisoformat(expires.replace("Z", "+00:00"))
+                if renewed_expiry.tzinfo is None or renewed_expiry.utcoffset() is None:
+                    raise ValueError("Google returned a timezone-naive subscription expiry.")
+                await asyncio.to_thread(
+                    repository.update_google_workspace_event_subscription,
+                    owner_id,
+                    subscription_id,
+                    {"expires_at": renewed_expiry.astimezone(UTC).isoformat()},
+                )
+                return {"subscription_id": subscription_id, "status": "renewed"}
+        except HTTPException as exc:
+            detail = exc.detail if isinstance(exc.detail, dict) else {}
+            return {
+                "subscription_id": subscription_id,
+                "status": "failed",
+                "code": str(detail.get("code") or "GOOGLE_MEET_RENEWAL_FAILED"),
+            }
+        except (httpx.HTTPError, KeyError, TypeError, ValueError, RuntimeError) as exc:
+            return {
+                "subscription_id": subscription_id,
+                "status": "failed",
+                "code": "GOOGLE_MEET_RENEWAL_FAILED",
+            }
+
+    results = await asyncio.gather(*(renew_one(row) for row in due_rows))
+    return {
+        "enabled": True,
+        "due": len(due_rows),
+        "renewed": sum(result["status"] == "renewed" for result in results),
+        "expired": sum(result["status"] == "expired" for result in results),
+        "failed": sum(result["status"] == "failed" for result in results),
+        "results": results,
+    }
 
 
 @router.delete("/google-meet/subscriptions/{subscription_id}")
