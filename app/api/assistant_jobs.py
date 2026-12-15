@@ -42,6 +42,64 @@ from app.services.meeting_query_intents import (
 router = APIRouter(tags=["meeting-assistant-jobs"])
 
 
+def _meeting_ids_for_intent_scope(
+    owner_id: str,
+    intent: dict,
+    full_library: bool,
+    selected_meeting_ids: list[str],
+    library: LibraryRepository | None,
+    timezone_name: str,
+) -> list[str] | None:
+    """Resolve an intent's meeting boundary; selected meetings remain an outer restriction."""
+    scope = intent.get("scope") if isinstance(intent.get("scope"), dict) else {}
+    kind = scope.get("kind", "unspecified")
+    selected = list(dict.fromkeys(str(value) for value in selected_meeting_ids))
+    if kind in {"relative_day", "date_range"}:
+        if library is None:
+            raise RuntimeError("ASK_SCOPE_LIBRARY_REQUIRED")
+        zone = ZoneInfo(timezone_name)
+        today = datetime.now(zone).date()
+        relative_day = scope.get("relative_day")
+        if kind == "date_range":
+            start_date = datetime.fromisoformat(str(scope["start_date"])).date()
+            end_date = datetime.fromisoformat(str(scope["end_date"])).date()
+        elif relative_day == "today":
+            start_date, end_date = today, today
+        elif relative_day == "yesterday":
+            start_date = end_date = today - timedelta(days=1)
+        elif relative_day == "this_week":
+            start_date = today - timedelta(days=today.weekday())
+            end_date = start_date + timedelta(days=6)
+        elif relative_day == "last_week":
+            end_date = today - timedelta(days=today.weekday()) - timedelta(days=1)
+            start_date = end_date - timedelta(days=6)
+        elif relative_day == "this_month":
+            start_date = today.replace(day=1)
+            next_month = (start_date.replace(day=28) + timedelta(days=4)).replace(day=1)
+            end_date = next_month - timedelta(days=1)
+        elif relative_day == "last_month":
+            this_month = today.replace(day=1)
+            end_date = this_month - timedelta(days=1)
+            start_date = end_date.replace(day=1)
+        else:
+            raise ValueError("Unsupported relative date scope")
+        period_start = datetime.combine(start_date, datetime.min.time(), tzinfo=zone)
+        period_end = datetime.combine(end_date + timedelta(days=1), datetime.min.time(), tzinfo=zone)
+        rows = library.get_meetings_between(owner_id, period_start, period_end, limit=1000)
+        in_period = list(dict.fromkeys(
+            str(row["id"]) for row in rows.get("meetings") or [] if row.get("id")
+        ))
+        if full_library:
+            return in_period
+        selected_set = set(selected)
+        return [meeting_id for meeting_id in in_period if meeting_id in selected_set]
+    if kind == "selected_meetings" or not full_library:
+        return selected
+    if kind in {"all_time", "unspecified"}:
+        return None
+    raise ValueError("Unsupported intent scope")
+
+
 def _memory_evidence_for_question(
     owner_id: str,
     question: str,
@@ -1053,19 +1111,33 @@ def get_meeting_assistant_job(
                         "memory": 0,
                     }
                     per_intent_limit = max(3, 60 // max(len(semantic_intents), 1))
+                    timezone_name = (
+                        library.get_owner_timezone(account.user_id)
+                        if library is not None
+                        else "Asia/Kolkata"
+                    )
                     for intent, vector in zip(semantic_intents, vectors, strict=True):
                         intent_id = str(intent.get("id") or "intent")
                         intent_question = str(intent.get("query") or question)
                         try:
+                            intent_meeting_ids = _meeting_ids_for_intent_scope(
+                                account.user_id,
+                                intent,
+                                full_library,
+                                scoped_ids,
+                                library,
+                                timezone_name,
+                            )
                             semantic_rows = repository.search_chunks(
                                 account.user_id,
                                 vector,
                                 embedding_model,
-                                None if full_library else scoped_ids,
+                                intent_meeting_ids,
                                 limit=80,
                             )
                         except Exception:
                             semantic_rows = []
+                            intent_meeting_ids = []
                         semantic_evidence = [
                             {
                                 "evidence_id": f"SEM-{intent_id}-{row.get('evidence_id')}",
@@ -1084,20 +1156,22 @@ def get_meeting_assistant_job(
                         ]
                         retrieval_counts["semantic"] += len(semantic_evidence)
 
-                        lexical_meeting_ids = (
-                            list(dict.fromkeys(str(value) for value in scoped_ids))
-                            if not full_library
-                            else []
-                        )
+                        lexical_meeting_ids = list(intent_meeting_ids or [])
                         if full_library and library is not None:
                             try:
                                 lexical_matches = library.search(
                                     account.user_id, intent_question, limit=12
                                 )
+                                permitted_ids = (
+                                    set(intent_meeting_ids)
+                                    if intent_meeting_ids is not None
+                                    else None
+                                )
                                 lexical_meeting_ids.extend(
                                     str(row["meeting_id"])
                                     for row in lexical_matches
                                     if row.get("meeting_id")
+                                    and (permitted_ids is None or str(row["meeting_id"]) in permitted_ids)
                                 )
                             except Exception:
                                 pass
@@ -1127,6 +1201,14 @@ def get_meeting_assistant_job(
                                     memory,
                                     commitment_store,
                                 )
+                                if intent_meeting_ids is not None:
+                                    permitted_ids = set(intent_meeting_ids)
+                                    memory_evidence = [
+                                        item
+                                        for item in memory_evidence
+                                        if item.get("meeting_id")
+                                        and str(item["meeting_id"]) in permitted_ids
+                                    ]
                             except Exception:
                                 memory_evidence = []
                         retrieval_counts["memory"] += len(memory_evidence)
