@@ -1091,7 +1091,11 @@ def get_meeting_assistant_job(
                     durable = require_repository(job_repository)
                     if not isinstance(durable, SupabaseJobRepository):
                         raise RuntimeError("DURABLE_SYNC_STORE_REQUIRED")
-                    library = require_library(library_repository)
+                    needs_scope_library = full_library or any(
+                        (item.get("scope") or {}).get("kind") in {"relative_day", "date_range"}
+                        for item in semantic_intents
+                    )
+                    library = require_library(library_repository) if needs_scope_library else None
                     settings = get_settings()
                     memory = None
                     commitment_store = None
