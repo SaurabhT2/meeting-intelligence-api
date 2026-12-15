@@ -4,7 +4,6 @@ from types import SimpleNamespace
 
 from fastapi.testclient import TestClient
 
-from app.api.dependencies import get_current_account
 from app.api.meeting_capture import require_meeting_capture_repository
 from app.main import app
 
@@ -53,10 +52,14 @@ def test_google_workspace_event_ingress_is_disabled_by_default(monkeypatch) -> N
     import app.api.meeting_capture as capture_api
 
     monkeypatch.setattr(capture_api, "get_settings", lambda: _settings(False))
-    response = client.post(
+    app.dependency_overrides[require_meeting_capture_repository] = lambda: FakeEventRepository()
+    try:
+        response = client.post(
         "/api/v1/meeting-capture/google-workspace/events/pubsub",
-        json=_payload(),
-    )
+            json=_payload(),
+        )
+    finally:
+        app.dependency_overrides.clear()
     assert response.status_code == 503
     assert response.json()["detail"]["code"] == "GOOGLE_WORKSPACE_EVENTS_INGRESS_DISABLED"
 
