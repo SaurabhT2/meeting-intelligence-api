@@ -11,6 +11,7 @@ MIGRATION = (
 def test_workspace_event_tables_are_owner_scoped_and_service_role_only() -> None:
     sql = MIGRATION.read_text(encoding="utf-8")
     for table in (
+        "meeting_capture_pubsub_endpoints",
         "meeting_capture_event_subscriptions",
         "meeting_capture_event_deliveries",
     ):
@@ -19,12 +20,17 @@ def test_workspace_event_tables_are_owner_scoped_and_service_role_only() -> None
         assert f"grant select, insert, update, delete on public.{table} to service_role" in sql
 
     assert "foreign key (connection_id, owner_id)" in sql
+    assert "foreign key (pubsub_endpoint_id, owner_id)" in sql
+    assert "workspace_subscription_name text not null unique" in sql
+    assert "pubsub_subscription_name text not null unique" in sql
     assert "foreign key (subscription_id, owner_id)" in sql
     assert "unique (subscription_id, provider_event_id)" in sql
 
 
 def test_workspace_event_rpc_checks_active_subscription_owner_resource_and_event_type() -> None:
     sql = MIGRATION.read_text(encoding="utf-8")
+    assert "e.status = 'active'" in sql
+    assert "s.pubsub_endpoint_id = v_endpoint.id" in sql
     assert "s.status = 'active'" in sql
     assert "s.expires_at > now()" in sql
     assert "p_event_type = any(s.event_types)" in sql
