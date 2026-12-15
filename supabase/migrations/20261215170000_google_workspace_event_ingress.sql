@@ -143,3 +143,130 @@ revoke all on function public.accept_google_workspace_event(text, text, text, te
     from public, anon, authenticated;
 grant execute on function public.accept_google_workspace_event(text, text, text, text, jsonb, text)
     to service_role;
+
+-- A short lease lets Pub/Sub redelivery recover work after a Vercel function timeout.
+alter table public.meeting_capture_event_deliveries
+    add column if not exists lease_expires_at timestamptz;
+
+create or replace function public.claim_google_workspace_event_delivery(
+    p_delivery_id uuid
+) returns table(
+    claimed boolean,
+    delivery_status text,
+    owner_id uuid,
+    connection_id uuid,
+    external_account_id text,
+    provider_resource_name text,
+    event_type text,
+    event_subject text,
+    event_data jsonb
+)
+language plpgsql
+security definer
+set search_path = pg_catalog, public
+as $$
+declare
+    v_delivery public.meeting_capture_event_deliveries%rowtype;
+    v_subscription public.meeting_capture_event_subscriptions%rowtype;
+    v_connection public.meeting_capture_connections%rowtype;
+begin
+    select * into v_delivery
+      from public.meeting_capture_event_deliveries d
+     where d.id = p_delivery_id
+     for update;
+
+    if not found then
+        return;
+    end if;
+
+    if v_delivery.status = 'processed'
+       or (v_delivery.status = 'processing' and v_delivery.lease_expires_at > now())
+       or v_delivery.status not in ('received', 'retryable_error', 'processing') then
+        return query select
+            false, v_delivery.status, v_delivery.owner_id, null::uuid,
+            null::text, null::text, v_delivery.event_type,
+            v_delivery.event_subject, v_delivery.event_data;
+        return;
+    end if;
+
+    update public.meeting_capture_event_deliveries d
+       set status = 'processing',
+           attempt_count = attempt_count + 1,
+           lease_expires_at = now() + interval '90 seconds',
+           last_error_code = null
+     where d.id = p_delivery_id
+    returning * into v_delivery;
+
+    select * into v_subscription
+      from public.meeting_capture_event_subscriptions s
+     where s.id = v_delivery.subscription_id
+       and s.owner_id = v_delivery.owner_id
+       and s.status = 'active'
+       and s.expires_at > now();
+
+    if not found then
+        update public.meeting_capture_event_deliveries
+           set status = 'retryable_error',
+               lease_expires_at = null,
+               last_error_code = 'SUBSCRIPTION_NOT_ACTIVE'
+         where id = p_delivery_id;
+        return;
+    end if;
+
+    select * into v_connection
+      from public.meeting_capture_connections c
+     where c.id = v_subscription.connection_id
+       and c.owner_id = v_subscription.owner_id
+       and c.provider = 'google_meet'
+       and c.status = 'connected';
+
+    if not found then
+        update public.meeting_capture_event_deliveries
+           set status = 'retryable_error',
+               lease_expires_at = null,
+               last_error_code = 'PROVIDER_CONNECTION_NOT_ACTIVE'
+         where id = p_delivery_id;
+        return;
+    end if;
+
+    return query select
+        true, v_delivery.status, v_delivery.owner_id, v_connection.id,
+        v_connection.external_account_id, v_subscription.provider_resource_name,
+        v_delivery.event_type, v_delivery.event_subject, v_delivery.event_data;
+end;
+$$;
+
+revoke all on function public.claim_google_workspace_event_delivery(uuid)
+    from public, anon, authenticated;
+grant execute on function public.claim_google_workspace_event_delivery(uuid)
+    to service_role;
+
+create or replace function public.complete_google_workspace_event_delivery(
+    p_delivery_id uuid,
+    p_success boolean,
+    p_error_code text default null
+) returns boolean
+language plpgsql
+security definer
+set search_path = pg_catalog, public
+as $$
+declare
+    v_updated integer;
+begin
+    update public.meeting_capture_event_deliveries
+       set status = case when p_success then 'processed' else 'retryable_error' end,
+           processed_at = case when p_success then now() else null end,
+           lease_expires_at = null,
+           last_error_code = case when p_success then null else left(p_error_code, 100) end
+     where id = p_delivery_id
+       and status = 'processing';
+
+    get diagnostics v_updated = row_count;
+    return v_updated = 1;
+end;
+$$;
+
+revoke all on function public.complete_google_workspace_event_delivery(uuid, boolean, text)
+    from public, anon, authenticated;
+grant execute on function public.complete_google_workspace_event_delivery(uuid, boolean, text)
+    to service_role;
