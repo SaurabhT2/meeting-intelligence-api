@@ -37,9 +37,7 @@ def test_canonical_key_separates_provider_accounts_and_occurrences() -> None:
     base = canonical_meeting_key(_identity())
     assert base != canonical_meeting_key(_identity(provider_account_id="google-account-2"))
     assert base != canonical_meeting_key(_identity(provider_occurrence_id="occurrence-2"))
-    assert base != canonical_meeting_key(
-        _identity(provider=MeetingCaptureProvider.MICROSOFT_TEAMS)
-    )
+    assert base != canonical_meeting_key(_identity(provider=MeetingCaptureProvider.MICROSOFT_TEAMS))
 
 
 def test_artifact_rejects_invalid_content_hash() -> None:
