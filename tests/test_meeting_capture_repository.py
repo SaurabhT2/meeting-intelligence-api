@@ -241,3 +241,25 @@ def test_workspace_subscription_lookup_and_update_are_owner_filtered() -> None:
     assert requests[1].method == "PATCH"
     assert requests[1].url.params["owner_id"] == "eq.owner-1"
     assert requests[1].url.params["id"] == "eq.subscription-1"
+
+
+def test_due_workspace_subscription_query_is_owner_agnostic_and_bounded() -> None:
+    requests = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(200, json=[])
+
+    cutoff = datetime(2026, 12, 20, tzinfo=UTC)
+    repository = _repository(handler)
+    result = repository.list_due_google_workspace_event_subscriptions(cutoff, limit=500)
+
+    assert result == []
+    request = requests[0]
+    assert request.url.path == "/rest/v1/meeting_capture_event_subscriptions"
+    assert request.url.params["provider"] == "eq.google_meet"
+    assert request.url.params["status"] == "eq.active"
+    assert request.url.params["workspace_subscription_name"] == "not.is.null"
+    assert request.url.params["expires_at"] == "lte.2026-12-20T00:00:00+00:00"
+    assert request.url.params["order"] == "expires_at.asc"
+    assert request.url.params["limit"] == "50"
