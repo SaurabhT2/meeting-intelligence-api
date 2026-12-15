@@ -68,7 +68,6 @@ def test_pending_artifact_query_is_bounded_and_uses_retry_cutoff() -> None:
     assert "next_attempt_at.lte." in params["or"]
 
 
-
 def test_google_workspace_event_delivery_uses_owner_resolving_rpc() -> None:
     requests = []
 
@@ -114,11 +113,7 @@ def test_google_workspace_event_claim_uses_delivery_lease_rpc() -> None:
                     "provider_resource_name": "//meet.googleapis.com/spaces/space-1",
                     "event_type": "google.workspace.meet.transcript.v2.fileGenerated",
                     "event_subject": "//meet.googleapis.com/spaces/space-1",
-                    "event_data": {
-                        "transcript": {
-                            "name": "conferenceRecords/c1/transcripts/t1"
-                        }
-                    },
+                    "event_data": {"transcript": {"name": "conferenceRecords/c1/transcripts/t1"}},
                 }
             ],
         )
