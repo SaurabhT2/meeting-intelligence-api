@@ -17,6 +17,7 @@ def test_planner_decomposes_more_than_two_intents_without_pairwise_handlers():
     assert len(plan) == 5
     assert all(item["query"] for item in plan)
 
+
 def test_planner_recognizes_multiple_semantic_intents():
     plan = plan_ask_intents(
         "Summarise the discussion, identify attendees, risks, and topics discussed"
@@ -24,10 +25,12 @@ def test_planner_recognizes_multiple_semantic_intents():
     assert {item["id"] for item in plan} == {"summaries", "participants", "risks", "topics"}
     assert all(item["execution"] == "grounded_semantic" for item in plan)
 
+
 def test_planner_falls_back_to_one_general_intent():
     plan = plan_ask_intents("What happened?")
     assert len(plan) == 1
     assert plan[0]["id"] == "general_question"
+
 
 def test_compose_intent_results_keeps_deterministic_and_semantic_answers_and_citations():
     from app.services.ask_intent_planner import compose_intent_results
@@ -45,10 +48,12 @@ def test_compose_intent_results_keeps_deterministic_and_semantic_answers_and_cit
     assert result["intent_count"] == 2
     assert result["intent_results"][0]["status"] == "completed"
 
+
 def test_overdue_todos_are_a_deterministic_commitment_intent():
     plan = plan_ask_intents("Show overdue action items")
     overdue = next(item for item in plan if item["id"] == "overdue_todos")
     assert overdue["execution"] == "deterministic_commitments"
+
 
 def test_semantic_inference_failure_keeps_other_intents_independently_unavailable():
     from app.services.ask_intent_planner import unavailable_semantic_result
@@ -61,6 +66,7 @@ def test_semantic_inference_failure_keeps_other_intents_independently_unavailabl
     result = unavailable_semantic_result(plan, "Inference unavailable.")
     assert [item["intent_id"] for item in result["intent_results"]] == ["decisions", "risks"]
     assert all(item["status"] == "unavailable" for item in result["intent_results"])
+
 
 def test_compose_intent_results_keeps_repeated_deterministic_instances_separate():
     from app.services.ask_intent_planner import compose_intent_results
@@ -108,6 +114,7 @@ def test_compose_intent_results_keeps_repeated_deterministic_instances_separate(
         "OPEN-TASKS",
     ]
 
+
 def test_compose_intent_results_isolates_one_deterministic_failure():
     from app.services.ask_intent_planner import compose_intent_results
 
@@ -135,6 +142,7 @@ def test_compose_intent_results_isolates_one_deterministic_failure():
         "completed",
         "unavailable",
     ]
+
 
 def test_compose_keeps_repeated_semantic_instances_separate_when_labels_match():
     from app.services.ask_intent_planner import compose_intent_results
@@ -180,6 +188,7 @@ def test_compose_keeps_repeated_semantic_instances_separate_when_labels_match():
         "RISK-ENGINEERING",
     ]
 
+
 def test_compose_preserves_legacy_deterministic_result_when_deterministic_intent_is_not_first():
     from app.services.ask_intent_planner import compose_intent_results
 
@@ -215,6 +224,7 @@ def test_compose_preserves_legacy_deterministic_result_when_deterministic_intent
         {"intent_id": "open_todos", "status": "completed"},
     ]
     assert [item["evidence_id"] for item in result["citations"]] == ["TODO-1"]
+
 
 def test_meeting_qa_returns_rendered_answer_for_each_semantic_intent_id():
     from app.services.meeting_qa import MeetingQAService
@@ -286,6 +296,7 @@ def test_meeting_qa_returns_rendered_answer_for_each_semantic_intent_id():
             "answer": "Risks: Engineering capacity may delay delivery.",
         },
     ]
+
 
 def test_compose_keeps_successful_semantic_intent_when_another_is_unavailable():
     from app.services.ask_intent_planner import compose_intent_results
