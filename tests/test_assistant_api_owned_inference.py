@@ -943,3 +943,174 @@ def test_malformed_intent_plan_preserves_deterministic_result(monkeypatch):
         assert result["abstained"] is False
     finally:
         app.dependency_overrides.clear()
+
+
+
+def test_multi_intent_scopes_stay_within_selected_meetings_when_one_retrieval_fails(monkeypatch):
+    from types import SimpleNamespace
+
+    selected_one = "33333333-3333-4333-8333-333333333333"
+    selected_two = "44444444-4444-4444-8444-444444444444"
+    outside = "99999999-9999-4999-8999-999999999999"
+
+    class ScopedLibrary(FakeLibraryRepository):
+        def __init__(self):
+            self.scope_calls = []
+
+        def get_meetings_between(self, owner_id, start, end, limit):
+            assert owner_id == OWNER
+            assert start.tzinfo is not None and end.tzinfo is not None
+            assert limit == 1000
+            self.scope_calls.append((start, end))
+            meeting_ids = [selected_one, outside] if len(self.scope_calls) == 1 else [
+                selected_two,
+                outside,
+            ]
+            return {"meetings": [{"id": meeting_id} for meeting_id in meeting_ids]}
+
+    class ScopedAssistant(FakeAssistantRepository):
+        def __init__(self):
+            workflow_state = {
+                "stage": "query_embedding",
+                "question": "Summarise decisions, risks and key points.",
+                "model": "qwen2.5:7b",
+                "embedding_model": "nomic-embed-text",
+                "scope": "selected_meetings",
+                "meeting_ids": [selected_one, selected_two],
+                "intent_plan": [
+                    {
+                        "id": "date_intent",
+                        "type": "decisions",
+                        "query": "What decisions were made on this date?",
+                        "execution": "grounded_semantic",
+                        "scope": {
+                            "kind": "date_range",
+                            "start_date": "2026-12-15",
+                            "end_date": "2026-12-15",
+                        },
+                    },
+                    {
+                        "id": "relative_intent",
+                        "type": "risks",
+                        "query": "What risks were raised today?",
+                        "execution": "grounded_semantic",
+                        "scope": {"kind": "relative_day", "relative_day": "today"},
+                    },
+                    {
+                        "id": "all_time_intent",
+                        "type": "summaries",
+                        "query": "Summarise the key points.",
+                        "execution": "grounded_semantic",
+                        "scope": {"kind": "all_time"},
+                    },
+                ],
+            }
+            super().__init__(
+                {
+                    "id": JOB_ID,
+                    "operation": "ask",
+                    "status": "waiting_inference",
+                    "created_at": "2026-12-14T00:00:00Z",
+                    "updated_at": "2026-12-14T00:00:00Z",
+                    "completed_at": None,
+                    "result": {
+                        "local_inference_job_id": INFERENCE_ID,
+                        "workflow_state": workflow_state,
+                    },
+                    "error_code": None,
+                }
+            )
+            self.scope_search_calls = []
+
+        def search_chunks(self, owner_id, embedding, embedding_model, meeting_ids, limit):
+            assert owner_id == OWNER
+            assert embedding_model == "nomic-embed-text"
+            assert len(embedding) == 768
+            assert limit == 80
+            self.scope_search_calls.append(list(meeting_ids) if meeting_ids is not None else None)
+            if len(self.scope_search_calls) == 1:
+                raise RuntimeError("intent-specific semantic retrieval failure")
+            meeting_id = meeting_ids[0]
+            return [
+                {
+                    "evidence_id": f"semantic-{len(self.scope_search_calls)}",
+                    "meeting_id": meeting_id,
+                    "title": "Scoped meeting",
+                    "start_seconds": 5,
+                    "end_seconds": 10,
+                    "content": f"Grounded evidence for intent {len(self.scope_search_calls)}.",
+                }
+            ]
+
+    class ThreeEmbeddingInference(FakeInferenceRepository):
+        CHAT_ID = "77777777-7777-4777-8777-777777777777"
+
+        def enqueue(self, request, operation, idempotency_key, priority):
+            self.enqueued.append((request, operation, idempotency_key, priority))
+            assert operation == "chat_completions"
+            return self.CHAT_ID
+
+        def get(self, job_id):
+            assert job_id == INFERENCE_ID
+            return {
+                "status": "succeeded",
+                "result": {
+                    "response": {
+                        "data": [
+                            {"index": 0, "embedding": [0.1] * 768},
+                            {"index": 1, "embedding": [0.2] * 768},
+                            {"index": 2, "embedding": [0.3] * 768},
+                        ]
+                    }
+                },
+            }
+
+    assistant_repo = ScopedAssistant()
+    inference_repo = ThreeEmbeddingInference(status="queued")
+    library = ScopedLibrary()
+    setup_dependencies(monkeypatch, assistant_repo, inference_repo)
+    app.dependency_overrides[assistant_jobs.get_library_repository] = lambda: library
+    monkeypatch.setattr(
+        assistant_jobs,
+        "get_settings",
+        lambda: SimpleNamespace(
+            meeting_embedding_model="nomic-embed-text",
+            meeting_notes_model="qwen2.5:7b",
+            supabase_url=None,
+            supabase_service_role_key=None,
+        ),
+    )
+
+    client = TestClient(app)
+    try:
+        response = client.get(
+            f"/api/v1/assistant/jobs/{JOB_ID}",
+            headers={"Authorization": "Bearer test-token"},
+        )
+
+        assert response.status_code == 200
+        assert response.json()["status"] == "waiting_inference"
+        assert assistant_repo.scope_search_calls == [
+            [selected_one],
+            [selected_two],
+            [selected_one, selected_two],
+        ]
+        assert len(library.scope_calls) == 2
+
+        transition = assistant_repo.calls[-1]
+        assert transition[0] == "advance_inference"
+        next_state = transition[-1]
+        assert next_state["stage"] == "answer_generation"
+        assert next_state["retrieval_counts"]["semantic"] == 2
+        assert set(next_state["intent_evidence"]) == {
+            "date_intent",
+            "relative_intent",
+            "all_time_intent",
+        }
+        assert all(next_state["intent_evidence"].values())
+        assert next_state["evidence"]
+        assert {
+            item["meeting_id"] for item in next_state["evidence"]
+        }.issubset({selected_one, selected_two})
+    finally:
+        app.dependency_overrides.clear()
