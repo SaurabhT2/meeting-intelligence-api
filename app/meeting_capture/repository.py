@@ -295,6 +295,26 @@ class MeetingCaptureRepository:
         )
         return rows[0] if rows else None
 
+    def get_google_workspace_event_subscription_by_resource(
+        self, owner_id: str, provider_resource_name: str
+    ) -> dict[str, Any] | None:
+        rows = self._request(
+            "GET",
+            "/meeting_capture_event_subscriptions",
+            params={
+                "select": (
+                    "id,owner_id,connection_id,pubsub_endpoint_id,workspace_subscription_name,"
+                    "workspace_operation_name,provider_resource_name,event_types,status,"
+                    "expires_at,created_at,updated_at"
+                ),
+                "owner_id": f"eq.{owner_id}",
+                "provider_resource_name": f"eq.{provider_resource_name}",
+                "provider": "eq.google_meet",
+                "limit": "1",
+            },
+        )
+        return rows[0] if rows else None
+
     def upsert_google_workspace_event_subscription(
         self, owner_id: str, payload: dict[str, Any]
     ) -> dict[str, Any]:
