@@ -28,10 +28,12 @@ class MeetingCaptureRegistry:
                 oauth_required=True,
                 admin_consent_may_be_required=True,
                 notes=(
-                    "Read-only Meet REST conference and structured transcript adapter "
-                    "is implemented. OAuth app configuration is required "
-                    "before connecting an account. Drive recording downloads "
-                    "and live media remain disabled."
+                    "Organizer-only coverage: Google Meet conferenceRecords.list returns "
+                    "conferences where the authenticated user was the meeting organizer, "
+                    "not every conference they attended. Structured transcript entries "
+                    "are available for 30 days after a conference ends. OAuth app "
+                    "configuration is required before connecting an account. Drive "
+                    "recording downloads and live media remain disabled."
                 ),
             ),
             MeetingCaptureProvider.MICROSOFT_TEAMS: MeetingCaptureCapabilities(
