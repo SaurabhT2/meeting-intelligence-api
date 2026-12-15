@@ -3,6 +3,7 @@ import json
 import secrets
 from datetime import UTC, datetime, timedelta
 from typing import Annotated
+from urllib.parse import urlsplit
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -28,14 +29,17 @@ from app.meeting_capture.google_workspace_events import (
 )
 from app.meeting_capture.repository import MeetingCaptureRepository
 from app.providers.google_meet_capture import (
+    GOOGLE_CALENDAR_READONLY_SCOPE,
     GOOGLE_MEET_READONLY_SCOPE,
     build_google_meet_authorization_url,
+    build_google_meet_calendar_authorization_url,
 )
 from app.providers.google_workspace import (
     create_pkce_pair,
     ensure_fresh_access_token,
     exchange_authorization_code,
     fetch_google_profile,
+    list_google_calendar_events,
 )
 from app.schemas.account import AuthenticatedAccount
 
@@ -563,6 +567,277 @@ def _workspace_subscription_from_operation(
         "workspace_operation_name": None,
         "status": "active",
         "expires_at": expiry.astimezone(UTC).isoformat(),
+    }
+
+
+
+@router.post("/google-meet/calendar/oauth/start")
+def start_google_meet_calendar_oauth(
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[
+        MeetingCaptureRepository,
+        Depends(require_meeting_capture_repository),
+    ],
+) -> dict:
+    """Request a separate, explicit read-only Calendar grant for attendee discovery."""
+    settings = get_settings()
+    if not all(
+        (
+            settings.google_meet_oauth_client_id,
+            settings.google_meet_oauth_client_secret,
+            settings.google_meet_calendar_oauth_redirect_uri,
+        )
+    ):
+        raise HTTPException(
+            status_code=503,
+            detail={"code": "GOOGLE_MEET_CALENDAR_OAUTH_NOT_CONFIGURED"},
+        )
+    state = secrets.token_urlsafe(32)
+    verifier, challenge = create_pkce_pair()
+    state_hash = hashlib.sha256(state.encode("utf-8")).hexdigest()
+    expires_at = (datetime.now(UTC) + timedelta(minutes=10)).isoformat()
+    repository.create_oauth_state(
+        account.user_id,
+        "google_meet_calendar",
+        state_hash,
+        verifier,
+        expires_at,
+    )
+    return {
+        "provider": "google_meet_calendar",
+        "authorization_url": build_google_meet_calendar_authorization_url(
+            settings.google_meet_oauth_client_id,
+            settings.google_meet_calendar_oauth_redirect_uri,
+            state,
+            challenge,
+        ),
+        "requested_scopes": [
+            "openid",
+            "email",
+            "profile",
+            GOOGLE_MEET_READONLY_SCOPE,
+            GOOGLE_CALENDAR_READONLY_SCOPE,
+        ],
+        "expires_in_seconds": 600,
+        "disclosure": (
+            "MI will read your primary Google Calendar events to identify meetings "
+            "with Google Meet links. It will not create, edit or delete calendar events."
+        ),
+    }
+
+
+@router.get("/google-meet/calendar/oauth/callback", response_model=None)
+def complete_google_meet_calendar_oauth(
+    repository: Annotated[
+        MeetingCaptureRepository,
+        Depends(require_meeting_capture_repository),
+    ],
+    code: str | None = Query(default=None, min_length=1),
+    state: str = Query(min_length=20, max_length=256),
+    error: str | None = None,
+) -> dict | RedirectResponse:
+    """Complete the separately consented read-only Calendar grant."""
+    state_hash = hashlib.sha256(state.encode("utf-8")).hexdigest()
+    state_row = repository.consume_oauth_state(state_hash)
+    if not state_row or state_row.get("provider") != "google_meet_calendar":
+        raise HTTPException(
+            status_code=400,
+            detail={"code": "GOOGLE_MEET_CALENDAR_OAUTH_STATE_INVALID_OR_EXPIRED"},
+        )
+    if error:
+        raise HTTPException(
+            status_code=400,
+            detail={"code": "GOOGLE_MEET_CALENDAR_OAUTH_DENIED"},
+        )
+    if not code:
+        raise HTTPException(
+            status_code=400,
+            detail={"code": "GOOGLE_MEET_CALENDAR_OAUTH_CODE_MISSING"},
+        )
+    settings = get_settings()
+    if not all(
+        (
+            settings.google_meet_oauth_client_id,
+            settings.google_meet_oauth_client_secret,
+            settings.google_meet_calendar_oauth_redirect_uri,
+        )
+    ):
+        raise HTTPException(
+            status_code=503,
+            detail={"code": "GOOGLE_MEET_CALENDAR_OAUTH_NOT_CONFIGURED"},
+        )
+    try:
+        with httpx.Client(timeout=20.0, follow_redirects=False, trust_env=False) as client:
+            token = exchange_authorization_code(
+                client,
+                code=code,
+                verifier=state_row["code_verifier"],
+                client_id=settings.google_meet_oauth_client_id,
+                client_secret=settings.google_meet_oauth_client_secret,
+                redirect_uri=settings.google_meet_calendar_oauth_redirect_uri,
+            )
+            profile = fetch_google_profile(client, token["access_token"])
+        granted_scopes = set(str(token.get("scope") or "").split())
+        required_scopes = {
+            GOOGLE_MEET_READONLY_SCOPE,
+            GOOGLE_CALENDAR_READONLY_SCOPE,
+        }
+        if not required_scopes.issubset(granted_scopes):
+            raise ValueError("Google did not grant both required read-only scopes.")
+        repository.store_credentials(
+            owner_id=str(state_row["owner_id"]),
+            provider="google_meet",
+            external_account_id=str(profile["email"]).lower(),
+            scopes=sorted(granted_scopes),
+            metadata={"email": profile["email"], "calendar_readonly_consent": True},
+            access_token=token["access_token"],
+            refresh_token=token["refresh_token"],
+            expires_at=int(datetime.now(UTC).timestamp()) + int(token.get("expires_in", 3600)),
+        )
+    except (httpx.HTTPError, ValueError, KeyError) as exc:
+        raise HTTPException(
+            status_code=502,
+            detail={"code": "GOOGLE_MEET_CALENDAR_OAUTH_EXCHANGE_FAILED"},
+        ) from exc
+
+    if settings.google_meet_oauth_success_redirect_uri:
+        return RedirectResponse(
+            settings.google_meet_oauth_success_redirect_uri,
+            status_code=303,
+        )
+    return {
+        "provider": "google_meet_calendar",
+        "connected": True,
+        "granted_scopes": sorted(granted_scopes),
+    }
+
+
+def _meet_code_from_calendar_event(event: dict) -> str | None:
+    conference = event.get("conferenceData")
+    entry_points = conference.get("entryPoints", []) if isinstance(conference, dict) else []
+    candidates = [
+        entry.get("uri")
+        for entry in entry_points
+        if isinstance(entry, dict) and entry.get("entryPointType") == "video"
+    ]
+    if event.get("hangoutLink"):
+        candidates.append(event["hangoutLink"])
+    for candidate in candidates:
+        if not isinstance(candidate, str):
+            continue
+        parsed = urlsplit(candidate)
+        if parsed.scheme not in ("https", "http") or parsed.hostname != "meet.google.com":
+            continue
+        parts = [part for part in parsed.path.split("/") if part]
+        if len(parts) == 1:
+            return parts[0]
+    return None
+
+
+@router.get("/google-meet/calendar-events")
+async def list_google_meet_calendar_events(
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[
+        MeetingCaptureRepository,
+        Depends(require_meeting_capture_repository),
+    ],
+    time_min: datetime = Query(),
+    time_max: datetime = Query(),
+    page_token: str | None = Query(default=None, max_length=2048),
+    max_results: int = Query(default=100, ge=1, le=100),
+) -> dict:
+    """Discover only primary-calendar events that contain resolvable Google Meet links."""
+    if (
+        time_min.tzinfo is None
+        or time_min.utcoffset() is None
+        or time_max.tzinfo is None
+        or time_max.utcoffset() is None
+        or time_min >= time_max
+    ):
+        raise HTTPException(
+            status_code=422,
+            detail={"code": "INVALID_CALENDAR_DISCOVERY_TIME_RANGE"},
+        )
+    if time_max - time_min > MAX_GOOGLE_MEET_TRANSCRIPT_WINDOW:
+        raise HTTPException(
+            status_code=422,
+            detail={"code": "CALENDAR_DISCOVERY_WINDOW_EXCEEDS_30_DAYS"},
+        )
+    connections = repository.list_connections(account.user_id)
+    connection = next(
+        (
+            item
+            for item in connections
+            if item.get("provider") == "google_meet" and item.get("status") == "connected"
+        ),
+        None,
+    )
+    if not connection:
+        raise HTTPException(
+            status_code=409,
+            detail={"code": "GOOGLE_MEET_CONNECTION_REQUIRED"},
+        )
+    stored, credentials, _settings = _google_meet_credentials_for_owner(
+        repository, account.user_id, str(connection["id"])
+    )
+    scopes = set(stored.get("granted_scopes") or [])
+    if GOOGLE_CALENDAR_READONLY_SCOPE not in scopes:
+        raise HTTPException(
+            status_code=403,
+            detail={"code": "GOOGLE_CALENDAR_READONLY_CONSENT_REQUIRED"},
+        )
+    try:
+        with httpx.Client(timeout=25.0, trust_env=False) as calendar_client:
+            calendar_result = list_google_calendar_events(
+                calendar_client,
+                credentials["access_token"],
+                time_min=time_min.isoformat(),
+                time_max=time_max.isoformat(),
+                page_token=page_token,
+                max_results=max_results,
+                conference_data_version=1,
+            )
+        discovered = []
+        async with httpx.AsyncClient(
+            base_url=MEET_API_BASE_URL,
+            timeout=20.0,
+        ) as meet_client:
+            adapter = GoogleMeetAdapter(
+                owner_id=account.user_id,
+                provider_account_id=str(stored["external_account_id"]),
+                access_token=credentials["access_token"],
+                client=meet_client,
+            )
+            for event in calendar_result["items"]:
+                if not isinstance(event, dict):
+                    continue
+                meeting_code = _meet_code_from_calendar_event(event)
+                if not meeting_code:
+                    continue
+                try:
+                    space = await adapter.get_space_by_meeting_code(meeting_code)
+                except (httpx.HTTPError, ValueError):
+                    continue
+                discovered.append(
+                    {
+                        "calendar_event_id": event.get("id"),
+                        "title": event.get("summary") or "Google Meet meeting",
+                        "start": event.get("start"),
+                        "end": event.get("end"),
+                        "space_resource_name": space["name"],
+                    }
+                )
+    except (httpx.HTTPError, KeyError, ValueError) as exc:
+        raise HTTPException(
+            status_code=502,
+            detail={"code": "GOOGLE_MEET_CALENDAR_DISCOVERY_FAILED"},
+        ) from exc
+    return {
+        "meetings": discovered,
+        "next_page_token": calendar_result.get("next_page_token"),
+        "time_min": time_min.isoformat(),
+        "time_max": time_max.isoformat(),
+        "calendar_scope": "read_only",
     }
 
 
