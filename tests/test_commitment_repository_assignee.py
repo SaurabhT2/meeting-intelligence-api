@@ -12,8 +12,6 @@ def _repository(responder):
 
 
 
-
-
 def test_list_for_meetings_can_opt_in_to_suggested_items_without_changing_default():
     requests: list[httpx.Request] = []
 
@@ -55,4 +53,3 @@ def test_list_open_commitments_can_opt_in_to_suggested_items_without_changing_de
 
     assert requests[0].url.params["review_state"] == "in.(confirmed,suggested)"
     assert requests[1].url.params["review_state"] == "eq.confirmed"
-
