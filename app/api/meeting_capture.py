@@ -1108,7 +1108,7 @@ async def renew_due_google_meet_subscriptions(
         due_rows = await asyncio.to_thread(
             repository.list_due_google_workspace_event_subscriptions,
             now + timedelta(days=2),
-            8,
+            20,
         )
     except (httpx.HTTPError, RuntimeError, ValueError) as exc:
         raise HTTPException(
@@ -1116,7 +1116,7 @@ async def renew_due_google_meet_subscriptions(
             detail={"code": "GOOGLE_MEET_RENEWAL_QUEUE_UNAVAILABLE"},
         ) from exc
 
-    semaphore = asyncio.Semaphore(4)
+    semaphore = asyncio.Semaphore(10)
 
     async def renew_one(row: dict) -> dict:
         subscription_id = str(row.get("id") or "")
