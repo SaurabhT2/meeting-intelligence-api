@@ -3,7 +3,6 @@ from types import SimpleNamespace
 
 from fastapi.testclient import TestClient
 
-from app.api.dependencies import get_current_account
 from app.api.meeting_capture import require_meeting_capture_repository
 from app.main import app
 
