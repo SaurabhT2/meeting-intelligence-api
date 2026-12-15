@@ -67,6 +67,7 @@ def test_semantic_inference_failure_keeps_other_intents_independently_unavailabl
     assert [item["intent_id"] for item in result["intent_results"]] == ["decisions", "risks"]
     assert all(item["status"] == "unavailable" for item in result["intent_results"])
 
+
 def test_compose_intent_results_keeps_repeated_deterministic_instances_separate():
     from app.services.ask_intent_planner import compose_intent_results
 
