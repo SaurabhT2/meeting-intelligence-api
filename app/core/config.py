@@ -27,6 +27,12 @@ class Settings(BaseSettings):
     google_meet_oauth_redirect_uri: str | None = None
     # Optional fixed Web Integrations landing page after successful Meet consent.
     google_meet_oauth_success_redirect_uri: str | None = None
+    # Google Workspace Events push ingress is disabled until an owner-scoped
+    # subscription and the matching Google push identity/audience are configured.
+    google_workspace_events_enabled: bool = False
+    google_workspace_events_project_id: str | None = None
+    google_workspace_events_push_audience: str | None = None
+    google_workspace_events_push_service_account_email: str | None = None
 
     @field_validator("google_meet_oauth_success_redirect_uri")
     @classmethod
