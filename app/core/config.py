@@ -35,9 +35,16 @@ class Settings(BaseSettings):
             from urllib.parse import urlsplit
 
             parsed = urlsplit(value)
-            local_http = parsed.scheme == "http" and parsed.hostname in {"localhost", "127.0.0.1"}
-            if (parsed.scheme != "https" and not local_http) or not parsed.netloc or parsed.query or parsed.fragment:
-                raise ValueError("GOOGLE_MEET_OAUTH_SUCCESS_REDIRECT_URI must be an HTTPS app URL (or localhost) without query or fragment.")
+            local_http = parsed.scheme == "http" and parsed.hostname in {
+                "localhost",
+                "127.0.0.1",
+            }
+            invalid_scheme = parsed.scheme != "https" and not local_http
+            if invalid_scheme or not parsed.netloc or parsed.query or parsed.fragment:
+                raise ValueError(
+                    "GOOGLE_MEET_OAUTH_SUCCESS_REDIRECT_URI must be an HTTPS app URL "
+                    "(or localhost) without query or fragment."
+                )
         return value
 
     @field_validator("local_agent_token")
