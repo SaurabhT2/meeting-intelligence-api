@@ -841,6 +841,7 @@ def test_failed_semantic_planning_preserves_deterministic_meeting_count(monkeypa
     finally:
         app.dependency_overrides.clear()
 
+
 class MalformedPlannerInferenceRepository(FakeInferenceRepository):
     def get(self, job_id):
         assert job_id == INFERENCE_ID
