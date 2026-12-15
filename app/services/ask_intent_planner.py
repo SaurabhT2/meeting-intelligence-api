@@ -128,21 +128,14 @@ def compose_intent_results(
         for item in semantic_result.get("intent_results", [])
         if isinstance(item, dict) and item.get("intent_id")
     }
-    semantic_statuses = {
-        key: str(value.get("status") or "unverified") for key, value in semantic_by_id.items()
-    }
-    semantic_rendered = {
-        line.split(":", 1)[0].strip(): line
-        for line in str(semantic_result.get("answer") or "").split("\n\n")
-        if ":" in line
-    }
-
     parts: list[str] = []
     statuses: list[dict[str, str]] = []
     citations: list[dict[str, Any]] = []
-    for index, intent in enumerate(intent_plan):
+    legacy_attached = False
+    for intent in intent_plan:
         key = str(intent.get("id") or "")
         fragment = by_intent.get(key)
+        semantic_item = semantic_by_id.get(key)
         if isinstance(fragment, dict):
             answer = str(fragment.get("answer") or "").strip()
             if answer:
@@ -152,21 +145,28 @@ def compose_intent_results(
                 fragment.get("status")
                 or ("unavailable" if fragment.get("abstained") else "completed")
             )
-        elif key in semantic_statuses:
-            label = str(intent.get("label") or key)
-            rendered = semantic_rendered.get(label)
-            if rendered:
-                parts.append(rendered)
-            status = semantic_statuses[key]
-        elif legacy_answer and index == 0:
-            parts.append(legacy_answer)
-            citations.extend(legacy_citations)
+        elif semantic_item is not None:
+            answer = str(semantic_item.get("answer") or "").strip()
+            if answer:
+                parts.append(answer)
+            status = str(semantic_item.get("status") or "unverified")
+        elif (
+            legacy_answer
+            and intent.get("execution")
+            in {"deterministic_metadata", "deterministic_commitments"}
+        ):
+            # Older checkpoints contain one aggregate deterministic fragment.
+            # Attach it once, but mark each deterministic intent independently.
+            if not legacy_attached:
+                parts.append(legacy_answer)
+                citations.extend(legacy_citations)
+                legacy_attached = True
             status = "completed"
         else:
             status = "unverified"
         statuses.append({"intent_id": key, "status": status})
 
-    if semantic_statuses:
+    if semantic_by_id:
         citations.extend(
             citation
             for citation in semantic_result.get("citations", [])
@@ -209,7 +209,11 @@ def unavailable_semantic_result(
         "confidence": "low",
         "abstained": True,
         "intent_results": [
-            {"intent_id": str(item.get("id") or ""), "status": "unavailable"}
+            {
+                "intent_id": str(item.get("id") or ""),
+                "status": "unavailable",
+                "answer": f"{item.get('label') or item.get('id')}: {message}",
+            }
             for item in semantic_intents
         ],
         "unanswered_questions": [],
