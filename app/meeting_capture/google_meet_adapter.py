@@ -62,8 +62,10 @@ class GoogleMeetAdapter:
             user_action_required=True,
             zero_cost_path_verified=False,
             notes=(
-                "Read-only conference and structured transcript access. "
-                "Recording downloads and live media are not enabled."
+                "Organizer-only conference discovery; this API does not list every "
+                "meeting the user attended. Structured transcript entries are available "
+                "for 30 days after a conference ends. Recording downloads and live media "
+                "are not enabled."
             ),
         )
 
