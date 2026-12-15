@@ -714,7 +714,9 @@ def test_compound_semantic_ask_embeds_and_retrieves_each_intent_independently(mo
     try:
         response = client.post(
             "/api/v1/assistant/jobs",
-            json={"question": "What decisions were made, what risks were raised, and summarise the key points?"},
+            json={
+                "question": "What decisions were made, what risks were raised, and summarise the key points?"
+            },
             headers={"Authorization": "Bearer test-token"},
         )
         assert response.status_code == 202
