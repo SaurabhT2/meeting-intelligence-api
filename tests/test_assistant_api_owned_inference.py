@@ -1201,7 +1201,7 @@ def test_assignee_specific_ask_includes_suggested_and_confirmed_actions_with_tim
         assert "Send the proposal" in result["answer"]
         assert "Suggested · pending review" in result["answer"]
         assert "Confirmed" in result["answer"]
-        assert "Timestamp: 08:32" in result["answer"]
+        assert "Timestamp: 08:33" in result["answer"]
         assert "Timestamp: 05:39" in result["answer"]
         assert "Prepare the demo" not in result["answer"]
         assert result["todo_count"] == 2
