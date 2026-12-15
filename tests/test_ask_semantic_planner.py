@@ -19,6 +19,7 @@ def _intent(intent_type, query, kind="unspecified", instance_id=None):
         },
     }
 
+
 def test_planner_request_is_json_only_and_catalog_driven():
     request = build_intent_planning_request("How many meetings do I have?", "qwen2.5:7b")
     assert request["temperature"] == 0
