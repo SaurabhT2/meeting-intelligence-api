@@ -1154,27 +1154,21 @@ def get_meeting_assistant_job(
                         else "none"
                     )
                     if not selected:
-                        result = {
-                            "answer": (
-                                "I couldn't find sufficient indexed or recorded meeting evidence "
-                                "to verify an answer."
+                        result = unavailable_semantic_result(
+                            workflow_state.get("intent_plan") or [],
+                            (
+                                "I couldn't find sufficient indexed or recorded meeting "
+                                "evidence to verify this part."
                             ),
-                            "citations": [],
-                            "confidence": "low",
-                            "abstained": True,
-                            "unanswered_questions": [],
-                            "contradictions": [],
-                            "unanswered_question_evidence": [],
-                            "contradiction_evidence": [],
-                            "model": "database",
-                            "prompt_version": "retrieval-abstention-v1",
-                            "retrieval_mode": retrieval_mode,
-                            "retrieval_counts": {
-                                "semantic": retrieval_counts["semantic"],
-                                "lexical": retrieval_counts["lexical"],
-                                "memory": retrieval_counts["memory"],
-                            },
-                        }
+                        )
+                        result.update(
+                            {
+                                "model": "database",
+                                "prompt_version": "retrieval-abstention-v1",
+                                "retrieval_mode": retrieval_mode,
+                                "retrieval_counts": retrieval_counts,
+                            }
+                        )
                         deterministic_result = workflow_state.get("deterministic_result")
                         result = compose_intent_results(
                             result,
