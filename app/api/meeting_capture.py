@@ -1,4 +1,3 @@
-import asyncio
 import hashlib
 import secrets
 from datetime import UTC, datetime, timedelta
@@ -356,7 +355,7 @@ async def sync_google_meet_connection(
                             timestamp = start.isoformat() if start else ""
                             participant = entry.get("participant") or {}
                             speaker = (
-                                participant.get("earliestStartTime")
+                                participant.get("displayName")
                                 or participant.get("name")
                                 or participant.get("resourceName")
                                 if isinstance(participant, dict)
