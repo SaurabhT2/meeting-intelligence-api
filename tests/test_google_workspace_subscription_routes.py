@@ -68,6 +68,13 @@ def test_create_google_meet_subscription_persists_completed_operation(monkeypatc
                     "name": "subscriptions/sub-1",
                     "targetResource": target_resource,
                     "expireTime": expiry,
+                    "notificationEndpoint": {
+                        "pubsubTopic": "projects/mi-dev/topics/owner-1"
+                    },
+                    "eventTypes": [
+                        "google.workspace.meet.conference.v2.started",
+                        "google.workspace.meet.transcript.v2.fileGenerated",
+                    ],
                 },
             }
 
