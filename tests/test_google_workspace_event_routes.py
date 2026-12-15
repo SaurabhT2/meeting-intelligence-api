@@ -32,9 +32,7 @@ class FakeEventRepository:
             "event_data": self.event["event_data"],
         }
 
-    def complete_google_workspace_event_delivery(
-        self, delivery_id, *, success, error_code=None
-    ):
+    def complete_google_workspace_event_delivery(self, delivery_id, *, success, error_code=None):
         assert delivery_id == "delivery-1"
         assert success is True
         return True
@@ -143,10 +141,7 @@ def test_google_workspace_event_ingress_authenticates_and_persists_owner_bound_e
     assert repository.event["subscription_name"] == "projects/mi-dev/subscriptions/meet-events"
     assert repository.event["event_id"] == "event-1"
     assert repository.event["event_type"] == "google.workspace.meet.conference.v2.started"
-    assert (
-        repository.event["event_data"]["conferenceRecord"]["name"]
-        == "conferenceRecords/conf-1"
-    )
+    assert repository.event["event_data"]["conferenceRecord"]["name"] == "conferenceRecords/conf-1"
 
 
 def test_transcript_file_event_ingests_and_queues_existing_mi_index(monkeypatch) -> None:
@@ -157,11 +152,7 @@ def test_transcript_file_event_ingests_and_queues_existing_mi_index(monkeypatch)
         "id": "event-transcript-1",
         "type": "google.workspace.meet.transcript.v2.fileGenerated",
         "subject": "//meet.googleapis.com/spaces/space-1",
-        "data": {
-            "transcript": {
-                "name": "conferenceRecords/conf-1/transcripts/transcript-1"
-            }
-        },
+        "data": {"transcript": {"name": "conferenceRecords/conf-1/transcripts/transcript-1"}},
     }
     payload = {
         "subscription": "projects/mi-dev/subscriptions/meet-events",
