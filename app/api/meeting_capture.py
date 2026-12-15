@@ -9,6 +9,7 @@ from fastapi.responses import RedirectResponse
 
 from app.api.dependencies import get_current_account
 from app.core.config import get_settings
+from app.jobs.assistant_job_repository import MeetingAssistantJobRepository
 from app.meeting_capture.contracts import canonical_meeting_key
 from app.meeting_capture.google_meet_adapter import MEET_API_BASE_URL, GoogleMeetAdapter
 from app.meeting_capture.repository import MeetingCaptureRepository
@@ -282,6 +283,7 @@ async def sync_google_meet_connection(
     ingested = 0
     skipped = 0
     processed_meetings = 0
+    semantic_index_meeting_ids: set[str] = set()
     page_token = None
 
     try:
@@ -345,6 +347,8 @@ async def sync_google_meet_connection(
                             },
                         )
                         if saved.get("status") == "ingested" and saved.get("transcript_id"):
+                            if link.get("meeting_id"):
+                                semantic_index_meeting_ids.add(str(link["meeting_id"]))
                             skipped += 1
                             continue
                         entries = await adapter.fetch_transcript_entries(
@@ -373,11 +377,13 @@ async def sync_google_meet_connection(
                         if not transcript_text:
                             skipped += 1
                             continue
-                        repository.ingest_transcript(
+                        ingestion = repository.ingest_transcript(
                             account.user_id,
                             saved["id"],
                             transcript_text,
                         )
+                        if ingestion.get("meeting_id"):
+                            semantic_index_meeting_ids.add(str(ingestion["meeting_id"]))
                         ingested += 1
                 if not page_token:
                     break
@@ -400,9 +406,29 @@ async def sync_google_meet_connection(
             detail={"code": "GOOGLE_MEET_SYNC_FAILED"},
         ) from exc
 
+    semantic_index_jobs_queued = 0
+    if semantic_index_meeting_ids:
+        try:
+            index_repository = MeetingAssistantJobRepository(
+                settings.supabase_url or "",
+                settings.supabase_service_role_key or "",
+            )
+            index_repository.enqueue_index(
+                account.user_id,
+                sorted(semantic_index_meeting_ids),
+            )
+            semantic_index_jobs_queued = 1
+        except (httpx.HTTPError, RuntimeError, ValueError) as exc:
+            raise HTTPException(
+                status_code=502,
+                detail={"code": "MEETING_CAPTURE_SEMANTIC_INDEX_QUEUE_FAILED"},
+            ) from exc
+
     return {
         "provider": "google_meet",
         "meetings_processed": processed_meetings,
+        "semantic_index_meetings_queued": len(semantic_index_meeting_ids),
+        "semantic_index_jobs_queued": semantic_index_jobs_queued,
         "artifacts_discovered": discovered,
         "transcripts_ingested": ingested,
         "artifacts_skipped": skipped,
