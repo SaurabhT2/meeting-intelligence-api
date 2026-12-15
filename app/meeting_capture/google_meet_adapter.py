@@ -88,7 +88,9 @@ class GoogleMeetAdapter:
             raise ValueError("Invalid Google Meet meeting code.")
         payload = await self._get(f"spaces/{quote(meeting_code, safe='')}", {})
         resource_name = payload.get("name")
-        if not isinstance(resource_name, str) or not resource_name.startswith("spaces/"):
+        if not isinstance(resource_name, str) or not re.fullmatch(
+            r"spaces/[A-Za-z0-9_-]+", resource_name
+        ):
             raise ValueError("Google Meet did not return a canonical space resource.")
         return payload
 
