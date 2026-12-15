@@ -278,10 +278,7 @@ def test_mixed_deterministic_and_paraphrased_question_uses_semantic_planner(monk
         workflow_state = assistant_repo.calls[1][4]
         assert workflow_state["stage"] == "intent_planning"
         assert workflow_state["question"] == question
-        assert any(
-            item["id"] == "meeting_count"
-            for item in workflow_state["intent_plan"]
-        )
+        assert any(item["id"] == "meeting_count" for item in workflow_state["intent_plan"])
     finally:
         app.dependency_overrides.clear()
 
