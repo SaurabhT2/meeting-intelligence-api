@@ -260,27 +260,33 @@ def test_calendar_event_discovery_requires_explicit_calendar_readonly_consent(mo
 def test_calendar_event_meet_code_parser_rejects_non_google_meet_links():
     from app.api.meeting_capture import _meet_code_from_calendar_event
 
-    assert _meet_code_from_calendar_event(
-        {
-            "conferenceData": {
-                "entryPoints": [
-                    {
-                        "entryPointType": "video",
-                        "uri": "https://meet.google.com/abc-defg-hij",
-                    }
-                ]
+    assert (
+        _meet_code_from_calendar_event(
+            {
+                "conferenceData": {
+                    "entryPoints": [
+                        {
+                            "entryPointType": "video",
+                            "uri": "https://meet.google.com/abc-defg-hij",
+                        }
+                    ]
+                }
             }
-        }
-    ) == "abc-defg-hij"
-    assert _meet_code_from_calendar_event(
-        {
-            "conferenceData": {
-                "entryPoints": [
-                    {
-                        "entryPointType": "video",
-                        "uri": "https://attacker.example.test/abc-defg-hij",
-                    }
-                ]
+        )
+        == "abc-defg-hij"
+    )
+    assert (
+        _meet_code_from_calendar_event(
+            {
+                "conferenceData": {
+                    "entryPoints": [
+                        {
+                            "entryPointType": "video",
+                            "uri": "https://attacker.example.test/abc-defg-hij",
+                        }
+                    ]
+                }
             }
-        }
-    ) is None
+        )
+        is None
+    )
