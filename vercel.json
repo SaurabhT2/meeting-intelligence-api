@@ -11,5 +11,10 @@
       "path": "/api/v1/meeting-capture/internal/cron/google-meet-subscriptions/renew",
       "schedule": "0 6 * * *"
     }
-  ]
+  ],
+  "functions": {
+    "app/main.py": {
+      "maxDuration": 60
+    }
+  }
 }
