@@ -36,7 +36,7 @@ create table if not exists public.meeting_capture_event_subscriptions (
     workspace_subscription_name text not null unique
         check (workspace_subscription_name ~ '^subscriptions/[A-Za-z0-9_-]+$'),
     provider_resource_name text not null
-        check (provider_resource_name ~ '^//meet\\.googleapis\\.com/spaces/[A-Za-z0-9_-]+$'),
+        check (provider_resource_name ~ '^//meet\.googleapis\.com/spaces/[A-Za-z0-9_-]+$'),
     event_types text[] not null
         check (
             cardinality(event_types) between 1 and 2
