@@ -439,8 +439,7 @@ async def sync_google_meet_connection(
                 "GOOGLE_MEET_API_NOT_ENABLED"
                 if provider_reason == "SERVICE_DISABLED"
                 else "GOOGLE_MEET_SCOPE_INSUFFICIENT"
-                if provider_status == "PERMISSION_DENIED"
-                and "scope" in provider_message.lower()
+                if provider_status == "PERMISSION_DENIED" and "scope" in provider_message.lower()
                 else "GOOGLE_MEET_ACCESS_DENIED"
             )
         elif status == 429:
