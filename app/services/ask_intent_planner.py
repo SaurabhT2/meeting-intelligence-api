@@ -172,7 +172,7 @@ def compose_intent_results(
             for citation in semantic_result.get("citations", [])
             if isinstance(citation, dict)
         )
-    if not by_intent and not semantic_statuses:
+    if not by_intent and not semantic_by_id:
         parts = [
             value
             for value in (
