@@ -218,7 +218,7 @@ def test_calendar_event_discovery_resolves_meet_space_and_returns_minimal_fields
             "title": "Project review",
             "start": {"dateTime": "2026-12-15T10:00:00+05:30"},
             "end": {"dateTime": "2026-12-15T11:00:00+05:30"},
-            "space_resource_name": "spaces/canonical-space-id",
+            "space_resource_name": "//meet.googleapis.com/spaces/canonical-space-id",
         }
     ]
     assert response.json()["calendar_scope"] == "read_only"
