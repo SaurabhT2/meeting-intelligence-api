@@ -335,7 +335,10 @@ def list_google_calendar_events_for_owner(
             status_code=422,
             detail={"code": "GOOGLE_CALENDAR_SYNC_WINDOW_CONFLICT"},
         )
-    if not _google_workspace_oauth_client_id(settings) or not _google_workspace_oauth_client_secret(settings):
+    if (
+        not _google_workspace_oauth_client_id(settings)
+        or not _google_workspace_oauth_client_secret(settings)
+    ):
         raise HTTPException(status_code=503, detail={"code": "GOOGLE_OAUTH_NOT_CONFIGURED"})
     workflow_repository = require_repository(repository)
     try:
@@ -422,7 +425,10 @@ def sync_google_calendar_for_owner(
     from app.core.config import get_settings
 
     settings = get_settings()
-    if not _google_workspace_oauth_client_id(settings) or not _google_workspace_oauth_client_secret(settings):
+    if (
+        not _google_workspace_oauth_client_id(settings)
+        or not _google_workspace_oauth_client_secret(settings)
+    ):
         raise HTTPException(status_code=503, detail={"code": "GOOGLE_OAUTH_NOT_CONFIGURED"})
 
     workflow_repository = require_repository(repository)
