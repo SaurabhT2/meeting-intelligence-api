@@ -146,6 +146,7 @@ def test_google_workspace_event_completion_uses_service_role_rpc() -> None:
         "p_error_code": "TRANSIENT_PROVIDER_FAILURE",
     }
 
+
 def test_active_pubsub_endpoint_lookup_is_owner_and_provider_scoped() -> None:
     requests = []
 
