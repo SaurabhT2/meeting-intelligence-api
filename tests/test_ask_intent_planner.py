@@ -298,3 +298,44 @@ def test_meeting_qa_returns_rendered_answer_for_each_semantic_intent_id():
             "answer": "Risks: Engineering capacity may delay delivery.",
         },
     ]
+
+
+
+def test_compose_keeps_successful_semantic_intent_when_another_is_unavailable():
+    from app.services.ask_intent_planner import compose_intent_results
+
+    plan = [
+        {"id": "decisions", "label": "Decisions", "execution": "grounded_semantic"},
+        {"id": "risks", "label": "Risks", "execution": "grounded_semantic"},
+    ]
+    result = compose_intent_results(
+        {
+            "answer": (
+                "Decisions: Launch moved to Friday.\\n\\n"
+                "Risks: I couldn't retrieve evidence for this part just now."
+            ),
+            "citations": [{"evidence_id": "DECISION-1"}],
+            "intent_results": [
+                {
+                    "intent_id": "decisions",
+                    "status": "answered_from_evidence",
+                    "answer": "Decisions: Launch moved to Friday.",
+                },
+                {
+                    "intent_id": "risks",
+                    "status": "unavailable",
+                    "answer": "Risks: I couldn't retrieve evidence for this part just now.",
+                },
+            ],
+        },
+        {},
+        plan,
+    )
+
+    assert "Decisions: Launch moved to Friday." in result["answer"]
+    assert "Risks: I couldn't retrieve evidence" in result["answer"]
+    assert [item["status"] for item in result["intent_results"]] == [
+        "answered_from_evidence",
+        "unavailable",
+    ]
+    assert [item["evidence_id"] for item in result["citations"]] == ["DECISION-1"]
