@@ -40,6 +40,15 @@ declare
   v_delivery_replay uuid;
   v_duplicate boolean;
   v_duplicate_replay boolean;
+  v_claimed boolean;
+  v_claim_status text;
+  v_claim_owner uuid;
+  v_claim_connection uuid;
+  v_claim_account text;
+  v_claim_resource text;
+  v_claim_type text;
+  v_claim_subject text;
+  v_claim_data jsonb;
   v_count integer;
   v_denied boolean := false;
 begin
@@ -57,6 +66,22 @@ begin
     raise exception 'AT-GWE-001: first event delivery was not accepted for the subscription owner';
   end if;
 
+  select claimed, delivery_status, owner_id, connection_id, external_account_id,
+         provider_resource_name, event_type, event_subject, event_data
+    into v_claimed, v_claim_status, v_claim_owner, v_claim_connection, v_claim_account,
+         v_claim_resource, v_claim_type, v_claim_subject, v_claim_data
+    from public.claim_google_workspace_event_delivery(v_delivery);
+  if not v_claimed or v_claim_status <> 'processing' or v_claim_owner <> v_owner
+     or v_claim_connection is null or v_claim_account <> 'events-acceptance@example.invalid'
+     or v_claim_resource <> '//meet.googleapis.com/spaces/space-acceptance'
+     or v_claim_type <> 'google.workspace.meet.transcript.v2.fileGenerated'
+     or v_claim_data->'transcript'->>'name' is null then
+    raise exception 'AT-GWE-005: event claim did not resolve its owner and connection context';
+  end if;
+  if not public.complete_google_workspace_event_delivery(v_delivery, true, null) then
+    raise exception 'AT-GWE-006: event delivery could not be completed';
+  end if;
+
   select owner_id, delivery_id, duplicate
     into v_owner_result, v_delivery_replay, v_duplicate_replay
     from public.accept_google_workspace_event(
@@ -69,6 +94,13 @@ begin
     );
   if v_delivery_replay <> v_delivery or not v_duplicate_replay then
     raise exception 'AT-GWE-002: duplicate event created a second delivery';
+  end if;
+
+  select claimed, delivery_status
+    into v_claimed, v_claim_status
+    from public.claim_google_workspace_event_delivery(v_delivery_replay);
+  if v_claimed or v_claim_status <> 'processed' then
+    raise exception 'AT-GWE-007: completed duplicate event was claimed again';
   end if;
 
   select count(*) into v_count
