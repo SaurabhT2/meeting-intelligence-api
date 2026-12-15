@@ -753,6 +753,7 @@ def test_compound_semantic_ask_embeds_and_retrieves_each_intent_independently(mo
     finally:
         app.dependency_overrides.clear()
 
+
 def test_failed_semantic_planning_preserves_deterministic_meeting_count(monkeypatch):
     intent_plan = [
         {
@@ -829,4 +830,3 @@ def test_failed_semantic_planning_preserves_deterministic_meeting_count(monkeypa
         assert assistant_repo.calls[0][0] == "complete_from_inference"
     finally:
         app.dependency_overrides.clear()
-
