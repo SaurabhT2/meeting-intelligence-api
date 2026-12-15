@@ -562,10 +562,16 @@ async def receive_google_workspace_event(
         if event.event_type == "google.workspace.meet.conference.v2.started":
             # Invitees can receive this event, but transcript ingestion is driven
             # by the later transcript-file-generated event.
-            repository.complete_google_workspace_event_delivery(
+            completed = repository.complete_google_workspace_event_delivery(
                 str(delivery_id), success=True
             )
-            return {"accepted": True, "duplicate": bool(result.get("duplicate")), "processed": True}
+            if not completed:
+                raise RuntimeError("Workspace event delivery lease was lost.")
+            return {
+                "accepted": True,
+                "duplicate": bool(result.get("duplicate")),
+                "processed": True,
+            }
 
         transcript = claimed.get("event_data", {}).get("transcript")
         transcript_resource_name = transcript.get("name") if isinstance(transcript, dict) else None
@@ -591,7 +597,10 @@ async def receive_google_workspace_event(
             raise PermissionError("Google Meet read-only scope is not granted.")
 
         settings = get_settings()
-        if not settings.google_meet_oauth_client_id or not settings.google_meet_oauth_client_secret:
+        if (
+            not settings.google_meet_oauth_client_id
+            or not settings.google_meet_oauth_client_secret
+        ):
             raise RuntimeError("Google Meet OAuth client is not configured.")
         credentials = stored.get("credentials") or {}
         with httpx.Client(timeout=20.0, trust_env=False) as token_client:
@@ -707,9 +716,11 @@ async def receive_google_workspace_event(
             settings.supabase_service_role_key or "",
         )
         index_repository.enqueue_index(owner_id, [meeting_id])
-        repository.complete_google_workspace_event_delivery(
+        completed = repository.complete_google_workspace_event_delivery(
             str(delivery_id), success=True
         )
+        if not completed:
+            raise RuntimeError("Workspace event delivery lease was lost.")
     except (httpx.HTTPError, KeyError, PermissionError, RuntimeError, ValueError) as exc:
         try:
             repository.complete_google_workspace_event_delivery(
