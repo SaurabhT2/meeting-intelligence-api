@@ -107,6 +107,10 @@ class GoogleMeetAdapter:
                     provider=MeetingCaptureProvider.GOOGLE_MEET,
                     provider_account_id=self.provider_account_id,
                     provider_meeting_id=resource_name,
+                    provider_title=(record.get("space") or {}).get("meetingCode"),
+                    started_at=_parse_datetime(record.get("startTime")),
+                    ended_at=_parse_datetime(record.get("endTime")),
+                    provider_timezone="UTC",
                 )
             )
         return identities, payload.get("nextPageToken")
