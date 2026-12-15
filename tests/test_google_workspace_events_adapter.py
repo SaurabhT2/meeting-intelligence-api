@@ -2,8 +2,8 @@ import httpx
 import pytest
 
 from app.meeting_capture.google_workspace_events_adapter import (
-    GoogleWorkspaceEventsAdapter,
     MEET_WORKSPACE_EVENT_TYPES,
+    GoogleWorkspaceEventsAdapter,
 )
 
 
