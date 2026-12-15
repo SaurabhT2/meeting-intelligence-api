@@ -1,4 +1,5 @@
 from datetime import datetime
+import re
 from typing import Any
 from urllib.parse import quote
 
@@ -15,6 +16,7 @@ from app.meeting_capture.contracts import (
 )
 
 MEET_API_BASE_URL = "https://meet.googleapis.com/v2"
+_MEET_CODE_PATTERN = re.compile(r"^[A-Za-z0-9-]{3,128}$")
 
 
 def _rfc3339(value: datetime) -> str:
@@ -75,6 +77,19 @@ class GoogleMeetAdapter:
         payload = response.json()
         if not isinstance(payload, dict):
             raise ValueError("Google Meet returned an invalid response.")
+        return payload
+
+    async def get_space_by_meeting_code(self, meeting_code: str) -> dict[str, Any]:
+        """Resolve a Calendar Meet link alias to its canonical server space resource.
+
+        The meeting code is an alias and must not be persisted as the durable identity.
+        """
+        if not _MEET_CODE_PATTERN.fullmatch(meeting_code):
+            raise ValueError("Invalid Google Meet meeting code.")
+        payload = await self._get(f"spaces/{quote(meeting_code, safe='')}", {})
+        resource_name = payload.get("name")
+        if not isinstance(resource_name, str) or not resource_name.startswith("spaces/"):
+            raise ValueError("Google Meet did not return a canonical space resource.")
         return payload
 
     async def list_meetings(
