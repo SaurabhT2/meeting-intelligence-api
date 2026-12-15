@@ -1,4 +1,7 @@
-from app.services.ask_intent_planner import plan_ask_intents
+from app.services.ask_intent_planner import (
+    is_deterministic_request_fully_covered,
+    plan_ask_intents,
+)
 
 
 def test_planner_decomposes_more_than_two_intents_without_pairwise_handlers():
@@ -336,3 +339,23 @@ def test_compose_keeps_successful_semantic_intent_when_another_is_unavailable():
         "unavailable",
     ]
     assert [item["evidence_id"] for item in result["citations"]] == ["DECISION-1"]
+
+
+def test_deterministic_coverage_requires_every_clause_to_be_classified():
+    assert is_deterministic_request_fully_covered("How many meetings today?")
+    assert is_deterministic_request_fully_covered(
+        "How many meetings today and what are my open to-dos?"
+    )
+    assert not is_deterministic_request_fully_covered(
+        "How many meetings today and what did we agree?"
+    )
+    assert not is_deterministic_request_fully_covered(
+        "How many meetings today? Also, what did we agree and what risks remain?"
+    )
+
+
+def test_semantic_clause_is_not_lost_when_another_clause_is_deterministic():
+    question = "How many meetings today and what did we agree?"
+    plan = plan_ask_intents(question)
+    assert [item["id"] for item in plan] == ["meeting_count"]
+    assert not is_deterministic_request_fully_covered(question)
