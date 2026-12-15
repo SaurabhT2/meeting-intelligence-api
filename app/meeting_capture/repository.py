@@ -240,7 +240,6 @@ class MeetingCaptureRepository:
         )
         return result is True
 
-
     def get_active_pubsub_endpoint(self, owner_id: str) -> dict[str, Any] | None:
         rows = self._request(
             "GET",
