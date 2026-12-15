@@ -7,6 +7,7 @@ do $fixture$
 declare
   v_owner uuid := current_setting('app.gwe_owner')::uuid;
   v_connection uuid;
+  v_pubsub_endpoint uuid;
 begin
   insert into public.meeting_capture_connections(
     owner_id, provider, external_account_id, status, granted_scopes
@@ -15,12 +16,21 @@ begin
     array['meetings.space.readonly']::text[]
   ) returning id into v_connection;
 
-  insert into public.meeting_capture_event_subscriptions(
-    owner_id, connection_id, provider_subscription_name, provider_resource_name,
-    event_types, status, expires_at
+  insert into public.meeting_capture_pubsub_endpoints(
+    owner_id, pubsub_topic_name, pubsub_subscription_name, status
   ) values (
-    v_owner, v_connection,
-    'projects/mi-acceptance/subscriptions/meet-events',
+    v_owner,
+    'projects/mi-acceptance/topics/owner-events',
+    'projects/mi-acceptance/subscriptions/owner-events-push',
+    'active'
+  ) returning id into v_pubsub_endpoint;
+
+  insert into public.meeting_capture_event_subscriptions(
+    owner_id, connection_id, pubsub_endpoint_id, workspace_subscription_name,
+    provider_resource_name, event_types, status, expires_at
+  ) values (
+    v_owner, v_connection, v_pubsub_endpoint,
+    'subscriptions/workspace-event-1',
     '//meet.googleapis.com/spaces/space-acceptance',
     array[
       'google.workspace.meet.conference.v2.started',
@@ -55,7 +65,7 @@ begin
   select owner_id, delivery_id, duplicate
     into v_owner_result, v_delivery, v_duplicate
     from public.accept_google_workspace_event(
-      'projects/mi-acceptance/subscriptions/meet-events',
+      'projects/mi-acceptance/subscriptions/owner-events-push',
       'cloud-event-1',
       'google.workspace.meet.transcript.v2.fileGenerated',
       '//meet.googleapis.com/spaces/space-acceptance/conferenceRecords/conf-1',
@@ -85,7 +95,7 @@ begin
   select owner_id, delivery_id, duplicate
     into v_owner_result, v_delivery_replay, v_duplicate_replay
     from public.accept_google_workspace_event(
-      'projects/mi-acceptance/subscriptions/meet-events',
+      'projects/mi-acceptance/subscriptions/owner-events-push',
       'cloud-event-1',
       'google.workspace.meet.transcript.v2.fileGenerated',
       '//meet.googleapis.com/spaces/space-acceptance/conferenceRecords/conf-1',
@@ -107,7 +117,7 @@ begin
     from public.meeting_capture_event_deliveries
    where subscription_id = (
      select id from public.meeting_capture_event_subscriptions
-      where provider_subscription_name = 'projects/mi-acceptance/subscriptions/meet-events'
+      where workspace_subscription_name = 'subscriptions/workspace-event-1'
    );
   if v_count <> 1 then
     raise exception 'AT-GWE-003: expected exactly one event delivery row';
@@ -115,7 +125,7 @@ begin
 
   begin
     perform * from public.accept_google_workspace_event(
-      'projects/mi-acceptance/subscriptions/meet-events',
+      'projects/mi-acceptance/subscriptions/owner-events-push',
       'cloud-event-2',
       'google.workspace.meet.transcript.v2.fileGenerated',
       '//meet.googleapis.com/spaces/another-space/conferenceRecords/conf-2',
