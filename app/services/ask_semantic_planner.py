@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import re
+from datetime import date
 from typing import Any
 
 INTENT_CATALOG: dict[str, str] = {
@@ -147,13 +148,23 @@ def parse_intent_plan_response(response: dict[str, Any], original_question: str)
             relative_day = None
         start_date = raw_scope.get("start_date")
         end_date = raw_scope.get("end_date")
-        for value in (start_date, end_date):
-            if value is not None and (
-                not isinstance(value, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value)
-            ):
+        parsed_dates: dict[str, date] = {}
+        for field, value in (("start_date", start_date), ("end_date", end_date)):
+            if value is None:
+                continue
+            if not isinstance(value, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
                 raise ValueError("Intent planner returned an invalid date.")
+            try:
+                parsed_dates[field] = date.fromisoformat(value)
+            except ValueError as exc:
+                raise ValueError("Intent planner returned an invalid calendar date.") from exc
         if kind == "date_range" and (not start_date or not end_date):
             raise ValueError("Date-range intent requires both boundary dates.")
+        if (
+            kind == "date_range"
+            and parsed_dates["start_date"] > parsed_dates["end_date"]
+        ):
+            raise ValueError("Date-range intent start date must not follow its end date.")
         seen.add(intent_id)
         execution = (
             "deterministic_metadata"
