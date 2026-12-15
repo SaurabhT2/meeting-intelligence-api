@@ -26,6 +26,7 @@ from app.providers.google_workspace import (
 from app.schemas.account import AuthenticatedAccount
 
 router = APIRouter(tags=["meeting-capture"])
+MAX_GOOGLE_MEET_TRANSCRIPT_WINDOW = timedelta(days=30)
 
 
 def get_meeting_capture_repository() -> MeetingCaptureRepository | None:
@@ -220,10 +221,10 @@ async def sync_google_meet_connection(
             status_code=422,
             detail={"code": "INVALID_SYNC_TIME_RANGE"},
         )
-    if time_max - time_min > timedelta(days=90):
+    if time_max - time_min > MAX_GOOGLE_MEET_TRANSCRIPT_WINDOW:
         raise HTTPException(
             status_code=422,
-            detail={"code": "SYNC_WINDOW_EXCEEDS_90_DAYS"},
+            detail={"code": "SYNC_WINDOW_EXCEEDS_30_DAYS"},
         )
 
     try:
