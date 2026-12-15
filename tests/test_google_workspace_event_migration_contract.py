@@ -58,3 +58,12 @@ def test_separate_calendar_oauth_state_is_allowed_without_expanding_connection_p
     expected = "check (provider in ('google_meet', 'google_meet_calendar', "
     expected += "'microsoft_teams', 'zoom'))"
     assert expected in sql
+
+
+def test_workspace_event_migration_defines_each_table_and_rpc_once() -> None:
+    sql = MIGRATION.read_text(encoding="utf-8")
+    assert sql.count("create table if not exists public.meeting_capture_event_subscriptions") == 1
+    assert sql.count("create table if not exists public.meeting_capture_event_deliveries") == 1
+    assert sql.count("create or replace function public.accept_google_workspace_event(") == 1
+    assert sql.count("create or replace function public.claim_google_workspace_event_delivery(") == 1
+    assert sql.count("create or replace function public.complete_google_workspace_event_delivery(") == 1
