@@ -112,7 +112,7 @@ def parse_google_meet_pubsub_push(
     event_data = event.get("data")
     if not isinstance(event_id, str) or not (1 <= len(event_id) <= 256):
         raise GooglePushValidationError("Workspace event ID is invalid.")
-    if event_type not in ALLOWED_MEET_EVENT_TYPES:
+    if not isinstance(event_type, str) or event_type not in ALLOWED_MEET_EVENT_TYPES:
         raise GooglePushValidationError("Workspace event type is not allowed.")
     if not isinstance(subject, str) or not (1 <= len(subject) <= 1024):
         raise GooglePushValidationError("Workspace event subject is invalid.")
