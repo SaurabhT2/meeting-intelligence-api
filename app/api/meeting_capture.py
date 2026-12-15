@@ -412,20 +412,50 @@ async def sync_google_meet_connection(
                     break
     except httpx.HTTPStatusError as exc:
         status = exc.response.status_code
+        provider_status = ""
+        provider_reason = ""
+        provider_message = ""
+        try:
+            provider_error = exc.response.json().get("error", {})
+            if isinstance(provider_error, dict):
+                provider_status = str(provider_error.get("status") or "")[:80]
+                provider_message = str(provider_error.get("message") or "")[:240]
+                errors = provider_error.get("errors") or []
+                if errors and isinstance(errors[0], dict):
+                    provider_reason = str(errors[0].get("reason") or "")[:100]
+        except (ValueError, AttributeError):
+            pass
+
         logger.warning(
-            "Google Meet sync provider request failed: status=%s",
+            "Google Meet sync provider request failed: http_status=%s "
+            "provider_status=%s provider_reason=%s provider_message=%s",
             status,
+            provider_status or "unknown",
+            provider_reason or "unknown",
+            provider_message or "unavailable",
         )
-        code = (
-            "GOOGLE_MEET_ACCESS_DENIED"
-            if status in (401, 403)
-            else "GOOGLE_MEET_RATE_LIMITED"
-            if status == 429
-            else "GOOGLE_MEET_SYNC_FAILED"
-        )
+        if status in (401, 403):
+            code = (
+                "GOOGLE_MEET_API_NOT_ENABLED"
+                if provider_reason == "SERVICE_DISABLED"
+                else "GOOGLE_MEET_SCOPE_INSUFFICIENT"
+                if provider_status == "PERMISSION_DENIED"
+                and "scope" in provider_message.lower()
+                else "GOOGLE_MEET_ACCESS_DENIED"
+            )
+        elif status == 429:
+            code = "GOOGLE_MEET_RATE_LIMITED"
+        else:
+            code = "GOOGLE_MEET_SYNC_FAILED"
         raise HTTPException(
             status_code=403 if status in (401, 403) else 429 if status == 429 else 502,
-            detail={"code": code},
+            detail={
+                "code": code,
+                "provider_http_status": status,
+                "provider_status": provider_status or None,
+                "provider_reason": provider_reason or None,
+                "provider_message": provider_message or None,
+            },
         ) from exc
     except (httpx.HTTPError, ValueError, RuntimeError) as exc:
         logger.warning(
