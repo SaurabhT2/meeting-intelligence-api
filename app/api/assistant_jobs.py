@@ -553,7 +553,8 @@ def enqueue_meeting_assistant_job(
                 if requested_assignee:
                     normalized_assignee = requested_assignee.casefold()
                     open_items = [
-                        item for item in open_items
+                        item
+                        for item in open_items
                         if str(item.get("assignee") or item.get("owner") or "").strip().casefold()
                         == normalized_assignee
                     ]
