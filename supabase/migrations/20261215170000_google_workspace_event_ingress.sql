@@ -881,3 +881,13 @@ revoke all on function public.complete_google_workspace_event_delivery(uuid, boo
     from public, anon, authenticated;
 grant execute on function public.complete_google_workspace_event_delivery(uuid, boolean, text)
     to service_role;
+
+-- The read-only Calendar consent is a distinct OAuth state flow. Credentials still
+-- update the owner's existing Google Meet connection after both read-only scopes
+-- have been explicitly granted.
+alter table public.meeting_capture_oauth_states
+    drop constraint if exists meeting_capture_oauth_states_provider_check;
+alter table public.meeting_capture_oauth_states
+    add constraint meeting_capture_oauth_states_provider_check
+    check (provider in ('google_meet', 'google_meet_calendar', 'microsoft_teams', 'zoom'));
+
