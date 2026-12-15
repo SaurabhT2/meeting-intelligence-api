@@ -412,6 +412,10 @@ async def sync_google_meet_connection(
                     break
     except httpx.HTTPStatusError as exc:
         status = exc.response.status_code
+        logger.warning(
+            "Google Meet sync provider request failed: status=%s",
+            status,
+        )
         code = (
             "GOOGLE_MEET_ACCESS_DENIED"
             if status in (401, 403)
@@ -424,6 +428,10 @@ async def sync_google_meet_connection(
             detail={"code": code},
         ) from exc
     except (httpx.HTTPError, ValueError, RuntimeError) as exc:
+        logger.warning(
+            "Google Meet sync failed: exception=%s",
+            type(exc).__name__,
+        )
         raise HTTPException(
             status_code=502,
             detail={"code": "GOOGLE_MEET_SYNC_FAILED"},
