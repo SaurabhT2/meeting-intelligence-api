@@ -993,6 +993,13 @@ def get_meeting_assistant_job(
                             "Please rephrase it."
                         ),
                     )
+                    partial = compose_intent_results(
+                        partial,
+                        workflow_state.get("deterministic_result")
+                        if isinstance(workflow_state.get("deterministic_result"), dict)
+                        else {},
+                        fallback_plan,
+                    )
                     partial["retrieval_mode"] = "intent_planning_failed"
                     repository.complete_from_inference(
                         str(job_id), account.user_id, inference_job_id, partial

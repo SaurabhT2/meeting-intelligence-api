@@ -223,6 +223,7 @@ def setup_dependencies(monkeypatch, assistant_repo, inference_repo):
     )
 
 
+
 def test_full_library_ask_enqueues_intent_planning_job(monkeypatch):
     assistant_repo = FakeAssistantRepository()
     inference_repo = FakeInferenceRepository()
@@ -257,6 +258,7 @@ def test_full_library_ask_enqueues_intent_planning_job(monkeypatch):
         assert workflow_state["meeting_ids"] == ["33333333-3333-4333-8333-333333333333"]
     finally:
         app.dependency_overrides.clear()
+
 
 
 def test_job_poll_completes_only_after_local_agent_inference_succeeds(monkeypatch):
@@ -308,6 +310,7 @@ def test_job_poll_completes_only_after_local_agent_inference_succeeds(monkeypatc
         app.dependency_overrides.clear()
 
 
+
 def test_job_poll_hides_internal_evidence_while_local_agent_is_processing(monkeypatch):
     workflow_state = {
         "question": "When is the pilot date?",
@@ -343,6 +346,7 @@ def test_job_poll_hides_internal_evidence_while_local_agent_is_processing(monkey
         assert body["result"] is None
     finally:
         app.dependency_overrides.clear()
+
 
 
 def test_full_library_ask_falls_back_to_recent_meetings_when_lexical_search_misses(monkeypatch):
@@ -393,6 +397,7 @@ class FakeMetadataLibraryRepository(FakeLibraryRepository):
         }
 
 
+
 def test_meeting_count_question_uses_database_metadata_as_evidence(monkeypatch):
     assistant_repo = FakeAssistantRepository()
     inference_repo = FakeInferenceRepository()
@@ -424,6 +429,7 @@ class FakeEmptyMetadataLibraryRepository(FakeMetadataLibraryRepository):
     def get_meetings_between(self, owner_id, start, end, limit):
         assert owner_id == OWNER
         return {"meeting_count": 0, "meetings": []}
+
 
 
 def test_mixed_meeting_count_and_todo_question_returns_both_answers(monkeypatch):
@@ -499,6 +505,7 @@ def test_mixed_meeting_count_and_todo_question_returns_both_answers(monkeypatch)
         app.dependency_overrides.clear()
 
 
+
 def test_meeting_count_question_can_return_zero_without_meeting_ids(monkeypatch):
     assistant_repo = FakeAssistantRepository()
     inference_repo = FakeInferenceRepository()
@@ -541,6 +548,7 @@ class FakeTwoStageInferenceRepository(FakeInferenceRepository):
             }
         assert job_id == self.CHAT_ID
         return {"status": "queued", "result": None}
+
 
 
 def test_query_embedding_stage_fuses_semantic_and_lexical_evidence_before_answer(monkeypatch):
@@ -601,6 +609,7 @@ def test_query_embedding_stage_fuses_semantic_and_lexical_evidence_before_answer
         assert next_state["evidence"][0]["text"] == "The pilot date is Friday."
     finally:
         app.dependency_overrides.clear()
+
 
 
 def test_compound_semantic_ask_embeds_and_retrieves_each_intent_independently(monkeypatch):
@@ -754,6 +763,7 @@ def test_compound_semantic_ask_embeds_and_retrieves_each_intent_independently(mo
         app.dependency_overrides.clear()
 
 
+
 def test_failed_semantic_planning_preserves_deterministic_meeting_count(monkeypatch):
     intent_plan = [
         {
@@ -830,3 +840,89 @@ def test_failed_semantic_planning_preserves_deterministic_meeting_count(monkeypa
         assert assistant_repo.calls[0][0] == "complete_from_inference"
     finally:
         app.dependency_overrides.clear()
+
+class MalformedPlannerInferenceRepository(FakeInferenceRepository):
+    def get(self, job_id):
+        assert job_id == INFERENCE_ID
+        return {
+            "status": "succeeded",
+            "result": {"response": {"choices": [{"message": {"content": "not valid JSON"}}]}},
+        }
+
+
+def test_malformed_intent_plan_preserves_deterministic_result(monkeypatch):
+    intent_plan = [
+        {
+            "id": "meeting_count",
+            "type": "meeting_count",
+            "label": "Meeting count",
+            "execution": "deterministic_metadata",
+        },
+        {
+            "id": "decisions",
+            "type": "decisions",
+            "label": "Decisions",
+            "execution": "grounded_semantic",
+        },
+    ]
+    deterministic_result = {
+        "answer": "There were 2 meetings recorded today.",
+        "citations": [
+            {
+                "evidence_id": "META-COUNT",
+                "source_type": "meeting_metadata",
+                "source_record_id": "created_at:today",
+            }
+        ],
+        "confidence": "high",
+        "abstained": False,
+    }
+    workflow_state = {
+        "stage": "intent_planning",
+        "question": "How many meetings today and what decisions were made?",
+        "intent_plan": intent_plan,
+        "deterministic_result": deterministic_result,
+        "model": "qwen2.5:7b",
+        "embedding_model": "nomic-embed-text",
+        "scope": "full_library",
+        "meeting_ids": [],
+    }
+    assistant_repo = FakeAssistantRepository(
+        {
+            "id": JOB_ID,
+            "operation": "ask",
+            "status": "waiting_inference",
+            "created_at": "2026-12-14T00:00:00Z",
+            "updated_at": "2026-12-14T00:00:00Z",
+            "completed_at": None,
+            "result": {
+                "local_inference_job_id": INFERENCE_ID,
+                "workflow_state": workflow_state,
+            },
+            "error_code": None,
+        }
+    )
+    inference_repo = MalformedPlannerInferenceRepository()
+    setup_dependencies(monkeypatch, assistant_repo, inference_repo)
+    client = TestClient(app)
+    try:
+        response = client.get(
+            f"/api/v1/assistant/jobs/{JOB_ID}",
+            headers={"Authorization": "Bearer test-token"},
+        )
+
+        assert response.status_code == 200
+        body = response.json()
+        assert body["status"] == "succeeded"
+        result = body["result"]
+        assert "There were 2 meetings recorded today." in result["answer"]
+        assert "couldn't understand and route this request reliably" in result["answer"]
+        assert result["intent_results"] == [
+            {"intent_id": "meeting_count", "status": "completed"},
+            {"intent_id": "decisions", "status": "unavailable"},
+        ]
+        assert result["citations"][0]["source_type"] == "meeting_metadata"
+        assert result["abstained"] is False
+    finally:
+        app.dependency_overrides.clear()
+
