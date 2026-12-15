@@ -1,7 +1,7 @@
 import hashlib
+import json
 import secrets
 from datetime import UTC, datetime, timedelta
-import json
 from typing import Annotated
 
 import httpx
