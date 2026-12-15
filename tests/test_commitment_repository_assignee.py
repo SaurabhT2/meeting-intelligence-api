@@ -1,3 +1,16 @@
+import httpx
+
+from app.jobs.commitment_repository import CommitmentRepository
+
+
+def _repository(responder):
+    client = httpx.Client(
+        base_url="https://example.supabase.co/rest/v1",
+        transport=httpx.MockTransport(responder),
+    )
+    return CommitmentRepository("https://example.supabase.co", "service-role-test", client)
+
+
 
 
 
@@ -42,3 +55,4 @@ def test_list_open_commitments_can_opt_in_to_suggested_items_without_changing_de
 
     assert requests[0].url.params["review_state"] == "in.(confirmed,suggested)"
     assert requests[1].url.params["review_state"] == "eq.confirmed"
+
