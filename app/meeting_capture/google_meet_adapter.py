@@ -101,15 +101,12 @@ class GoogleMeetAdapter:
                 "conferenceRecords/"
             ):
                 continue
-            space = record.get("space")
-            meeting_code = space.get("meetingCode") if isinstance(space, dict) else None
             identities.append(
                 ExternalMeetingIdentity(
                     owner_id=self.owner_id,
                     provider=MeetingCaptureProvider.GOOGLE_MEET,
                     provider_account_id=self.provider_account_id,
                     provider_meeting_id=resource_name,
-                    provider_title=meeting_code,
                     started_at=_parse_datetime(record.get("startTime")),
                     ended_at=_parse_datetime(record.get("endTime")),
                     provider_timezone="UTC",
