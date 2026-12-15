@@ -147,7 +147,7 @@ begin
        and s.status = 'active'
        and s.expires_at > now()
        and p_event_type = any(s.event_types)
-       and p_subject like s.provider_resource_name || '%'
+       and left(p_subject, char_length(s.provider_resource_name)) = s.provider_resource_name
      for update;
 
     if not found then
