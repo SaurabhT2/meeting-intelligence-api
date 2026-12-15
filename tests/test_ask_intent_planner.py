@@ -226,7 +226,6 @@ def test_compose_preserves_legacy_deterministic_result_when_deterministic_intent
     assert [item["evidence_id"] for item in result["citations"]] == ["TODO-1"]
 
 
-
 def test_meeting_qa_returns_rendered_answer_for_each_semantic_intent_id():
     from app.services.meeting_qa import MeetingQAService
 
@@ -297,7 +296,6 @@ def test_meeting_qa_returns_rendered_answer_for_each_semantic_intent_id():
             "answer": "Risks: Engineering capacity may delay delivery.",
         },
     ]
-
 
 
 def test_compose_keeps_successful_semantic_intent_when_another_is_unavailable():
