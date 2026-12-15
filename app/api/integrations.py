@@ -27,6 +27,17 @@ from app.schemas.phase5 import WebhookSubscriptionCreate
 
 router = APIRouter(tags=["integrations"])
 
+
+def _google_workspace_oauth_client_id(settings: Any) -> str | None:
+    """Reuse the production Google OAuth client shared with Google Meet."""
+    return _google_workspace_oauth_client_id(settings) or settings.google_meet_oauth_client_id
+
+
+def _google_workspace_oauth_client_secret(settings: Any) -> str | None:
+    """Reuse the production Google OAuth client secret shared with Google Meet."""
+    return _google_workspace_oauth_client_secret(settings) or settings.google_meet_oauth_client_secret
+
+
 PROVIDERS = [
     {
         "provider": "google_calendar",
@@ -167,8 +178,8 @@ def start_google_workspace_oauth(
     settings = get_settings()
     if not all(
         (
-            settings.google_oauth_client_id,
-            settings.google_oauth_client_secret,
+            _google_workspace_oauth_client_id(settings),
+            _google_workspace_oauth_client_secret(settings),
             settings.google_oauth_redirect_uri,
         )
     ):
@@ -187,7 +198,7 @@ def start_google_workspace_oauth(
     return {
         "provider": "google_workspace",
         "authorization_url": build_authorization_url(
-            settings.google_oauth_client_id,
+            _google_workspace_oauth_client_id(settings),
             settings.google_oauth_redirect_uri,
             state,
             challenge,
@@ -220,8 +231,8 @@ def complete_google_workspace_oauth(
     settings = get_settings()
     if not all(
         (
-            settings.google_oauth_client_id,
-            settings.google_oauth_client_secret,
+            _google_workspace_oauth_client_id(settings),
+            _google_workspace_oauth_client_secret(settings),
             settings.google_oauth_redirect_uri,
         )
     ):
@@ -241,8 +252,8 @@ def complete_google_workspace_oauth(
                 client,
                 code=code,
                 verifier=state_row["code_verifier"],
-                client_id=settings.google_oauth_client_id,
-                client_secret=settings.google_oauth_client_secret,
+                client_id=_google_workspace_oauth_client_id(settings),
+                client_secret=_google_workspace_oauth_client_secret(settings),
                 redirect_uri=settings.google_oauth_redirect_uri,
             )
             profile = fetch_google_profile(client, token["access_token"])
@@ -324,7 +335,7 @@ def list_google_calendar_events_for_owner(
             status_code=422,
             detail={"code": "GOOGLE_CALENDAR_SYNC_WINDOW_CONFLICT"},
         )
-    if not settings.google_oauth_client_id or not settings.google_oauth_client_secret:
+    if not _google_workspace_oauth_client_id(settings) or not _google_workspace_oauth_client_secret(settings):
         raise HTTPException(status_code=503, detail={"code": "GOOGLE_OAUTH_NOT_CONFIGURED"})
     workflow_repository = require_repository(repository)
     try:
@@ -336,8 +347,8 @@ def list_google_calendar_events_for_owner(
             fresh = ensure_fresh_access_token(
                 client,
                 credentials,
-                settings.google_oauth_client_id,
-                settings.google_oauth_client_secret,
+                _google_workspace_oauth_client_id(settings),
+                _google_workspace_oauth_client_secret(settings),
             )
             return list_google_calendar_events(
                 client,
@@ -411,7 +422,7 @@ def sync_google_calendar_for_owner(
     from app.core.config import get_settings
 
     settings = get_settings()
-    if not settings.google_oauth_client_id or not settings.google_oauth_client_secret:
+    if not _google_workspace_oauth_client_id(settings) or not _google_workspace_oauth_client_secret(settings):
         raise HTTPException(status_code=503, detail={"code": "GOOGLE_OAUTH_NOT_CONFIGURED"})
 
     workflow_repository = require_repository(repository)
@@ -481,8 +492,8 @@ def sync_google_calendar_for_owner(
             fresh = ensure_fresh_access_token(
                 client,
                 credentials,
-                settings.google_oauth_client_id,
-                settings.google_oauth_client_secret,
+                _google_workspace_oauth_client_id(settings),
+                _google_workspace_oauth_client_secret(settings),
             )
             while pages_processed < max_pages:
                 result = list_google_calendar_events(
