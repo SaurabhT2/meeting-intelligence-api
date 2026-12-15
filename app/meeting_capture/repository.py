@@ -162,6 +162,7 @@ class MeetingCaptureRepository:
         return rows[0]
 
     def list_pending_artifacts(self, limit: int = 50) -> list[dict[str, Any]]:
+        retry_cutoff = datetime.now(UTC).isoformat()
         return (
             self._request(
                 "GET",
@@ -169,7 +170,7 @@ class MeetingCaptureRepository:
                 params={
                     "select": "*",
                     "status": "in.(discovered,queued,retryable_error)",
-                    "or": f"(next_attempt_at.is.null,next_attempt_at.lte.{datetime.now(UTC).isoformat()})",
+                    "or": f"(next_attempt_at.is.null,next_attempt_at.lte.{retry_cutoff})",
                     "order": "created_at.asc",
                     "limit": str(min(max(limit, 1), 200)),
                 },

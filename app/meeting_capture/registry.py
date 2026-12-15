@@ -28,9 +28,10 @@ class MeetingCaptureRegistry:
                 oauth_required=True,
                 admin_consent_may_be_required=True,
                 notes=(
-                    "Read-only Meet REST conference and structured transcript adapter is implemented. "
-                    "OAuth app configuration is required before connecting an account. "
-                    "Drive recording downloads and live media remain disabled."
+                    "Read-only Meet REST conference and structured transcript adapter "
+                    "is implemented. OAuth app configuration is required "
+                    "before connecting an account. Drive recording downloads "
+                    "and live media remain disabled."
                 ),
             ),
             MeetingCaptureProvider.MICROSOFT_TEAMS: MeetingCaptureCapabilities(

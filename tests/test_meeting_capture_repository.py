@@ -23,7 +23,9 @@ def test_oauth_state_consumption_uses_atomic_rpc() -> None:
 
     assert result["owner_id"] == "owner-1"
     assert requests[0].url.path == "/rest/v1/rpc/consume_meeting_capture_oauth_state"
-    assert requests[0].read() == b'{"p_state_hash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}'
+    import json
+
+    assert json.loads(requests[0].read()) == {"p_state_hash": "a" * 64}
     assert requests[0].headers["Authorization"] == "Bearer service-role-test"
 
 

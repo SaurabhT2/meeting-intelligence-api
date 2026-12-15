@@ -1,8 +1,7 @@
-from pathlib import Path
-
+import pathlib
 
 MIGRATION = (
-    Path(__file__).resolve().parents[1]
+    pathlib.Path(__file__).resolve().parents[1]
     / "supabase"
     / "migrations"
     / "20261215120000_unified_meeting_capture_persistence.sql"
