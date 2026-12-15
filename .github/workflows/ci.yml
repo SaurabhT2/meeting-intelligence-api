@@ -97,7 +97,7 @@ jobs:
     name: Supabase local location acceptance (P6)
     runs-on: ubuntu-latest
     concurrency:
-      group: api-local-supabase-${{ github.ref }}
+      group: api-local-supabase-${{ github.head_ref || github.ref }}
       cancel-in-progress: false
     timeout-minutes: 30
     steps:
@@ -153,7 +153,7 @@ jobs:
     name: Supabase local Phase 0 security acceptance
     runs-on: ubuntu-latest
     concurrency:
-      group: api-local-supabase-${{ github.ref }}
+      group: api-local-supabase-${{ github.head_ref || github.ref }}
       cancel-in-progress: false
     timeout-minutes: 30
     steps:
