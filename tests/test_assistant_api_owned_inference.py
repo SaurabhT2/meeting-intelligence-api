@@ -490,6 +490,8 @@ def test_mixed_meeting_count_and_todo_question_returns_both_answers(monkeypatch)
         lambda: SimpleNamespace(
             supabase_url="https://supabase.local",
             supabase_service_role_key="service-role",
+            meeting_notes_model="qwen2.5:7b",
+            meeting_embedding_model="nomic-embed-text",
         ),
     )
     monkeypatch.setattr(
