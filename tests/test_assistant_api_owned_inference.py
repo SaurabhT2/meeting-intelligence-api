@@ -1119,7 +1119,9 @@ def test_multi_intent_scopes_stay_within_selected_meetings_when_one_retrieval_fa
         app.dependency_overrides.clear()
 
 
-def test_assignee_specific_ask_includes_suggested_and_confirmed_actions_with_timestamps(monkeypatch):
+def test_assignee_specific_ask_includes_suggested_and_confirmed_actions_with_timestamps(
+    monkeypatch,
+):
     from types import SimpleNamespace
 
     meeting_id = "33333333-3333-4333-8333-333333333333"
@@ -1181,7 +1183,10 @@ def test_assignee_specific_ask_includes_suggested_and_confirmed_actions_with_tim
         response = client.post(
             "/api/v1/assistant/jobs",
             json={
-                "question": "List the two actions assigned to Sorab in the High-Tech Client Strategy Discussion meeting, including their timestamps",
+                "question": (
+                    "List the two actions assigned to Sorab in the High-Tech Client Strategy "
+                    "Discussion meeting, including their timestamps"
+                ),
                 "meeting_id": meeting_id,
             },
             headers={"Authorization": "Bearer test-token"},
