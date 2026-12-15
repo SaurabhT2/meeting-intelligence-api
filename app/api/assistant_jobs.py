@@ -1152,10 +1152,17 @@ def get_meeting_assistant_job(
                             }
                             for row in semantic_rows
                             if str(row.get("content") or row.get("text") or "").strip()
+                            and (
+                                intent_meeting_ids is None
+                                or (
+                                    row.get("meeting_id")
+                                    and str(row["meeting_id"]) in set(intent_meeting_ids)
+                                )
+                            )
                         ]
                         retrieval_counts["semantic"] += len(semantic_evidence)
 
-                        lexical_meeting_ids = list(intent_meeting_ids or [])
+                        lexical_meeting_ids = list(intent_meeting_ids or []) if not full_library else []
                         if full_library and library is not None:
                             try:
                                 lexical_matches = library.search(
