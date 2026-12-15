@@ -195,7 +195,6 @@ def complete_google_meet_oauth(
     return {"connection": connection}
 
 
-
 @router.post("/google-meet/connections/{connection_id}/sync")
 async def sync_google_meet_connection(
     connection_id: str,
