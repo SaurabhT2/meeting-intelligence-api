@@ -62,3 +62,16 @@ def test_capture_registry_is_separate_from_inference_registry() -> None:
     from app.providers.registry import ProviderRegistry
 
     assert not isinstance(MeetingCaptureRegistry(), ProviderRegistry)
+
+
+
+def test_google_meet_registry_advertises_transcripts_only_when_oauth_is_configured() -> None:
+    registry = MeetingCaptureRegistry(google_meet_oauth_configured=True)
+    capabilities = {
+        item.provider: item for item in registry.capabilities()
+    }
+    google_meet = capabilities[MeetingCaptureProvider.GOOGLE_MEET]
+
+    assert google_meet.readiness.value == "artifacts_available"
+    assert google_meet.available_artifacts == (ArtifactType.TRANSCRIPT,)
+    assert google_meet.zero_cost_path_verified is False

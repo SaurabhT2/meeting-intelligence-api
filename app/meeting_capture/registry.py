@@ -1,4 +1,5 @@
 from app.meeting_capture.contracts import (
+    ArtifactType,
     CaptureMode,
     MeetingCaptureCapabilities,
     MeetingCaptureProvider,
@@ -9,19 +10,27 @@ from app.meeting_capture.contracts import (
 class MeetingCaptureRegistry:
     """Registry for external meeting-platform adapters; separate from inference providers."""
 
-    def __init__(self) -> None:
+    def __init__(self, *, google_meet_oauth_configured: bool = False) -> None:
+        google_meet_readiness = (
+            ProviderReadiness.ARTIFACTS_AVAILABLE
+            if google_meet_oauth_configured
+            else ProviderReadiness.NOT_CONFIGURED
+        )
         self._capabilities: dict[MeetingCaptureProvider, MeetingCaptureCapabilities] = {
             MeetingCaptureProvider.GOOGLE_MEET: MeetingCaptureCapabilities(
                 provider=MeetingCaptureProvider.GOOGLE_MEET,
                 display_name="Google Meet",
-                readiness=ProviderReadiness.NOT_CONFIGURED,
+                readiness=google_meet_readiness,
                 supported_modes=(CaptureMode.POST_MEETING_ARTIFACTS,),
+                available_artifacts=(
+                    (ArtifactType.TRANSCRIPT,) if google_meet_oauth_configured else ()
+                ),
                 oauth_required=True,
                 admin_consent_may_be_required=True,
                 notes=(
-                    "Meet REST adapter and OAuth verification are not implemented. "
-                    "Restricted Drive artifact access is a separate approval gate. "
-                    "Live media is not advertised."
+                    "Read-only Meet REST conference and structured transcript adapter is implemented. "
+                    "OAuth app configuration is required before connecting an account. "
+                    "Drive recording downloads and live media remain disabled."
                 ),
             ),
             MeetingCaptureProvider.MICROSOFT_TEAMS: MeetingCaptureCapabilities(
