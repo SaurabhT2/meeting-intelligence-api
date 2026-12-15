@@ -89,3 +89,57 @@ def test_google_workspace_event_delivery_uses_owner_resolving_rpc() -> None:
     assert payload["p_subscription_name"] == "projects/mi-dev/subscriptions/meet-events"
     assert payload["p_event_id"] == "event-1"
     assert payload["p_event_data"] == {"transcript": {"name": "transcript-1"}}
+
+def test_google_workspace_event_claim_uses_delivery_lease_rpc() -> None:
+    requests = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(
+            200,
+            json=[
+                {
+                    "claimed": True,
+                    "delivery_status": "processing",
+                    "owner_id": "owner-1",
+                    "connection_id": "connection-1",
+                    "external_account_id": "google-account-1",
+                    "provider_resource_name": "//meet.googleapis.com/spaces/space-1",
+                    "event_type": "google.workspace.meet.transcript.v2.fileGenerated",
+                    "event_subject": "//meet.googleapis.com/spaces/space-1",
+                    "event_data": {"transcript": {"name": "conferenceRecords/c1/transcripts/t1"}},
+                }
+            ],
+        )
+
+    result = _repository(handler).claim_google_workspace_event_delivery("delivery-1")
+
+    assert result["claimed"] is True
+    assert requests[0].url.path == "/rest/v1/rpc/claim_google_workspace_event_delivery"
+    import json
+
+    assert json.loads(requests[0].read()) == {"p_delivery_id": "delivery-1"}
+
+
+def test_google_workspace_event_completion_uses_service_role_rpc() -> None:
+    requests = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(200, json=True)
+
+    result = _repository(handler).complete_google_workspace_event_delivery(
+        "delivery-1",
+        success=False,
+        error_code="TRANSIENT_PROVIDER_FAILURE",
+    )
+
+    assert result is True
+    assert requests[0].url.path == "/rest/v1/rpc/complete_google_workspace_event_delivery"
+    import json
+
+    assert json.loads(requests[0].read()) == {
+        "p_delivery_id": "delivery-1",
+        "p_success": False,
+        "p_error_code": "TRANSIENT_PROVIDER_FAILURE",
+    }
