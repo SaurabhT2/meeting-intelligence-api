@@ -18,6 +18,20 @@ class FakeEventRepository:
         self.event = kwargs
         return {"owner_id": "owner-1", "delivery_id": "delivery-1", "duplicate": False}
 
+    def claim_google_workspace_event_delivery(self, delivery_id):
+        assert delivery_id == "delivery-1"
+        return {
+            "claimed": True,
+            "delivery_status": "processing",
+            "owner_id": "owner-1",
+            "event_type": self.event["event_type"],
+        }
+
+    def complete_google_workspace_event_delivery(self, delivery_id, *, success, error_code=None):
+        assert delivery_id == "delivery-1"
+        assert success is True
+        return True
+
 
 def _settings(enabled: bool = True):
     return SimpleNamespace(
@@ -35,9 +49,9 @@ def _settings(enabled: bool = True):
 def _payload():
     event = {
         "id": "event-1",
-        "type": "google.workspace.meet.transcript.v2.fileGenerated",
-        "subject": "//meet.googleapis.com/spaces/space-1/conferenceRecords/conf-1",
-        "data": {"transcript": {"name": "conferenceRecords/conf-1/transcripts/transcript-1"}},
+        "type": "google.workspace.meet.conference.v2.started",
+        "subject": "//meet.googleapis.com/spaces/space-1",
+        "data": {"conferenceRecord": {"name": "conferenceRecords/conf-1"}},
     }
     return {
         "subscription": "projects/mi-dev/subscriptions/meet-events",
@@ -90,9 +104,9 @@ def test_google_workspace_event_ingress_authenticates_and_persists_owner_bound_e
     assert response.json() == {
         "accepted": True,
         "duplicate": False,
-        "delivery_id": "delivery-1",
+        "processed": True,
     }
     assert repository.event["subscription_name"] == "projects/mi-dev/subscriptions/meet-events"
     assert repository.event["event_id"] == "event-1"
-    assert repository.event["event_type"] == "google.workspace.meet.transcript.v2.fileGenerated"
-    assert repository.event["event_data"]["transcript"]["name"].endswith("transcript-1")
+    assert repository.event["event_type"] == "google.workspace.meet.conference.v2.started"
+    assert repository.event["event_data"]["conferenceRecord"]["name"] == "conferenceRecords/conf-1"
