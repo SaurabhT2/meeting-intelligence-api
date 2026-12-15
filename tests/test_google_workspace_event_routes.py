@@ -24,7 +24,12 @@ class FakeEventRepository:
             "claimed": True,
             "delivery_status": "processing",
             "owner_id": "owner-1",
+            "connection_id": "connection-1",
+            "external_account_id": "google-account-1",
+            "provider_resource_name": "//meet.googleapis.com/spaces/space-1",
             "event_type": self.event["event_type"],
+            "event_subject": self.event["subject"],
+            "event_data": self.event["event_data"],
         }
 
     def complete_google_workspace_event_delivery(self, delivery_id, *, success, error_code=None):
