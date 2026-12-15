@@ -188,3 +188,28 @@ class MeetingCaptureRepository:
             )
             or []
         )
+
+    def accept_google_workspace_event(
+        self,
+        *,
+        subscription_name: str,
+        event_id: str,
+        event_type: str,
+        subject: str,
+        event_data: dict[str, Any],
+        pubsub_message_id: str,
+    ) -> dict[str, Any]:
+        """Persist an authenticated push only through its active owner-scoped subscription."""
+        result = self._request(
+            "POST",
+            "/rpc/accept_google_workspace_event",
+            json={
+                "p_subscription_name": subscription_name,
+                "p_event_id": event_id,
+                "p_event_type": event_type,
+                "p_subject": subject,
+                "p_event_data": event_data,
+                "p_pubsub_message_id": pubsub_message_id,
+            },
+        )
+        return self._rpc_row(result)
