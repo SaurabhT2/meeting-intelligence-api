@@ -57,13 +57,14 @@ def requests_open_todos(question: str) -> bool:
 def extract_assignee_filter(question: str) -> str | None:
     """Extract an explicitly named assignee without guessing from general phrasing."""
     match = re.search(
-        r"\b(?:assigned\s+to|owned\s+by|for)\s+([A-Za-z][A-Za-z0-9'’-]*)\b",
+        r"\b(?:assigned\s+to|owned\s+by)\s+([A-Za-z][A-Za-z0-9'’-]*)\b|"
+        r"\b(?:actions?|action\s+items?|tasks?|to-?dos?)\s+for\s+([A-Za-z][A-Za-z0-9'’-]*)\b",
         str(question or ""),
         re.IGNORECASE,
     )
     if not match:
         return None
-    assignee = match.group(1).strip()
+    assignee = (match.group(1) or match.group(2)).strip()
     if assignee.casefold() in {"me", "my", "us", "the", "them"}:
         return None
     return assignee
@@ -71,7 +72,7 @@ def extract_assignee_filter(question: str) -> str | None:
 
 def _format_evidence_timestamp(value: object) -> str | None:
     try:
-        seconds = max(0, int(float(value)))
+        seconds = max(0, round(float(value)))
     except (TypeError, ValueError):
         return None
     return f"{seconds // 60:02d}:{seconds % 60:02d}"
