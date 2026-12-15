@@ -1,4 +1,3 @@
-
 def test_extract_assignee_filter_requires_an_explicit_person_reference():
     from app.services.meeting_query_intents import extract_assignee_filter
 
