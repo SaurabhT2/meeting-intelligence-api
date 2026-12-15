@@ -4,7 +4,10 @@ from app.meeting_capture.repository import MeetingCaptureRepository
 
 
 def _repository(handler) -> MeetingCaptureRepository:
-    client = httpx.Client(transport=httpx.MockTransport(handler))
+    client = httpx.Client(
+        base_url="https://supabase.example/rest/v1",
+        transport=httpx.MockTransport(handler),
+    )
     return MeetingCaptureRepository("https://supabase.example", "service-role-test", client)
 
 
