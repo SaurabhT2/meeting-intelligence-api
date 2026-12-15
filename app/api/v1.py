@@ -46,8 +46,7 @@ def list_meeting_capture_providers() -> dict[str, list]:
     """Describe external meeting capture capabilities without enabling any provider."""
     return {
         "providers": [
-            item.model_dump(mode="json")
-            for item in meeting_capture_registry.capabilities()
+            item.model_dump(mode="json") for item in meeting_capture_registry.capabilities()
         ]
     }
 
