@@ -1,0 +1,177 @@
+from typing import Any
+
+import httpx
+
+
+class MeetingCaptureRepository:
+    """Service-role persistence for provider capture state and artifact discovery."""
+
+    def __init__(
+        self,
+        supabase_url: str,
+        service_role_key: str,
+        client: httpx.Client | None = None,
+    ) -> None:
+        if not supabase_url or not service_role_key:
+            raise ValueError("Supabase URL and service-role key are required.")
+        headers = {
+            "apikey": service_role_key,
+            "Authorization": f"Bearer {service_role_key}",
+            "Content-Type": "application/json",
+        }
+        self._client = client or httpx.Client(
+            base_url=f"{supabase_url.rstrip('/')}/rest/v1",
+            headers=headers,
+            timeout=30.0,
+        )
+        if client is not None:
+            self._client.headers.update(headers)
+
+    def _request(self, method: str, path: str, **kwargs: Any) -> Any:
+        response = self._client.request(method, path.lstrip("/"), **kwargs)
+        response.raise_for_status()
+        if not response.content:
+            return None
+        return response.json()
+
+    @staticmethod
+    def _rpc_row(result: Any) -> dict[str, Any]:
+        if isinstance(result, list):
+            result = result[0] if result else None
+        if not isinstance(result, dict):
+            raise RuntimeError("Meeting capture operation returned an invalid response.")
+        return result
+
+    def create_oauth_state(
+        self,
+        owner_id: str,
+        provider: str,
+        state_hash: str,
+        code_verifier: str,
+        expires_at: str,
+    ) -> None:
+        self._request(
+            "POST",
+            "/meeting_capture_oauth_states",
+            json={
+                "owner_id": owner_id,
+                "provider": provider,
+                "state_hash": state_hash,
+                "code_verifier": code_verifier,
+                "expires_at": expires_at,
+            },
+            headers={"Prefer": "return=minimal"},
+        )
+
+    def consume_oauth_state(self, state_hash: str) -> dict[str, Any] | None:
+        result = self._request(
+            "POST",
+            "/rpc/consume_meeting_capture_oauth_state",
+            json={"p_state_hash": state_hash},
+        )
+        if isinstance(result, list):
+            result = result[0] if result else None
+        return result if isinstance(result, dict) else None
+
+    def store_credentials(
+        self,
+        owner_id: str,
+        provider: str,
+        external_account_id: str,
+        scopes: list[str],
+        metadata: dict[str, Any],
+        access_token: str,
+        refresh_token: str,
+        expires_at: int,
+    ) -> dict[str, Any]:
+        result = self._request(
+            "POST",
+            "/rpc/store_meeting_capture_credentials",
+            json={
+                "p_owner_id": owner_id,
+                "p_provider": provider,
+                "p_external_account_id": external_account_id,
+                "p_granted_scopes": scopes,
+                "p_metadata": metadata,
+                "p_access_token": access_token,
+                "p_refresh_token": refresh_token,
+                "p_expires_at": expires_at,
+            },
+        )
+        return self._rpc_row(result)
+
+    def get_credentials(self, owner_id: str, connection_id: str) -> dict[str, Any]:
+        result = self._request(
+            "POST",
+            "/rpc/get_meeting_capture_credentials",
+            json={"p_owner_id": owner_id, "p_connection_id": connection_id},
+        )
+        return self._rpc_row(result)
+
+    def list_connections(self, owner_id: str) -> list[dict[str, Any]]:
+        return (
+            self._request(
+                "GET",
+                "/meeting_capture_connections",
+                params={
+                    "select": (
+                        "id,provider,external_account_id,status,granted_scopes,"
+                        "metadata,connected_at,last_error_code,created_at,updated_at"
+                    ),
+                    "owner_id": f"eq.{owner_id}",
+                    "order": "updated_at.desc",
+                },
+            )
+            or []
+        )
+
+    def upsert_external_meeting_link(
+        self, owner_id: str, payload: dict[str, Any]
+    ) -> dict[str, Any]:
+        rows = self._request(
+            "POST",
+            "/external_meeting_links",
+            params={
+                "on_conflict": (
+                    "owner_id,provider,external_account_id,provider_meeting_id,"
+                    "provider_occurrence_id"
+                )
+            },
+            json={"owner_id": owner_id, **payload},
+            headers={"Prefer": "resolution=merge-duplicates,return=representation"},
+        )
+        if not rows:
+            raise RuntimeError("External meeting link was not saved.")
+        return rows[0]
+
+    def upsert_artifact(
+        self, owner_id: str, payload: dict[str, Any]
+    ) -> dict[str, Any]:
+        rows = self._request(
+            "POST",
+            "/meeting_capture_artifacts",
+            params={
+                "on_conflict": "owner_id,provider,artifact_type,provider_artifact_id"
+            },
+            json={"owner_id": owner_id, **payload},
+            headers={"Prefer": "resolution=merge-duplicates,return=representation"},
+        )
+        if not rows:
+            raise RuntimeError("Meeting capture artifact was not saved.")
+        return rows[0]
+
+    def list_pending_artifacts(self, limit: int = 50) -> list[dict[str, Any]]:
+        return (
+            self._request(
+                "GET",
+                "/meeting_capture_artifacts",
+                params={
+                    "select": "*",
+                    "status": "in.(discovered,queued,retryable_error)",
+                    "or": "(next_attempt_at.is.null,next_attempt_at.lte.now())",
+                    "order": "created_at.asc",
+                    "limit": str(min(max(limit, 1), 200)),
+                },
+            )
+            or []
+        )
