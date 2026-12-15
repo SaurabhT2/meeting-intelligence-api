@@ -68,6 +68,7 @@ def test_pending_artifact_query_is_bounded_and_uses_retry_cutoff() -> None:
     assert "next_attempt_at.lte." in params["or"]
 
 
+
 def test_google_workspace_event_delivery_uses_owner_resolving_rpc() -> None:
     requests = []
 
