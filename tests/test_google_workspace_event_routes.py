@@ -32,7 +32,9 @@ class FakeEventRepository:
             "event_data": self.event["event_data"],
         }
 
-    def complete_google_workspace_event_delivery(self, delivery_id, *, success, error_code=None):
+    def complete_google_workspace_event_delivery(
+        self, delivery_id, *, success, error_code=None
+    ):
         assert delivery_id == "delivery-1"
         assert success is True
         return True
@@ -141,7 +143,10 @@ def test_google_workspace_event_ingress_authenticates_and_persists_owner_bound_e
     assert repository.event["subscription_name"] == "projects/mi-dev/subscriptions/meet-events"
     assert repository.event["event_id"] == "event-1"
     assert repository.event["event_type"] == "google.workspace.meet.conference.v2.started"
-    assert repository.event["event_data"]["conferenceRecord"]["name"] == "conferenceRecords/conf-1"
+    assert (
+        repository.event["event_data"]["conferenceRecord"]["name"]
+        == "conferenceRecords/conf-1"
+    )
 
 
 def test_transcript_file_event_ingests_and_queues_existing_mi_index(monkeypatch) -> None:
@@ -171,7 +176,13 @@ def test_transcript_file_event_ingests_and_queues_existing_mi_index(monkeypatch)
             pass
 
         async def fetch_transcript_entries(self, **kwargs):
-            return [{"text": "Captured transcript.", "start_time": None, "participant": {"displayName": "Speaker A"}}]
+            return [
+                {
+                    "text": "Captured transcript.",
+                    "start_time": None,
+                    "participant": {"displayName": "Speaker A"},
+                }
+            ]
 
     class FakeIndexRepository:
         queued = None
@@ -188,7 +199,11 @@ def test_transcript_file_event_ingests_and_queues_existing_mi_index(monkeypatch)
         "verify_google_pubsub_push_token",
         lambda *args, **kwargs: {"email": "pubsub-push@mi-dev.iam.gserviceaccount.com"},
     )
-    monkeypatch.setattr(capture_api, "ensure_fresh_access_token", lambda client, credentials, *args: credentials)
+    monkeypatch.setattr(
+        capture_api,
+        "ensure_fresh_access_token",
+        lambda client, credentials, *args: credentials,
+    )
     monkeypatch.setattr(capture_api, "GoogleMeetAdapter", FakeAdapter)
     monkeypatch.setattr(capture_api, "MeetingAssistantJobRepository", FakeIndexRepository)
     app.dependency_overrides[require_meeting_capture_repository] = lambda: repository
