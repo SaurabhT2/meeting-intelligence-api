@@ -88,9 +88,9 @@ def _meeting_ids_for_intent_scope(
             end_date + timedelta(days=1), datetime.min.time(), tzinfo=zone
         )
         rows = library.get_meetings_between(owner_id, period_start, period_end, limit=1000)
-        in_period = list(dict.fromkeys(
-            str(row["id"]) for row in rows.get("meetings") or [] if row.get("id")
-        ))
+        in_period = list(
+            dict.fromkeys(str(row["id"]) for row in rows.get("meetings") or [] if row.get("id"))
+        )
         if full_library:
             return in_period
         selected_set = set(selected)
