@@ -145,15 +145,11 @@ class MeetingCaptureRepository:
             raise RuntimeError("External meeting link was not saved.")
         return rows[0]
 
-    def upsert_artifact(
-        self, owner_id: str, payload: dict[str, Any]
-    ) -> dict[str, Any]:
+    def upsert_artifact(self, owner_id: str, payload: dict[str, Any]) -> dict[str, Any]:
         rows = self._request(
             "POST",
             "/meeting_capture_artifacts",
-            params={
-                "on_conflict": "owner_id,provider,artifact_type,provider_artifact_id"
-            },
+            params={"on_conflict": "owner_id,provider,artifact_type,provider_artifact_id"},
             json={"owner_id": owner_id, **payload},
             headers={"Prefer": "resolution=merge-duplicates,return=representation"},
         )

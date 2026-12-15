@@ -49,12 +49,8 @@ def list_meeting_capture_providers() -> dict[str, list]:
         and settings.google_meet_oauth_client_secret
         and settings.google_meet_oauth_redirect_uri
     )
-    registry = MeetingCaptureRegistry(
-        google_meet_oauth_configured=google_meet_oauth_configured
-    )
-    return {
-        "providers": [item.model_dump(mode="json") for item in registry.capabilities()]
-    }
+    registry = MeetingCaptureRegistry(google_meet_oauth_configured=google_meet_oauth_configured)
+    return {"providers": [item.model_dump(mode="json") for item in registry.capabilities()]}
 
 
 @router.get("/features", response_model=FeatureFlagsResponse, tags=["system"])

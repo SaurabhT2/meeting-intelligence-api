@@ -88,10 +88,7 @@ class GoogleMeetAdapter:
         if time_min >= time_max:
             raise ValueError("time_min must be earlier than time_max.")
 
-        filter_value = (
-            f'start_time>="{_rfc3339(time_min)}" '
-            f'AND start_time<="{_rfc3339(time_max)}"'
-        )
+        filter_value = f'start_time>="{_rfc3339(time_min)}" AND start_time<="{_rfc3339(time_max)}"'
         params: dict[str, Any] = {"filter": filter_value, "pageSize": 100}
         if page_token:
             params["pageToken"] = page_token

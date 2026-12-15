@@ -14,9 +14,7 @@ def build_google_meet_authorization_url(
         "client_id": client_id,
         "redirect_uri": redirect_uri,
         "response_type": "code",
-        "scope": " ".join(
-            ("openid", "email", "profile", GOOGLE_MEET_READONLY_SCOPE)
-        ),
+        "scope": " ".join(("openid", "email", "profile", GOOGLE_MEET_READONLY_SCOPE)),
         "access_type": "offline",
         "prompt": "consent",
         "include_granted_scopes": "false",
