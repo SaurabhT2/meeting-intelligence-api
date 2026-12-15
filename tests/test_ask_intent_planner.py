@@ -97,7 +97,7 @@ def test_compose_intent_results_keeps_repeated_deterministic_instances_separate(
         deterministic,
         plan,
     )
-    assert result["answer"].split("\\n\\n") == [
+    assert result["answer"].split("\n\n") == [
         "Today: 2 meetings.",
         "Last week: 7 meetings.",
         "Open tasks: 3.",

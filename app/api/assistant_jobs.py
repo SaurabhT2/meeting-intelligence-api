@@ -435,9 +435,11 @@ def enqueue_meeting_assistant_job(
         }
         deterministic_result = metadata_result
 
-    # Always let the semantic planner decompose the complete request; the legacy
-    # heuristic plan is only a bootstrap checkpoint, never an execution authority.
-    deterministic_only = False
+    # Preserve the zero-inference path when the deterministic classifier fully
+    # covers the request. Any semantic intent still goes through LLM planning.
+    deterministic_only = all(
+        item.get("execution") != "grounded_semantic" for item in intent_plan
+    )
     open_todo_requested = any(
         item.get("type", item.get("id")) == "open_todos" for item in intent_plan
     )
@@ -549,8 +551,8 @@ def enqueue_meeting_assistant_job(
     if payload.model and payload.model != model:
         raise HTTPException(status_code=422, detail={"code": "UNSUPPORTED_LOCAL_MODEL"})
 
-    # First inference stage: embed the question through the Local Agent. The API
-    # will perform vector/lexical/entity retrieval after this job completes.
+    # First inference stage: decompose the complete request through the Local Agent.
+    # The API then embeds each semantic intent independently before grounded retrieval.
     semantic_intents = [
         item for item in intent_plan if item.get("execution") == "grounded_semantic"
     ]

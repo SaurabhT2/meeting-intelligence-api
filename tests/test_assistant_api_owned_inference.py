@@ -223,7 +223,7 @@ def setup_dependencies(monkeypatch, assistant_repo, inference_repo):
     )
 
 
-def test_full_library_ask_enqueues_query_embedding_job(monkeypatch):
+def test_full_library_ask_enqueues_intent_planning_job(monkeypatch):
     assistant_repo = FakeAssistantRepository()
     inference_repo = FakeInferenceRepository()
     setup_dependencies(monkeypatch, assistant_repo, inference_repo)
@@ -241,20 +241,17 @@ def test_full_library_ask_enqueues_query_embedding_job(monkeypatch):
         assert body["status"] == "waiting_inference"
         assert body["meeting_count"] == 1
         assert body["retrieval_scope"] == "full_library"
-        assert inference_repo.enqueued[0][1:] == (
-            "embeddings",
-            f"meeting-assistant:{JOB_ID}:query-embedding",
-            70,
-        )
-        assert inference_repo.enqueued[0][0] == {
-            "model": "nomic-embed-text",
-            "input": ["When is the pilot date?"],
-            "truncate": True,
-        }
+        request, operation, idempotency_key, priority = inference_repo.enqueued[0]
+        assert operation == "chat_completions"
+        assert idempotency_key == f"meeting-assistant:{JOB_ID}:intent-planning"
+        assert priority == 75
+        assert request["model"] == "qwen2.5:7b"
+        assert request["temperature"] == 0
+        assert request["response_format"] == {"type": "json_object"}
         assert assistant_repo.calls[0][0] == "enqueue_full_library"
         assert assistant_repo.calls[1][0] == "start_inference"
         workflow_state = assistant_repo.calls[1][4]
-        assert workflow_state["stage"] == "query_embedding"
+        assert workflow_state["stage"] == "intent_planning"
         assert workflow_state["question"] == "When is the pilot date?"
         assert workflow_state["embedding_model"] == "nomic-embed-text"
         assert workflow_state["meeting_ids"] == ["33333333-3333-4333-8333-333333333333"]
@@ -372,7 +369,7 @@ def test_full_library_ask_falls_back_to_recent_meetings_when_lexical_search_miss
             OWNER,
             ["33333333-3333-4333-8333-333333333333"],
         )
-        assert inference_repo.enqueued[0][1] == "embeddings"
+        assert inference_repo.enqueued[0][1] == "chat_completions"
     finally:
         app.dependency_overrides.clear()
 
@@ -642,24 +639,54 @@ def test_compound_semantic_ask_embeds_and_retrieves_each_intent_independently(mo
                 }
             ]
 
-    class MultiEmbeddingInference(FakeInferenceRepository):
+    class MultiStageInference(FakeInferenceRepository):
+        PLANNER_ID = "55555555-5555-4555-8555-555555555555"
+        EMBEDDING_ID = "66666666-6666-4666-8666-666666666666"
+
+        def enqueue(self, request, operation, idempotency_key, priority):
+            self.enqueued.append((request, operation, idempotency_key, priority))
+            return self.PLANNER_ID if len(self.enqueued) == 1 else self.EMBEDDING_ID
+
         def get(self, job_id):
-            if job_id == INFERENCE_ID:
+            if job_id == self.PLANNER_ID:
                 return {
                     "status": "succeeded",
                     "result": {
                         "response": {
-                            "data": [
-                                {"index": 0, "embedding": [0.1] * 768},
-                                {"index": 1, "embedding": [0.2] * 768},
-                            ]
+                            "intents": [
+                                {
+                                    "id": "intent_1",
+                                    "type": "decisions",
+                                    "query": "What decisions were made?",
+                                    "scope": {"kind": "all_time"},
+                                },
+                                {
+                                    "id": "intent_2",
+                                    "type": "risks",
+                                    "query": "What risks were raised?",
+                                    "scope": {"kind": "all_time"},
+                                },
+                            ],
+                            "overall_scope": "all_time",
+                            "clarifications": [],
                         }
                     },
                 }
-            return {"status": "queued", "result": None}
+            assert job_id == self.EMBEDDING_ID
+            return {
+                "status": "succeeded",
+                "result": {
+                    "response": {
+                        "data": [
+                            {"index": 0, "embedding": [0.1] * 768},
+                            {"index": 1, "embedding": [0.2] * 768},
+                        ]
+                    }
+                },
+            }
 
     assistant_repo = MultiIntentAssistant()
-    inference_repo = MultiEmbeddingInference(status="succeeded")
+    inference_repo = MultiStageInference(status="queued")
     setup_dependencies(monkeypatch, assistant_repo, inference_repo)
     app.dependency_overrides[assistant_jobs.get_library_repository] = lambda: MultiIntentLibrary()
     monkeypatch.setattr(
@@ -684,19 +711,30 @@ def test_compound_semantic_ask_embeds_and_retrieves_each_intent_independently(mo
             headers={"Authorization": "Bearer test-token"},
         )
         assert response.status_code == 202
-        assert inference_repo.enqueued[0][0]["input"] == [
-            "What decisions were made",
-            "what risks were raised",
-        ]
+        assert inference_repo.enqueued[0][1] == "chat_completions"
+        assert inference_repo.enqueued[0][2] == f"meeting-assistant:{JOB_ID}:intent-planning"
 
-        poll = client.get(
+        planned = client.get(
             f"/api/v1/assistant/jobs/{JOB_ID}",
             headers={"Authorization": "Bearer test-token"},
         )
-        assert poll.status_code == 200
+        assert planned.status_code == 200
+        assert len(inference_repo.enqueued) == 2
+        assert inference_repo.enqueued[1][1] == "embeddings"
+        assert inference_repo.enqueued[1][0]["input"] == [
+            "What decisions were made?",
+            "What risks were raised?",
+        ]
+
+        retrieved = client.get(
+            f"/api/v1/assistant/jobs/{JOB_ID}",
+            headers={"Authorization": "Bearer test-token"},
+        )
+        assert retrieved.status_code == 200
         assert len(assistant_repo.search_calls) == 2
         next_state = assistant_repo.calls[-1][-1]
-        assert set(next_state["intent_evidence"]) == {"decisions", "risks"}
+        assert next_state["stage"] == "answer_generation"
+        assert set(next_state["intent_evidence"]) == {"intent_1", "intent_2"}
         assert all(next_state["intent_evidence"].values())
         assert len(next_state["evidence"]) == 2
     finally:
