@@ -598,10 +598,7 @@ async def receive_google_workspace_event(
             raise PermissionError("Google Meet read-only scope is not granted.")
 
         settings = get_settings()
-        if (
-            not settings.google_meet_oauth_client_id
-            or not settings.google_meet_oauth_client_secret
-        ):
+        if not settings.google_meet_oauth_client_id or not settings.google_meet_oauth_client_secret:
             raise RuntimeError("Google Meet OAuth client is not configured.")
         credentials = stored.get("credentials") or {}
         with httpx.Client(timeout=20.0, trust_env=False) as token_client:
