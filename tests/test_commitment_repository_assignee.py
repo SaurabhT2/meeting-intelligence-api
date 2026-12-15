@@ -10,8 +10,6 @@ def _repository(responder):
     )
     return CommitmentRepository("https://example.supabase.co", "service-role-test", client)
 
-
-
 def test_list_for_meetings_can_opt_in_to_suggested_items_without_changing_default():
     requests: list[httpx.Request] = []
 
