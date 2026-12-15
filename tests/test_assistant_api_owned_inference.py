@@ -259,6 +259,33 @@ def test_full_library_ask_enqueues_intent_planning_job(monkeypatch):
         app.dependency_overrides.clear()
 
 
+def test_mixed_deterministic_and_paraphrased_question_uses_semantic_planner(monkeypatch):
+    assistant_repo = FakeAssistantRepository()
+    inference_repo = FakeInferenceRepository()
+    setup_dependencies(monkeypatch, assistant_repo, inference_repo)
+    client = TestClient(app)
+    question = "How many meetings did I have today, and what did we agree?"
+    try:
+        response = client.post(
+            "/api/v1/assistant/jobs",
+            json={"question": question},
+            headers={"Authorization": "Bearer test-token"},
+        )
+
+        assert response.status_code == 202
+        assert inference_repo.enqueued[0][1] == "chat_completions"
+        assert inference_repo.enqueued[0][2] == f"meeting-assistant:{JOB_ID}:intent-planning"
+        workflow_state = assistant_repo.calls[1][4]
+        assert workflow_state["stage"] == "intent_planning"
+        assert workflow_state["question"] == question
+        assert any(
+            item["id"] == "meeting_count"
+            for item in workflow_state["intent_plan"]
+        )
+    finally:
+        app.dependency_overrides.clear()
+
+
 def test_job_poll_completes_only_after_local_agent_inference_succeeds(monkeypatch):
     workflow_state = {
         "question": "When is the pilot date?",
