@@ -666,6 +666,12 @@ def test_compound_semantic_ask_embeds_and_retrieves_each_intent_independently(mo
                                     "query": "What risks were raised?",
                                     "scope": {"kind": "all_time"},
                                 },
+                                {
+                                    "id": "intent_3",
+                                    "type": "summaries",
+                                    "query": "Summarise the key points.",
+                                    "scope": {"kind": "all_time"},
+                                },
                             ],
                             "overall_scope": "all_time",
                             "clarifications": [],
@@ -680,6 +686,7 @@ def test_compound_semantic_ask_embeds_and_retrieves_each_intent_independently(mo
                         "data": [
                             {"index": 0, "embedding": [0.1] * 768},
                             {"index": 1, "embedding": [0.2] * 768},
+                            {"index": 2, "embedding": [0.3] * 768},
                         ]
                     }
                 },
@@ -707,7 +714,7 @@ def test_compound_semantic_ask_embeds_and_retrieves_each_intent_independently(mo
     try:
         response = client.post(
             "/api/v1/assistant/jobs",
-            json={"question": "What decisions were made and what risks were raised?"},
+            json={"question": "What decisions were made, what risks were raised, and summarise the key points?"},
             headers={"Authorization": "Bearer test-token"},
         )
         assert response.status_code == 202
@@ -724,6 +731,7 @@ def test_compound_semantic_ask_embeds_and_retrieves_each_intent_independently(mo
         assert inference_repo.enqueued[1][0]["input"] == [
             "What decisions were made?",
             "What risks were raised?",
+            "Summarise the key points.",
         ]
 
         retrieved = client.get(
@@ -731,11 +739,11 @@ def test_compound_semantic_ask_embeds_and_retrieves_each_intent_independently(mo
             headers={"Authorization": "Bearer test-token"},
         )
         assert retrieved.status_code == 200
-        assert len(assistant_repo.search_calls) == 2
+        assert len(assistant_repo.search_calls) == 3
         next_state = assistant_repo.calls[-1][-1]
         assert next_state["stage"] == "answer_generation"
-        assert set(next_state["intent_evidence"]) == {"intent_1", "intent_2"}
+        assert set(next_state["intent_evidence"]) == {"intent_1", "intent_2", "intent_3"}
         assert all(next_state["intent_evidence"].values())
-        assert len(next_state["evidence"]) == 2
+        assert len(next_state["evidence"]) == 3
     finally:
         app.dependency_overrides.clear()
