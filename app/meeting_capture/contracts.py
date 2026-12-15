@@ -60,6 +60,10 @@ class ExternalMeetingIdentity(BaseModel):
     provider_account_id: str = Field(min_length=1, max_length=300)
     provider_meeting_id: str = Field(min_length=1, max_length=500)
     provider_occurrence_id: str | None = Field(default=None, max_length=500)
+    provider_title: str | None = Field(default=None, max_length=500)
+    started_at: datetime | None = None
+    ended_at: datetime | None = None
+    provider_timezone: str | None = Field(default=None, max_length=100)
 
 
 class NormalizedMeetingArtifact(BaseModel):
