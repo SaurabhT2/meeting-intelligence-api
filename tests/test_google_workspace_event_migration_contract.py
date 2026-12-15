@@ -1,0 +1,34 @@
+import pathlib
+
+MIGRATION = (
+    pathlib.Path(__file__).resolve().parents[1]
+    / "supabase"
+    / "migrations"
+    / "20261215170000_google_workspace_event_ingress.sql"
+)
+
+
+def test_workspace_event_tables_are_owner_scoped_and_service_role_only() -> None:
+    sql = MIGRATION.read_text(encoding="utf-8")
+    for table in (
+        "meeting_capture_event_subscriptions",
+        "meeting_capture_event_deliveries",
+    ):
+        assert f"create table if not exists public.{table}" in sql
+        assert f"alter table public.{table} enable row level security" in sql
+        assert f"grant select, insert, update, delete on public.{table} to service_role" in sql
+
+    assert "foreign key (connection_id, owner_id)" in sql
+    assert "foreign key (subscription_id, owner_id)" in sql
+    assert "unique (subscription_id, provider_event_id)" in sql
+
+
+def test_workspace_event_rpc_checks_active_subscription_owner_resource_and_event_type() -> None:
+    sql = MIGRATION.read_text(encoding="utf-8")
+    assert "s.status = 'active'" in sql
+    assert "s.expires_at > now()" in sql
+    assert "p_event_type = any(s.event_types)" in sql
+    assert "p_subject like s.provider_resource_name || '%'" in sql
+    assert "on conflict (subscription_id, provider_event_id) do nothing" in sql
+    assert "grant execute on function public.accept_google_workspace_event" in sql
+    assert "from public, anon, authenticated" in sql
