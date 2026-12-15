@@ -546,7 +546,9 @@ def enqueue_meeting_assistant_job(
                             account.user_id, meeting_ids, limit=50, include_suggested=True
                         )
                         if requested_assignee
-                        else commitment_store.list_for_meetings(account.user_id, meeting_ids, limit=50)
+                        else commitment_store.list_for_meetings(
+                            account.user_id, meeting_ids, limit=50
+                        )
                     )
                 if requested_assignee:
                     normalized_assignee = requested_assignee.casefold()
