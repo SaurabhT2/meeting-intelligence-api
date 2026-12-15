@@ -50,6 +50,16 @@ def test_create_google_meet_subscription_persists_completed_operation(monkeypatc
     import app.api.meeting_capture as capture_api
 
     repository = FakeSubscriptionRepository()
+    monkeypatch.setattr(
+        capture_api,
+        "get_settings",
+        lambda: SimpleNamespace(
+            google_workspace_events_enabled=True,
+            google_workspace_events_project_id="mi-dev",
+            google_workspace_events_push_audience="https://api.example.test/push",
+            google_workspace_events_push_service_account_email="push@mi-dev.iam.gserviceaccount.com",
+        ),
+    )
     expiry = (datetime.now(UTC) + timedelta(days=7)).isoformat().replace("+00:00", "Z")
 
     class FakeAdapter:
@@ -108,6 +118,18 @@ def test_create_google_meet_subscription_persists_completed_operation(monkeypatc
 
 
 def test_create_google_meet_subscription_returns_existing_pending_operation(monkeypatch):
+    import app.api.meeting_capture as capture_api
+
+    monkeypatch.setattr(
+        capture_api,
+        "get_settings",
+        lambda: SimpleNamespace(
+            google_workspace_events_enabled=True,
+            google_workspace_events_project_id="mi-dev",
+            google_workspace_events_push_audience="https://api.example.test/push",
+            google_workspace_events_push_service_account_email="push@mi-dev.iam.gserviceaccount.com",
+        ),
+    )
     repository = FakeSubscriptionRepository(
         existing={
             "id": "subscription-existing",
@@ -132,7 +154,19 @@ def test_create_google_meet_subscription_returns_existing_pending_operation(monk
     assert response.json()["subscription"]["id"] == "subscription-existing"
 
 
-def test_create_google_meet_subscription_requires_preprovisioned_owner_pubsub_endpoint():
+def test_create_google_meet_subscription_requires_preprovisioned_owner_pubsub_endpoint(monkeypatch):
+    import app.api.meeting_capture as capture_api
+
+    monkeypatch.setattr(
+        capture_api,
+        "get_settings",
+        lambda: SimpleNamespace(
+            google_workspace_events_enabled=True,
+            google_workspace_events_project_id="mi-dev",
+            google_workspace_events_push_audience="https://api.example.test/push",
+            google_workspace_events_push_service_account_email="push@mi-dev.iam.gserviceaccount.com",
+        ),
+    )
     repository = FakeSubscriptionRepository(endpoint=False)
     _auth_overrides(repository)
     try:
