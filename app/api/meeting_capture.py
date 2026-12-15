@@ -118,7 +118,7 @@ def complete_google_meet_oauth(
     code: str | None = Query(default=None, min_length=1),
     state: str = Query(min_length=20, max_length=256),
     error: str | None = None,
-) -> dict:
+) -> dict | RedirectResponse:
     """Complete the one-time PKCE callback and persist credentials in Vault."""
     state_hash = hashlib.sha256(state.encode("utf-8")).hexdigest()
     state_row = repository.consume_oauth_state(state_hash)
