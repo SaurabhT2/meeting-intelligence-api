@@ -26,7 +26,10 @@ _INTENT_PATTERNS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     (
         "open_todos",
         "Open to-dos",
-        (r"\b(to-?dos?|action items?|open tasks?|pending tasks?|commitments?)\b",),
+        (
+            r"\b(to-?dos?|action items?|open tasks?|pending tasks?|commitments?)\b",
+            r"\bactions?\s+(?:assigned|owned)\s+to\b",
+        ),
     ),
     (
         "overdue_todos",
