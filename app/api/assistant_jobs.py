@@ -36,6 +36,7 @@ from app.services.meeting_query_intents import (
     append_open_todos,
     append_overdue_todos,
     build_meeting_count_result,
+    extract_assignee_filter,
     parse_meeting_count_period,
 )
 
@@ -507,6 +508,7 @@ def enqueue_meeting_assistant_job(
     overdue_todo_requested = any(
         item.get("type", item.get("id")) == "overdue_todos" for item in intent_plan
     )
+    requested_assignee = extract_assignee_filter(payload.question)
     if open_todo_requested or overdue_todo_requested:
         deterministic_result = metadata_result or {
             "answer": "",
@@ -531,10 +533,24 @@ def enqueue_meeting_assistant_job(
                 if commitment_store is None:
                     raise RuntimeError("COMMITMENT_STORE_UNAVAILABLE")
                 open_items = (
-                    commitment_store.list_open_commitments(account.user_id, limit=50)
+                    commitment_store.list_open_commitments(
+                        account.user_id, limit=50, include_suggested=bool(requested_assignee)
+                    )
                     if full_library
-                    else commitment_store.list_for_meetings(account.user_id, meeting_ids, limit=50)
+                    else commitment_store.list_for_meetings(
+                        account.user_id,
+                        meeting_ids,
+                        limit=50,
+                        include_suggested=bool(requested_assignee),
+                    )
                 )
+                if requested_assignee:
+                    normalized_assignee = requested_assignee.casefold()
+                    open_items = [
+                        item for item in open_items
+                        if str(item.get("assignee") or item.get("owner") or "").strip().casefold()
+                        == normalized_assignee
+                    ]
                 deterministic_result = append_open_todos(deterministic_result, open_items)
             except Exception:
                 deterministic_result = append_open_todos(
