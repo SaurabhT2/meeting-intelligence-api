@@ -532,18 +532,22 @@ def enqueue_meeting_assistant_job(
             try:
                 if commitment_store is None:
                     raise RuntimeError("COMMITMENT_STORE_UNAVAILABLE")
-                open_items = (
-                    commitment_store.list_open_commitments(
-                        account.user_id, limit=50, include_suggested=bool(requested_assignee)
+                if full_library:
+                    open_items = (
+                        commitment_store.list_open_commitments(
+                            account.user_id, limit=50, include_suggested=True
+                        )
+                        if requested_assignee
+                        else commitment_store.list_open_commitments(account.user_id, limit=50)
                     )
-                    if full_library
-                    else commitment_store.list_for_meetings(
-                        account.user_id,
-                        meeting_ids,
-                        limit=50,
-                        include_suggested=bool(requested_assignee),
+                else:
+                    open_items = (
+                        commitment_store.list_for_meetings(
+                            account.user_id, meeting_ids, limit=50, include_suggested=True
+                        )
+                        if requested_assignee
+                        else commitment_store.list_for_meetings(account.user_id, meeting_ids, limit=50)
                     )
-                )
                 if requested_assignee:
                     normalized_assignee = requested_assignee.casefold()
                     open_items = [
