@@ -55,4 +55,6 @@ def test_workspace_event_delivery_lease_and_completion_are_service_role_only() -
 
 def test_separate_calendar_oauth_state_is_allowed_without_expanding_connection_providers() -> None:
     sql = MIGRATION.read_text(encoding="utf-8")
-    assert "check (provider in ('google_meet', 'google_meet_calendar', 'microsoft_teams', 'zoom'))" in sql
+    expected = "check (provider in ('google_meet', 'google_meet_calendar', "
+    expected += "'microsoft_teams', 'zoom'))"
+    assert expected in sql
