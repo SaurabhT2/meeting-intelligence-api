@@ -29,6 +29,7 @@ _INTENT_PATTERNS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         (
             r"\b(to-?dos?|action items?|open tasks?|pending tasks?|commitments?)\b",
             r"\bactions?(?:\s+\w+){0,3}\s+(?:assigned|owned)\s+to\b",
+            r"\b(including|with)\b.{0,30}\b(timestamp|timestamps|time)\b",
         ),
     ),
     (
