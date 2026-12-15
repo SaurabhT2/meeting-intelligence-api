@@ -110,7 +110,7 @@ def start_google_meet_oauth(
     }
 
 
-@router.get("/google-meet/oauth/callback")
+@router.get("/google-meet/oauth/callback", response_model=None)
 def complete_google_meet_oauth(
     repository: Annotated[
         MeetingCaptureRepository,
