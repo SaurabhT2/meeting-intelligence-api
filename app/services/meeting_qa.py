@@ -215,16 +215,23 @@ class MeetingQAService:
                 citations.append(citation_result)
             answer = item.get("answer") if isinstance(item, dict) else None
             if isinstance(answer, str) and answer.strip() and citations:
-                rendered.append(f"{intent.get('label') or intent_id}: {answer.strip()}")
+                rendered_answer = f"{intent.get('label') or intent_id}: {answer.strip()}"
                 combined_citations.extend(citations)
                 status = "answered_from_evidence"
             else:
-                rendered.append(
+                rendered_answer = (
                     f"{intent.get('label') or intent_id}: I couldn't verify this part "
                     "from the available meeting evidence."
                 )
                 status = "unverified"
-            statuses.append({"intent_id": intent_id, "status": status})
+            rendered.append(rendered_answer)
+            statuses.append(
+                {
+                    "intent_id": intent_id,
+                    "status": status,
+                    "answer": rendered_answer,
+                }
+            )
         confidence = payload.get("confidence")
         if confidence not in {"high", "medium", "low"}:
             confidence = "low"
