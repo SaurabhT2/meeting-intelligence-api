@@ -438,10 +438,9 @@ def enqueue_meeting_assistant_job(
 
     # Preserve the zero-inference path when the deterministic classifier fully
     # covers the request. Any semantic intent still goes through LLM planning.
-    deterministic_only = (
-        all(item.get("execution") != "grounded_semantic" for item in intent_plan)
-        and is_deterministic_request_fully_covered(payload.question)
-    )
+    deterministic_only = all(
+        item.get("execution") != "grounded_semantic" for item in intent_plan
+    ) and is_deterministic_request_fully_covered(payload.question)
     open_todo_requested = any(
         item.get("type", item.get("id")) == "open_todos" for item in intent_plan
     )
