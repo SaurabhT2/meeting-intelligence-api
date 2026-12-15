@@ -1,5 +1,3 @@
-from datetime import datetime
-
 from app.api.assistant_jobs import _meeting_ids_for_intent_scope
 
 
@@ -14,7 +12,7 @@ class FakeLibrary:
 
 
 def test_date_range_scope_limits_full_library_retrieval_to_period_meetings():
-    library = FakeLibrary(["in-range-1", "in-range-2", "outside-range"])
+    library = FakeLibrary(["in-range-1", "in-range-2"])
     result = _meeting_ids_for_intent_scope(
         "owner-1",
         {
@@ -30,7 +28,7 @@ def test_date_range_scope_limits_full_library_retrieval_to_period_meetings():
         "Asia/Kolkata",
     )
 
-    assert result == ["in-range-1", "in-range-2", "outside-range"]
+    assert result == ["in-range-1", "in-range-2"]
     owner, start, end, limit = library.calls[0]
     assert owner == "owner-1"
     assert start.isoformat() == "2026-12-01T00:00:00+05:30"
