@@ -700,7 +700,7 @@ def complete_google_meet_calendar_oauth(
 
     if settings.google_meet_oauth_success_redirect_uri:
         return RedirectResponse(
-            settings.google_meet_oauth_success_redirect_uri,
+            f"{settings.google_meet_oauth_success_redirect_uri.rstrip('/?#')}?meeting_capture=calendar_connected",
             status_code=303,
         )
     return {
