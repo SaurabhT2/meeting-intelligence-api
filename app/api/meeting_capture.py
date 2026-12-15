@@ -5,6 +5,7 @@ from typing import Annotated
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import RedirectResponse
 
 from app.api.dependencies import get_current_account
 from app.core.config import get_settings
@@ -192,6 +193,11 @@ def complete_google_meet_oauth(
         refresh_token=token["refresh_token"],
         expires_at=expires_at,
     )
+    if settings.google_meet_oauth_success_redirect_uri:
+        return RedirectResponse(
+            url=f"{settings.google_meet_oauth_success_redirect_uri.rstrip('/?#')}?meeting_capture=connected",
+            status_code=303,
+        )
     return {"connection": connection}
 
 
