@@ -126,3 +126,148 @@ create index if not exists meeting_capture_oauth_states_expiry_idx
 alter table public.meeting_capture_oauth_states enable row level security;
 revoke all on public.meeting_capture_oauth_states from public, anon, authenticated;
 grant select, insert, update, delete on public.meeting_capture_oauth_states to service_role;
+
+
+-- Atomic, one-time OAuth state consumption prevents callback replay.
+create or replace function public.consume_meeting_capture_oauth_state(p_state_hash text)
+returns table(owner_id uuid, provider text, code_verifier text)
+language plpgsql
+security definer
+set search_path = pg_catalog, public
+as $$
+begin
+    return query
+    update public.meeting_capture_oauth_states s
+       set used_at = now()
+     where s.state_hash = p_state_hash
+       and s.used_at is null
+       and s.expires_at > now()
+    returning s.owner_id, s.provider, s.code_verifier;
+end;
+$$;
+
+revoke all on function public.consume_meeting_capture_oauth_state(text)
+    from public, anon, authenticated;
+grant execute on function public.consume_meeting_capture_oauth_state(text) to service_role;
+
+-- Provider tokens are stored only in Vault; callers receive the secret reference, never token data.
+create or replace function public.store_meeting_capture_credentials(
+    p_owner_id uuid,
+    p_provider text,
+    p_external_account_id text,
+    p_granted_scopes text[],
+    p_metadata jsonb,
+    p_access_token text,
+    p_refresh_token text,
+    p_expires_at bigint
+) returns jsonb
+language plpgsql
+security definer
+set search_path = pg_catalog, public, vault
+as $$
+declare
+    v_secret_id uuid;
+    v_connection public.meeting_capture_connections%rowtype;
+begin
+    if p_provider not in ('google_meet', 'microsoft_teams', 'zoom')
+       or p_owner_id is null
+       or coalesce(trim(p_external_account_id), '') = ''
+       or coalesce(length(p_access_token), 0) < 10
+       or coalesce(length(p_refresh_token), 0) < 10 then
+        raise exception 'Invalid meeting capture OAuth credential payload'
+            using errcode = '22023';
+    end if;
+
+    v_secret_id := vault.create_secret(
+        jsonb_build_object(
+            'access_token', p_access_token,
+            'refresh_token', p_refresh_token,
+            'expires_at', p_expires_at
+        )::text,
+        'mi-capture-' || p_provider || '-' || p_owner_id::text,
+        'Meeting capture OAuth credentials; service-role access only'
+    );
+
+    insert into public.meeting_capture_connections (
+        owner_id, provider, external_account_id, status, granted_scopes,
+        credential_secret_id, metadata, connected_at, last_error_code, updated_at
+    ) values (
+        p_owner_id, p_provider, p_external_account_id, 'connected',
+        coalesce(p_granted_scopes, array[]::text[]), v_secret_id,
+        coalesce(p_metadata, '{}'::jsonb), now(), null, now()
+    )
+    on conflict (owner_id, provider, external_account_id)
+    do update set
+        status = 'connected',
+        granted_scopes = excluded.granted_scopes,
+        credential_secret_id = excluded.credential_secret_id,
+        metadata = excluded.metadata,
+        connected_at = now(),
+        last_error_code = null,
+        updated_at = now()
+    returning * into v_connection;
+
+    return jsonb_build_object(
+        'connection_id', v_connection.id,
+        'provider', v_connection.provider,
+        'status', v_connection.status,
+        'external_account_id', v_connection.external_account_id
+    );
+end;
+$$;
+
+revoke all on function public.store_meeting_capture_credentials(
+    uuid, text, text, text[], jsonb, text, text, bigint
+) from public, anon, authenticated;
+grant execute on function public.store_meeting_capture_credentials(
+    uuid, text, text, text[], jsonb, text, text, bigint
+) to service_role;
+
+create or replace function public.get_meeting_capture_credentials(
+    p_owner_id uuid,
+    p_connection_id uuid
+) returns jsonb
+language plpgsql
+security definer
+set search_path = pg_catalog, public, vault
+as $$
+declare
+    v_connection public.meeting_capture_connections%rowtype;
+    v_secret text;
+begin
+    if p_owner_id is null or p_connection_id is null then
+        raise exception 'Owner and connection are required' using errcode = '22023';
+    end if;
+
+    select * into v_connection
+      from public.meeting_capture_connections
+     where id = p_connection_id
+       and owner_id = p_owner_id
+       and status = 'connected';
+
+    if not found or v_connection.credential_secret_id is null then
+        raise exception 'Meeting capture connection is unavailable' using errcode = 'P0002';
+    end if;
+
+    select decrypted_secret into v_secret
+      from vault.decrypted_secrets
+     where id = v_connection.credential_secret_id;
+
+    if v_secret is null then
+        raise exception 'Meeting capture credential secret is unavailable' using errcode = 'P0002';
+    end if;
+
+    return jsonb_build_object(
+        'connection_id', v_connection.id,
+        'provider', v_connection.provider,
+        'external_account_id', v_connection.external_account_id,
+        'granted_scopes', v_connection.granted_scopes,
+        'metadata', v_connection.metadata,
+        'credentials', v_secret::jsonb
+    );
+end;
+$$;
+
+revoke all on function public.get_meeting_capture_credentials(uuid, uuid)
+    from public, anon, authenticated;
+grant execute on function public.get_meeting_capture_credentials(uuid, uuid) to service_role;
