@@ -5,16 +5,38 @@
 -- provider subscription lifecycle is implemented. Push deliveries are accepted
 -- only when their exact Pub/Sub subscription maps to an active owner-scoped row.
 
+create table if not exists public.meeting_capture_pubsub_endpoints (
+    id uuid primary key default gen_random_uuid(),
+    owner_id uuid not null references auth.users(id) on delete cascade,
+    provider text not null default 'google_meet'
+        check (provider = 'google_meet'),
+    pubsub_topic_name text not null
+        check (pubsub_topic_name ~ '^projects/[A-Za-z0-9:._-]+/topics/[A-Za-z0-9._~-]+$'),
+    pubsub_subscription_name text not null unique
+        check (pubsub_subscription_name ~ '^projects/[A-Za-z0-9:._-]+/subscriptions/[A-Za-z0-9._~-]+$'),
+    status text not null default 'pending'
+        check (status in ('pending', 'active', 'revoked', 'error')),
+    created_at timestamptz not null default now(),
+    updated_at timestamptz not null default now(),
+    unique (id, owner_id),
+    unique (owner_id, pubsub_topic_name)
+);
+
+alter table public.meeting_capture_pubsub_endpoints enable row level security;
+revoke all on public.meeting_capture_pubsub_endpoints from public, anon, authenticated;
+grant select, insert, update, delete on public.meeting_capture_pubsub_endpoints to service_role;
+
 create table if not exists public.meeting_capture_event_subscriptions (
     id uuid primary key default gen_random_uuid(),
     owner_id uuid not null references auth.users(id) on delete cascade,
     connection_id uuid not null,
+    pubsub_endpoint_id uuid not null,
     provider text not null default 'google_meet'
         check (provider = 'google_meet'),
-    provider_subscription_name text not null unique
-        check (provider_subscription_name ~ '^projects/[A-Za-z0-9:._-]+/subscriptions/[A-Za-z0-9._~-]+$'),
+    workspace_subscription_name text not null unique
+        check (workspace_subscription_name ~ '^subscriptions/[A-Za-z0-9_-]+$'),
     provider_resource_name text not null
-        check (provider_resource_name ~ '^//meet\.googleapis\.com/spaces/[A-Za-z0-9_-]+$'),
+        check (provider_resource_name ~ '^//meet\\.googleapis\\.com/spaces/[A-Za-z0-9_-]+$'),
     event_types text[] not null
         check (
             cardinality(event_types) between 1 and 2
@@ -30,7 +52,10 @@ create table if not exists public.meeting_capture_event_subscriptions (
     updated_at timestamptz not null default now(),
     foreign key (connection_id, owner_id)
         references public.meeting_capture_connections(id, owner_id) on delete cascade,
-    unique (id, owner_id)
+    foreign key (pubsub_endpoint_id, owner_id)
+        references public.meeting_capture_pubsub_endpoints(id, owner_id) on delete cascade,
+    unique (id, owner_id),
+    unique (owner_id, provider_resource_name)
 );
 
 create index if not exists meeting_capture_event_subscriptions_owner_status_idx
@@ -87,6 +112,7 @@ set search_path = pg_catalog, public
 as $$
 declare
     v_subscription public.meeting_capture_event_subscriptions%rowtype;
+    v_endpoint public.meeting_capture_pubsub_endpoints%rowtype;
     v_delivery_id uuid;
     v_duplicate boolean := false;
 begin
@@ -102,9 +128,21 @@ begin
         raise exception 'Invalid Google Workspace event payload' using errcode = '22023';
     end if;
 
+    select * into v_endpoint
+      from public.meeting_capture_pubsub_endpoints e
+     where e.pubsub_subscription_name = p_subscription_name
+       and e.provider = 'google_meet'
+       and e.status = 'active';
+
+    if not found then
+        raise exception 'Google Pub/Sub endpoint is not active'
+            using errcode = 'P0002';
+    end if;
+
     select * into v_subscription
       from public.meeting_capture_event_subscriptions s
-     where s.provider_subscription_name = p_subscription_name
+     where s.pubsub_endpoint_id = v_endpoint.id
+       and s.owner_id = v_endpoint.owner_id
        and s.provider = 'google_meet'
        and s.status = 'active'
        and s.expires_at > now()
