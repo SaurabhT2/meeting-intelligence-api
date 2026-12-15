@@ -1,0 +1,57 @@
+import httpx
+
+from app.meeting_capture.repository import MeetingCaptureRepository
+
+
+def _repository(handler) -> MeetingCaptureRepository:
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    return MeetingCaptureRepository("https://supabase.example", "service-role-test", client)
+
+
+def test_oauth_state_consumption_uses_atomic_rpc() -> None:
+    requests = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(
+            200,
+            json=[{"owner_id": "owner-1", "provider": "google_meet", "code_verifier": "v" * 43}],
+        )
+
+    repository = _repository(handler)
+    result = repository.consume_oauth_state("a" * 64)
+
+    assert result["owner_id"] == "owner-1"
+    assert requests[0].url.path == "/rest/v1/rpc/consume_meeting_capture_oauth_state"
+    assert requests[0].read() == b'{"p_state_hash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}'
+    assert requests[0].headers["Authorization"] == "Bearer service-role-test"
+
+
+def test_connection_listing_is_owner_filtered_and_excludes_secret_reference() -> None:
+    requests = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(200, json=[])
+
+    _repository(handler).list_connections("owner-1")
+
+    request = requests[0]
+    assert request.url.path == "/rest/v1/meeting_capture_connections"
+    assert request.url.params["owner_id"] == "eq.owner-1"
+    assert "credential_secret_id" not in request.url.params["select"]
+
+
+def test_pending_artifact_query_is_bounded_and_uses_retry_cutoff() -> None:
+    requests = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(200, json=[])
+
+    _repository(handler).list_pending_artifacts(limit=999)
+
+    params = requests[0].url.params
+    assert params["limit"] == "200"
+    assert params["status"] == "in.(discovered,queued,retryable_error)"
+    assert "next_attempt_at.lte." in params["or"]
