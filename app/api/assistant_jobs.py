@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Annotated
 from uuid import UUID
 from zoneinfo import ZoneInfo
@@ -22,8 +22,13 @@ from app.schemas.common import APIModel
 from app.schemas.meeting_assistant_job import MeetingAssistantJobRequest
 from app.services.ask_intent_planner import (
     compose_intent_results,
+    is_deterministic_request_fully_covered,
     plan_ask_intents,
     unavailable_semantic_result,
+)
+from app.services.ask_semantic_planner import (
+    build_intent_planning_request,
+    parse_intent_plan_response,
 )
 from app.services.meeting_embeddings import validate_embedding_response
 from app.services.meeting_qa import MeetingQAService, build_evidence, rank_evidence
@@ -382,7 +387,7 @@ def enqueue_meeting_assistant_job(
                     **item,
                     "execution": (
                         "grounded_semantic"
-                        if item.get("id") == "meeting_count"
+                        if item.get("type", item.get("id")) == "meeting_count"
                         else item.get("execution")
                     ),
                 }
@@ -405,9 +410,43 @@ def enqueue_meeting_assistant_job(
         for meeting_id in meeting_ids:
             _require_meeting(job_repository, account.user_id, meeting_id)
 
-    deterministic_only = all(item.get("execution") != "grounded_semantic" for item in intent_plan)
-    open_todo_requested = any(item.get("id") == "open_todos" for item in intent_plan)
-    overdue_todo_requested = any(item.get("id") == "overdue_todos" for item in intent_plan)
+    if not full_library and any(
+        item.get("type", item.get("id")) == "meeting_count" for item in intent_plan
+    ):
+        metadata_count = len(meeting_ids)
+        metadata_query = True
+        answer = f"There are {metadata_count} meetings in the selected scope."
+        metadata_result = {
+            "answer": answer,
+            "citations": [
+                {
+                    "evidence_id": "META-SELECTED-COUNT",
+                    "meeting_id": None,
+                    "title": "Selected meeting metadata",
+                    "start_seconds": None,
+                    "quote": answer,
+                    "source_type": "meeting_metadata",
+                    "source_record_id": "selected_meeting_ids",
+                }
+            ],
+            "confidence": "high",
+            "abstained": False,
+            "model": "database",
+            "prompt_version": "selected-metadata-v1",
+        }
+        deterministic_result = metadata_result
+
+    # Preserve the zero-inference path when the deterministic classifier fully
+    # covers the request. Any semantic intent still goes through LLM planning.
+    deterministic_only = all(
+        item.get("execution") != "grounded_semantic" for item in intent_plan
+    ) and is_deterministic_request_fully_covered(payload.question)
+    open_todo_requested = any(
+        item.get("type", item.get("id")) == "open_todos" for item in intent_plan
+    )
+    overdue_todo_requested = any(
+        item.get("type", item.get("id")) == "overdue_todos" for item in intent_plan
+    )
     if open_todo_requested or overdue_todo_requested:
         deterministic_result = metadata_result or {
             "answer": "",
@@ -513,8 +552,8 @@ def enqueue_meeting_assistant_job(
     if payload.model and payload.model != model:
         raise HTTPException(status_code=422, detail={"code": "UNSUPPORTED_LOCAL_MODEL"})
 
-    # First inference stage: embed the question through the Local Agent. The API
-    # will perform vector/lexical/entity retrieval after this job completes.
+    # First inference stage: decompose the complete request through the Local Agent.
+    # The API then embeds each semantic intent independently before grounded retrieval.
     semantic_intents = [
         item for item in intent_plan if item.get("execution") == "grounded_semantic"
     ]
@@ -527,11 +566,7 @@ def enqueue_meeting_assistant_job(
                 "execution": "grounded_semantic",
             }
         ]
-    embedding_request = {
-        "model": embedding_model,
-        "input": [str(item.get("query") or payload.question) for item in semantic_intents],
-        "truncate": True,
-    }
+    planning_request = build_intent_planning_request(payload.question, model)
     try:
         if full_library:
             job = assistant_repository.enqueue_full_library(
@@ -542,17 +577,17 @@ def enqueue_meeting_assistant_job(
                 account.user_id, meeting_ids, payload.question, model
             )
         inference_job_id = inference_repository.enqueue(
-            embedding_request,
-            operation="embeddings",
-            idempotency_key=f"meeting-assistant:{job['id']}:query-embedding",
-            priority=70,
+            planning_request,
+            operation="chat_completions",
+            idempotency_key=f"meeting-assistant:{job['id']}:intent-planning",
+            priority=75,
         )
         assistant_repository.start_inference(
             str(job["id"]),
             account.user_id,
             inference_job_id,
             {
-                "stage": "query_embedding",
+                "stage": "intent_planning",
                 "question": payload.question,
                 "intent_plan": intent_plan,
                 "deterministic_result": deterministic_result,
@@ -574,7 +609,7 @@ def enqueue_meeting_assistant_job(
         "created_at": job["created_at"],
         "meeting_count": metadata_count if metadata_count is not None else len(meeting_ids),
         "retrieval_scope": "full_library" if full_library else "selected_meetings",
-        "retrieval_stage": "query_embedding",
+        "retrieval_stage": "intent_planning",
     }
 
 
@@ -652,6 +687,326 @@ def get_meeting_assistant_job(
                     inference_job_id,
                     "LOCAL_INFERENCE_RESPONSE_INVALID",
                 )
+            elif stage == "intent_planning":
+                try:
+                    planned = parse_intent_plan_response(
+                        response, str(workflow_state.get("question") or "")
+                    )
+                    intent_plan = planned["intents"]
+                    question = str(workflow_state.get("question") or "")
+                    full_library = workflow_state.get("scope") == "full_library"
+                    scoped_ids = workflow_state.get("meeting_ids") or []
+                    deterministic_result = (
+                        workflow_state.get("deterministic_result")
+                        if isinstance(workflow_state.get("deterministic_result"), dict)
+                        else {}
+                    )
+                    meeting_count = workflow_state.get("meeting_count")
+                    deterministic_by_intent: dict[str, dict] = {}
+                    deterministic_errors: dict[str, str] = {}
+                    library = require_library(library_repository) if full_library else None
+                    timezone_name = (
+                        library.get_owner_timezone(account.user_id)
+                        if library is not None
+                        else "Asia/Kolkata"
+                    )
+                    zone = ZoneInfo(timezone_name)
+                    now_date = datetime.now(zone).date()
+
+                    def intent_period(intent: dict) -> tuple[datetime, datetime, str]:
+                        scope = intent.get("scope") or {}
+                        kind = scope.get("kind")
+                        if kind == "relative_day":
+                            relative_day = scope.get("relative_day")
+                            if relative_day == "today":
+                                start_date, end_date = now_date, now_date + timedelta(days=1)
+                            elif relative_day == "yesterday":
+                                start_date = now_date - timedelta(days=1)
+                                end_date = now_date
+                            elif relative_day == "this_week":
+                                start_date = now_date - timedelta(days=now_date.weekday())
+                                end_date = start_date + timedelta(days=7)
+                            elif relative_day == "last_week":
+                                end_date = now_date - timedelta(days=now_date.weekday())
+                                start_date = end_date - timedelta(days=7)
+                            elif relative_day == "this_month":
+                                start_date = now_date.replace(day=1)
+                                end_date = (
+                                    start_date.replace(year=start_date.year + 1, month=1)
+                                    if start_date.month == 12
+                                    else start_date.replace(month=start_date.month + 1)
+                                )
+                            elif relative_day == "last_month":
+                                end_date = now_date.replace(day=1)
+                                start_date = (
+                                    end_date.replace(year=end_date.year - 1, month=12)
+                                    if end_date.month == 1
+                                    else end_date.replace(month=end_date.month - 1)
+                                )
+                            else:
+                                raise ValueError("Unsupported relative date scope")
+                            label = str(relative_day).replace("_", " ")
+                        elif kind == "date_range":
+                            start_date = datetime.fromisoformat(str(scope["start_date"])).date()
+                            end_date = datetime.fromisoformat(
+                                str(scope["end_date"])
+                            ).date() + timedelta(days=1)
+                            label = "in the requested date range"
+                        elif kind in {"all_time", "unspecified"}:
+                            start_date = datetime(1970, 1, 1).date()
+                            end_date = datetime(2100, 1, 1).date()
+                            label = "across your library"
+                        else:
+                            raise ValueError("Unsupported intent scope")
+                        return (
+                            datetime.combine(start_date, datetime.min.time(), tzinfo=zone),
+                            datetime.combine(end_date, datetime.min.time(), tzinfo=zone),
+                            label,
+                        )
+
+                    for intent in intent_plan:
+                        intent_id = str(intent.get("id") or "")
+                        intent_type = intent.get("type", intent.get("id"))
+                        if intent_type == "meeting_count":
+                            try:
+                                scope_kind = (intent.get("scope") or {}).get("kind")
+                                if full_library or scope_kind in {"relative_day", "date_range"}:
+                                    scope_library = library or require_library(library_repository)
+                                    period_start, period_end, period_label = intent_period(intent)
+                                    period_data = scope_library.get_meetings_between(
+                                        account.user_id, period_start, period_end, limit=1000
+                                    )
+                                    period_ids = {
+                                        str(row["id"])
+                                        for row in period_data.get("meetings") or []
+                                        if row.get("id")
+                                    }
+                                    count = (
+                                        int(period_data.get("meeting_count") or 0)
+                                        if full_library
+                                        else sum(1 for value in scoped_ids if value in period_ids)
+                                    )
+                                    source_record_id = (
+                                        f"created_at:{period_start.isoformat()}.."
+                                        f"{period_end.isoformat()}"
+                                    )
+                                else:
+                                    count = len(scoped_ids)
+                                    period_label = "in the selected meetings"
+                                    source_record_id = "selected_meeting_ids"
+                                answer = f"You have {count} meetings recorded {period_label}."
+                                deterministic_by_intent[intent_id] = {
+                                    "answer": answer,
+                                    "citations": [
+                                        {
+                                            "evidence_id": f"META-COUNT-{intent_id}",
+                                            "meeting_id": None,
+                                            "title": "Meeting library metadata",
+                                            "start_seconds": None,
+                                            "quote": answer,
+                                            "source_type": "meeting_metadata",
+                                            "source_record_id": source_record_id,
+                                        }
+                                    ],
+                                    "confidence": "high",
+                                    "abstained": False,
+                                    "model": "database",
+                                    "prompt_version": "semantic-metadata-v2",
+                                }
+                                meeting_count = count
+                            except Exception as exc:
+                                deterministic_errors[intent_id] = str(exc)
+                                deterministic_by_intent[intent_id] = {
+                                    "answer": (
+                                        f"{intent.get('label') or 'Meeting count'}: "
+                                        "unavailable for this scope."
+                                    ),
+                                    "citations": [],
+                                    "status": "unavailable",
+                                }
+
+                    todo_intents = [
+                        item
+                        for item in intent_plan
+                        if item.get("type", item.get("id")) in {"open_todos", "overdue_todos"}
+                    ]
+                    if todo_intents:
+                        settings = get_settings()
+                        commitment_store = (
+                            CommitmentRepository(
+                                settings.supabase_url,
+                                settings.supabase_service_role_key,
+                            )
+                            if settings.supabase_url and settings.supabase_service_role_key
+                            else None
+                        )
+                        for intent in todo_intents:
+                            intent_id = str(intent.get("id") or "")
+                            intent_type = intent.get("type", intent.get("id"))
+                            try:
+                                if commitment_store is None:
+                                    raise RuntimeError("COMMITMENT_STORE_UNAVAILABLE")
+                                scope_kind = (intent.get("scope") or {}).get("kind")
+                                intent_meeting_ids = list(scoped_ids)
+                                if scope_kind in {"relative_day", "date_range"}:
+                                    scope_library = library or require_library(library_repository)
+                                    period_start, period_end, _ = intent_period(intent)
+                                    period_data = scope_library.get_meetings_between(
+                                        account.user_id, period_start, period_end, limit=1000
+                                    )
+                                    period_meeting_ids = {
+                                        str(row["id"])
+                                        for row in period_data.get("meetings") or []
+                                        if row.get("id")
+                                    }
+                                    intent_meeting_ids = (
+                                        sorted(period_meeting_ids)
+                                        if full_library
+                                        else [
+                                            value
+                                            for value in scoped_ids
+                                            if value in period_meeting_ids
+                                        ]
+                                    )
+                                if intent_type == "open_todos":
+                                    items = (
+                                        commitment_store.list_open_commitments(
+                                            account.user_id, limit=50
+                                        )
+                                        if full_library
+                                        and scope_kind in {"all_time", "unspecified"}
+                                        else commitment_store.list_for_meetings(
+                                            account.user_id, intent_meeting_ids, limit=50
+                                        )
+                                    )
+                                    fragment = append_open_todos(
+                                        {
+                                            "answer": "",
+                                            "citations": [],
+                                            "confidence": "high",
+                                            "abstained": False,
+                                        },
+                                        items,
+                                    )
+                                    fragment["status"] = (
+                                        "unavailable"
+                                        if fragment.get("todo_retrieval_status") == "unavailable"
+                                        else "completed"
+                                    )
+                                else:
+                                    as_of_date = now_date.isoformat()
+                                    items = (
+                                        commitment_store.list_overdue_commitments(
+                                            account.user_id, as_of_date, limit=50
+                                        )
+                                        if full_library
+                                        and scope_kind in {"all_time", "unspecified"}
+                                        else commitment_store.list_overdue_for_meetings(
+                                            account.user_id,
+                                            intent_meeting_ids,
+                                            as_of_date,
+                                            limit=50,
+                                        )
+                                    )
+                                    fragment = append_overdue_todos(
+                                        {
+                                            "answer": "",
+                                            "citations": [],
+                                            "confidence": "high",
+                                            "abstained": False,
+                                        },
+                                        items,
+                                    )
+                                    fragment["status"] = (
+                                        "unavailable"
+                                        if fragment.get("overdue_todo_retrieval_status")
+                                        == "unavailable"
+                                        else "completed"
+                                    )
+                                deterministic_by_intent[intent_id] = fragment
+                            except Exception as exc:
+                                deterministic_errors[intent_id] = str(exc)
+                                deterministic_by_intent[intent_id] = {
+                                    "answer": (
+                                        f"{intent.get('label') or intent_type}: "
+                                        "retrieval is currently unavailable."
+                                    ),
+                                    "citations": [],
+                                    "status": "unavailable",
+                                }
+
+                    deterministic_result = {
+                        "by_intent": deterministic_by_intent,
+                        "errors": deterministic_errors,
+                    }
+                    semantic_intents = [
+                        item for item in intent_plan if item.get("execution") == "grounded_semantic"
+                    ]
+                    if not semantic_intents:
+                        result = compose_intent_results(
+                            {"answer": "", "citations": [], "intent_results": []},
+                            deterministic_result,
+                            intent_plan,
+                        )
+                        repository.complete_from_inference(
+                            str(job_id), account.user_id, inference_job_id, result
+                        )
+                    else:
+                        settings = get_settings()
+                        embedding_model = settings.meeting_embedding_model
+                        embedding_request = {
+                            "model": embedding_model,
+                            "input": [
+                                str(item.get("query") or question) for item in semantic_intents
+                            ],
+                            "truncate": True,
+                        }
+                        next_inference_id = inference_repository.enqueue(
+                            embedding_request,
+                            operation="embeddings",
+                            idempotency_key=f"meeting-assistant:{job_id}:query-embedding",
+                            priority=70,
+                        )
+                        next_state = {
+                            "stage": "query_embedding",
+                            "question": question,
+                            "intent_plan": intent_plan,
+                            "deterministic_result": deterministic_result,
+                            "meeting_count": meeting_count,
+                            "model": workflow_state.get("model") or settings.meeting_notes_model,
+                            "embedding_model": embedding_model,
+                            "scope": workflow_state.get("scope"),
+                            "meeting_ids": scoped_ids,
+                        }
+                        repository.advance_inference(
+                            str(job_id),
+                            account.user_id,
+                            inference_job_id,
+                            next_inference_id,
+                            next_state,
+                        )
+                except Exception:
+                    fallback_plan = workflow_state.get("intent_plan") or plan_ask_intents(
+                        str(workflow_state.get("question") or "")
+                    )
+                    partial = unavailable_semantic_result(
+                        fallback_plan,
+                        (
+                            "I couldn't understand and route this request reliably. "
+                            "Please rephrase it."
+                        ),
+                    )
+                    partial = compose_intent_results(
+                        partial,
+                        workflow_state.get("deterministic_result")
+                        if isinstance(workflow_state.get("deterministic_result"), dict)
+                        else {},
+                        fallback_plan,
+                    )
+                    partial["retrieval_mode"] = "intent_planning_failed"
+                    repository.complete_from_inference(
+                        str(job_id), account.user_id, inference_job_id, partial
+                    )
             elif stage == "query_embedding":
                 try:
                     settings = get_settings()
@@ -809,27 +1164,21 @@ def get_meeting_assistant_job(
                         else "none"
                     )
                     if not selected:
-                        result = {
-                            "answer": (
-                                "I couldn't find sufficient indexed or recorded meeting evidence "
-                                "to verify an answer."
+                        result = unavailable_semantic_result(
+                            workflow_state.get("intent_plan") or [],
+                            (
+                                "I couldn't find sufficient indexed or recorded meeting "
+                                "evidence to verify this part."
                             ),
-                            "citations": [],
-                            "confidence": "low",
-                            "abstained": True,
-                            "unanswered_questions": [],
-                            "contradictions": [],
-                            "unanswered_question_evidence": [],
-                            "contradiction_evidence": [],
-                            "model": "database",
-                            "prompt_version": "retrieval-abstention-v1",
-                            "retrieval_mode": retrieval_mode,
-                            "retrieval_counts": {
-                                "semantic": retrieval_counts["semantic"],
-                                "lexical": retrieval_counts["lexical"],
-                                "memory": retrieval_counts["memory"],
-                            },
-                        }
+                        )
+                        result.update(
+                            {
+                                "model": "database",
+                                "prompt_version": "retrieval-abstention-v1",
+                                "retrieval_mode": retrieval_mode,
+                                "retrieval_counts": retrieval_counts,
+                            }
+                        )
                         deterministic_result = workflow_state.get("deterministic_result")
                         result = compose_intent_results(
                             result,

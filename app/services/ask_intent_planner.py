@@ -56,7 +56,25 @@ _INTENT_PATTERNS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         (r"\b(topics?|subjects?)\b.{0,30}\b(discussed|covered|raised)\b",),
     ),
 )
-_SPLIT = re.compile(r"\s*(?:,|;|\band\b|\balso\b|\bplus\b)\s*", re.IGNORECASE)
+_SPLIT = re.compile(r"\s*(?:[,;?!]+|\band\b|\balso\b|\bplus\b)\s*", re.IGNORECASE)
+
+
+def is_deterministic_request_fully_covered(question: str) -> bool:
+    """Return true only when every clause is covered by a deterministic intent pattern."""
+    normalized = " ".join(str(question or "").split()).strip(" .?!")
+    if not normalized:
+        return False
+    clauses = [part.strip(" .?!") for part in _SPLIT.split(normalized) if part.strip(" .?!")]
+    if not clauses:
+        return False
+    return all(
+        any(
+            re.search(pattern, clause, re.IGNORECASE)
+            for _, _, patterns in _INTENT_PATTERNS
+            for pattern in patterns
+        )
+        for clause in clauses
+    )
 
 
 def plan_ask_intents(question: str) -> list[dict[str, Any]]:
@@ -116,41 +134,75 @@ def compose_intent_results(
     deterministic_result: dict[str, Any],
     intent_plan: list[dict[str, Any]],
 ) -> dict[str, Any]:
-    """Fuse deterministic results with independently validated semantic intent results."""
-    deterministic_answer = str(deterministic_result.get("answer") or "").strip()
-    semantic_answer = str(semantic_result.get("answer") or "").strip()
-    parts = [part for part in (deterministic_answer, semantic_answer) if part]
-    semantic_statuses = {
-        str(item.get("intent_id")): str(item.get("status") or "unverified")
+    """Compose results by intent instance, preserving repeated types and isolated failures."""
+    by_intent = deterministic_result.get("by_intent")
+    if not isinstance(by_intent, dict):
+        by_intent = {}
+    # Backward compatibility for jobs checkpointed before per-instance dispatch.
+    legacy_answer = str(deterministic_result.get("answer") or "").strip()
+    legacy_citations = list(deterministic_result.get("citations") or [])
+    semantic_by_id = {
+        str(item.get("intent_id")): item
         for item in semantic_result.get("intent_results", [])
         if isinstance(item, dict) and item.get("intent_id")
     }
-    statuses = []
+    parts: list[str] = []
+    statuses: list[dict[str, str]] = []
+    citations: list[dict[str, Any]] = []
+    legacy_attached = False
     for intent in intent_plan:
         key = str(intent.get("id") or "")
-        execution = intent.get("execution")
-        if execution == "deterministic_metadata":
+        fragment = by_intent.get(key)
+        semantic_item = semantic_by_id.get(key)
+        if isinstance(fragment, dict):
+            answer = str(fragment.get("answer") or "").strip()
+            if answer:
+                parts.append(answer)
+            citations.extend(fragment.get("citations") or [])
+            status = str(
+                fragment.get("status")
+                or ("unavailable" if fragment.get("abstained") else "completed")
+            )
+        elif semantic_item is not None:
+            answer = str(semantic_item.get("answer") or "").strip()
+            if answer:
+                parts.append(answer)
+            status = str(semantic_item.get("status") or "unverified")
+        elif legacy_answer and intent.get("execution") in {
+            "deterministic_metadata",
+            "deterministic_commitments",
+        }:
+            # Older checkpoints contain one aggregate deterministic fragment.
+            # Attach it once, but mark each deterministic intent independently.
+            if not legacy_attached:
+                parts.append(legacy_answer)
+                citations.extend(legacy_citations)
+                legacy_attached = True
             status = "completed"
-        elif key == "open_todos":
-            status = (
-                "unavailable"
-                if deterministic_result.get("todo_retrieval_status") == "unavailable"
-                else "completed"
-            )
-        elif key == "overdue_todos":
-            status = (
-                "unavailable"
-                if deterministic_result.get("overdue_todo_retrieval_status") == "unavailable"
-                else "completed"
-            )
         else:
-            status = semantic_statuses.get(key, "unverified")
+            status = "unverified"
         statuses.append({"intent_id": key, "status": status})
-    citations = list(deterministic_result.get("citations") or [])
-    citations.extend(semantic_result.get("citations") or [])
+
+    if semantic_by_id:
+        citations.extend(
+            citation
+            for citation in semantic_result.get("citations", [])
+            if isinstance(citation, dict)
+        )
+    if not by_intent and not semantic_by_id:
+        parts = [
+            value
+            for value in (
+                legacy_answer,
+                str(semantic_result.get("answer") or "").strip(),
+            )
+            if value
+        ]
+        citations = legacy_citations + list(semantic_result.get("citations") or [])
+
     return {
         **semantic_result,
-        "answer": "\n\n".join(parts),
+        "answer": "\n\n".join(part for part in parts if part),
         "citations": citations,
         "intent_results": statuses,
         "intent_count": len(intent_plan),
@@ -174,7 +226,11 @@ def unavailable_semantic_result(
         "confidence": "low",
         "abstained": True,
         "intent_results": [
-            {"intent_id": str(item.get("id") or ""), "status": "unavailable"}
+            {
+                "intent_id": str(item.get("id") or ""),
+                "status": "unavailable",
+                "answer": f"{item.get('label') or item.get('id')}: {message}",
+            }
             for item in semantic_intents
         ],
         "unanswered_questions": [],

@@ -151,8 +151,10 @@ class MeetingQAService:
         for intent in intent_plan:
             intent_id = str(intent.get("id") or "")
             evidence_ids = intent_evidence.get(intent_id, [])
+            intent_type = intent.get("type") or intent.get("id")
+            intent_query = intent.get("query") or intent.get("label")
             lines.append(
-                f"- {intent_id}: {intent.get('query') or intent.get('label')}; "
+                f"- {intent_id} [{intent_type}]: {intent_query}; "
                 f"allowed evidence IDs: {', '.join(evidence_ids) if evidence_ids else 'none'}"
             )
         return "\n".join(lines) + "\n\n"
@@ -213,16 +215,23 @@ class MeetingQAService:
                 citations.append(citation_result)
             answer = item.get("answer") if isinstance(item, dict) else None
             if isinstance(answer, str) and answer.strip() and citations:
-                rendered.append(f"{intent.get('label') or intent_id}: {answer.strip()}")
+                rendered_answer = f"{intent.get('label') or intent_id}: {answer.strip()}"
                 combined_citations.extend(citations)
                 status = "answered_from_evidence"
             else:
-                rendered.append(
+                rendered_answer = (
                     f"{intent.get('label') or intent_id}: I couldn't verify this part "
                     "from the available meeting evidence."
                 )
                 status = "unverified"
-            statuses.append({"intent_id": intent_id, "status": status})
+            rendered.append(rendered_answer)
+            statuses.append(
+                {
+                    "intent_id": intent_id,
+                    "status": status,
+                    "answer": rendered_answer,
+                }
+            )
         confidence = payload.get("confidence")
         if confidence not in {"high", "medium", "low"}:
             confidence = "low"
