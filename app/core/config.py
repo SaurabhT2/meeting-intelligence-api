@@ -28,6 +28,18 @@ class Settings(BaseSettings):
     # Optional fixed Web Integrations landing page after successful Meet consent.
     google_meet_oauth_success_redirect_uri: str | None = None
 
+    @field_validator("google_meet_oauth_success_redirect_uri")
+    @classmethod
+    def _validate_google_meet_success_redirect(cls, value: str | None) -> str | None:
+        if value:
+            from urllib.parse import urlsplit
+
+            parsed = urlsplit(value)
+            local_http = parsed.scheme == "http" and parsed.hostname in {"localhost", "127.0.0.1"}
+            if (parsed.scheme != "https" and not local_http) or not parsed.netloc or parsed.query or parsed.fragment:
+                raise ValueError("GOOGLE_MEET_OAUTH_SUCCESS_REDIRECT_URI must be an HTTPS app URL (or localhost) without query or fragment.")
+        return value
+
     @field_validator("local_agent_token")
     @classmethod
     def _validate_local_agent_token(cls, value: str | None) -> str | None:
