@@ -17,6 +17,10 @@ from app.meeting_capture.contracts import (
     canonical_meeting_key,
 )
 from app.meeting_capture.google_meet_adapter import MEET_API_BASE_URL, GoogleMeetAdapter
+from app.meeting_capture.google_workspace_events_adapter import (
+    GOOGLE_WORKSPACE_EVENTS_BASE_URL,
+    GoogleWorkspaceEventsAdapter,
+)
 from app.meeting_capture.google_workspace_events import (
     GooglePushValidationError,
     parse_google_meet_pubsub_push,
@@ -447,6 +451,334 @@ async def sync_google_meet_connection(
         "time_max": time_max.isoformat(),
         "bounded_by_max_meetings": processed_meetings >= max_meetings,
     }
+
+
+
+def _google_meet_credentials_for_owner(
+    repository: MeetingCaptureRepository,
+    owner_id: str,
+    connection_id: str,
+) -> tuple[dict, dict, dict]:
+    stored = repository.get_credentials(owner_id, connection_id)
+    if stored.get("provider") != "google_meet":
+        raise HTTPException(
+            status_code=409,
+            detail={"code": "GOOGLE_MEET_CONNECTION_INVALID"},
+        )
+    scopes = stored.get("granted_scopes") or []
+    if GOOGLE_MEET_READONLY_SCOPE not in scopes:
+        raise HTTPException(
+            status_code=403,
+            detail={"code": "GOOGLE_MEET_READONLY_SCOPE_REQUIRED"},
+        )
+    settings = get_settings()
+    if not settings.google_meet_oauth_client_id or not settings.google_meet_oauth_client_secret:
+        raise HTTPException(
+            status_code=503,
+            detail={"code": "GOOGLE_MEET_OAUTH_NOT_CONFIGURED"},
+        )
+    credentials = stored.get("credentials") or {}
+    try:
+        with httpx.Client(timeout=20.0, trust_env=False) as token_client:
+            fresh = ensure_fresh_access_token(
+                token_client,
+                credentials,
+                settings.google_meet_oauth_client_id,
+                settings.google_meet_oauth_client_secret,
+            )
+    except (httpx.HTTPError, KeyError, ValueError) as exc:
+        raise HTTPException(
+            status_code=502,
+            detail={"code": "GOOGLE_MEET_TOKEN_REFRESH_FAILED"},
+        ) from exc
+    if fresh != credentials:
+        repository.store_credentials(
+            owner_id=owner_id,
+            provider="google_meet",
+            external_account_id=str(stored["external_account_id"]),
+            scopes=scopes,
+            metadata=stored.get("metadata") or {},
+            access_token=fresh["access_token"],
+            refresh_token=fresh["refresh_token"],
+            expires_at=int(fresh["expires_at"]),
+        )
+    return stored, fresh, settings
+
+
+def _workspace_subscription_from_operation(
+    operation: dict,
+    expected_resource: str,
+) -> dict | None:
+    if operation.get("error"):
+        raise HTTPException(
+            status_code=502,
+            detail={"code": "GOOGLE_WORKSPACE_SUBSCRIPTION_CREATE_FAILED"},
+        )
+    if operation.get("done") is not True:
+        return None
+    subscription = operation.get("response")
+    if not isinstance(subscription, dict):
+        raise HTTPException(
+            status_code=502,
+            detail={"code": "GOOGLE_WORKSPACE_SUBSCRIPTION_RESPONSE_INVALID"},
+        )
+    name = subscription.get("name")
+    resource = subscription.get("targetResource")
+    expires = subscription.get("expireTime")
+    if (
+        not isinstance(name, str)
+        or not name.startswith("subscriptions/")
+        or resource != expected_resource
+        or not isinstance(expires, str)
+    ):
+        raise HTTPException(
+            status_code=502,
+            detail={"code": "GOOGLE_WORKSPACE_SUBSCRIPTION_RESPONSE_INVALID"},
+        )
+    try:
+        expiry = datetime.fromisoformat(expires.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=502,
+            detail={"code": "GOOGLE_WORKSPACE_SUBSCRIPTION_EXPIRY_INVALID"},
+        ) from exc
+    if expiry.tzinfo is None or expiry.utcoffset() is None:
+        raise HTTPException(
+            status_code=502,
+            detail={"code": "GOOGLE_WORKSPACE_SUBSCRIPTION_EXPIRY_INVALID"},
+        )
+    return {
+        "workspace_subscription_name": name,
+        "workspace_operation_name": None,
+        "status": "active",
+        "expires_at": expiry.astimezone(UTC).isoformat(),
+    }
+
+
+@router.get("/google-meet/subscriptions")
+def list_google_meet_event_subscriptions(
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[
+        MeetingCaptureRepository,
+        Depends(require_meeting_capture_repository),
+    ],
+) -> dict:
+    return {"subscriptions": repository.list_google_workspace_event_subscriptions(account.user_id)}
+
+
+@router.post("/google-meet/subscriptions")
+async def create_google_meet_event_subscription(
+    payload: dict,
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[
+        MeetingCaptureRepository,
+        Depends(require_meeting_capture_repository),
+    ],
+) -> dict:
+    connection_id = payload.get("connection_id")
+    resource_name = payload.get("space_resource_name")
+    if not isinstance(connection_id, str) or not isinstance(resource_name, str):
+        raise HTTPException(
+            status_code=422,
+            detail={"code": "GOOGLE_MEET_SUBSCRIPTION_INPUT_INVALID"},
+        )
+    endpoint = repository.get_active_pubsub_endpoint(account.user_id)
+    if not endpoint:
+        raise HTTPException(
+            status_code=409,
+            detail={"code": "GOOGLE_MEET_PUBSUB_ENDPOINT_NOT_CONFIGURED"},
+        )
+    stored, credentials, _settings = _google_meet_credentials_for_owner(
+        repository, account.user_id, connection_id
+    )
+    try:
+        async with httpx.AsyncClient(
+            base_url=GOOGLE_WORKSPACE_EVENTS_BASE_URL,
+            timeout=20.0,
+            trust_env=False,
+        ) as client:
+            adapter = GoogleWorkspaceEventsAdapter(
+                access_token=credentials["access_token"],
+                client=client,
+            )
+            operation = await adapter.create_meet_space_subscription(
+                target_resource=resource_name,
+                pubsub_topic_name=endpoint["pubsub_topic_name"],
+            )
+    except (httpx.HTTPError, KeyError, ValueError, RuntimeError) as exc:
+        raise HTTPException(
+            status_code=502,
+            detail={"code": "GOOGLE_WORKSPACE_SUBSCRIPTION_CREATE_FAILED"},
+        ) from exc
+
+    operation_name = operation.get("name")
+    if not isinstance(operation_name, str):
+        raise HTTPException(
+            status_code=502,
+            detail={"code": "GOOGLE_WORKSPACE_SUBSCRIPTION_OPERATION_INVALID"},
+        )
+    completed = _workspace_subscription_from_operation(operation, resource_name)
+    subscription = repository.upsert_google_workspace_event_subscription(
+        account.user_id,
+        {
+            "connection_id": connection_id,
+            "pubsub_endpoint_id": endpoint["id"],
+            "workspace_subscription_name": (
+                completed["workspace_subscription_name"] if completed else None
+            ),
+            "workspace_operation_name": None if completed else operation_name,
+            "provider_resource_name": resource_name,
+            "event_types": [
+                "google.workspace.meet.conference.v2.started",
+                "google.workspace.meet.transcript.v2.fileGenerated",
+            ],
+            "status": "active" if completed else "pending",
+            "expires_at": completed["expires_at"] if completed else None,
+        },
+    )
+    return {
+        "subscription": subscription,
+        "operation_pending": completed is None,
+    }
+
+
+@router.post("/google-meet/subscriptions/{subscription_id}/sync")
+async def sync_google_meet_event_subscription(
+    subscription_id: str,
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[
+        MeetingCaptureRepository,
+        Depends(require_meeting_capture_repository),
+    ],
+) -> dict:
+    row = repository.get_google_workspace_event_subscription(account.user_id, subscription_id)
+    if not row:
+        raise HTTPException(status_code=404, detail={"code": "GOOGLE_MEET_SUBSCRIPTION_NOT_FOUND"})
+    if row.get("status") != "pending" or not row.get("workspace_operation_name"):
+        return {"subscription": row, "operation_pending": False}
+    _stored, credentials, _settings = _google_meet_credentials_for_owner(
+        repository, account.user_id, str(row["connection_id"])
+    )
+    try:
+        async with httpx.AsyncClient(
+            base_url=GOOGLE_WORKSPACE_EVENTS_BASE_URL,
+            timeout=20.0,
+            trust_env=False,
+        ) as client:
+            adapter = GoogleWorkspaceEventsAdapter(
+                access_token=credentials["access_token"],
+                client=client,
+            )
+            operation = await adapter.get_operation(str(row["workspace_operation_name"]))
+    except (httpx.HTTPError, KeyError, ValueError, RuntimeError) as exc:
+        raise HTTPException(
+            status_code=502,
+            detail={"code": "GOOGLE_WORKSPACE_SUBSCRIPTION_OPERATION_LOOKUP_FAILED"},
+        ) from exc
+    completed = _workspace_subscription_from_operation(
+        operation, str(row["provider_resource_name"])
+    )
+    if completed is None:
+        return {"subscription": row, "operation_pending": True}
+    updated = repository.update_google_workspace_event_subscription(
+        account.user_id, subscription_id, completed
+    )
+    return {"subscription": updated, "operation_pending": False}
+
+
+@router.post("/google-meet/subscriptions/{subscription_id}/renew")
+async def renew_google_meet_event_subscription(
+    subscription_id: str,
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[
+        MeetingCaptureRepository,
+        Depends(require_meeting_capture_repository),
+    ],
+) -> dict:
+    row = repository.get_google_workspace_event_subscription(account.user_id, subscription_id)
+    if not row or row.get("status") != "active" or not row.get("workspace_subscription_name"):
+        raise HTTPException(status_code=404, detail={"code": "GOOGLE_MEET_SUBSCRIPTION_NOT_FOUND"})
+    _stored, credentials, _settings = _google_meet_credentials_for_owner(
+        repository, account.user_id, str(row["connection_id"])
+    )
+    try:
+        async with httpx.AsyncClient(
+            base_url=GOOGLE_WORKSPACE_EVENTS_BASE_URL,
+            timeout=20.0,
+            trust_env=False,
+        ) as client:
+            adapter = GoogleWorkspaceEventsAdapter(
+                access_token=credentials["access_token"],
+                client=client,
+            )
+            renewed = await adapter.renew_subscription(str(row["workspace_subscription_name"]))
+    except (httpx.HTTPError, KeyError, ValueError, RuntimeError) as exc:
+        raise HTTPException(
+            status_code=502,
+            detail={"code": "GOOGLE_WORKSPACE_SUBSCRIPTION_RENEW_FAILED"},
+        ) from exc
+    expires = renewed.get("expireTime")
+    if not isinstance(expires, str):
+        raise HTTPException(
+            status_code=502,
+            detail={"code": "GOOGLE_WORKSPACE_SUBSCRIPTION_EXPIRY_INVALID"},
+        )
+    try:
+        expiry = datetime.fromisoformat(expires.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=502,
+            detail={"code": "GOOGLE_WORKSPACE_SUBSCRIPTION_EXPIRY_INVALID"},
+        ) from exc
+    updated = repository.update_google_workspace_event_subscription(
+        account.user_id,
+        subscription_id,
+        {"expires_at": expiry.astimezone(UTC).isoformat()},
+    )
+    return {"subscription": updated}
+
+
+@router.delete("/google-meet/subscriptions/{subscription_id}")
+async def delete_google_meet_event_subscription(
+    subscription_id: str,
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[
+        MeetingCaptureRepository,
+        Depends(require_meeting_capture_repository),
+    ],
+) -> dict:
+    row = repository.get_google_workspace_event_subscription(account.user_id, subscription_id)
+    if not row:
+        raise HTTPException(status_code=404, detail={"code": "GOOGLE_MEET_SUBSCRIPTION_NOT_FOUND"})
+    if row.get("status") == "pending":
+        raise HTTPException(
+            status_code=409,
+            detail={"code": "GOOGLE_MEET_SUBSCRIPTION_OPERATION_PENDING"},
+        )
+    if row.get("status") == "active" and row.get("workspace_subscription_name"):
+        _stored, credentials, _settings = _google_meet_credentials_for_owner(
+            repository, account.user_id, str(row["connection_id"])
+        )
+        try:
+            async with httpx.AsyncClient(
+                base_url=GOOGLE_WORKSPACE_EVENTS_BASE_URL,
+                timeout=20.0,
+                trust_env=False,
+            ) as client:
+                adapter = GoogleWorkspaceEventsAdapter(
+                    access_token=credentials["access_token"],
+                    client=client,
+                )
+                await adapter.delete_subscription(str(row["workspace_subscription_name"]))
+        except (httpx.HTTPError, KeyError, ValueError, RuntimeError) as exc:
+            raise HTTPException(
+                status_code=502,
+                detail={"code": "GOOGLE_WORKSPACE_SUBSCRIPTION_DELETE_FAILED"},
+            ) from exc
+    updated = repository.update_google_workspace_event_subscription(
+        account.user_id, subscription_id, {"status": "revoked"}
+    )
+    return {"subscription": updated}
 
 
 @router.post("/google-workspace/events/pubsub", status_code=202)
