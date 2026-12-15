@@ -56,7 +56,25 @@ _INTENT_PATTERNS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         (r"\b(topics?|subjects?)\b.{0,30}\b(discussed|covered|raised)\b",),
     ),
 )
-_SPLIT = re.compile(r"\s*(?:,|;|\band\b|\balso\b|\bplus\b)\s*", re.IGNORECASE)
+_SPLIT = re.compile(r"\s*(?:[,;?!]+|\band\b|\balso\b|\bplus\b)\s*", re.IGNORECASE)
+
+
+def is_deterministic_request_fully_covered(question: str) -> bool:
+    """Return true only when every clause is covered by a deterministic intent pattern."""
+    normalized = " ".join(str(question or "").split()).strip(" .?!")
+    if not normalized:
+        return False
+    clauses = [part.strip(" .?!") for part in _SPLIT.split(normalized) if part.strip(" .?!")]
+    if not clauses:
+        return False
+    return all(
+        any(
+            re.search(pattern, clause, re.IGNORECASE)
+            for _, _, patterns in _INTENT_PATTERNS
+            for pattern in patterns
+        )
+        for clause in clauses
+    )
 
 
 def plan_ask_intents(question: str) -> list[dict[str, Any]]:
