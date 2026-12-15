@@ -21,6 +21,10 @@ class Settings(BaseSettings):
     google_oauth_client_id: str | None = None
     google_oauth_client_secret: str | None = None
     google_oauth_redirect_uri: str | None = None
+    # Separate OAuth client/redirect so Meet read-only consent never expands Workspace grants.
+    google_meet_oauth_client_id: str | None = None
+    google_meet_oauth_client_secret: str | None = None
+    google_meet_oauth_redirect_uri: str | None = None
 
     @field_validator("local_agent_token")
     @classmethod
