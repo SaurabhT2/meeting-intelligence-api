@@ -175,3 +175,29 @@ def test_google_meet_adapter_rejects_cross_account_and_cross_owner_access() -> N
         await client.aclose()
 
     asyncio.run(run())
+
+
+def test_google_meet_adapter_treats_no_conferences_as_successful_empty_result() -> None:
+    async def run() -> None:
+        client = httpx.AsyncClient(
+            base_url="https://meet.googleapis.com/v2",
+            transport=httpx.MockTransport(
+                lambda request: httpx.Response(200, json={"conferenceRecords": []})
+            ),
+        )
+        adapter = GoogleMeetAdapter(
+            owner_id="owner-1",
+            provider_account_id="google-sub-1",
+            access_token="test-access-token",
+            client=client,
+        )
+        meetings, next_page = await adapter.list_meetings(
+            provider_account_id="google-sub-1",
+            time_min=datetime(2026, 12, 15, tzinfo=UTC),
+            time_max=datetime(2026, 12, 16, tzinfo=UTC),
+        )
+        assert meetings == []
+        assert next_page is None
+        await client.aclose()
+
+    asyncio.run(run())
