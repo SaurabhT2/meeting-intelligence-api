@@ -163,6 +163,11 @@ class Settings(BaseSettings):
     meeting_notes_timeout_seconds: int = 240
     meeting_embedding_model: str = "nomic-embed-text"
     meeting_embedding_batch_size: int = 16
+    # Must match the vector column and the embedding model; validated on every Ask request.
+    meeting_embedding_dimensions: int = 768
+    # Used only when an owner has no stored timezone or an invalid one. Resolved once per
+    # Ask job and reused by every stage so counts, to-dos and retrieval share day boundaries.
+    ask_default_timezone: str = "Asia/Kolkata"
     # Deprecated: worker-wide queue; retained for environment compatibility.
     meeting_assistant_owner_id: str | None = None
     meeting_notes_max_transcript_chars: int = 640000

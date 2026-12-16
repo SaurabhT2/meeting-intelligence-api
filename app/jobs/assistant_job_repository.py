@@ -5,6 +5,15 @@ from typing import Any
 import httpx
 
 
+class TransitionRejected(RuntimeError):
+    """A guarded workflow transition matched no row.
+
+    The SQL transitions are compare-and-set on the job's current inference ID. A rejection
+    therefore means another poll or worker already advanced (or finished) the job, not that
+    the job is broken. Callers should reload the job instead of failing it.
+    """
+
+
 @dataclass(frozen=True)
 class ClaimedMeetingAssistantJob:
     job_id: str
@@ -136,7 +145,7 @@ class MeetingAssistantJobRepository:
             },
         )
         if not rows:
-            raise RuntimeError("Ask workflow inference transition was rejected.")
+            raise TransitionRejected("Ask workflow inference transition was rejected.")
         return rows[0]
 
     def complete_from_inference(
@@ -157,7 +166,7 @@ class MeetingAssistantJobRepository:
             },
         )
         if not rows:
-            raise RuntimeError("Meeting assistant inference result could not be committed.")
+            raise TransitionRejected("Meeting assistant inference result could not be committed.")
         return rows[0]
 
     def complete_metadata(
@@ -190,7 +199,7 @@ class MeetingAssistantJobRepository:
             },
         )
         if not rows:
-            raise RuntimeError("Meeting assistant inference failure could not be committed.")
+            raise TransitionRejected("Meeting assistant inference failure could not be committed.")
         return rows[0]
 
     def get(self, owner_id: str, job_id: str) -> dict[str, Any] | None:
@@ -395,6 +404,23 @@ class MeetingAssistantJobRepository:
                 params={
                     "select": "id,owner_id,meeting_ids,result,status",
                     "operation": "eq.index",
+                    "status": "eq.waiting_inference",
+                    "order": "updated_at.asc",
+                    "limit": str(min(max(limit, 1), 100)),
+                },
+            )
+            or []
+        )
+
+    def list_waiting_ask_jobs(self, limit: int = 20) -> list[dict[str, Any]]:
+        """Oldest-first Ask jobs parked on an inference result, for the server-side advancer."""
+        return (
+            self._request(
+                "GET",
+                "/meeting_assistant_jobs",
+                params={
+                    "select": "id,owner_id,meeting_ids,result,status",
+                    "operation": "eq.ask",
                     "status": "eq.waiting_inference",
                     "order": "updated_at.asc",
                     "limit": str(min(max(limit, 1), 100)),
