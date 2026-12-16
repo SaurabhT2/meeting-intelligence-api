@@ -1,5 +1,7 @@
+from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Annotated
+from types import SimpleNamespace
+from typing import Annotated, Any
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
@@ -10,7 +12,7 @@ from app.api.dependencies import get_current_account, require_feature_enabled
 from app.api.library import get_library_repository, require_library
 from app.api.transcriptions import get_job_repository, require_repository
 from app.core.config import get_settings
-from app.jobs.assistant_job_repository import MeetingAssistantJobRepository
+from app.jobs.assistant_job_repository import MeetingAssistantJobRepository, TransitionRejected
 from app.jobs.commitment_repository import CommitmentRepository
 from app.jobs.executive_memory_repository import ExecutiveMemoryRepository
 from app.jobs.library_repository import LibraryRepository
@@ -42,14 +44,59 @@ from app.services.meeting_query_intents import (
 router = APIRouter(tags=["meeting-assistant-jobs"])
 
 
-def _meeting_ids_for_intent_scope(
+def _usable_timezone(name: Any) -> str | None:
+    if not isinstance(name, str) or not name.strip():
+        return None
+    try:
+        ZoneInfo(name.strip())
+    except Exception:
+        return None
+    return name.strip()
+
+
+def _resolve_owner_timezone(library: LibraryRepository | None, owner_id: str) -> str:
+    """Resolve the owner's timezone once, falling back to the configured default.
+
+    An unknown or invalid zone never silently becomes a different person's day boundary:
+    the chain is owner preference, then ``ask_default_timezone``, then UTC.
+    """
+    stored: Any = None
+    if library is not None:
+        try:
+            stored = library.get_owner_timezone(owner_id)
+        except Exception:
+            stored = None
+    return (
+        _usable_timezone(stored)
+        or _usable_timezone(getattr(get_settings(), "ask_default_timezone", None))
+        or "UTC"
+    )
+
+
+def _state_timezone(workflow_state: dict, library: LibraryRepository | None, owner_id: str) -> str:
+    """Return the timezone fixed at job creation; resolve now only for older checkpoints."""
+    return _usable_timezone(workflow_state.get("timezone")) or _resolve_owner_timezone(
+        library, owner_id
+    )
+
+
+@dataclass(frozen=True)
+class ScopeResolution:
+    """An intent's meeting boundary plus how much of the library it actually covers."""
+
+    meeting_ids: list[str] | None  # None means the whole library
+    meetings_in_scope: int | None  # exact count when known
+    truncated: bool = False  # the ID list was capped below the exact count
+
+
+def _resolve_intent_scope(
     owner_id: str,
     intent: dict,
     full_library: bool,
     selected_meeting_ids: list[str],
     library: LibraryRepository | None,
     timezone_name: str,
-) -> list[str] | None:
+) -> ScopeResolution:
     """Resolve an intent's meeting boundary; selected meetings remain an outer restriction."""
     scope = intent.get("scope") if isinstance(intent.get("scope"), dict) else {}
     kind = scope.get("kind", "unspecified")
@@ -91,15 +138,160 @@ def _meeting_ids_for_intent_scope(
         in_period = list(
             dict.fromkeys(str(row["id"]) for row in rows.get("meetings") or [] if row.get("id"))
         )
+        truncated = bool(rows.get("truncated"))
         if full_library:
-            return in_period
+            exact = rows.get("meeting_count")
+            return ScopeResolution(
+                in_period, int(exact) if exact is not None else len(in_period), truncated
+            )
         selected_set = set(selected)
-        return [meeting_id for meeting_id in in_period if meeting_id in selected_set]
+        inside = [meeting_id for meeting_id in in_period if meeting_id in selected_set]
+        return ScopeResolution(inside, len(inside), truncated)
     if kind == "selected_meetings" or not full_library:
-        return selected
+        return ScopeResolution(selected, len(selected))
     if kind in {"all_time", "unspecified"}:
-        return None
+        return ScopeResolution(None, None)
     raise ValueError("Unsupported intent scope")
+
+
+def _meeting_ids_for_intent_scope(
+    owner_id: str,
+    intent: dict,
+    full_library: bool,
+    selected_meeting_ids: list[str],
+    library: LibraryRepository | None,
+    timezone_name: str,
+) -> list[str] | None:
+    """Resolve an intent's meeting boundary; selected meetings remain an outer restriction."""
+    return _resolve_intent_scope(
+        owner_id, intent, full_library, selected_meeting_ids, library, timezone_name
+    ).meeting_ids
+
+
+_SCOPE_ERROR_TEXT = {
+    "unsupported_relative_period": "that time period isn't one I can filter by yet",
+    "missing_relative_period": "the time period was unclear",
+    "invalid_date": "a date wasn't in a valid format",
+    "invalid_calendar_date": "a date doesn't exist on the calendar",
+    "incomplete_date_range": "the date range was missing a start or end",
+    "reversed_date_range": "the date range ended before it started",
+    "scope_resolution_failed": "I couldn't determine which meetings this covers",
+}
+
+
+def _unavailable_scope_fragment(intent: dict, reason: str) -> dict:
+    """An isolated result for one intent whose scope could not be resolved.
+
+    The intent is not searched at all: an unresolved scope must never widen into the whole
+    library. Other intents in the same question are unaffected.
+    """
+    label = intent.get("label") or intent.get("id") or "This part"
+    detail = _SCOPE_ERROR_TEXT.get(reason, "the scope was unclear")
+    return {
+        "answer": (
+            f"{label}: I didn't search for this because {detail}. "
+            "Try a specific date range, for example 'between 1 and 14 December'."
+        ),
+        "citations": [],
+        "status": "unavailable",
+    }
+
+
+_MEETING_LIST_DISPLAY_LIMIT = 20
+
+
+def _meeting_list_fragment(
+    intent_id: str, rows: list[dict], total: int, period_label: str, truncated: bool
+) -> dict:
+    """Deterministic meeting list from library metadata, with a citation per meeting."""
+    shown = rows[:_MEETING_LIST_DISPLAY_LIMIT]
+    if total == 0:
+        answer = f"You have no meetings recorded {period_label}."
+    else:
+        lines = [
+            f"{index}. {row.get('title') or 'Untitled meeting'}"
+            for index, row in enumerate(shown, 1)
+        ]
+        header = f"You have {total} meeting{'s' if total != 1 else ''} recorded {period_label}:"
+        answer = header + "\n" + "\n".join(lines)
+        hidden = total - len(shown)
+        if hidden > 0:
+            answer += f"\n…and {hidden} more."
+        if truncated:
+            answer += "\nThis window is very large, so the list covers only the newest meetings."
+    citations = [
+        {
+            "evidence_id": f"META-LIST-{intent_id}-{index}",
+            "meeting_id": str(row["id"]),
+            "title": str(row.get("title") or "Untitled meeting"),
+            "start_seconds": None,
+            "quote": str(row.get("title") or "Untitled meeting"),
+            "source_type": "meeting_metadata",
+            "source_record_id": str(row["id"]),
+        }
+        for index, row in enumerate(shown, 1)
+    ]
+    return {
+        "answer": answer,
+        "citations": citations,
+        "confidence": "high",
+        "abstained": False,
+        "status": "completed",
+    }
+
+
+def _merge_scope_outcomes(
+    base: Any,
+    scope_failures: dict[str, str],
+    semantic_intents: list[dict],
+    scope_coverage: dict[str, dict],
+) -> dict:
+    """Fold per-intent scope failures and coverage into the checkpointed deterministic result."""
+    merged = dict(base) if isinstance(base, dict) else {}
+    by_intent = dict(merged.get("by_intent") or {})
+    labels = {str(item.get("id") or ""): item for item in semantic_intents}
+    for intent_id, reason in scope_failures.items():
+        by_intent[intent_id] = _unavailable_scope_fragment(labels.get(intent_id, {}), reason)
+    if by_intent:
+        merged["by_intent"] = by_intent
+    coverage = {**(merged.get("scope_coverage") or {}), **scope_coverage}
+    if coverage:
+        merged["scope_coverage"] = coverage
+    return merged
+
+
+def _evidence_key(item: dict) -> tuple[str, str]:
+    return (
+        str(item.get("meeting_id") or ""),
+        " ".join(str(item.get("text") or "").casefold().split()),
+    )
+
+
+def _dedupe_union(
+    selected_by_id: dict[str, dict], intent_evidence: dict[str, list[str]]
+) -> tuple[list[dict], dict[str, list[str]]]:
+    """Collapse the same passage retrieved for several intents into one evidence record.
+
+    Evidence IDs are prefixed per intent, so identical text would otherwise occupy several
+    slots of the shared 60-item, 48,000-character budget. Every intent keeps the right to
+    cite the shared record: its allowlist is remapped onto the surviving ID.
+    """
+    canonical: dict[tuple[str, str], str] = {}
+    alias: dict[str, str] = {}
+    for evidence_id, item in selected_by_id.items():
+        key = _evidence_key(item)
+        if not key[1]:
+            continue
+        if key in canonical:
+            alias[evidence_id] = canonical[key]
+        else:
+            canonical[key] = evidence_id
+    union = [item for evidence_id, item in selected_by_id.items() if evidence_id not in alias]
+    remapped = {
+        intent_id: list(dict.fromkeys(alias.get(value, value) for value in values))
+        for intent_id, values in intent_evidence.items()
+    }
+    return union, remapped
 
 
 def _memory_evidence_for_question(
@@ -414,13 +606,13 @@ def enqueue_meeting_assistant_job(
     metadata_result: dict | None = None
     intent_plan = plan_ask_intents(payload.question)
     deterministic_result: dict | None = None
+    # Resolved once and stored in the workflow checkpoint, so every later stage computes
+    # "today", "last week" and overdue dates in the same zone.
+    owner_timezone = _resolve_owner_timezone(library_repository, account.user_id)
 
     if full_library:
         library = require_library(library_repository)
-        normalized_question = payload.question.casefold()
-        timezone_name = "Asia/Kolkata"
-        if "today" in normalized_question or "yesterday" in normalized_question:
-            timezone_name = library.get_owner_timezone(account.user_id)
+        timezone_name = owner_timezone
         period = parse_meeting_count_period(payload.question, timezone_name)
         if period:
             period_start, period_end, period_label = period
@@ -501,11 +693,17 @@ def enqueue_meeting_assistant_job(
     deterministic_only = all(
         item.get("execution") != "grounded_semantic" for item in intent_plan
     ) and is_deterministic_request_fully_covered(payload.question)
+    # Only unqualified to-do requests use the owner-wide commitment listing. A request that
+    # names an entity or topic is planned as grounded retrieval (see execution_for_intent).
     open_todo_requested = any(
-        item.get("type", item.get("id")) == "open_todos" for item in intent_plan
+        item.get("type", item.get("id")) == "open_todos"
+        and item.get("execution") == "deterministic_commitments"
+        for item in intent_plan
     )
     overdue_todo_requested = any(
-        item.get("type", item.get("id")) == "overdue_todos" for item in intent_plan
+        item.get("type", item.get("id")) == "overdue_todos"
+        and item.get("execution") == "deterministic_commitments"
+        for item in intent_plan
     )
     if open_todo_requested or overdue_todo_requested:
         deterministic_result = metadata_result or {
@@ -545,11 +743,7 @@ def enqueue_meeting_assistant_job(
             try:
                 if commitment_store is None:
                     raise RuntimeError("COMMITMENT_STORE_UNAVAILABLE")
-                timezone_name = (
-                    require_library(library_repository).get_owner_timezone(account.user_id)
-                    if full_library
-                    else "Asia/Kolkata"
-                )
+                timezone_name = owner_timezone
                 as_of_date = datetime.now(ZoneInfo(timezone_name)).date().isoformat()
                 overdue_items = (
                     commitment_store.list_overdue_commitments(account.user_id, as_of_date, limit=50)
@@ -656,6 +850,7 @@ def enqueue_meeting_assistant_job(
                 "embedding_model": embedding_model,
                 "scope": "full_library" if full_library else "selected_meetings",
                 "meeting_ids": meeting_ids,
+                "timezone": owner_timezone,
             },
         )
     except Exception as exc:
@@ -703,25 +898,20 @@ def enqueue_meeting_semantic_index(
     }
 
 
-@router.get("/jobs/{job_id}")
-def get_meeting_assistant_job(
+def _advance_ask_job_once(
+    account: Any,
+    job: dict,
     job_id: UUID,
-    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
-    repository: Annotated[
-        MeetingAssistantJobRepository | None, Depends(get_assistant_job_repository)
-    ],
-    inference_repository: Annotated[
-        LocalInferenceJobRepository | None, Depends(get_local_inference_repository)
-    ],
-    job_repository: Annotated[JobRepository | None, Depends(get_job_repository)],
-    library_repository: Annotated[LibraryRepository | None, Depends(get_library_repository)],
+    repository: MeetingAssistantJobRepository,
+    inference_repository: LocalInferenceJobRepository | None,
+    job_repository: JobRepository | None,
+    library_repository: LibraryRepository | None,
 ) -> dict:
-    if repository is None:
-        raise HTTPException(status_code=503, detail={"code": "ASSISTANT_JOB_STORE_REQUIRED"})
-    job = repository.get(account.user_id, str(job_id))
-    if job is None:
-        raise HTTPException(status_code=404, detail={"code": "ASSISTANT_JOB_NOT_FOUND"})
+    """Advance one Ask job by at most one workflow transition and return its latest state.
 
+    ``account`` only needs a ``user_id`` so the same code serves a client poll and the
+    server-side advancer.
+    """
     if job.get("status") == "waiting_inference" and job.get("operation") == "ask":
         if inference_repository is None:
             raise HTTPException(status_code=503, detail={"code": "LOCAL_INFERENCE_STORE_REQUIRED"})
@@ -736,7 +926,7 @@ def get_meeting_assistant_job(
             )
         inference_job = inference_repository.get(inference_job_id)
         if inference_job is None:
-            return _public_job(job)
+            return job
 
         if inference_job.get("status") == "succeeded":
             response = (inference_job.get("result") or {}).get("response")
@@ -765,10 +955,8 @@ def get_meeting_assistant_job(
                     deterministic_by_intent: dict[str, dict] = {}
                     deterministic_errors: dict[str, str] = {}
                     library = require_library(library_repository) if full_library else None
-                    timezone_name = (
-                        library.get_owner_timezone(account.user_id)
-                        if library is not None
-                        else "Asia/Kolkata"
+                    timezone_name = _state_timezone(
+                        workflow_state, library_repository, account.user_id
                     )
                     zone = ZoneInfo(timezone_name)
                     now_date = datetime.now(zone).date()
@@ -824,10 +1012,24 @@ def get_meeting_assistant_job(
                             label,
                         )
 
+                    # An intent whose scope the planner could not express is reported on its
+                    # own and is never searched, so it cannot widen to the whole library or
+                    # fail the other intents in the same question.
+                    for intent in intent_plan:
+                        scope_error = intent.get("scope_error")
+                        if scope_error:
+                            intent["execution"] = "scope_unresolved"
+                            deterministic_by_intent[str(intent.get("id") or "")] = (
+                                _unavailable_scope_fragment(intent, str(scope_error))
+                            )
+
                     for intent in intent_plan:
                         intent_id = str(intent.get("id") or "")
                         intent_type = intent.get("type", intent.get("id"))
-                        if intent_type == "meeting_count":
+                        if (
+                            intent_type == "meeting_count"
+                            and intent.get("execution") == "deterministic_metadata"
+                        ):
                             try:
                                 scope_kind = (intent.get("scope") or {}).get("kind")
                                 if full_library or scope_kind in {"relative_day", "date_range"}:
@@ -885,10 +1087,53 @@ def get_meeting_assistant_job(
                                     "status": "unavailable",
                                 }
 
+                    for intent in intent_plan:
+                        intent_id = str(intent.get("id") or "")
+                        if (
+                            intent.get("type", intent.get("id")) != "meeting_list"
+                            or intent.get("execution") != "deterministic_metadata"
+                        ):
+                            continue
+                        try:
+                            scope_library = library or require_library(library_repository)
+                            period_start, period_end, period_label = intent_period(intent)
+                            period_data = scope_library.get_meetings_between(
+                                account.user_id, period_start, period_end, limit=1000
+                            )
+                            rows = [
+                                row for row in period_data.get("meetings") or [] if row.get("id")
+                            ]
+                            if full_library:
+                                total = int(period_data.get("meeting_count") or len(rows))
+                            else:
+                                selected_set = set(scoped_ids)
+                                rows = [row for row in rows if str(row["id"]) in selected_set]
+                                total = len(rows)
+                            # Newest first reads naturally for "my meetings last week".
+                            rows = list(reversed(rows))
+                            deterministic_by_intent[intent_id] = _meeting_list_fragment(
+                                intent_id,
+                                rows,
+                                total,
+                                period_label,
+                                bool(period_data.get("truncated")),
+                            )
+                        except Exception as exc:
+                            deterministic_errors[intent_id] = str(exc)
+                            deterministic_by_intent[intent_id] = {
+                                "answer": (
+                                    f"{intent.get('label') or 'Meeting list'}: "
+                                    "unavailable for this scope."
+                                ),
+                                "citations": [],
+                                "status": "unavailable",
+                            }
+
                     todo_intents = [
                         item
                         for item in intent_plan
                         if item.get("type", item.get("id")) in {"open_todos", "overdue_todos"}
+                        and item.get("execution") == "deterministic_commitments"
                     ]
                     if todo_intents:
                         settings = get_settings()
@@ -998,6 +1243,7 @@ def get_meeting_assistant_job(
                     deterministic_result = {
                         "by_intent": deterministic_by_intent,
                         "errors": deterministic_errors,
+                        "clarifications": planned.get("clarifications") or [],
                     }
                     semantic_intents = [
                         item for item in intent_plan if item.get("execution") == "grounded_semantic"
@@ -1045,6 +1291,9 @@ def get_meeting_assistant_job(
                             next_inference_id,
                             next_state,
                         )
+                except TransitionRejected:
+                    # Another poll already advanced this job; the caller reloads it.
+                    raise
                 except Exception:
                     fallback_plan = workflow_state.get("intent_plan") or plan_ask_intents(
                         str(workflow_state.get("question") or "")
@@ -1087,7 +1336,11 @@ def get_meeting_assistant_job(
                                 "execution": "grounded_semantic",
                             }
                         ]
-                    vectors = validate_embedding_response(response, len(semantic_intents), 768)
+                    vectors = validate_embedding_response(
+                        response,
+                        len(semantic_intents),
+                        getattr(settings, "meeting_embedding_dimensions", 768),
+                    )
                     full_library = workflow_state.get("scope") == "full_library"
                     scoped_ids = workflow_state.get("meeting_ids") or []
                     durable = require_repository(job_repository)
@@ -1111,28 +1364,41 @@ def get_meeting_assistant_job(
 
                     intent_evidence: dict[str, list[str]] = {}
                     selected_by_id: dict[str, dict] = {}
+                    scope_failures: dict[str, str] = {}
+                    scope_coverage: dict[str, dict] = {}
                     retrieval_counts = {
                         "semantic": 0,
                         "lexical": 0,
                         "memory": 0,
                     }
                     per_intent_limit = max(3, 60 // max(len(semantic_intents), 1))
-                    timezone_name = (
-                        library.get_owner_timezone(account.user_id)
-                        if library is not None
-                        else "Asia/Kolkata"
+                    timezone_name = _state_timezone(
+                        workflow_state, library_repository, account.user_id
                     )
                     for intent, vector in zip(semantic_intents, vectors, strict=True):
                         intent_id = str(intent.get("id") or "intent")
                         intent_question = str(intent.get("query") or question)
-                        intent_meeting_ids = _meeting_ids_for_intent_scope(
-                            account.user_id,
-                            intent,
-                            full_library,
-                            scoped_ids,
-                            library,
-                            timezone_name,
-                        )
+                        # Scope is resolved per intent: one intent whose scope cannot be
+                        # resolved is reported on its own and never searched, instead of
+                        # discarding every other intent's retrieval.
+                        try:
+                            resolution = _resolve_intent_scope(
+                                account.user_id,
+                                intent,
+                                full_library,
+                                scoped_ids,
+                                library,
+                                timezone_name,
+                            )
+                        except Exception:
+                            scope_failures[intent_id] = "scope_resolution_failed"
+                            intent_evidence[intent_id] = []
+                            continue
+                        intent_meeting_ids = resolution.meeting_ids
+                        scope_coverage[intent_id] = {
+                            "meetings_in_scope": resolution.meetings_in_scope,
+                            "scope_truncated": resolution.truncated,
+                        }
                         try:
                             semantic_rows = repository.search_chunks(
                                 account.user_id,
@@ -1242,8 +1508,16 @@ def get_meeting_assistant_job(
                         for item in selected_for_intent:
                             selected_by_id.setdefault(str(item["evidence_id"]), item)
 
-                    # Bound the union while preserving a retrieval slice for every intent.
-                    selected = list(selected_by_id.values())[:60]
+                    # Collapse passages retrieved for several intents, then bound the union
+                    # while preserving a retrieval slice for every intent.
+                    union, intent_evidence = _dedupe_union(selected_by_id, intent_evidence)
+                    selected = union[:60]
+                    merged_deterministic = _merge_scope_outcomes(
+                        workflow_state.get("deterministic_result"),
+                        scope_failures,
+                        semantic_intents,
+                        scope_coverage,
+                    )
                     allowed_ids = {str(item["evidence_id"]) for item in selected}
                     intent_evidence = {
                         key: [value for value in values if value in allowed_ids]
@@ -1278,17 +1552,20 @@ def get_meeting_assistant_job(
                                 "retrieval_counts": retrieval_counts,
                             }
                         )
-                        deterministic_result = workflow_state.get("deterministic_result")
                         result = compose_intent_results(
                             result,
-                            deterministic_result if isinstance(deterministic_result, dict) else {},
+                            merged_deterministic,
                             workflow_state.get("intent_plan") or [],
                         )
                         repository.complete_from_inference(
                             str(job_id), account.user_id, inference_job_id, result
                         )
                     else:
-                        semantic_plan = semantic_intents
+                        semantic_plan = [
+                            item
+                            for item in semantic_intents
+                            if str(item.get("id") or "intent") not in scope_failures
+                        ]
                         inference_request, bounded_evidence = qa.build_request(
                             question,
                             selected,
@@ -1308,9 +1585,14 @@ def get_meeting_assistant_job(
                             "stage": "answer_generation",
                             "question": question,
                             "intent_plan": intent_plan,
-                            "semantic_intent_plan": semantic_intents,
-                            "intent_evidence": intent_evidence,
-                            "deterministic_result": workflow_state.get("deterministic_result"),
+                            "semantic_intent_plan": semantic_plan,
+                            "intent_evidence": {
+                                key: value
+                                for key, value in intent_evidence.items()
+                                if key not in scope_failures
+                            },
+                            "deterministic_result": merged_deterministic,
+                            "timezone": timezone_name,
                             "model": model,
                             "embedding_model": embedding_model,
                             "scope": workflow_state.get("scope"),
@@ -1336,6 +1618,9 @@ def get_meeting_assistant_job(
                             next_inference_id,
                             next_state,
                         )
+                except TransitionRejected:
+                    # Another poll already advanced this job; the caller reloads it.
+                    raise
                 except Exception:
                     partial = unavailable_semantic_result(
                         workflow_state.get("intent_plan") or [],
@@ -1413,4 +1698,103 @@ def get_meeting_assistant_job(
 
         job = repository.get(account.user_id, str(job_id)) or job
 
+    return job
+
+
+def _advance_ask_job(
+    account: Any,
+    job: dict,
+    job_id: UUID,
+    repository: MeetingAssistantJobRepository,
+    inference_repository: LocalInferenceJobRepository | None,
+    job_repository: JobRepository | None,
+    library_repository: LibraryRepository | None,
+) -> dict:
+    """Advance an Ask job, treating a lost race as success.
+
+    Transitions are compare-and-set in SQL. When two polls (or a poll and the worker) race,
+    the loser is rejected with ``TransitionRejected``; the job was advanced by the winner,
+    so the loser reloads it instead of failing the request or the job.
+    """
+    try:
+        return _advance_ask_job_once(
+            account,
+            job,
+            job_id,
+            repository,
+            inference_repository,
+            job_repository,
+            library_repository,
+        )
+    except TransitionRejected:
+        return repository.get(account.user_id, str(job_id)) or job
+
+
+def advance_waiting_ask_jobs(limit: int = 5) -> dict:
+    """Advance Ask jobs parked on a finished inference, without any client polling.
+
+    Called by the authenticated workflow-worker endpoint on a schedule, so an answer is
+    produced even when the app was closed after the question was asked.
+    """
+    repository = get_assistant_job_repository()
+    inference_repository = get_local_inference_repository()
+    if repository is None or inference_repository is None:
+        return {"checked": 0, "results": [], "skipped": "store_unavailable"}
+    job_repository = get_job_repository()
+    library_repository = get_library_repository()
+    rows = repository.list_waiting_ask_jobs(limit)
+    results: list[dict] = []
+    for row in rows:
+        owner_id = str(row.get("owner_id") or "")
+        raw_id = str(row.get("id") or "")
+        try:
+            job_id = UUID(raw_id)
+            job = repository.get(owner_id, raw_id)
+            if job is None:
+                continue
+            updated = _advance_ask_job(
+                SimpleNamespace(user_id=owner_id),
+                job,
+                job_id,
+                repository,
+                inference_repository,
+                job_repository,
+                library_repository,
+            )
+            results.append({"job_id": raw_id, "status": updated.get("status")})
+        except HTTPException as exc:
+            results.append({"job_id": raw_id, "error": exc.detail})
+        except Exception:
+            results.append({"job_id": raw_id, "error": "ASK_ADVANCE_FAILED"})
+    return {"checked": len(rows), "results": results}
+
+
+@router.get("/jobs/{job_id}")
+def get_meeting_assistant_job(
+    job_id: UUID,
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[
+        MeetingAssistantJobRepository | None, Depends(get_assistant_job_repository)
+    ],
+    inference_repository: Annotated[
+        LocalInferenceJobRepository | None, Depends(get_local_inference_repository)
+    ],
+    job_repository: Annotated[JobRepository | None, Depends(get_job_repository)],
+    library_repository: Annotated[LibraryRepository | None, Depends(get_library_repository)],
+) -> dict:
+    if repository is None:
+        raise HTTPException(status_code=503, detail={"code": "ASSISTANT_JOB_STORE_REQUIRED"})
+    job = repository.get(account.user_id, str(job_id))
+    if job is None:
+        raise HTTPException(status_code=404, detail={"code": "ASSISTANT_JOB_NOT_FOUND"})
+
+    job = _advance_ask_job(
+        account,
+        job,
+        job_id,
+        repository,
+        inference_repository,
+        job_repository,
+        library_repository,
+    )
     return _public_job(job)

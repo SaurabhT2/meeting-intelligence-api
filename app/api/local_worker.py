@@ -13,6 +13,7 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, Depends, Header, HTTPException, status
 from pydantic import Field
 
+from app.api.assistant_jobs import advance_waiting_ask_jobs
 from app.core.config import get_settings
 from app.jobs.live_chunk_repository import ClaimedLiveChunk, LiveChunkLeaseLost, LiveChunkRepository
 from app.jobs.local_inference_repository import LocalInferenceJobRepository
@@ -37,6 +38,23 @@ class ClaimRequest(APIModel):
 
 class WorkflowAdvanceRequest(APIModel):
     max_steps: int = Field(default=1, ge=1, le=2)
+
+
+class AssistantAdvanceRequest(APIModel):
+    limit: int = Field(default=5, ge=1, le=20)
+
+
+def _advance_ask_jobs_best_effort() -> None:
+    """Move parked Ask jobs forward on the server; never fail the caller's request.
+
+    Ask jobs are otherwise advanced only when the client polls, so an answer would stall
+    if the app were closed after the question was asked. Transitions are compare-and-set,
+    so racing a client poll is safe.
+    """
+    try:
+        advance_waiting_ask_jobs()
+    except Exception:
+        logger.exception("Unable to advance Ask Your Meetings jobs")
 
 
 class HeartbeatRequest(APIModel):
@@ -200,6 +218,7 @@ def claim_task(
                 run_semantic_indexing_workflow_once()
             except Exception:
                 logger.exception("Unable to advance API-owned semantic indexing workflow")
+            _advance_ask_jobs_best_effort()
             claimed = inference.claim_next(
                 payload.worker_id, payload.lease_seconds, capabilities=payload.capabilities
             )
@@ -373,6 +392,7 @@ def complete_task(payload: CompleteRequest) -> dict[str, bool]:
                 logger.exception(
                     "Unable to resume semantic indexing after local inference completion"
                 )
+            _advance_ask_jobs_best_effort()
         elif payload.job_type == "live_chunk":
             claimed = _live_identity(payload.session_id, payload.chunk_index)
             live_chunks.complete(
@@ -431,6 +451,7 @@ def fail_task(payload: FailRequest) -> dict[str, bool]:
                 run_semantic_indexing_workflow_once()
             except Exception:
                 logger.exception("Unable to resume semantic indexing after inference failure")
+            _advance_ask_jobs_best_effort()
         elif payload.job_type == "live_chunk":
             live_chunks.fail(
                 _live_identity(payload.session_id, payload.chunk_index),
@@ -490,3 +511,10 @@ def advance_meeting_intelligence(payload: WorkflowAdvanceRequest) -> dict[str, A
             result.get("status") == "waiting_inference" for result in results
         ),
     }
+
+
+@router.post("/assistant/advance", dependencies=[Depends(require_workflow_worker)])
+def advance_assistant_jobs(payload: AssistantAdvanceRequest) -> dict[str, Any]:
+    """Advance Ask Your Meetings jobs whose inference result is ready, without a client."""
+    outcome = advance_waiting_ask_jobs(payload.limit)
+    return {"ok": True, **outcome}

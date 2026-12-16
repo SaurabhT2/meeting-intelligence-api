@@ -7,6 +7,31 @@ import httpx
 
 PROMPT_VERSION = "phase3-grounded-qa-v3"
 
+# A citation must quote enough of the source to be checkable. One or two words (for
+# example "the") appear in almost any passage and would "verify" an unsupported answer.
+_MIN_QUOTE_WORDS = 3
+_QUOTE_EDGE_CHARS = " \t\r\n\"'\u201c\u201d\u2018\u2019\u2026"
+
+
+def _normalise_quote_text(value: Any) -> str:
+    """Casefold and collapse whitespace so line breaks do not defeat a correct quote."""
+    return " ".join(str(value or "").casefold().split())
+
+
+def quote_is_supported(quote: Any, source_text: Any) -> bool:
+    """Return true when a quote is a substantive, verbatim excerpt of the source text."""
+    if not isinstance(quote, str):
+        return False
+    needle = _normalise_quote_text(quote.strip(_QUOTE_EDGE_CHARS).removesuffix("..."))
+    haystack = _normalise_quote_text(source_text)
+    if not needle or needle not in haystack:
+        return False
+    if len(needle.split()) >= _MIN_QUOTE_WORDS:
+        return True
+    # Very short evidence ("Ship Friday") can only be cited whole or nearly whole.
+    return len(needle) * 2 >= len(haystack)
+
+
 _STOPWORDS = {
     "a",
     "an",
@@ -196,9 +221,7 @@ class MeetingQAService:
                     evidence_id not in permitted
                     or source is None
                     or not source.get("meeting_id")
-                    or not isinstance(quote, str)
-                    or not quote.strip()
-                    or quote.casefold() not in str(source.get("text") or "").casefold()
+                    or not quote_is_supported(quote, source.get("text"))
                 ):
                     continue
                 citation_result = {
@@ -336,7 +359,7 @@ class MeetingQAService:
                 or not quote.strip()
             ):
                 continue
-            if quote.casefold() not in source["text"].casefold():
+            if not quote_is_supported(quote, source["text"]):
                 continue
             citation_result = {
                 "evidence_id": source["evidence_id"],

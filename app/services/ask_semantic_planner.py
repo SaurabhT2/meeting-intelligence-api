@@ -11,6 +11,12 @@ import re
 from datetime import date
 from typing import Any
 
+from app.services.ask_intent_planner import execution_for_intent
+
+# A plan larger than this is truncated rather than allowed to starve later intents of the
+# shared evidence budget; the user is told which parts were not attempted.
+MAX_ASK_INTENTS = 8
+
 INTENT_CATALOG: dict[str, str] = {
     "meeting_count": "Count meetings or recordings in a requested time scope.",
     "meeting_list": "List meetings or identify meetings matching a description.",
@@ -113,6 +119,7 @@ def parse_intent_plan_response(response: dict[str, Any], original_question: str)
 
     intents: list[dict[str, Any]] = []
     seen: set[str] = set()
+    skipped_for_limit = 0
     for index, raw in enumerate(raw_intents, start=1):
         if not isinstance(raw, dict):
             continue
@@ -125,8 +132,12 @@ def parse_intent_plan_response(response: dict[str, Any], original_question: str)
         query = str(raw.get("query") or "").strip()
         if not query:
             continue
+        if len(intents) >= MAX_ASK_INTENTS:
+            skipped_for_limit += 1
+            continue
         raw_scope = raw.get("scope") if isinstance(raw.get("scope"), dict) else {}
         kind = str(raw_scope.get("kind") or "unspecified")
+        scope_error: str | None = None
         if kind not in {
             "all_time",
             "relative_day",
@@ -134,6 +145,7 @@ def parse_intent_plan_response(response: dict[str, Any], original_question: str)
             "selected_meetings",
             "unspecified",
         }:
+            scope_error = "unsupported_scope_kind"
             kind = "unspecified"
         relative_day = raw_scope.get("relative_day")
         if relative_day not in {
@@ -146,6 +158,9 @@ def parse_intent_plan_response(response: dict[str, Any], original_question: str)
             "last_month",
         }:
             relative_day = None
+            scope_error = "unsupported_relative_period"
+        if kind == "relative_day" and relative_day is None:
+            scope_error = scope_error or "missing_relative_period"
         start_date = raw_scope.get("start_date")
         end_date = raw_scope.get("end_date")
         parsed_dates: dict[str, date] = {}
@@ -153,38 +168,45 @@ def parse_intent_plan_response(response: dict[str, Any], original_question: str)
             if value is None:
                 continue
             if not isinstance(value, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
-                raise ValueError("Intent planner returned an invalid date.")
+                scope_error = scope_error or "invalid_date"
+                continue
             try:
                 parsed_dates[field] = date.fromisoformat(value)
-            except ValueError as exc:
-                raise ValueError("Intent planner returned an invalid calendar date.") from exc
-        if kind == "date_range" and (not start_date or not end_date):
-            raise ValueError("Date-range intent requires both boundary dates.")
-        if kind == "date_range" and parsed_dates["start_date"] > parsed_dates["end_date"]:
-            raise ValueError("Date-range intent start date must not follow its end date.")
+            except ValueError:
+                scope_error = scope_error or "invalid_calendar_date"
+        if kind == "date_range" and scope_error is None:
+            if "start_date" not in parsed_dates or "end_date" not in parsed_dates:
+                scope_error = "incomplete_date_range"
+            elif parsed_dates["start_date"] > parsed_dates["end_date"]:
+                scope_error = "reversed_date_range"
+        # A scope the planner could not express must never widen into "all time".
+        # The intent is kept so the user sees which part could not be answered.
+        if scope_error is not None:
+            kind = "unspecified"
+            relative_day = None
+            start_date = None
+            end_date = None
         seen.add(intent_id)
-        execution = (
-            "deterministic_metadata"
-            if intent_type == "meeting_count"
-            else "deterministic_commitments"
-            if intent_type in {"open_todos", "overdue_todos"}
-            else "grounded_semantic"
-        )
-        intents.append(
-            {
-                "id": intent_id,
-                "type": intent_type,
-                "label": intent_type.replace("_", " ").title(),
-                "query": query,
-                "execution": execution,
-                "scope": {
-                    "kind": kind,
-                    "relative_day": relative_day,
-                    "start_date": start_date,
-                    "end_date": end_date,
-                },
-            }
-        )
+        intent: dict[str, Any] = {
+            "id": intent_id,
+            "type": intent_type,
+            "label": intent_type.replace("_", " ").title(),
+            "query": query,
+            "execution": (
+                "grounded_semantic"
+                if scope_error is not None
+                else execution_for_intent(intent_type, query, kind)
+            ),
+            "scope": {
+                "kind": kind,
+                "relative_day": relative_day,
+                "start_date": start_date,
+                "end_date": end_date,
+            },
+        }
+        if scope_error is not None:
+            intent["scope_error"] = scope_error
+        intents.append(intent)
     if not intents:
         raise ValueError("Intent planner returned no supported intents.")
     overall_scope = str(payload.get("overall_scope") or "unspecified")
@@ -197,12 +219,20 @@ def parse_intent_plan_response(response: dict[str, Any], original_question: str)
     }:
         overall_scope = "unspecified"
     clarifications = payload.get("clarifications")
+    clarification_items = (
+        [str(item).strip() for item in clarifications if str(item).strip()]
+        if isinstance(clarifications, list)
+        else []
+    )
+    if skipped_for_limit:
+        clarification_items.append(
+            f"Only the first {MAX_ASK_INTENTS} parts of your question were answered; "
+            f"{skipped_for_limit} more were not attempted. Ask them separately."
+        )
     return {
         "intents": intents,
         "overall_scope": overall_scope,
-        "clarifications": [str(item) for item in clarifications if str(item).strip()]
-        if isinstance(clarifications, list)
-        else [],
+        "clarifications": clarification_items,
         "planner": "llm",
         "original_question": original_question,
     }

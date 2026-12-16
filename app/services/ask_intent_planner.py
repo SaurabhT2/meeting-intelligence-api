@@ -56,6 +56,50 @@ _INTENT_PATTERNS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         (r"\b(topics?|subjects?)\b.{0,30}\b(discussed|covered|raised)\b",),
     ),
 )
+# Words after a qualifier preposition that only restate a date window, the owner, or the
+# whole library. Anything else ("Acme", "pricing", "Priya", "the Acme call") narrows the
+# question to an entity or topic that the unfiltered commitment listing cannot honour.
+_GENERIC_AFTER_PREPOSITION = (
+    r"(?:me|us|you|my|our|your|all|any|each|every|everyone|everything|today|yesterday|"
+    r"tomorrow|tonight|this|that|these|those|last|next|past|previous|current|recent|"
+    r"the\s+(?:last|next|past|previous|current|this|that)\b|"
+    r"the\s+(?:meetings?|calls?|weeks?|months?|days?|year|quarter|library|selected)\b|"
+    r"(?:\d{4}-\d{2}-\d{2}))"
+)
+_QUALIFIER = re.compile(
+    r"\b(?:for|about|regarding|concerning|re|with|from|involving|related\s+to|"
+    r"assigned\s+to|owned\s+by|belonging\s+to|raised\s+by|mentioned\s+by|on)\b\s+"
+    rf"(?!{_GENERIC_AFTER_PREPOSITION}(?:\b|$))[A-Za-z0-9\"'][\w'\"-]*",
+    re.IGNORECASE,
+)
+_TODO_TYPES = frozenset({"open_todos", "overdue_todos"})
+
+
+def has_scope_qualifier(text: str) -> bool:
+    """Return true when a clause narrows by entity, person or topic, not only by date."""
+    return bool(_QUALIFIER.search(" ".join(str(text or "").split())))
+
+
+def execution_for_intent(intent_type: str, query: str = "", scope_kind: str | None = None) -> str:
+    """Choose deterministic or grounded execution for an intent instance.
+
+    The deterministic commitment listing is owner- and date-scoped only. A to-do request
+    that names an entity or topic ("open action items for Acme") must therefore use
+    grounded retrieval, which matches commitments against the query text, instead of
+    silently returning every open item.
+    """
+    if intent_type == "meeting_count":
+        return "deterministic_metadata"
+    if intent_type in _TODO_TYPES:
+        return "grounded_semantic" if has_scope_qualifier(query) else "deterministic_commitments"
+    if intent_type == "meeting_list":
+        # A plain list of meetings in a known date window is metadata, not retrieval.
+        # Qualified lists ("meetings with Priya") need transcript or entity matching.
+        if scope_kind in {"relative_day", "date_range"} and not has_scope_qualifier(query):
+            return "deterministic_metadata"
+    return "grounded_semantic"
+
+
 _SPLIT = re.compile(r"\s*(?:[,;?!]+|\band\b|\balso\b|\bplus\b)\s*", re.IGNORECASE)
 
 
@@ -101,14 +145,7 @@ def plan_ask_intents(question: str) -> list[dict[str, Any]]:
         if clause is None or key in seen:
             continue
         seen.add(key)
-        if key == "meeting_count":
-            execution = "deterministic_metadata"
-        elif key == "meeting_list":
-            execution = "grounded_semantic"
-        elif key in {"open_todos", "overdue_todos"}:
-            execution = "deterministic_commitments"
-        else:
-            execution = "grounded_semantic"
+        execution = execution_for_intent(key, clause)
         intents.append(
             {
                 "id": key,
@@ -200,7 +237,7 @@ def compose_intent_results(
         ]
         citations = legacy_citations + list(semantic_result.get("citations") or [])
 
-    return {
+    composed = {
         **semantic_result,
         "answer": "\n\n".join(part for part in parts if part),
         "citations": citations,
@@ -208,6 +245,13 @@ def compose_intent_results(
         "intent_count": len(intent_plan),
         "abstained": not bool(citations),
     }
+    # Carry planner clarifications and scope coverage from the workflow checkpoint into
+    # every terminal result, including partial and failure results.
+    for passthrough in ("clarifications", "scope_coverage"):
+        value = deterministic_result.get(passthrough)
+        if value:
+            composed[passthrough] = value
+    return composed
 
 
 def unavailable_semantic_result(

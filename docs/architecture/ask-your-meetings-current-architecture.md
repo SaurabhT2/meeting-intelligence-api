@@ -304,6 +304,8 @@ Failure paths may report `partial_failure`, `intent_planning_failed`, or `infere
 
 ## 8. Grounded answer generation and citation validation
 
+> **Quote rule.** A citation's quote must be a verbatim excerpt of the evidence text after whitespace normalisation and case folding, and must contain at least three words unless it covers at least half of a very short source. Trivial quotes such as "the" no longer verify an answer, and a correct quote that differs only by a line break is no longer rejected.
+
 The `MeetingQAService` builds a JSON-only, temperature-0 chat-completion request. It supplies:
 
 - The original user question.
@@ -339,7 +341,17 @@ The semantic planner's count intent can carry its own time scope, allowing a com
 
 Open and overdue commitment intents use the commitment repository. Full-library requests use owner-scoped commitment queries; selected-meeting requests use meeting-scoped commitment queries. Overdue status is evaluated against the current date in the applicable timezone.
 
+A to-do request is deterministic only when it is **unqualified**: it may narrow by date ("from last week", "for today") but not by entity, person or topic. The commitment listing is owner- and date-scoped and has no notion of "Acme" or "pricing", so a qualified request ("open action items for Acme", "tasks assigned to Priya") is planned as `grounded_semantic` and answered from query-matched commitment and transcript evidence instead of returning every open item. The rule is implemented once in `execution_for_intent()` and shared by the deterministic and LLM planners.
+
+### Meeting lists
+
+A plain `meeting_list` intent with a resolvable date window (`relative_day` or `date_range`) and no entity qualifier is answered from the same period-metadata RPC as counts, with one `meeting_metadata` citation per listed meeting (up to 20, newest first). Qualified lists ("meetings with Priya") and unbounded lists use grounded retrieval.
+
 These deterministic fragments are stored by intent ID and composed with semantic results after answer generation (or on semantic failure).
+
+### Unresolvable scopes, clarifications and coverage
+
+If the planner emits a scope the API cannot honour (an unsupported period such as "last quarter", a malformed or reversed date range), only that intent is affected: it is kept with a `scope_error`, never widened to "all time", never searched, and reported as unavailable with the reason, while the other intents proceed. The planner's `clarifications` are carried in the workflow checkpoint and returned as `clarifications` on the final result. Date-scoped intents also record `scope_coverage` (`meetings_in_scope`, `scope_truncated`) so a client can show how much of the library an answer covered. A plan is capped at 8 intents; the user is told when parts were not attempted.
 
 ## 10. Multi-intent composition and failure isolation
 
@@ -397,15 +409,18 @@ The request's optional model field does not provide arbitrary model selection; i
 These are observations from the code, not claims that every item is currently failing in production.
 
 1. **Deterministic planner coverage is intentionally limited.** It recognizes a fixed set of patterns and keeps one instance per deterministic category. Complex paraphrases and repeated same-type intents depend on the LLM planner.
-2. **Date-scope semantics need regression coverage across all paths.** The per-intent helper handles relative-day and date-range scopes, but deterministic count and commitment resolution have related date-window logic. Boundary consistency should remain covered by tests.
-3. **Timezone fallback exists.** Some selected-meeting paths fall back to `Asia/Kolkata` when no library timezone is loaded. Confirm this is appropriate for accounts with a different configured timezone.
-4. **Meeting metadata windows are bounded.** Date-scope lookup currently requests up to 1,000 meeting rows. Large libraries or very broad date windows should be checked for pagination/truncation behaviour.
+2. **Date-scope semantics need regression coverage across all paths.** The per-intent helper handles relative-day and date-range scopes, but deterministic count and commitment resolution have related date-window logic. Boundary consistency should remain covered by tests, including non-IST zones (see `tests/test_ask_hardening.py`).
+3. **Timezone is resolved once per job.** The owner's timezone (falling back to `ask_default_timezone`, then UTC) is stored in the workflow checkpoint and reused by every stage. The default remains `Asia/Kolkata`; deployments serving other regions should set `ASK_DEFAULT_TIMEZONE`. Weeks still start on Monday.
+4. **Meeting metadata windows are bounded.** Counts are exact, but the ID list used to scope retrieval is capped at 1,000. The capped list now keeps the **newest** meetings (migration `20261216100000`) and `scope_coverage.scope_truncated` flags when retrieval covered only part of the window. Pagination is not implemented.
 5. **Memory evidence is meeting-linked for bounded scopes.** Global memory records without a meeting ID are filtered out for date- or selected-meeting-bounded semantic intents. This is safe for scope integrity but can reduce recall for genuinely global context.
 6. **Evidence without a meeting ID is not eligible for fused citations.** This supports transcript navigation and citation integrity, but limits the use of standalone memory/commitment records.
-7. **Polling advances the workflow.** The GET job endpoint is not merely a passive status read while inference is pending; it checks inference status and performs the next orchestration transition. Client polling cadence and idempotency therefore matter.
-8. **A single broad exception boundary exists around the embedding/retrieval transition.** Individual retrieval calls are often isolated, but failures elsewhere in that transition can mark all semantic intents unavailable. More granular per-intent error capture may improve resilience.
+7. **Polling still advances the workflow, but it is no longer the only driver.** The GET endpoint performs the next transition, and so do the Local Agent poll/complete/fail handlers, `POST /api/v1/local-worker/assistant/advance` and the scheduled Edge Function. Transitions are compare-and-set in SQL; a caller that loses a race receives `TransitionRejected`, reloads the job and returns it. There is still no timeout that fails a job whose Local Agent never returns.
+8. **Scope resolution is isolated per intent.** A failure resolving one intent's scope no longer discards the others. The broad exception boundary around embedding/retrieval remains for failures outside per-intent handling.
 9. **The answer-generation stage is a single completion over a bounded evidence union.** Per-intent evidence allowlists prevent cross-intent citation borrowing, but answer latency and context pressure still grow with the number of semantic intents.
-10. **The API implementation is the source of truth for this document.** UI rendering, streaming/polling cadence, and platform-specific behaviours should be separately audited in the web, Android, and iOS repositories before claiming complete cross-platform parity.
+10. **No entity filters.** Scope supports dates and selected meetings only. Questions about an account or attendee rely on retrieval matching the query text; filtering to an account's or person's meetings requires an entity resolver over executive memory.
+11. **No broad-analysis path.** Questions across a whole library are limited to the top evidence items (60 across all intents) and cannot report "analysed N of N meetings".
+12. **No conversation context.** The request carries only the question and optional meeting IDs, so follow-ups ("and last month?") are not resolved.
+13. **The API implementation is the source of truth for this document.** UI rendering, streaming/polling cadence, and platform-specific behaviours should be separately audited in the web, Android, and iOS repositories before claiming complete cross-platform parity.
 
 ## 14. Key source files
 

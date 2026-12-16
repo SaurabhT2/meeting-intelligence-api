@@ -1,5 +1,18 @@
 # Changes
 
+## 2026-12-16 — Ask Your Meetings hardening
+
+- Fixed: to-do questions that name an entity or topic ("open action items for Acme") no longer return every open item through the zero-inference path; they use grounded retrieval.
+- Fixed: one unresolvable scope (for example "last quarter", or a malformed date range) no longer fails every semantic intent or rejects the whole plan. The intent is reported unavailable on its own and is never widened to all time.
+- Fixed: the owner timezone is resolved once per Ask job and checkpointed, so counts, to-dos and retrieval share day boundaries in selected-meeting mode as well. New settings `ASK_DEFAULT_TIMEZONE` and `MEETING_EMBEDDING_DIMENSIONS`.
+- Changed: citation quotes are whitespace-normalised and must be substantive (at least three words, or most of a very short source).
+- Changed: identical passages retrieved for several intents share one slot in the evidence budget.
+- Added: planner clarifications and `scope_coverage` (meetings in scope, truncation) on Ask results; plans are capped at 8 intents.
+- Added: deterministic `meeting_list` for date-scoped, unqualified list requests.
+- Added: a lost workflow race (`TransitionRejected`) now reloads the job instead of failing the request. Ask jobs also advance server-side via the Local Agent handlers, `POST /api/v1/local-worker/assistant/advance` and the Edge Function schedule.
+- Migration `20261216100000`: the period lookup keeps the newest 1,000 meetings (not the oldest) when a window exceeds the cap. Counts are unchanged.
+- Removed unused `LibraryRepository.count_meetings_between`.
+
 ## 2026-11-30 — Phase 6 completion: venues, in-record map, conference/offsite mode
 
 - P6-03: user-curated venue library. Venues are created from the caller's own consented snapshots and stored at approximate precision only. Proximity suggestions use only the caller's own venues and are never applied automatically. No third-party geocoder is used.
