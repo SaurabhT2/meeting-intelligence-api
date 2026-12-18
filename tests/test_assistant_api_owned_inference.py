@@ -490,6 +490,8 @@ def test_mixed_meeting_count_and_todo_question_returns_both_answers(monkeypatch)
         lambda: SimpleNamespace(
             supabase_url="https://supabase.local",
             supabase_service_role_key="service-role",
+            meeting_notes_model="qwen2.5:7b",
+            meeting_embedding_model="nomic-embed-text",
         ),
     )
     monkeypatch.setattr(
@@ -1115,5 +1117,94 @@ def test_multi_intent_scopes_stay_within_selected_meetings_when_one_retrieval_fa
         assert {item["meeting_id"] for item in next_state["evidence"]}.issubset(
             {selected_one, selected_two}
         )
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_assignee_specific_ask_includes_suggested_and_confirmed_actions_with_timestamps(
+    monkeypatch,
+):
+    from types import SimpleNamespace
+
+    meeting_id = "33333333-3333-4333-8333-333333333333"
+    assistant_repo = FakeAssistantRepository()
+    inference_repo = FakeInferenceRepository()
+    setup_dependencies(monkeypatch, assistant_repo, inference_repo)
+
+    class FakeCommitmentStore:
+        def list_for_meetings(self, owner_id, meeting_ids, limit, include_suggested=False):
+            assert owner_id == OWNER
+            assert meeting_ids == [meeting_id]
+            assert limit == 50
+            assert include_suggested is True
+            return [
+                {
+                    "id": "suggested-sorab",
+                    "meeting_id": meeting_id,
+                    "text": "Research physical AI with Gartner",
+                    "assignee": "Sorab",
+                    "status": "open",
+                    "review_state": "suggested",
+                    "evidence_start_seconds": 512.98,
+                },
+                {
+                    "id": "confirmed-sorab",
+                    "meeting_id": meeting_id,
+                    "text": "Send the proposal",
+                    "assignee": "Sorab",
+                    "status": "open",
+                    "review_state": "confirmed",
+                    "evidence_start_seconds": 339.14,
+                },
+                {
+                    "id": "suggested-team",
+                    "meeting_id": meeting_id,
+                    "text": "Prepare the demo",
+                    "assignee": "Team",
+                    "status": "open",
+                    "review_state": "suggested",
+                    "evidence_start_seconds": 600,
+                },
+            ]
+
+    monkeypatch.setattr(
+        assistant_jobs,
+        "get_settings",
+        lambda: SimpleNamespace(
+            supabase_url="https://supabase.local",
+            supabase_service_role_key="service-role",
+            meeting_notes_model="qwen2.5:7b",
+            meeting_embedding_model="nomic-embed-text",
+        ),
+    )
+    monkeypatch.setattr(
+        assistant_jobs,
+        "CommitmentRepository",
+        lambda *_args, **_kwargs: FakeCommitmentStore(),
+    )
+    client = TestClient(app)
+    try:
+        response = client.post(
+            "/api/v1/assistant/jobs",
+            json={
+                "question": (
+                    "List the two actions assigned to Sorab in the High-Tech Client Strategy "
+                    "Discussion meeting, including their timestamps"
+                ),
+                "meeting_id": meeting_id,
+            },
+            headers={"Authorization": "Bearer test-token"},
+        )
+        assert response.status_code == 202
+        result = response.json()["result"]
+        assert "Research physical AI with Gartner" in result["answer"]
+        assert "Send the proposal" in result["answer"]
+        assert "Suggested · pending review" in result["answer"]
+        assert "Confirmed" in result["answer"]
+        assert "Timestamp: 08:33" in result["answer"]
+        assert "Timestamp: 05:39" in result["answer"]
+        assert "Prepare the demo" not in result["answer"]
+        assert result["todo_count"] == 2
+        assert inference_repo.enqueued == []
     finally:
         app.dependency_overrides.clear()

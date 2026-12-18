@@ -359,3 +359,13 @@ def test_semantic_clause_is_not_lost_when_another_clause_is_deterministic():
     plan = plan_ask_intents(question)
     assert [item["id"] for item in plan] == ["meeting_count"]
     assert not is_deterministic_request_fully_covered(question)
+
+
+def test_planner_recognizes_actions_assigned_to_a_named_person_as_open_todos():
+    question = (
+        "List the two actions assigned to Sorab in the High-Tech Client Strategy "
+        "Discussion meeting, including their timestamps"
+    )
+    plan = plan_ask_intents(question)
+    assert any(item["id"] == "open_todos" for item in plan)
+    assert is_deterministic_request_fully_covered(question)
