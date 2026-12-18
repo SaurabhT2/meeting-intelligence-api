@@ -211,11 +211,7 @@ def test_google_meet_adapter_resolves_signed_in_user_across_participant_pages() 
         if request.url.params.get("pageToken") == "next":
             return httpx.Response(
                 200,
-                json={
-                    "participants": [
-                        {"signedinUser": {"user": "users/123456789"}}
-                    ]
-                },
+                json={"participants": [{"signedinUser": {"user": "users/123456789"}}]},
             )
         return httpx.Response(
             200,
