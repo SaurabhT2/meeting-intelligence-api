@@ -93,3 +93,42 @@ async def test_create_meet_subscription_rejects_noncanonical_target_and_topic() 
                 target_resource="//meet.googleapis.com/spaces/space-123",
                 pubsub_topic_name="owner-123",
             )
+
+
+@pytest.mark.anyio
+async def test_create_meet_user_subscription_targets_all_owned_spaces() -> None:
+    requests = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(200, json={"name": "operations/user-op-123", "done": True})
+
+    async with httpx.AsyncClient(
+        base_url="https://workspaceevents.googleapis.com/v1",
+        transport=httpx.MockTransport(handler),
+    ) as client:
+        adapter = GoogleWorkspaceEventsAdapter(access_token="access-token", client=client)
+        operation = await adapter.create_meet_user_subscription(
+            target_resource="//cloudidentity.googleapis.com/users/123456789",
+            pubsub_topic_name="projects/mi-dev/topics/owner-123",
+        )
+
+    assert operation["name"] == "operations/user-op-123"
+    assert requests[0].url.path == "/v1/subscriptions"
+    body = requests[0].read().decode()
+    assert '"targetResource":"//cloudidentity.googleapis.com/users/123456789"' in body
+    assert all(event_type in body for event_type in MEET_WORKSPACE_EVENT_TYPES)
+
+
+@pytest.mark.anyio
+async def test_create_meet_user_subscription_rejects_noncanonical_user_resource() -> None:
+    async with httpx.AsyncClient(
+        base_url="https://workspaceevents.googleapis.com/v1",
+        transport=httpx.MockTransport(lambda request: httpx.Response(200, json={})),
+    ) as client:
+        adapter = GoogleWorkspaceEventsAdapter(access_token="access-token", client=client)
+        with pytest.raises(ValueError, match="canonical Cloud Identity user"):
+            await adapter.create_meet_user_subscription(
+                target_resource="//cloudidentity.googleapis.com/users/not-a-numeric-id",
+                pubsub_topic_name="projects/mi-dev/topics/owner-123",
+            )
