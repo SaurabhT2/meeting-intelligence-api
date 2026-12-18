@@ -201,3 +201,67 @@ def test_google_meet_adapter_treats_no_conferences_as_successful_empty_result() 
         await client.aclose()
 
     asyncio.run(run())
+
+
+def test_google_meet_adapter_resolves_signed_in_user_across_participant_pages() -> None:
+    requests = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        if request.url.params.get("pageToken") == "next":
+            return httpx.Response(
+                200,
+                json={
+                    "participants": [
+                        {"signedinUser": {"user": "users/123456789"}}
+                    ]
+                },
+            )
+        return httpx.Response(
+            200,
+            json={
+                "participants": [{"name": "conferenceRecords/conf-1/participants/p1"}],
+                "nextPageToken": "next",
+            },
+        )
+
+    async def run() -> None:
+        client = httpx.AsyncClient(
+            base_url="https://meet.googleapis.com/v2",
+            transport=httpx.MockTransport(handler),
+        )
+        adapter = GoogleMeetAdapter(
+            owner_id="owner-1",
+            provider_account_id="google-sub-1",
+            access_token="test-access-token",
+            client=client,
+        )
+        user_id = await adapter.get_signed_in_user_id(
+            conference_record_name="conferenceRecords/conf-1"
+        )
+        assert user_id == "123456789"
+        assert len(requests) == 2
+        assert requests[0].url.path == "/v2/conferenceRecords/conf-1/participants"
+        assert requests[1].url.params["pageToken"] == "next"
+        await client.aclose()
+
+    asyncio.run(run())
+
+
+def test_google_meet_adapter_rejects_invalid_conference_resource_for_user_lookup() -> None:
+    async def run() -> None:
+        client = httpx.AsyncClient(
+            base_url="https://meet.googleapis.com/v2",
+            transport=httpx.MockTransport(lambda request: httpx.Response(200, json={})),
+        )
+        adapter = GoogleMeetAdapter(
+            owner_id="owner-1",
+            provider_account_id="google-sub-1",
+            access_token="test-access-token",
+            client=client,
+        )
+        with pytest.raises(ValueError, match="conference record"):
+            await adapter.get_signed_in_user_id(conference_record_name="spaces/not-a-conference")
+        await client.aclose()
+
+    asyncio.run(run())
