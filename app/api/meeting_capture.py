@@ -967,12 +967,24 @@ async def create_google_meet_event_subscription(
             detail={"code": "GOOGLE_WORKSPACE_EVENTS_NOT_ENABLED"},
         )
     connection_id = payload.get("connection_id")
-    resource_name = payload.get("space_resource_name")
-    if not isinstance(connection_id, str) or not isinstance(resource_name, str):
+    space_resource_name = payload.get("space_resource_name")
+    user_resource_name = payload.get("user_resource_name")
+    if not isinstance(connection_id, str) or bool(space_resource_name) == bool(user_resource_name):
         raise HTTPException(
             status_code=422,
             detail={"code": "GOOGLE_MEET_SUBSCRIPTION_INPUT_INVALID"},
         )
+    resource_name = space_resource_name or user_resource_name
+    if not isinstance(resource_name, str):
+        raise HTTPException(
+            status_code=422,
+            detail={"code": "GOOGLE_MEET_SUBSCRIPTION_INPUT_INVALID"},
+        )
+    subscription_kind = "user" if user_resource_name else "space"
+    if subscription_kind == "user" and not __import__("re").fullmatch(
+        r"//cloudidentity\\.googleapis\\.com/users/[0-9]+", resource_name
+    ):
+        raise HTTPException(status_code=422, detail={"code": "GOOGLE_MEET_SUBSCRIPTION_INPUT_INVALID"})
     try:
         existing = repository.get_google_workspace_event_subscription_by_resource(
             account.user_id, resource_name
@@ -1015,7 +1027,12 @@ async def create_google_meet_event_subscription(
                 access_token=credentials["access_token"],
                 client=client,
             )
-            operation = await adapter.create_meet_space_subscription(
+            create_subscription = (
+                adapter.create_meet_user_subscription
+                if subscription_kind == "user"
+                else adapter.create_meet_space_subscription
+            )
+            operation = await create_subscription(
                 target_resource=resource_name,
                 pubsub_topic_name=endpoint["pubsub_topic_name"],
             )
@@ -1528,7 +1545,13 @@ async def receive_google_workspace_event(
                 "provider_ended_at": None,
                 "provider_timezone": "UTC",
                 "provider_metadata": {
-                    "space_resource": claimed.get("provider_resource_name"),
+                    "space_resource": (
+                        claimed.get("event_subject")
+                        if isinstance(claimed.get("event_subject"), str)
+                        and claimed.get("event_subject", "").startswith("//meet.googleapis.com/spaces/")
+                        else None
+                    ),
+                    "subscription_resource": claimed.get("provider_resource_name"),
                     "capture_path": "workspace_event",
                 },
             },
