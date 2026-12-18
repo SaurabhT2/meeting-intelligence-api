@@ -3,6 +3,7 @@ import hashlib
 import hmac
 import json
 import logging
+import re
 import secrets
 from datetime import UTC, datetime, timedelta
 from typing import Annotated
@@ -967,12 +968,86 @@ async def create_google_meet_event_subscription(
             detail={"code": "GOOGLE_WORKSPACE_EVENTS_NOT_ENABLED"},
         )
     connection_id = payload.get("connection_id")
-    resource_name = payload.get("space_resource_name")
-    if not isinstance(connection_id, str) or not isinstance(resource_name, str):
+    space_resource_name = payload.get("space_resource_name")
+    # A user target is never accepted from the caller. It is resolved from
+    # the authenticated Google connection and verified against Meet identity.
+    if (
+        not isinstance(connection_id, str)
+        or "user_resource_name" in payload
+        or bool(space_resource_name) != ("space_resource_name" in payload)
+        or (space_resource_name is not None and not isinstance(space_resource_name, str))
+    ):
         raise HTTPException(
             status_code=422,
             detail={"code": "GOOGLE_MEET_SUBSCRIPTION_INPUT_INVALID"},
         )
+    subscription_kind = "space" if space_resource_name else "user"
+    credentials = None
+    if subscription_kind == "user":
+        stored, credentials, _settings = _google_meet_credentials_for_owner(
+            repository, account.user_id, connection_id
+        )
+        account_subject = stored.get("external_account_id")
+        if not isinstance(account_subject, str) or not re.fullmatch(r"[0-9]+", account_subject):
+            raise HTTPException(
+                status_code=409,
+                detail={"code": "GOOGLE_MEET_ACCOUNT_ID_NOT_VERIFIABLE"},
+            )
+        now = datetime.now(UTC)
+        try:
+            async with httpx.AsyncClient(
+                base_url=MEET_API_BASE_URL,
+                timeout=20.0,
+                trust_env=False,
+            ) as meet_client:
+                meet_adapter = GoogleMeetAdapter(
+                    owner_id=account.user_id,
+                    provider_account_id=str(stored["external_account_id"]),
+                    access_token=credentials["access_token"],
+                    client=meet_client,
+                )
+                page_token = None
+                verified_user_id = None
+                for _ in range(5):
+                    meetings, page_token = await meet_adapter.list_meetings(
+                        provider_account_id=str(stored["external_account_id"]),
+                        time_min=now - timedelta(days=30),
+                        time_max=now,
+                        page_token=page_token,
+                    )
+                    for meeting in meetings:
+                        try:
+                            participant_user_id = await meet_adapter.get_signed_in_user_id(
+                                conference_record_name=meeting.provider_meeting_id
+                            )
+                        except LookupError:
+                            continue
+                        if participant_user_id == account_subject:
+                            verified_user_id = participant_user_id
+                            break
+                    if verified_user_id or not page_token:
+                        break
+        except (httpx.HTTPError, ValueError, RuntimeError) as exc:
+            raise HTTPException(
+                status_code=502,
+                detail={"code": "GOOGLE_MEET_IDENTITY_VERIFICATION_FAILED"},
+            ) from exc
+        if not verified_user_id:
+            raise HTTPException(
+                status_code=409,
+                detail={"code": "GOOGLE_MEET_SIGNED_IN_USER_NOT_VERIFIED"},
+            )
+        resource_name = f"//cloudidentity.googleapis.com/users/{verified_user_id}"
+    else:
+        resource_name = space_resource_name
+        if not isinstance(resource_name, str) or not re.fullmatch(
+            r"//meet\.googleapis\.com/spaces/[A-Za-z0-9_-]+", resource_name
+        ):
+            raise HTTPException(
+                status_code=422,
+                detail={"code": "GOOGLE_MEET_SUBSCRIPTION_INPUT_INVALID"},
+            )
+
     try:
         existing = repository.get_google_workspace_event_subscription_by_resource(
             account.user_id, resource_name
@@ -1002,9 +1077,10 @@ async def create_google_meet_event_subscription(
             status_code=409,
             detail={"code": "GOOGLE_MEET_PUBSUB_ENDPOINT_NOT_CONFIGURED"},
         )
-    stored, credentials, _settings = _google_meet_credentials_for_owner(
-        repository, account.user_id, connection_id
-    )
+    if credentials is None:
+        _stored, credentials, _settings = _google_meet_credentials_for_owner(
+            repository, account.user_id, connection_id
+        )
     try:
         async with httpx.AsyncClient(
             base_url=GOOGLE_WORKSPACE_EVENTS_BASE_URL,
@@ -1015,7 +1091,12 @@ async def create_google_meet_event_subscription(
                 access_token=credentials["access_token"],
                 client=client,
             )
-            operation = await adapter.create_meet_space_subscription(
+            create_subscription = (
+                adapter.create_meet_user_subscription
+                if subscription_kind == "user"
+                else adapter.create_meet_space_subscription
+            )
+            operation = await create_subscription(
                 target_resource=resource_name,
                 pubsub_topic_name=endpoint["pubsub_topic_name"],
             )
@@ -1528,7 +1609,15 @@ async def receive_google_workspace_event(
                 "provider_ended_at": None,
                 "provider_timezone": "UTC",
                 "provider_metadata": {
-                    "space_resource": claimed.get("provider_resource_name"),
+                    "space_resource": (
+                        claimed.get("event_subject")
+                        if isinstance(claimed.get("event_subject"), str)
+                        and claimed.get("event_subject", "").startswith(
+                            "//meet.googleapis.com/spaces/"
+                        )
+                        else None
+                    ),
+                    "subscription_resource": claimed.get("provider_resource_name"),
                     "capture_path": "workspace_event",
                 },
             },

@@ -58,6 +58,39 @@ class GoogleWorkspaceEventsAdapter:
             raise RuntimeError("Google Workspace Events API returned no operation resource.")
         return operation
 
+    async def create_meet_user_subscription(
+        self,
+        *,
+        target_resource: str,
+        pubsub_topic_name: str,
+        ttl_seconds: int = 604800,
+    ) -> dict[str, Any]:
+        """Subscribe to conferences owned by the authenticated Google user."""
+        if not re.fullmatch(r"//cloudidentity\.googleapis\.com/users/[0-9]+", target_resource):
+            raise ValueError(
+                "Meet user target resource must be a canonical Cloud Identity user resource."
+            )
+        if not _PUBSUB_TOPIC_PATTERN.fullmatch(pubsub_topic_name):
+            raise ValueError("Pub/Sub topic must be a full Google Cloud topic resource.")
+        if not 60 <= ttl_seconds <= 604800:
+            raise ValueError("Meet Workspace Event TTL must be between 60 seconds and 7 days.")
+
+        response = await self._client.post(
+            "/subscriptions",
+            headers=self._headers(),
+            json={
+                "targetResource": target_resource,
+                "eventTypes": list(MEET_WORKSPACE_EVENT_TYPES),
+                "notificationEndpoint": {"pubsubTopic": pubsub_topic_name},
+                "ttl": f"{ttl_seconds}s",
+            },
+        )
+        response.raise_for_status()
+        operation = response.json()
+        if not isinstance(operation, dict) or not isinstance(operation.get("name"), str):
+            raise RuntimeError("Google Workspace Events API returned no operation resource.")
+        return operation
+
     async def get_operation(self, operation_name: str) -> dict[str, Any]:
         if not _OPERATION_PATTERN.fullmatch(operation_name):
             raise ValueError("Workspace Events operation name is invalid.")
