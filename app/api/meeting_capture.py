@@ -886,6 +886,40 @@ async def list_google_meet_calendar_events(
                         "join_url": f"https://meet.google.com/{meeting_code}",
                     }
                 )
+    except httpx.HTTPStatusError as exc:
+        upstream_status = exc.response.status_code
+        google_reason = None
+        google_status = None
+        try:
+            error_payload = exc.response.json().get("error", {})
+            google_status = error_payload.get("status")
+            errors = error_payload.get("errors") or []
+            if errors and isinstance(errors[0], dict):
+                google_reason = errors[0].get("reason")
+            if not google_reason and isinstance(error_payload, dict):
+                google_reason = error_payload.get("status")
+        except (ValueError, AttributeError):
+            pass
+        # Log only Google's structured error classification, never response bodies,
+        # access tokens, event details, or calendar contents.
+        logger.warning(
+            "Google Calendar discovery rejected request upstream_status=%s "
+            "google_status=%s google_reason=%s",
+            upstream_status,
+            google_status,
+            google_reason,
+        )
+        detail_code = (
+            "GOOGLE_CALENDAR_API_NOT_ENABLED"
+            if google_reason == "accessNotConfigured"
+            else "GOOGLE_CALENDAR_PERMISSION_DENIED"
+            if google_reason in {"insufficientPermissions", "forbidden"}
+            else "GOOGLE_MEET_CALENDAR_DISCOVERY_FAILED"
+        )
+        raise HTTPException(
+            status_code=403 if upstream_status == 403 else 502,
+            detail={"code": detail_code},
+        ) from exc
     except (httpx.HTTPError, KeyError, ValueError) as exc:
         raise HTTPException(
             status_code=502,
