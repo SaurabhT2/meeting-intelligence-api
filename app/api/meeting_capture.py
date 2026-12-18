@@ -1040,7 +1040,7 @@ async def create_google_meet_event_subscription(
     else:
         resource_name = space_resource_name
         if not isinstance(resource_name, str) or not re.fullmatch(
-            r"//meet\\.googleapis\\.com/spaces/[A-Za-z0-9_-]+", resource_name
+            r"//meet\.googleapis\.com/spaces/[A-Za-z0-9_-]+", resource_name
         ):
             raise HTTPException(
                 status_code=422,
