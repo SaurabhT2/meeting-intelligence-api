@@ -982,7 +982,7 @@ async def create_google_meet_event_subscription(
         )
     subscription_kind = "user" if user_resource_name else "space"
     if subscription_kind == "user" and not __import__("re").fullmatch(
-        r"//cloudidentity\\.googleapis\\.com/users/[0-9]+", resource_name
+        r"//cloudidentity\.googleapis\.com/users/[0-9]+", resource_name
     ):
         raise HTTPException(status_code=422, detail={"code": "GOOGLE_MEET_SUBSCRIPTION_INPUT_INVALID"})
     try:
