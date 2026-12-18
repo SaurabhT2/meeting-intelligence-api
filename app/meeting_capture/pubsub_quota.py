@@ -46,29 +46,70 @@ def evaluate_pubsub_quota(
         raise ValueError("now must be timezone-aware")
 
     if snapshot is None:
-        return PubSubQuotaDecision("UNKNOWN", None, PUBSUB_STOP_THRESHOLD_BYTES, "snapshot_missing")
+        return PubSubQuotaDecision(
+            "UNKNOWN", None, PUBSUB_STOP_THRESHOLD_BYTES, "snapshot_missing"
+        )
     if snapshot.month_key != current_month_key:
-        return PubSubQuotaDecision("UNKNOWN", None, PUBSUB_STOP_THRESHOLD_BYTES, "month_mismatch")
+        return PubSubQuotaDecision(
+            "UNKNOWN", None, PUBSUB_STOP_THRESHOLD_BYTES, "month_mismatch"
+        )
     if not snapshot.billing_scope_complete:
-        return PubSubQuotaDecision("UNKNOWN", None, PUBSUB_STOP_THRESHOLD_BYTES, "billing_scope_incomplete")
+        return PubSubQuotaDecision(
+            "UNKNOWN", None, PUBSUB_STOP_THRESHOLD_BYTES, "billing_scope_incomplete"
+        )
     if not snapshot.reconciled:
-        return PubSubQuotaDecision("UNKNOWN", None, PUBSUB_STOP_THRESHOLD_BYTES, "billing_reconciliation_missing")
+        return PubSubQuotaDecision(
+            "UNKNOWN",
+            None,
+            PUBSUB_STOP_THRESHOLD_BYTES,
+            "billing_reconciliation_missing",
+        )
     if snapshot.observed_at.tzinfo is None or snapshot.observed_at.utcoffset() is None:
-        return PubSubQuotaDecision("UNKNOWN", None, PUBSUB_STOP_THRESHOLD_BYTES, "snapshot_timestamp_invalid")
+        return PubSubQuotaDecision(
+            "UNKNOWN",
+            None,
+            PUBSUB_STOP_THRESHOLD_BYTES,
+            "snapshot_timestamp_invalid",
+        )
+
     age_seconds = (current_time - snapshot.observed_at.astimezone(UTC)).total_seconds()
     if age_seconds < 0:
-        return PubSubQuotaDecision("UNKNOWN", None, PUBSUB_STOP_THRESHOLD_BYTES, "snapshot_timestamp_in_future")
+        return PubSubQuotaDecision(
+            "UNKNOWN",
+            None,
+            PUBSUB_STOP_THRESHOLD_BYTES,
+            "snapshot_timestamp_in_future",
+        )
     if age_seconds > max_snapshot_age_seconds:
-        return PubSubQuotaDecision("UNKNOWN", None, PUBSUB_STOP_THRESHOLD_BYTES, "snapshot_stale")
+        return PubSubQuotaDecision(
+            "UNKNOWN", None, PUBSUB_STOP_THRESHOLD_BYTES, "snapshot_stale"
+        )
     if snapshot.observed_bytes < 0 or snapshot.in_flight_reserve_bytes < 0:
-        return PubSubQuotaDecision("UNKNOWN", None, PUBSUB_STOP_THRESHOLD_BYTES, "usage_value_invalid")
+        return PubSubQuotaDecision(
+            "UNKNOWN", None, PUBSUB_STOP_THRESHOLD_BYTES, "usage_value_invalid"
+        )
 
     effective_bytes = snapshot.observed_bytes + snapshot.in_flight_reserve_bytes
     if effective_bytes >= PUBSUB_STOP_THRESHOLD_BYTES:
-        return PubSubQuotaDecision("TRIPPED", effective_bytes, PUBSUB_STOP_THRESHOLD_BYTES, "85_percent_threshold_reached")
+        return PubSubQuotaDecision(
+            "TRIPPED",
+            effective_bytes,
+            PUBSUB_STOP_THRESHOLD_BYTES,
+            "85_percent_threshold_reached",
+        )
     if effective_bytes >= PUBSUB_WARNING_THRESHOLD_BYTES:
-        return PubSubQuotaDecision("WARNING", effective_bytes, PUBSUB_STOP_THRESHOLD_BYTES, "70_percent_warning_threshold_reached")
-    return PubSubQuotaDecision("NORMAL", effective_bytes, PUBSUB_STOP_THRESHOLD_BYTES, "within_operating_threshold")
+        return PubSubQuotaDecision(
+            "WARNING",
+            effective_bytes,
+            PUBSUB_STOP_THRESHOLD_BYTES,
+            "70_percent_warning_threshold_reached",
+        )
+    return PubSubQuotaDecision(
+        "NORMAL",
+        effective_bytes,
+        PUBSUB_STOP_THRESHOLD_BYTES,
+        "within_operating_threshold",
+    )
 
 
 def pubsub_quota_is_open(decision: PubSubQuotaDecision) -> bool:
