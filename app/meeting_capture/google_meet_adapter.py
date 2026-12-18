@@ -133,6 +133,31 @@ class GoogleMeetAdapter:
             )
         return identities, payload.get("nextPageToken")
 
+    async def get_signed_in_user_id(self, *, conference_record_name: str) -> str:
+        """Resolve the authenticated Google user from a Meet conference participant."""
+        if not conference_record_name.startswith("conferenceRecords/"):
+            raise ValueError("Invalid Google Meet conference record resource.")
+        resource_path = quote(conference_record_name, safe="/")
+        page_token: str | None = None
+        page_count = 0
+        while True:
+            page_count += 1
+            if page_count > 100:
+                raise RuntimeError("Google Meet participant listing exceeded the safe page limit.")
+            params: dict[str, Any] = {"pageSize": 250}
+            if page_token:
+                params["pageToken"] = page_token
+            payload = await self._get(f"{resource_path}/participants", params)
+            for participant in payload.get("participants", []):
+                signed_in = participant.get("signedinUser")
+                user = signed_in.get("user") if isinstance(signed_in, dict) else None
+                if isinstance(user, str) and re.fullmatch(r"users/[0-9]+", user):
+                    return user.removeprefix("users/")
+            page_token = payload.get("nextPageToken")
+            if not page_token:
+                break
+        raise LookupError("No signed-in Google Meet participant was available to identify the account.")
+
     async def list_artifacts(
         self,
         *,
