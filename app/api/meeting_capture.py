@@ -727,10 +727,12 @@ def complete_google_meet_calendar_oauth(
         if not required_scopes.issubset(granted_scopes):
             raise ValueError("Google did not grant both required read-only scopes.")
         stage = "credential_persistence"
+        if not isinstance(profile.get("sub"), str) or not profile["sub"].strip():
+            raise ValueError("Google account subject is missing.")
         repository.store_credentials(
             owner_id=str(state_row["owner_id"]),
             provider="google_meet",
-            external_account_id=str(profile["email"]).lower(),
+            external_account_id=str(profile.get("sub") or "").strip(),
             scopes=sorted(granted_scopes),
             metadata={"email": profile["email"], "calendar_readonly_consent": True},
             access_token=token["access_token"],
@@ -881,6 +883,7 @@ async def list_google_meet_calendar_events(
                         "start": event.get("start"),
                         "end": event.get("end"),
                         "space_resource_name": f"//meet.googleapis.com/{space['name']}",
+                        "join_url": f"https://meet.google.com/{meeting_code}",
                     }
                 )
     except (httpx.HTTPError, KeyError, ValueError) as exc:
