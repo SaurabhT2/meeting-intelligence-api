@@ -985,7 +985,10 @@ async def create_google_meet_event_subscription(
     if subscription_kind == "user" and not re.fullmatch(
         r"//cloudidentity\.googleapis\.com/users/[0-9]+", resource_name
     ):
-        raise HTTPException(status_code=422, detail={"code": "GOOGLE_MEET_SUBSCRIPTION_INPUT_INVALID"})
+        raise HTTPException(
+            status_code=422,
+            detail={"code": "GOOGLE_MEET_SUBSCRIPTION_INPUT_INVALID"},
+        )
     try:
         existing = repository.get_google_workspace_event_subscription_by_resource(
             account.user_id, resource_name
@@ -1549,7 +1552,9 @@ async def receive_google_workspace_event(
                     "space_resource": (
                         claimed.get("event_subject")
                         if isinstance(claimed.get("event_subject"), str)
-                        and claimed.get("event_subject", "").startswith("//meet.googleapis.com/spaces/")
+                        and claimed.get("event_subject", "").startswith(
+                            "//meet.googleapis.com/spaces/"
+                        )
                         else None
                     ),
                     "subscription_resource": claimed.get("provider_resource_name"),
