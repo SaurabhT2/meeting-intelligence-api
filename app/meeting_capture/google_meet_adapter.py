@@ -156,7 +156,9 @@ class GoogleMeetAdapter:
             page_token = payload.get("nextPageToken")
             if not page_token:
                 break
-        raise LookupError("No signed-in Google Meet participant was available to identify the account.")
+        raise LookupError(
+            "No signed-in Google Meet participant was available to identify the account."
+        )
 
     async def list_artifacts(
         self,
