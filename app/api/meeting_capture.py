@@ -982,10 +982,11 @@ async def create_google_meet_event_subscription(
             detail={"code": "GOOGLE_MEET_SUBSCRIPTION_INPUT_INVALID"},
         )
     subscription_kind = "space" if space_resource_name else "user"
-    stored, credentials, _settings = _google_meet_credentials_for_owner(
-        repository, account.user_id, connection_id
-    )
+    credentials = None
     if subscription_kind == "user":
+        stored, credentials, _settings = _google_meet_credentials_for_owner(
+            repository, account.user_id, connection_id
+        )
         account_subject = stored.get("external_account_id")
         if not isinstance(account_subject, str) or not re.fullmatch(r"[0-9]+", account_subject):
             raise HTTPException(
@@ -1075,6 +1076,10 @@ async def create_google_meet_event_subscription(
         raise HTTPException(
             status_code=409,
             detail={"code": "GOOGLE_MEET_PUBSUB_ENDPOINT_NOT_CONFIGURED"},
+        )
+    if credentials is None:
+        _stored, credentials, _settings = _google_meet_credentials_for_owner(
+            repository, account.user_id, connection_id
         )
     try:
         async with httpx.AsyncClient(
