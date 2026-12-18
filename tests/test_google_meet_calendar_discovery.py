@@ -120,6 +120,7 @@ def test_calendar_oauth_callback_stores_only_required_readonly_scopes(monkeypatc
         capture_api,
         "fetch_google_profile",
         lambda *args, **kwargs: {
+            "sub": "google-subject-123",
             "email": "owner@example.test",
             "email_verified": True,
         },
@@ -136,6 +137,7 @@ def test_calendar_oauth_callback_stores_only_required_readonly_scopes(monkeypatc
     assert response.status_code == 200
     assert response.json()["connected"] is True
     assert repository.saved_credentials["provider"] == "google_meet"
+    assert repository.saved_credentials["external_account_id"] == "google-subject-123"
     assert GOOGLE_CALENDAR_READONLY_SCOPE in repository.saved_credentials["scopes"]
     assert GOOGLE_MEET_READONLY_SCOPE in repository.saved_credentials["scopes"]
 
@@ -219,6 +221,7 @@ def test_calendar_event_discovery_resolves_meet_space_and_returns_minimal_fields
             "start": {"dateTime": "2026-12-15T10:00:00+05:30"},
             "end": {"dateTime": "2026-12-15T11:00:00+05:30"},
             "space_resource_name": "//meet.googleapis.com/spaces/canonical-space-id",
+            "join_url": "https://meet.google.com/abc-defg-hij",
         }
     ]
     assert response.json()["calendar_scope"] == "read_only"
