@@ -66,9 +66,7 @@ class GoogleWorkspaceEventsAdapter:
         ttl_seconds: int = 604800,
     ) -> dict[str, Any]:
         """Subscribe to conferences owned by the authenticated Google user."""
-        if not re.fullmatch(
-            r"//cloudidentity\.googleapis\.com/users/[0-9]+", target_resource
-        ):
+        if not re.fullmatch(r"//cloudidentity\.googleapis\.com/users/[0-9]+", target_resource):
             raise ValueError(
                 "Meet user target resource must be a canonical Cloud Identity user resource."
             )
