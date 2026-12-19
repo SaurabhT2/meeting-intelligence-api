@@ -59,7 +59,10 @@ as $$
           and q.observed_at >= now() - interval '15 minutes'
     ),
     scope_count as (
-        select count(*) as total from eligible_scopes
+        select count(*) as total
+        from public.pubsub_quota_control q
+        where q.scope_key <> 'unverified-billing-scope'
+          and q.month_key = to_char(now() at time zone 'UTC', 'YYYY-MM')
     )
     select q.state, q.month_key, q.effective_bytes, q.threshold_bytes,
            q.observed_at, q.source_name, q.scope_complete, q.reconciled, q.trip_reason
