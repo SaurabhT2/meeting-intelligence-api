@@ -48,7 +48,6 @@ def _auth_overrides(repository):
     )
     app.dependency_overrides[require_meeting_capture_repository] = lambda: repository
 
-
 def test_create_google_meet_subscription_persists_completed_operation(monkeypatch):
     import app.api.meeting_capture as capture_api
 
@@ -115,7 +114,6 @@ def test_create_google_meet_subscription_persists_completed_operation(monkeypatc
     assert repository.saved["status"] == "active"
     assert repository.saved["workspace_operation_name"] is None
 
-
 def test_create_google_meet_subscription_returns_existing_pending_operation(monkeypatch):
     import app.api.meeting_capture as capture_api
 
@@ -152,7 +150,6 @@ def test_create_google_meet_subscription_returns_existing_pending_operation(monk
     assert response.json()["operation_pending"] is True
     assert response.json()["subscription"]["id"] == "subscription-existing"
 
-
 def test_create_google_meet_subscription_requires_preprovisioned_owner_pubsub_endpoint(monkeypatch):
     import app.api.meeting_capture as capture_api
 
@@ -181,8 +178,6 @@ def test_create_google_meet_subscription_requires_preprovisioned_owner_pubsub_en
 
     assert response.status_code == 409
     assert response.json()["detail"]["code"] == "GOOGLE_MEET_PUBSUB_ENDPOINT_NOT_CONFIGURED"
-
-
 
 def test_create_google_meet_subscription_fails_closed_when_meter_is_unknown(monkeypatch):
     import app.api.meeting_capture as capture_api
