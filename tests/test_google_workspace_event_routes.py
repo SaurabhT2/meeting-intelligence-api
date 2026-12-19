@@ -14,6 +14,9 @@ class FakeEventRepository:
     def __init__(self) -> None:
         self.event = None
 
+    def get_pubsub_quota_gate(self):
+        return {"state": "NORMAL"}
+
     def accept_google_workspace_event(self, **kwargs):
         self.event = kwargs
         return {"owner_id": "owner-1", "delivery_id": "delivery-1", "duplicate": False}
@@ -210,3 +213,37 @@ def test_transcript_file_event_ingests_and_queues_existing_mi_index(monkeypatch)
     assert response.status_code == 202
     assert response.json()["processed"] is True
     assert repository.event["event_id"] == "event-transcript-1"
+
+
+
+def test_google_workspace_event_ingress_acknowledges_and_drops_when_quota_closed(monkeypatch):
+    import app.api.meeting_capture as capture_api
+
+    repository = FakeEventRepository()
+    repository.get_pubsub_quota_gate = lambda: {
+        "state": "UNKNOWN",
+        "trip_reason": "billing_account_meter_not_configured",
+    }
+    monkeypatch.setattr(capture_api, "get_settings", _settings)
+    monkeypatch.setattr(
+        capture_api,
+        "verify_google_pubsub_push_token",
+        lambda *args, **kwargs: {"email": "pubsub-push@mi-dev.iam.gserviceaccount.com"},
+    )
+    app.dependency_overrides[require_meeting_capture_repository] = lambda: repository
+    try:
+        response = client.post(
+            "/api/v1/meeting-capture/google-workspace/events/pubsub",
+            headers={"Authorization": "Bearer verified-token"},
+            json=_payload(),
+        )
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 202
+    assert response.json() == {
+        "accepted": False,
+        "paused": True,
+        "reason": "pubsub_quota_circuit_closed",
+    }
+    assert repository.event is None
