@@ -26,6 +26,8 @@ def test_quota_gate_requires_fresh_complete_reconciled_month_snapshot() -> None:
     assert "q.scope_complete" in sql
     assert "q.reconciled" in sql
     assert "q.observed_at >= now() - interval '15 minutes'" in sql
+    assert "q.scope_key <> 'unverified-billing-scope'" in sql
+    assert "where s.total = 1" in sql
     assert "grant execute on function public.get_pubsub_quota_gate() to service_role" in sql
 
 
