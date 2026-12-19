@@ -46,13 +46,9 @@ def evaluate_pubsub_quota(
         raise ValueError("now must be timezone-aware")
 
     if snapshot is None:
-        return PubSubQuotaDecision(
-            "UNKNOWN", None, PUBSUB_STOP_THRESHOLD_BYTES, "snapshot_missing"
-        )
+        return PubSubQuotaDecision("UNKNOWN", None, PUBSUB_STOP_THRESHOLD_BYTES, "snapshot_missing")
     if snapshot.month_key != current_month_key:
-        return PubSubQuotaDecision(
-            "UNKNOWN", None, PUBSUB_STOP_THRESHOLD_BYTES, "month_mismatch"
-        )
+        return PubSubQuotaDecision("UNKNOWN", None, PUBSUB_STOP_THRESHOLD_BYTES, "month_mismatch")
     if not snapshot.billing_scope_complete:
         return PubSubQuotaDecision(
             "UNKNOWN", None, PUBSUB_STOP_THRESHOLD_BYTES, "billing_scope_incomplete"
@@ -81,9 +77,7 @@ def evaluate_pubsub_quota(
             "snapshot_timestamp_in_future",
         )
     if age_seconds > max_snapshot_age_seconds:
-        return PubSubQuotaDecision(
-            "UNKNOWN", None, PUBSUB_STOP_THRESHOLD_BYTES, "snapshot_stale"
-        )
+        return PubSubQuotaDecision("UNKNOWN", None, PUBSUB_STOP_THRESHOLD_BYTES, "snapshot_stale")
     if snapshot.observed_bytes < 0 or snapshot.in_flight_reserve_bytes < 0:
         return PubSubQuotaDecision(
             "UNKNOWN", None, PUBSUB_STOP_THRESHOLD_BYTES, "usage_value_invalid"
