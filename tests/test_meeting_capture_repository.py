@@ -6,12 +6,14 @@ import httpx
 from app.meeting_capture.repository import MeetingCaptureRepository
 
 
+
 def _repository(handler) -> MeetingCaptureRepository:
     client = httpx.Client(
         base_url="https://supabase.example/rest/v1",
         transport=httpx.MockTransport(handler),
     )
     return MeetingCaptureRepository("https://supabase.example", "service-role-test", client)
+
 
 def test_oauth_state_consumption_uses_atomic_rpc() -> None:
     requests = []
@@ -37,6 +39,7 @@ def test_oauth_state_consumption_uses_atomic_rpc() -> None:
     assert json.loads(requests[0].read()) == {"p_state_hash": "a" * 64}
     assert requests[0].headers["Authorization"] == "Bearer service-role-test"
 
+
 def test_connection_listing_is_owner_filtered_and_excludes_secret_reference() -> None:
     requests = []
 
@@ -51,6 +54,7 @@ def test_connection_listing_is_owner_filtered_and_excludes_secret_reference() ->
     assert request.url.params["owner_id"] == "eq.owner-1"
     assert "credential_secret_id" not in request.url.params["select"]
 
+
 def test_pending_artifact_query_is_bounded_and_uses_retry_cutoff() -> None:
     requests = []
 
@@ -64,6 +68,7 @@ def test_pending_artifact_query_is_bounded_and_uses_retry_cutoff() -> None:
     assert params["limit"] == "200"
     assert params["status"] == "in.(discovered,queued,retryable_error)"
     assert "next_attempt_at.lte." in params["or"]
+
 
 def test_google_workspace_event_delivery_uses_owner_resolving_rpc() -> None:
     requests = []
@@ -91,6 +96,7 @@ def test_google_workspace_event_delivery_uses_owner_resolving_rpc() -> None:
     assert payload["p_subscription_name"] == "projects/mi-dev/subscriptions/meet-events"
     assert payload["p_event_id"] == "event-1"
     assert payload["p_event_data"] == {"transcript": {"name": "transcript-1"}}
+
 
 def test_google_workspace_event_claim_uses_delivery_lease_rpc() -> None:
     requests = []
@@ -120,6 +126,7 @@ def test_google_workspace_event_claim_uses_delivery_lease_rpc() -> None:
     assert requests[0].url.path == "/rest/v1/rpc/claim_google_workspace_event_delivery"
     assert json.loads(requests[0].read()) == {"p_delivery_id": "delivery-1"}
 
+
 def test_google_workspace_event_completion_uses_service_role_rpc() -> None:
     requests = []
 
@@ -140,6 +147,7 @@ def test_google_workspace_event_completion_uses_service_role_rpc() -> None:
         "p_success": False,
         "p_error_code": "TRANSIENT_PROVIDER_FAILURE",
     }
+
 
 def test_active_pubsub_endpoint_lookup_is_owner_and_provider_scoped() -> None:
     requests = []
@@ -166,6 +174,7 @@ def test_active_pubsub_endpoint_lookup_is_owner_and_provider_scoped() -> None:
     assert requests[0].url.params["owner_id"] == "eq.owner-1"
     assert requests[0].url.params["provider"] == "eq.google_meet"
     assert requests[0].url.params["status"] == "eq.active"
+
 
 def test_workspace_subscription_upsert_is_owner_resource_idempotent() -> None:
     requests = []
@@ -206,6 +215,7 @@ def test_workspace_subscription_upsert_is_owner_resource_idempotent() -> None:
     assert body["owner_id"] == "owner-1"
     assert body["workspace_operation_name"] == "operations/op-1"
 
+
 def test_workspace_subscription_lookup_and_update_are_owner_filtered() -> None:
     requests = []
 
@@ -234,6 +244,7 @@ def test_workspace_subscription_lookup_and_update_are_owner_filtered() -> None:
     assert requests[1].url.params["owner_id"] == "eq.owner-1"
     assert requests[1].url.params["id"] == "eq.subscription-1"
 
+
 def test_due_workspace_subscription_query_is_owner_agnostic_and_bounded() -> None:
     requests = []
 
@@ -254,6 +265,7 @@ def test_due_workspace_subscription_query_is_owner_agnostic_and_bounded() -> Non
     assert request.url.params["expires_at"] == "lte.2026-12-20T00:00:00+00:00"
     assert request.url.params["order"] == "expires_at.asc"
     assert request.url.params["limit"] == "50"
+
 
 def test_pubsub_quota_gate_uses_fail_closed_rpc_when_no_snapshot_exists() -> None:
     requests = []
