@@ -75,6 +75,26 @@ def require_meeting_capture_repository(
         )
     return repository
 
+def require_pubsub_quota_open(repository: MeetingCaptureRepository) -> dict:
+    """Fail closed unless the central, fresh billing-scope meter explicitly permits work."""
+    try:
+        decision = repository.get_pubsub_quota_gate()
+    except (httpx.HTTPError, RuntimeError, ValueError, AttributeError) as exc:
+        raise HTTPException(
+            status_code=503,
+            detail={"code": "PUBSUB_QUOTA_STATE_UNAVAILABLE"},
+        ) from exc
+    if decision.get("state") not in {"NORMAL", "WARNING"}:
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "code": "PUBSUB_QUOTA_CIRCUIT_CLOSED",
+                "state": decision.get("state") or "UNKNOWN",
+                "reason": decision.get("trip_reason") or "meter_unverified_or_unavailable",
+            },
+        )
+    return decision
+
 
 @router.get("/connections")
 def list_meeting_capture_connections(
@@ -967,6 +987,7 @@ async def create_google_meet_event_subscription(
             status_code=503,
             detail={"code": "GOOGLE_WORKSPACE_EVENTS_NOT_ENABLED"},
         )
+    require_pubsub_quota_open(repository)
     connection_id = payload.get("connection_id")
     space_resource_name = payload.get("space_resource_name")
     # A user target is never accepted from the caller. It is resolved from
@@ -1096,6 +1117,7 @@ async def create_google_meet_event_subscription(
                 if subscription_kind == "user"
                 else adapter.create_meet_space_subscription
             )
+            require_pubsub_quota_open(repository)
             operation = await create_subscription(
                 target_resource=resource_name,
                 pubsub_topic_name=endpoint["pubsub_topic_name"],
@@ -1185,6 +1207,7 @@ async def sync_google_meet_event_subscription(
     )
     if completed is None:
         return {"subscription": row, "operation_pending": True}
+    require_pubsub_quota_open(repository)
     updated = repository.update_google_workspace_event_subscription(
         account.user_id, subscription_id, completed
     )
@@ -1222,6 +1245,7 @@ async def renew_google_meet_event_subscription(
                 access_token=credentials["access_token"],
                 client=client,
             )
+            require_pubsub_quota_open(repository)
             renewed = await adapter.renew_subscription(str(row["workspace_subscription_name"]))
     except (httpx.HTTPError, KeyError, ValueError, RuntimeError) as exc:
         raise HTTPException(
@@ -1279,6 +1303,7 @@ async def renew_due_google_meet_subscriptions(
             detail={"code": "MEETING_CAPTURE_STORE_UNAVAILABLE"},
         )
 
+    require_pubsub_quota_open(repository)
     now = datetime.now(UTC)
     try:
         due_rows = await asyncio.to_thread(
@@ -1335,6 +1360,7 @@ async def renew_due_google_meet_subscriptions(
                         access_token=credentials["access_token"],
                         client=client,
                     )
+                    await asyncio.to_thread(require_pubsub_quota_open, repository)
                     renewed = await adapter.renew_subscription(str(subscription_name))
                 expires = renewed.get("expireTime")
                 if not isinstance(expires, str):
@@ -1478,6 +1504,15 @@ async def receive_google_workspace_event(
             status_code=400,
             detail={"code": "GOOGLE_WORKSPACE_PUSH_ENVELOPE_INVALID"},
         ) from exc
+
+    # Acknowledge-and-drop while closed: returning 503 would trigger Pub/Sub
+    # redelivery and additional delivery throughput charges. New event capture pauses.
+    try:
+        require_pubsub_quota_open(repository)
+    except HTTPException as exc:
+        if exc.status_code == 503:
+            return {"accepted": False, "paused": True, "reason": "pubsub_quota_circuit_closed"}
+        raise
 
     try:
         result = repository.accept_google_workspace_event(
