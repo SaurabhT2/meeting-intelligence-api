@@ -75,6 +75,7 @@ def require_meeting_capture_repository(
         )
     return repository
 
+
 def require_pubsub_quota_open(repository: MeetingCaptureRepository) -> dict:
     """Fail closed unless the central, fresh billing-scope meter explicitly permits work."""
     try:
