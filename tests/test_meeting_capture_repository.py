@@ -6,7 +6,6 @@ import httpx
 from app.meeting_capture.repository import MeetingCaptureRepository
 
 
-
 def _repository(handler) -> MeetingCaptureRepository:
     client = httpx.Client(
         base_url="https://supabase.example/rest/v1",
