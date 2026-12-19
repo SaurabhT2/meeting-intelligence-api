@@ -48,15 +48,24 @@ language sql
 security definer
 set search_path = public, pg_temp
 as $$
+    with eligible_scopes as (
+        select q.*
+        from public.pubsub_quota_control q
+        where q.scope_key <> 'unverified-billing-scope'
+          and q.month_key = to_char(now() at time zone 'UTC', 'YYYY-MM')
+          and q.state in ('NORMAL','WARNING')
+          and q.scope_complete
+          and q.reconciled
+          and q.observed_at >= now() - interval '15 minutes'
+    ),
+    scope_count as (
+        select count(*) as total from eligible_scopes
+    )
     select q.state, q.month_key, q.effective_bytes, q.threshold_bytes,
            q.observed_at, q.source_name, q.scope_complete, q.reconciled, q.trip_reason
-    from public.pubsub_quota_control q
-    where q.scope_key = 'unverified-billing-scope'
-      and q.month_key = to_char(now() at time zone 'UTC', 'YYYY-MM')
-      and q.state in ('NORMAL','WARNING')
-      and q.scope_complete
-      and q.reconciled
-      and q.observed_at >= now() - interval '15 minutes'
+    from eligible_scopes q
+    cross join scope_count s
+    where s.total = 1
     limit 1;
 $$;
 
