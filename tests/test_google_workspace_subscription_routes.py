@@ -40,7 +40,6 @@ class FakeSubscriptionRepository:
         return self.saved
 
 
-
 def _auth_overrides(repository):
     app.dependency_overrides[get_current_account] = lambda: SimpleNamespace(
         user_id="owner-1",
