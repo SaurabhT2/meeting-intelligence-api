@@ -24,6 +24,9 @@ class FakeSubscriptionRepository:
         )
         self.saved = None
 
+    def get_pubsub_quota_gate(self):
+        return {"state": "NORMAL"}
+
     def get_google_workspace_event_subscription_by_resource(self, owner_id, resource_name):
         assert owner_id == "owner-1"
         return self.existing
@@ -178,3 +181,39 @@ def test_create_google_meet_subscription_requires_preprovisioned_owner_pubsub_en
 
     assert response.status_code == 409
     assert response.json()["detail"]["code"] == "GOOGLE_MEET_PUBSUB_ENDPOINT_NOT_CONFIGURED"
+
+
+
+def test_create_google_meet_subscription_fails_closed_when_meter_is_unknown(monkeypatch):
+    import app.api.meeting_capture as capture_api
+
+    repository = FakeSubscriptionRepository()
+    repository.get_pubsub_quota_gate = lambda: {
+        "state": "UNKNOWN",
+        "trip_reason": "billing_account_meter_not_configured",
+    }
+    monkeypatch.setattr(
+        capture_api,
+        "get_settings",
+        lambda: SimpleNamespace(
+            google_workspace_events_enabled=True,
+            google_workspace_events_project_id="mi-dev",
+            google_workspace_events_push_audience="https://api.example.test/push",
+            google_workspace_events_push_service_account_email="push@mi-dev.iam.gserviceaccount.com",
+        ),
+    )
+    _auth_overrides(repository)
+    try:
+        response = client.post(
+            "/api/v1/meeting-capture/google-meet/subscriptions",
+            json={
+                "connection_id": "connection-1",
+                "space_resource_name": "//meet.googleapis.com/spaces/space-1",
+            },
+        )
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 503
+    assert response.json()["detail"]["code"] == "PUBSUB_QUOTA_CIRCUIT_CLOSED"
+    assert repository.saved is None
