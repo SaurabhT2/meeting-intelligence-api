@@ -64,6 +64,7 @@ class FakeEventRepository:
         return {"meeting_id": "meeting-1", "transcript_id": "transcript-1", "replayed": False}
 
 
+
 def _settings(enabled: bool = True):
     return SimpleNamespace(
         google_workspace_events_enabled=enabled,
@@ -81,6 +82,7 @@ def _settings(enabled: bool = True):
     )
 
 
+
 def _payload():
     event = {
         "id": "event-1",
@@ -96,6 +98,7 @@ def _payload():
         },
     }
 
+
 def test_google_workspace_event_ingress_is_disabled_by_default(monkeypatch) -> None:
     import app.api.meeting_capture as capture_api
 
@@ -110,6 +113,7 @@ def test_google_workspace_event_ingress_is_disabled_by_default(monkeypatch) -> N
         app.dependency_overrides.clear()
     assert response.status_code == 503
     assert response.json()["detail"]["code"] == "GOOGLE_WORKSPACE_EVENTS_INGRESS_DISABLED"
+
 
 def test_google_workspace_event_ingress_authenticates_and_persists_owner_bound_event(
     monkeypatch,
@@ -143,6 +147,7 @@ def test_google_workspace_event_ingress_authenticates_and_persists_owner_bound_e
     assert repository.event["event_id"] == "event-1"
     assert repository.event["event_type"] == "google.workspace.meet.conference.v2.started"
     assert repository.event["event_data"]["conferenceRecord"]["name"] == "conferenceRecords/conf-1"
+
 
 def test_transcript_file_event_ingests_and_queues_existing_mi_index(monkeypatch) -> None:
     import app.api.meeting_capture as capture_api
@@ -210,6 +215,7 @@ def test_transcript_file_event_ingests_and_queues_existing_mi_index(monkeypatch)
     assert response.status_code == 202
     assert response.json()["processed"] is True
     assert repository.event["event_id"] == "event-transcript-1"
+
 
 def test_google_workspace_event_ingress_acknowledges_and_drops_when_quota_closed(monkeypatch):
     import app.api.meeting_capture as capture_api
