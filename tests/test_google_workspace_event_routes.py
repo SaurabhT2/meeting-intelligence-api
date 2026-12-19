@@ -64,7 +64,6 @@ class FakeEventRepository:
         return {"meeting_id": "meeting-1", "transcript_id": "transcript-1", "replayed": False}
 
 
-
 def _settings(enabled: bool = True):
     return SimpleNamespace(
         google_workspace_events_enabled=enabled,
@@ -80,7 +79,6 @@ def _settings(enabled: bool = True):
         supabase_url="https://supabase.example.test",
         supabase_service_role_key="service-role-test",
     )
-
 
 
 def _payload():
