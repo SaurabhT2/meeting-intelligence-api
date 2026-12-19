@@ -49,7 +49,7 @@ The following paths require the same central guard:
 2. Authenticated subscription renewal.
 3. Automated renewal cron, checked before enumerating and again before each provider renewal.
 4. Pending-operation completion, so an operation cannot become active while the circuit is closed.
-5. Pub/Sub ingress and downstream processing admission, with a clear distinction between rejecting new delivery work and acknowledging/retrying already delivered messages.
+5. Pub/Sub ingress and downstream processing admission. While the circuit is closed, authenticate and parse the push, then acknowledge-and-drop it with HTTP 202 rather than return 503; retries would create additional delivery throughput charges. This intentionally pauses event capture and loses those not-yet-persisted event notifications. Already-ingested transcripts remain intact.
 6. Any future topic/subscription provisioning or publisher path.
 
 Do not delete active Google subscriptions automatically on trip without an explicit lifecycle decision. Block renewals and allow existing subscriptions to expire naturally; if the user-approved operational policy later requires immediate deletion, implement and test that separately.
@@ -95,4 +95,4 @@ The user-facing MI status should show allowance, observed usage, conservative ef
 
 ## Current implementation status
 
-The existing Google Workspace Events integration code is merged but dormant. It already checks the feature flag and requires a pre-provisioned owner endpoint. No production Pub/Sub resource or subscription is to be created during this work. The metering authority and billing-account scope have not yet been verified, so production activation remains blocked.
+The existing Google Workspace Events integration code is merged but dormant. PR #116 now adds a private durable quota-control table, a fail-closed gate RPC, a service-role-only snapshot writer, and API checks at subscription create, pending-operation completion, manual renewal, renewal cron, and Pub/Sub ingress. Unknown or unavailable meter state blocks create/renew/activation; authenticated ingress is acknowledged and dropped while closed to avoid redelivery charges. The migration is in the PR and has not been applied to the live Supabase project. The meter writer is not connected to a provider-backed source: billing-account identity, full project/SKU coverage, reporting lag, and reconciliation remain unverified. The seeded scope therefore remains UNKNOWN. No production Pub/Sub resource or subscription is to be created, and production activation remains blocked.
