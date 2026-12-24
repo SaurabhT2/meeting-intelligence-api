@@ -84,6 +84,8 @@ class Settings(BaseSettings):
         return value
 
     audio_storage_bucket: str = "meeting-audio"
+    photo_storage_bucket: str = "meeting-photos"
+    photo_max_size_bytes: int = 10_485_760
     # Supabase Free projects currently cap global upload size at 50 MB.
     audio_max_size_bytes: int = 52428800
     worker_poll_interval_seconds: int = 2
