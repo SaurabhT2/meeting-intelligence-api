@@ -28,6 +28,9 @@ from app.schemas.library import (
     MeetingSearchResult,
     MeetingTag,
     MeetingTitleUpdate,
+    PhotoAttachment,
+    PhotoAttachmentCreate,
+    PhotoAttachmentUploadSession,
     TagCreate,
     TranscriptUpdate,
     TranscriptUpdateResponse,
@@ -38,6 +41,22 @@ from app.storage.supabase import SupabaseStorage
 def audio_clip_response(row: dict) -> AudioClip:
     # Storage object paths are internal implementation details; never expose them in API payloads.
     return AudioClip(**{key: value for key, value in row.items() if key != "object_path"})
+
+
+def photo_attachment_response(row: dict) -> PhotoAttachment:
+    # Storage object paths are internal implementation details; never expose them in API payloads.
+    return PhotoAttachment(**{key: value for key, value in row.items() if key != "object_path"})
+
+
+def get_photo_storage() -> SupabaseStorage:
+    settings = get_settings()
+    if not settings.supabase_url or not settings.supabase_service_role_key:
+        raise HTTPException(status_code=503, detail={"code": "PHOTO_STORAGE_NOT_CONFIGURED"})
+    return SupabaseStorage(
+        settings.supabase_url,
+        settings.supabase_service_role_key,
+        settings.photo_storage_bucket,
+    )
 
 
 def get_audio_storage() -> SupabaseStorage:
@@ -295,7 +314,7 @@ def rename_meeting(
     return {"meeting_id": str(meeting_id), "title": row["title"]}
 
 
-def _is_owner_audio_object_path(owner_id: str, object_path: str) -> bool:
+def _is_owner_storage_object_path(owner_id: str, object_path: str) -> bool:
     """Fail closed before service-role deletion if a DB path escapes its owner namespace."""
     if not object_path or "\\" in object_path or object_path.startswith("/"):
         return False
@@ -313,22 +332,30 @@ def delete_meeting(
     object_paths = library.get_meeting_audio_paths(account.user_id, str(meeting_id))
     if object_paths is None:
         raise HTTPException(status_code=404, detail={"code": "MEETING_NOT_FOUND"})
-    if any(not _is_owner_audio_object_path(account.user_id, path) for path in object_paths):
-        # The storage client uses a service-role key and bypasses Storage RLS.
-        # Never let a corrupt or malicious DB path delete another owner's object.
+    photo_paths = library.get_meeting_photo_paths(account.user_id, str(meeting_id))
+    if any(not _is_owner_storage_object_path(account.user_id, path) for path in object_paths):
         raise HTTPException(status_code=409, detail={"code": "MEETING_AUDIO_PATH_INVALID"})
-    storage = get_audio_storage()
+    if any(not _is_owner_storage_object_path(account.user_id, path) for path in photo_paths):
+        raise HTTPException(status_code=409, detail={"code": "MEETING_PHOTO_PATH_INVALID"})
+    audio_storage = get_audio_storage()
+    photo_storage = None
     try:
-        # If cleanup fails, retain the database rows so the owner can safely retry.
+        # If any cleanup fails, retain database rows so the owner can safely retry.
         for object_path in object_paths:
-            storage.delete(object_path)
+            audio_storage.delete(object_path)
+        if photo_paths:
+            photo_storage = get_photo_storage()
+            for object_path in photo_paths:
+                photo_storage.delete(object_path)
     except Exception as exc:
         raise HTTPException(
             status_code=503,
-            detail={"code": "MEETING_AUDIO_CLEANUP_FAILED"},
+            detail={"code": "MEETING_STORAGE_CLEANUP_FAILED"},
         ) from exc
     finally:
-        storage.close()
+        audio_storage.close()
+        if photo_storage is not None:
+            photo_storage.close()
     if not library.delete_meeting(account.user_id, str(meeting_id)):
         raise HTTPException(status_code=409, detail={"code": "MEETING_DELETE_CONFLICT"})
 
@@ -485,6 +512,152 @@ def delete_meeting_audio_clip(
         storage.close()
     if library.delete_audio_clip(account.user_id, str(meeting_id), str(clip_id)) is None:
         raise HTTPException(status_code=409, detail={"code": "AUDIO_CLIP_DELETE_CONFLICT"})
+
+
+@router.post(
+    "/meetings/{meeting_id}/photos",
+    response_model=PhotoAttachmentUploadSession,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_meeting_photo_attachment(
+    meeting_id: UUID,
+    payload: PhotoAttachmentCreate,
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[LibraryRepository | None, Depends(library_dependency)],
+) -> PhotoAttachmentUploadSession:
+    settings = get_settings()
+    if payload.size_bytes > settings.photo_max_size_bytes:
+        raise HTTPException(status_code=413, detail={"code": "PHOTO_TOO_LARGE"})
+    library = require_library(repository)
+    photo_id = payload.id or uuid4()
+    extension = {
+        "image/jpeg": "jpg",
+        "image/png": "png",
+        "image/webp": "webp",
+    }[payload.content_type]
+    object_path = f"{account.user_id}/{meeting_id}/photos/{photo_id}.{extension}"
+    row = library.create_photo_attachment(
+        account.user_id,
+        str(meeting_id),
+        {
+            "id": str(photo_id),
+            "filename": payload.filename,
+            "content_type": payload.content_type,
+            "size_bytes": payload.size_bytes,
+            "object_path": object_path,
+            "status": "upload_pending",
+        },
+    )
+    storage = get_photo_storage()
+    try:
+        signed = storage.create_upload_url(object_path)
+    except Exception:
+        library.delete_photo_attachment(account.user_id, str(meeting_id), str(photo_id))
+        raise
+    finally:
+        storage.close()
+    return PhotoAttachmentUploadSession(
+        photo=photo_attachment_response(row),
+        upload_url=signed["signed_url"],
+        upload_token=signed["token"],
+        object_path=object_path,
+    )
+
+
+@router.get(
+    "/meetings/{meeting_id}/photos",
+    response_model=list[PhotoAttachment],
+)
+def list_meeting_photo_attachments(
+    meeting_id: UUID,
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[LibraryRepository | None, Depends(library_dependency)],
+) -> list[PhotoAttachment]:
+    library = require_library(repository)
+    rows = library.list_photo_attachments(account.user_id, str(meeting_id))
+    if any(
+        not _is_owner_storage_object_path(account.user_id, row.get("object_path", ""))
+        for row in rows
+    ):
+        raise HTTPException(status_code=409, detail={"code": "PHOTO_ATTACHMENT_PATH_INVALID"})
+    if not any(row["status"] == "ready" for row in rows):
+        return [photo_attachment_response(row) for row in rows]
+    storage = get_photo_storage()
+    try:
+        result = []
+        for row in rows:
+            photo = photo_attachment_response(row)
+            if photo.status == "ready":
+                signed = storage.create_signed_download_url(
+                    row["object_path"], expires_in_seconds=900
+                )
+                photo = photo.model_copy(
+                    update={
+                        "download_url": signed["signed_url"],
+                        "expires_in_seconds": signed["expires_in_seconds"],
+                    }
+                )
+            result.append(photo)
+        return result
+    finally:
+        storage.close()
+
+
+@router.post(
+    "/meetings/{meeting_id}/photos/{photo_id}/complete",
+    response_model=PhotoAttachment,
+)
+def complete_meeting_photo_attachment_upload(
+    meeting_id: UUID,
+    photo_id: UUID,
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[LibraryRepository | None, Depends(library_dependency)],
+) -> PhotoAttachment:
+    library = require_library(repository)
+    row = library.get_photo_attachment(account.user_id, str(meeting_id), str(photo_id))
+    if row is None:
+        raise HTTPException(status_code=404, detail={"code": "PHOTO_ATTACHMENT_NOT_FOUND"})
+    if not _is_owner_storage_object_path(account.user_id, row.get("object_path", "")):
+        raise HTTPException(status_code=409, detail={"code": "PHOTO_ATTACHMENT_PATH_INVALID"})
+    if row["status"] == "ready":
+        return photo_attachment_response(row)
+    storage = get_photo_storage()
+    try:
+        if not storage.object_exists(row["object_path"]):
+            raise HTTPException(
+                status_code=409, detail={"code": "PHOTO_ATTACHMENT_UPLOAD_INCOMPLETE"}
+            )
+    finally:
+        storage.close()
+    completed = library.complete_photo_attachment(account.user_id, str(meeting_id), str(photo_id))
+    if completed is None or completed["status"] != "ready":
+        raise HTTPException(status_code=409, detail={"code": "PHOTO_ATTACHMENT_COMPLETION_FAILED"})
+    return photo_attachment_response(completed)
+
+
+@router.delete(
+    "/meetings/{meeting_id}/photos/{photo_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def delete_meeting_photo_attachment(
+    meeting_id: UUID,
+    photo_id: UUID,
+    account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
+    repository: Annotated[LibraryRepository | None, Depends(library_dependency)],
+) -> None:
+    library = require_library(repository)
+    row = library.get_photo_attachment(account.user_id, str(meeting_id), str(photo_id))
+    if row is None:
+        raise HTTPException(status_code=404, detail={"code": "PHOTO_ATTACHMENT_NOT_FOUND"})
+    if not _is_owner_storage_object_path(account.user_id, row["object_path"]):
+        raise HTTPException(status_code=409, detail={"code": "PHOTO_ATTACHMENT_PATH_INVALID"})
+    storage = get_photo_storage()
+    try:
+        storage.delete(row["object_path"])
+    finally:
+        storage.close()
+    if library.delete_photo_attachment(account.user_id, str(meeting_id), str(photo_id)) is None:
+        raise HTTPException(status_code=409, detail={"code": "PHOTO_ATTACHMENT_DELETE_CONFLICT"})
 
 
 @router.get("/meetings/{meeting_id}/marks", response_model=list[MeetingMark])

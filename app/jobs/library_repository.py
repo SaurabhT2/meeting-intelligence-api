@@ -394,6 +394,98 @@ class LibraryRepository:
         )
         return rows[0] if rows else None
 
+    def create_photo_attachment(
+        self, owner_id: str, meeting_id: str, payload: dict[str, Any]
+    ) -> dict[str, Any]:
+        rows = self._request(
+            "POST",
+            "/meeting_photo_attachments",
+            json={"owner_id": owner_id, "meeting_id": meeting_id, **payload},
+            headers={"Prefer": "return=representation"},
+        )
+        if not rows:
+            raise RuntimeError("The photo attachment was not saved.")
+        return rows[0]
+
+    def list_photo_attachments(self, owner_id: str, meeting_id: str) -> list[dict[str, Any]]:
+        return (
+            self._request(
+                "GET",
+                "/meeting_photo_attachments",
+                params={
+                    "select": "*",
+                    "owner_id": f"eq.{owner_id}",
+                    "meeting_id": f"eq.{meeting_id}",
+                    "order": "created_at.asc,id.asc",
+                },
+            )
+            or []
+        )
+
+    def get_photo_attachment(
+        self, owner_id: str, meeting_id: str, photo_id: str
+    ) -> dict[str, Any] | None:
+        rows = self._request(
+            "GET",
+            "/meeting_photo_attachments",
+            params={
+                "select": "*",
+                "id": f"eq.{photo_id}",
+                "owner_id": f"eq.{owner_id}",
+                "meeting_id": f"eq.{meeting_id}",
+                "limit": "1",
+            },
+        )
+        return rows[0] if rows else None
+
+    def complete_photo_attachment(
+        self, owner_id: str, meeting_id: str, photo_id: str
+    ) -> dict[str, Any] | None:
+        rows = self._request(
+            "PATCH",
+            "/meeting_photo_attachments",
+            params={
+                "id": f"eq.{photo_id}",
+                "owner_id": f"eq.{owner_id}",
+                "meeting_id": f"eq.{meeting_id}",
+                "status": "eq.upload_pending",
+            },
+            json={"status": "ready", "updated_at": datetime.now(UTC).isoformat()},
+            headers={"Prefer": "return=representation"},
+        )
+        return rows[0] if rows else self.get_photo_attachment(owner_id, meeting_id, photo_id)
+
+    def delete_photo_attachment(
+        self, owner_id: str, meeting_id: str, photo_id: str
+    ) -> dict[str, Any] | None:
+        rows = self._request(
+            "DELETE",
+            "/meeting_photo_attachments",
+            params={
+                "id": f"eq.{photo_id}",
+                "owner_id": f"eq.{owner_id}",
+                "meeting_id": f"eq.{meeting_id}",
+            },
+            headers={"Prefer": "return=representation"},
+        )
+        return rows[0] if rows else None
+
+    def get_meeting_photo_paths(self, owner_id: str, meeting_id: str) -> list[str]:
+        rows = self._request(
+            "GET",
+            "/meeting_photo_attachments",
+            params={
+                "select": "object_path",
+                "owner_id": f"eq.{owner_id}",
+                "meeting_id": f"eq.{meeting_id}",
+            },
+        )
+        return [
+            row["object_path"]
+            for row in rows or []
+            if isinstance(row.get("object_path"), str) and row["object_path"]
+        ]
+
     def search(
         self,
         owner_id: str,

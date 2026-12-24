@@ -2,7 +2,7 @@ from datetime import date, datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import Field, StringConstraints
+from pydantic import Field, StringConstraints, field_validator
 
 from app.schemas.common import APIModel
 
@@ -157,6 +157,49 @@ class AudioClip(APIModel):
 
 class AudioClipUploadSession(APIModel):
     clip: AudioClip
+    upload_url: str
+    upload_token: str
+    object_path: str
+    method: str = "PUT"
+    expires_in_seconds: int = 7200
+
+
+class PhotoAttachmentCreate(APIModel):
+    id: UUID | None = None
+    filename: str = Field(min_length=1, max_length=255)
+    content_type: Literal["image/jpeg", "image/png", "image/webp"]
+    size_bytes: int = Field(gt=0, le=10_485_760)
+
+    @field_validator("filename")
+    @classmethod
+    def validate_filename(cls, value: str) -> str:
+        filename = value.strip()
+        if (
+            not filename
+            or "/" in filename
+            or "\\" in filename
+            or any(ord(character) < 32 for character in filename)
+        ):
+            raise ValueError("filename must be a plain file name.")
+        return filename
+
+
+class PhotoAttachment(APIModel):
+    id: UUID
+    owner_id: UUID
+    meeting_id: UUID
+    filename: str
+    content_type: Literal["image/jpeg", "image/png", "image/webp"]
+    size_bytes: int
+    status: Literal["upload_pending", "ready"]
+    created_at: datetime
+    updated_at: datetime
+    download_url: str | None = None
+    expires_in_seconds: int | None = None
+
+
+class PhotoAttachmentUploadSession(APIModel):
+    photo: PhotoAttachment
     upload_url: str
     upload_token: str
     object_path: str
