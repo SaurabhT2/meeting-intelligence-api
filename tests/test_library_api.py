@@ -1,5 +1,6 @@
 from datetime import date
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.api import library
@@ -796,6 +797,36 @@ def test_photo_attachment_rejects_corrupt_cross_owner_storage_path(monkeypatch):
         assert listed.status_code == 409
         assert completed.status_code == 409
         assert deleted.status_code == 409
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_photo_attachment_signing_failure_removes_pending_metadata(monkeypatch):
+    _auth(monkeypatch)
+    repository = FakeLibraryRepository()
+
+    class FailedStorage:
+        def create_upload_url(self, object_path):
+            raise RuntimeError("Storage signing unavailable")
+
+        def close(self):
+            return None
+
+    monkeypatch.setattr(library, "get_photo_storage", FailedStorage)
+    app.dependency_overrides[library.library_dependency] = lambda: repository
+    try:
+        with pytest.raises(RuntimeError, match="Storage signing unavailable"):
+            client.post(
+                f"/api/v1/library/meetings/{MEETING}/photos",
+                json={
+                    "id": ACTION,
+                    "filename": "whiteboard.jpg",
+                    "content_type": "image/jpeg",
+                    "size_bytes": 1024,
+                },
+                headers={"Authorization": "Bearer test-token"},
+            )
+        assert repository.photo_attachments == {}
     finally:
         app.dependency_overrides.clear()
 
