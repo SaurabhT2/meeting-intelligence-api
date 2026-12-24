@@ -580,6 +580,8 @@ def list_meeting_photo_attachments(
         for row in rows
     ):
         raise HTTPException(status_code=409, detail={"code": "PHOTO_ATTACHMENT_PATH_INVALID"})
+    if not any(row["status"] == "ready" for row in rows):
+        return [photo_attachment_response(row) for row in rows]
     storage = get_photo_storage()
     try:
         result = []
