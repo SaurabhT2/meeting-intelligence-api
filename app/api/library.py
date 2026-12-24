@@ -334,19 +334,21 @@ def delete_meeting(
         raise HTTPException(status_code=404, detail={"code": "MEETING_NOT_FOUND"})
     photo_paths = library.get_meeting_photo_paths(account.user_id, str(meeting_id))
     if any(
-        not _is_owner_storage_object_path(account.user_id, path)
-        for path in [*object_paths, *photo_paths]
+        not _is_owner_storage_object_path(account.user_id, path) for path in object_paths
     ):
-        # Service-role storage clients bypass Storage RLS; never trust a DB path
-        # that escapes the authenticated owner's namespace.
-        raise HTTPException(status_code=409, detail={"code": "MEETING_STORAGE_PATH_INVALID"})
+        raise HTTPException(status_code=409, detail={"code": "MEETING_AUDIO_PATH_INVALID"})
+    if any(
+        not _is_owner_storage_object_path(account.user_id, path) for path in photo_paths
+    ):
+        raise HTTPException(status_code=409, detail={"code": "MEETING_PHOTO_PATH_INVALID"})
     audio_storage = get_audio_storage()
-    photo_storage = get_photo_storage() if photo_paths else None
+    photo_storage = None
     try:
         # If any cleanup fails, retain database rows so the owner can safely retry.
         for object_path in object_paths:
             audio_storage.delete(object_path)
-        if photo_storage is not None:
+        if photo_paths:
+            photo_storage = get_photo_storage()
             for object_path in photo_paths:
                 photo_storage.delete(object_path)
     except Exception as exc:
@@ -576,14 +578,16 @@ def list_meeting_photo_attachments(
     repository: Annotated[LibraryRepository | None, Depends(library_dependency)],
 ) -> list[PhotoAttachment]:
     library = require_library(repository)
+    rows = library.list_photo_attachments(account.user_id, str(meeting_id))
+    if any(
+        not _is_owner_storage_object_path(account.user_id, row.get("object_path", ""))
+        for row in rows
+    ):
+        raise HTTPException(status_code=409, detail={"code": "PHOTO_ATTACHMENT_PATH_INVALID"})
     storage = get_photo_storage()
     try:
         result = []
-        for row in library.list_photo_attachments(account.user_id, str(meeting_id)):
-            if not _is_owner_storage_object_path(account.user_id, row.get("object_path", "")):
-                raise HTTPException(
-                    status_code=409, detail={"code": "PHOTO_ATTACHMENT_PATH_INVALID"}
-                )
+        for row in rows:
             photo = photo_attachment_response(row)
             if photo.status == "ready":
                 signed = storage.create_signed_download_url(
