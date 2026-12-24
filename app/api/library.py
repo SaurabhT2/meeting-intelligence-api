@@ -333,9 +333,7 @@ def delete_meeting(
     if object_paths is None:
         raise HTTPException(status_code=404, detail={"code": "MEETING_NOT_FOUND"})
     photo_paths = library.get_meeting_photo_paths(account.user_id, str(meeting_id))
-    if any(
-        not _is_owner_storage_object_path(account.user_id, path) for path in object_paths
-    ):
+    if any(not _is_owner_storage_object_path(account.user_id, path) for path in object_paths):
         raise HTTPException(status_code=409, detail={"code": "MEETING_AUDIO_PATH_INVALID"})
     if any(not _is_owner_storage_object_path(account.user_id, path) for path in photo_paths):
         raise HTTPException(status_code=409, detail={"code": "MEETING_PHOTO_PATH_INVALID"})
