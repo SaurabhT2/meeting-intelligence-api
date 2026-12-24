@@ -39,6 +39,94 @@ def test_signed_upload_url_uses_supabase_rest_response_and_extracts_token() -> N
     assert result["path"] == "user-1/audio.wav"
 
 
+def test_photo_storage_uses_the_private_photo_bucket_and_owner_scoped_object_path() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.method == "POST"
+        assert request.url.path == (
+            "/storage/v1/object/upload/sign/meeting-photos/"
+            "owner-1/meeting-1/photos/photo-1.webp"
+        )
+        assert request.headers["apikey"] == "service-secret"
+        assert request.headers["x-upsert"] == "false"
+        return httpx.Response(
+            200,
+            json={"url": "/object/upload/sign/meeting-photos/owner-1/meeting-1/photos/photo-1.webp?token=photo-token"},
+        )
+
+    client = httpx.Client(
+        base_url="https://project.supabase.co/storage/v1",
+        transport=httpx.MockTransport(handler),
+    )
+    storage = SupabaseStorage(
+        "https://project.supabase.co",
+        "service-secret",
+        "meeting-photos",
+        client,
+    )
+
+    result = storage.create_upload_url("owner-1/meeting-1/photos/photo-1.webp")
+
+    assert result["token"] == "photo-token"
+    assert result["path"] == "owner-1/meeting-1/photos/photo-1.webp"
+    assert "meeting-photos" in result["signed_url"]
+
+
+def test_photo_storage_signed_download_uses_requested_short_expiry() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.method == "POST"
+        assert request.url.path == (
+            "/storage/v1/object/sign/meeting-photos/"
+            "owner-1/meeting-1/photos/photo-1.webp"
+        )
+        assert json.loads(request.content) == {"expiresIn": 900}
+        return httpx.Response(
+            200,
+            json={"signedURL": "/object/sign/meeting-photos/owner-1/meeting-1/photos/photo-1.webp?token=download"},
+        )
+
+    client = httpx.Client(
+        base_url="https://project.supabase.co/storage/v1",
+        transport=httpx.MockTransport(handler),
+    )
+    storage = SupabaseStorage(
+        "https://project.supabase.co",
+        "service-secret",
+        "meeting-photos",
+        client,
+    )
+
+    result = storage.create_signed_download_url(
+        "owner-1/meeting-1/photos/photo-1.webp",
+        expires_in_seconds=900,
+    )
+
+    assert result["expires_in_seconds"] == 900
+    assert result["signed_url"].endswith("?token=download")
+
+
+def test_photo_storage_delete_targets_only_the_exact_owner_object_path() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.method == "DELETE"
+        assert request.url.path == "/storage/v1/object/meeting-photos"
+        assert json.loads(request.content) == {
+            "prefixes": ["owner-1/meeting-1/photos/photo-1.webp"]
+        }
+        return httpx.Response(200, json={"message": "success"})
+
+    client = httpx.Client(
+        base_url="https://project.supabase.co/storage/v1",
+        transport=httpx.MockTransport(handler),
+    )
+    storage = SupabaseStorage(
+        "https://project.supabase.co",
+        "service-secret",
+        "meeting-photos",
+        client,
+    )
+
+    storage.delete("owner-1/meeting-1/photos/photo-1.webp")
+
+
 def test_signed_upload_url_accepts_legacy_signed_url_and_token_fields() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(
