@@ -713,6 +713,48 @@ def test_photo_attachment_create_complete_list_and_delete_are_owner_scoped(monke
         app.dependency_overrides.clear()
 
 
+def test_photo_attachment_rejects_corrupt_cross_owner_storage_path(monkeypatch):
+    _auth(monkeypatch)
+    repository = FakeLibraryRepository()
+    repository.photo_attachments[ACTION] = {
+        "id": ACTION,
+        "owner_id": OWNER,
+        "meeting_id": MEETING,
+        "filename": "private.jpg",
+        "content_type": "image/jpeg",
+        "size_bytes": 1024,
+        "object_path": f"another-owner/{MEETING}/photos/{ACTION}.jpg",
+        "status": "upload_pending",
+        "created_at": "2026-12-24T00:00:00Z",
+        "updated_at": "2026-12-24T00:00:00Z",
+    }
+
+    class ForbiddenStorage:
+        def __init__(self):
+            raise AssertionError("Storage must not be called for an invalid owner path.")
+
+    monkeypatch.setattr(library, "get_photo_storage", ForbiddenStorage)
+    app.dependency_overrides[library.library_dependency] = lambda: repository
+    try:
+        listed = client.get(
+            f"/api/v1/library/meetings/{MEETING}/photos",
+            headers={"Authorization": "Bearer test-token"},
+        )
+        completed = client.post(
+            f"/api/v1/library/meetings/{MEETING}/photos/{ACTION}/complete",
+            headers={"Authorization": "Bearer test-token"},
+        )
+        deleted = client.delete(
+            f"/api/v1/library/meetings/{MEETING}/photos/{ACTION}",
+            headers={"Authorization": "Bearer test-token"},
+        )
+        assert listed.status_code == 409
+        assert completed.status_code == 409
+        assert deleted.status_code == 409
+    finally:
+        app.dependency_overrides.clear()
+
+
 def test_photo_attachment_rejects_unsupported_type_oversize_and_path_filename(monkeypatch):
     _auth(monkeypatch)
     app.dependency_overrides[library.library_dependency] = lambda: FakeLibraryRepository()
