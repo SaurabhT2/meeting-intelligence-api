@@ -586,13 +586,6 @@ def test_audio_clip_create_complete_list_and_delete_are_owner_scoped(monkeypatch
         )
         assert completed.status_code == 200
         assert completed.json()["status"] == "ready"
-        completed_again = client.post(
-            f"/api/v1/library/meetings/{MEETING}/photos/{ACTION}/complete",
-            headers={"Authorization": "Bearer test-token"},
-        )
-        assert completed_again.status_code == 200
-        assert completed_again.json()["status"] == "ready"
-
         listed = client.get(
             f"/api/v1/library/meetings/{MEETING}/clips",
             headers={"Authorization": "Bearer test-token"},
@@ -701,6 +694,12 @@ def test_photo_attachment_create_complete_list_and_delete_are_owner_scoped(monke
         )
         assert completed.status_code == 200
         assert completed.json()["status"] == "ready"
+        completed_again = client.post(
+            f"/api/v1/library/meetings/{MEETING}/photos/{ACTION}/complete",
+            headers={"Authorization": "Bearer test-token"},
+        )
+        assert completed_again.status_code == 200
+        assert completed_again.json()["status"] == "ready"
 
         listed = client.get(
             f"/api/v1/library/meetings/{MEETING}/photos",
