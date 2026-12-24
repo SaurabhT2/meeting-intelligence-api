@@ -908,6 +908,51 @@ def test_meeting_delete_removes_audio_before_owner_scoped_rows(monkeypatch):
         app.dependency_overrides.clear()
 
 
+def test_meeting_delete_also_removes_photo_objects(monkeypatch):
+    repository = _auth(monkeypatch)
+    photo_path = f"{OWNER}/{MEETING}/photos/{ACTION}.jpg"
+    repository.photo_attachments[ACTION] = {
+        "id": ACTION,
+        "owner_id": OWNER,
+        "meeting_id": MEETING,
+        "filename": "whiteboard.jpg",
+        "content_type": "image/jpeg",
+        "size_bytes": 1024,
+        "object_path": photo_path,
+        "status": "ready",
+        "created_at": "2026-12-24T00:00:00Z",
+        "updated_at": "2026-12-24T00:00:00Z",
+    }
+
+    class FakeStorage:
+        def __init__(self):
+            self.deleted = []
+            self.closed = False
+
+        def delete(self, path):
+            self.deleted.append(path)
+
+        def close(self):
+            self.closed = True
+
+    audio_storage = FakeStorage()
+    photo_storage = FakeStorage()
+    monkeypatch.setattr(library, "get_audio_storage", lambda: audio_storage)
+    monkeypatch.setattr(library, "get_photo_storage", lambda: photo_storage)
+    try:
+        response = client.delete(
+            f"/api/v1/library/meetings/{MEETING}",
+            headers={"Authorization": "Bearer test-token"},
+        )
+        assert response.status_code == 204
+        assert audio_storage.deleted == [f"{OWNER}/audio.mp4", f"{OWNER}/clips/highlight.m4a"]
+        assert photo_storage.deleted == [photo_path]
+        assert audio_storage.closed is True
+        assert photo_storage.closed is True
+    finally:
+        app.dependency_overrides.clear()
+
+
 def test_meeting_delete_retains_rows_when_audio_cleanup_fails(monkeypatch):
     repository = _auth(monkeypatch)
 
