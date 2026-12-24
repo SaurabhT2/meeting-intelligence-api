@@ -606,6 +606,15 @@ def enqueue_meeting_assistant_job(
     metadata_count: int | None = None
     metadata_result: dict | None = None
     intent_plan = plan_ask_intents(payload.question)
+    requested_assignee = extract_assignee_filter(payload.question)
+    # An explicit meeting selection is an outer, authoritative scope. Within that
+    # scope, an assignee-filtered action list can be served from the commitments
+    # repository without semantic inference. Keep owner-wide qualified requests
+    # on the grounded path because they may refer to an unbounded meeting subset.
+    if requested_assignee and (payload.meeting_id or payload.meeting_ids):
+        for intent in intent_plan:
+            if intent.get("type", intent.get("id")) == "open_todos":
+                intent["execution"] = "deterministic_commitments"
     deterministic_result: dict | None = None
     # Resolved once and stored in the workflow checkpoint, so every later stage computes
     # "today", "last week" and overdue dates in the same zone.
@@ -706,7 +715,6 @@ def enqueue_meeting_assistant_job(
         and item.get("execution") == "deterministic_commitments"
         for item in intent_plan
     )
-    requested_assignee = extract_assignee_filter(payload.question)
     if open_todo_requested or overdue_todo_requested:
         deterministic_result = metadata_result or {
             "answer": "",

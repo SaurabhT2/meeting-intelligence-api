@@ -367,5 +367,8 @@ def test_planner_recognizes_actions_assigned_to_a_named_person_as_open_todos():
         "Discussion meeting, including their timestamps"
     )
     plan = plan_ask_intents(question)
-    assert any(item["id"] == "open_todos" for item in plan)
+    open_todos = next(item for item in plan if item["id"] == "open_todos")
+    # Without an explicit selected-meeting boundary, a named-person query remains
+    # grounded retrieval rather than an owner-wide deterministic commitment listing.
+    assert open_todos["execution"] == "grounded_semantic"
     assert is_deterministic_request_fully_covered(question)
