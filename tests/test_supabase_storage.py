@@ -50,7 +50,12 @@ def test_photo_storage_uses_the_private_photo_bucket_and_owner_scoped_object_pat
         assert request.headers["x-upsert"] == "false"
         return httpx.Response(
             200,
-            json={"url": "/object/upload/sign/meeting-photos/owner-1/meeting-1/photos/photo-1.webp?token=photo-token"},
+            json={
+                "url": (
+                    "/object/upload/sign/meeting-photos/owner-1/meeting-1/photos/"
+                    "photo-1.webp?token=photo-token"
+                )
+            },
         )
 
     client = httpx.Client(
@@ -81,7 +86,12 @@ def test_photo_storage_signed_download_uses_requested_short_expiry() -> None:
         assert json.loads(request.content) == {"expiresIn": 900}
         return httpx.Response(
             200,
-            json={"signedURL": "/object/sign/meeting-photos/owner-1/meeting-1/photos/photo-1.webp?token=download"},
+            json={
+                "signedURL": (
+                    "/object/sign/meeting-photos/owner-1/meeting-1/photos/"
+                    "photo-1.webp?token=download"
+                )
+            },
         )
 
     client = httpx.Client(
