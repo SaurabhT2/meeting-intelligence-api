@@ -337,9 +337,7 @@ def delete_meeting(
         not _is_owner_storage_object_path(account.user_id, path) for path in object_paths
     ):
         raise HTTPException(status_code=409, detail={"code": "MEETING_AUDIO_PATH_INVALID"})
-    if any(
-        not _is_owner_storage_object_path(account.user_id, path) for path in photo_paths
-    ):
+    if any(not _is_owner_storage_object_path(account.user_id, path) for path in photo_paths):
         raise HTTPException(status_code=409, detail={"code": "MEETING_PHOTO_PATH_INVALID"})
     audio_storage = get_audio_storage()
     photo_storage = None
@@ -631,13 +629,9 @@ def complete_meeting_photo_attachment_upload(
             )
     finally:
         storage.close()
-    completed = library.complete_photo_attachment(
-        account.user_id, str(meeting_id), str(photo_id)
-    )
+    completed = library.complete_photo_attachment(account.user_id, str(meeting_id), str(photo_id))
     if completed is None or completed["status"] != "ready":
-        raise HTTPException(
-            status_code=409, detail={"code": "PHOTO_ATTACHMENT_COMPLETION_FAILED"}
-        )
+        raise HTTPException(status_code=409, detail={"code": "PHOTO_ATTACHMENT_COMPLETION_FAILED"})
     return photo_attachment_response(completed)
 
 
@@ -663,9 +657,7 @@ def delete_meeting_photo_attachment(
     finally:
         storage.close()
     if library.delete_photo_attachment(account.user_id, str(meeting_id), str(photo_id)) is None:
-        raise HTTPException(
-            status_code=409, detail={"code": "PHOTO_ATTACHMENT_DELETE_CONFLICT"}
-        )
+        raise HTTPException(status_code=409, detail={"code": "PHOTO_ATTACHMENT_DELETE_CONFLICT"})
 
 
 @router.get("/meetings/{meeting_id}/marks", response_model=list[MeetingMark])
