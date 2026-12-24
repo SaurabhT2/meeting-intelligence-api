@@ -1,3 +1,4 @@
+import re
 from datetime import datetime, time, timedelta
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -53,6 +54,30 @@ def requests_open_todos(question: str) -> bool:
     )
 
 
+def extract_assignee_filter(question: str) -> str | None:
+    """Extract an explicitly named assignee without guessing from general phrasing."""
+    match = re.search(
+        r"\b(?:assigned\s+to|owned\s+by)\s+([A-Za-z][A-Za-z0-9'’-]*)\b|"
+        r"\b(?:actions?|action\s+items?|tasks?|to-?dos?)\s+for\s+([A-Za-z][A-Za-z0-9'’-]*)\b",
+        str(question or ""),
+        re.IGNORECASE,
+    )
+    if not match:
+        return None
+    assignee = (match.group(1) or match.group(2)).strip()
+    if assignee.casefold() in {"me", "my", "us", "the", "them"}:
+        return None
+    return assignee
+
+
+def _format_evidence_timestamp(value: object) -> str | None:
+    try:
+        seconds = max(0, round(float(value)))
+    except (TypeError, ValueError):
+        return None
+    return f"{seconds // 60:02d}:{seconds % 60:02d}"
+
+
 def _append_commitment_section(
     result: dict,
     commitments: list[dict],
@@ -83,6 +108,14 @@ def _append_commitment_section(
                 detail += f" (Owner: {assignee})"
             if due_date:
                 detail += f" (Due: {due_date})"
+            review_state = str(item.get("review_state") or "").casefold()
+            if review_state == "suggested":
+                detail += " (Status: Suggested · pending review)"
+            elif review_state == "confirmed":
+                detail += " (Status: Confirmed)"
+            timestamp = _format_evidence_timestamp(item.get("evidence_start_seconds"))
+            if timestamp:
+                detail += f" (Timestamp: {timestamp})"
             answer += f"\n{index}. {detail}"
             meeting_id = item.get("meeting_id")
             citations.append(
@@ -116,7 +149,7 @@ def append_open_todos(
         result,
         commitments,
         "Open to-dos",
-        "Open to-dos: No confirmed, outstanding items were found.",
+        "Open to-dos: No matching outstanding actions were found.",
         "I couldn't retrieve your open to-dos just now.",
         "TODO",
         retrieval_error,
