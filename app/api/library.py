@@ -580,6 +580,10 @@ def list_meeting_photo_attachments(
     try:
         result = []
         for row in library.list_photo_attachments(account.user_id, str(meeting_id)):
+            if not _is_owner_storage_object_path(account.user_id, row.get("object_path", "")):
+                raise HTTPException(
+                    status_code=409, detail={"code": "PHOTO_ATTACHMENT_PATH_INVALID"}
+                )
             photo = photo_attachment_response(row)
             if photo.status == "ready":
                 signed = storage.create_signed_download_url(
@@ -611,6 +615,8 @@ def complete_meeting_photo_attachment_upload(
     row = library.get_photo_attachment(account.user_id, str(meeting_id), str(photo_id))
     if row is None:
         raise HTTPException(status_code=404, detail={"code": "PHOTO_ATTACHMENT_NOT_FOUND"})
+    if not _is_owner_storage_object_path(account.user_id, row.get("object_path", "")):
+        raise HTTPException(status_code=409, detail={"code": "PHOTO_ATTACHMENT_PATH_INVALID"})
     if row["status"] == "ready":
         return photo_attachment_response(row)
     storage = get_photo_storage()
