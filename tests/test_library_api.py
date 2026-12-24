@@ -14,6 +14,7 @@ ACTION = "00000000-0000-0000-0000-000000000003"
 class FakeLibraryRepository:
     def __init__(self):
         self.audio_clips = {}
+        self.photo_attachments = {}
         self.marks = {}
         self.human_notes = {}
 
@@ -54,6 +55,48 @@ class FakeLibraryRepository:
         if row:
             self.audio_clips.pop(clip_id)
         return row
+
+    def create_photo_attachment(self, owner_id, meeting_id, payload):
+        assert owner_id == OWNER
+        assert meeting_id == MEETING
+        self.photo_attachments[payload["id"]] = {
+            "id": payload["id"],
+            "owner_id": owner_id,
+            "meeting_id": meeting_id,
+            **payload,
+            "created_at": "2026-12-24T00:00:00Z",
+            "updated_at": "2026-12-24T00:00:00Z",
+        }
+        return self.photo_attachments[payload["id"]]
+
+    def list_photo_attachments(self, owner_id, meeting_id):
+        return [
+            row for row in self.photo_attachments.values()
+            if row["owner_id"] == owner_id and row["meeting_id"] == meeting_id
+        ]
+
+    def get_photo_attachment(self, owner_id, meeting_id, photo_id):
+        row = self.photo_attachments.get(photo_id)
+        if row and row["owner_id"] == owner_id and row["meeting_id"] == meeting_id:
+            return row
+        return None
+
+    def complete_photo_attachment(self, owner_id, meeting_id, photo_id):
+        row = self.get_photo_attachment(owner_id, meeting_id, photo_id)
+        if row:
+            row["status"] = "ready"
+        return row
+
+    def delete_photo_attachment(self, owner_id, meeting_id, photo_id):
+        row = self.get_photo_attachment(owner_id, meeting_id, photo_id)
+        if row:
+            self.photo_attachments.pop(photo_id)
+        return row
+
+    def get_meeting_photo_paths(self, owner_id, meeting_id):
+        return [
+            row["object_path"] for row in self.list_photo_attachments(owner_id, meeting_id)
+        ]
 
     def list_search_facets(self, owner_id, meeting_ids):
         assert owner_id == OWNER
@@ -592,6 +635,119 @@ def test_audio_clip_rejects_invalid_range_and_other_owner_cannot_read_clip(monke
             == 200
         )
         assert repository.get_audio_clip("different-owner", MEETING, ACTION) is None
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_photo_attachment_create_complete_list_and_delete_are_owner_scoped(monkeypatch):
+    _auth(monkeypatch)
+    repository = FakeLibraryRepository()
+    storage_objects = set()
+
+    class FakeStorage:
+        def close(self):
+            return None
+
+        def create_upload_url(self, object_path):
+            return {"signed_url": "https://storage.example/upload?token=photo", "token": "photo"}
+
+        def object_exists(self, object_path):
+            return object_path in storage_objects
+
+        def create_signed_download_url(self, object_path, expires_in_seconds):
+            assert expires_in_seconds == 900
+            return {
+                "signed_url": "https://storage.example/download/photo",
+                "expires_in_seconds": 900,
+            }
+
+        def delete(self, object_path):
+            storage_objects.discard(object_path)
+
+    monkeypatch.setattr(library, "get_photo_storage", FakeStorage)
+    monkeypatch.setattr(library, "uuid4", lambda: __import__("uuid").UUID(ACTION))
+    app.dependency_overrides[library.library_dependency] = lambda: repository
+    try:
+        created = client.post(
+            f"/api/v1/library/meetings/{MEETING}/photos",
+            json={
+                "id": ACTION,
+                "filename": "whiteboard.webp",
+                "content_type": "image/webp",
+                "size_bytes": 2048,
+            },
+            headers={"Authorization": "Bearer test-token"},
+        )
+        assert created.status_code == 201
+        assert created.json()["photo"]["status"] == "upload_pending"
+        assert created.json()["object_path"] == f"{OWNER}/{MEETING}/photos/{ACTION}.webp"
+
+        missing = client.post(
+            f"/api/v1/library/meetings/{MEETING}/photos/{ACTION}/complete",
+            headers={"Authorization": "Bearer test-token"},
+        )
+        assert missing.status_code == 409
+
+        storage_objects.add(created.json()["object_path"])
+        completed = client.post(
+            f"/api/v1/library/meetings/{MEETING}/photos/{ACTION}/complete",
+            headers={"Authorization": "Bearer test-token"},
+        )
+        assert completed.status_code == 200
+        assert completed.json()["status"] == "ready"
+
+        listed = client.get(
+            f"/api/v1/library/meetings/{MEETING}/photos",
+            headers={"Authorization": "Bearer test-token"},
+        )
+        assert listed.status_code == 200
+        assert listed.json()[0]["download_url"] == "https://storage.example/download/photo"
+
+        deleted = client.delete(
+            f"/api/v1/library/meetings/{MEETING}/photos/{ACTION}",
+            headers={"Authorization": "Bearer test-token"},
+        )
+        assert deleted.status_code == 204
+        assert not storage_objects
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_photo_attachment_rejects_unsupported_type_oversize_and_path_filename(monkeypatch):
+    _auth(monkeypatch)
+    app.dependency_overrides[library.library_dependency] = lambda: FakeLibraryRepository()
+    headers = {"Authorization": "Bearer test-token"}
+    try:
+        unsupported = client.post(
+            f"/api/v1/library/meetings/{MEETING}/photos",
+            json={
+                "filename": "payload.svg",
+                "content_type": "image/svg+xml",
+                "size_bytes": 512,
+            },
+            headers=headers,
+        )
+        oversized = client.post(
+            f"/api/v1/library/meetings/{MEETING}/photos",
+            json={
+                "filename": "large.jpg",
+                "content_type": "image/jpeg",
+                "size_bytes": 10_485_761,
+            },
+            headers=headers,
+        )
+        unsafe_name = client.post(
+            f"/api/v1/library/meetings/{MEETING}/photos",
+            json={
+                "filename": "../secret.jpg",
+                "content_type": "image/jpeg",
+                "size_bytes": 512,
+            },
+            headers=headers,
+        )
+        assert unsupported.status_code == 422
+        assert oversized.status_code == 422
+        assert unsafe_name.status_code == 422
     finally:
         app.dependency_overrides.clear()
 
