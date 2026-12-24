@@ -71,7 +71,8 @@ class FakeLibraryRepository:
 
     def list_photo_attachments(self, owner_id, meeting_id):
         return [
-            row for row in self.photo_attachments.values()
+            row
+            for row in self.photo_attachments.values()
             if row["owner_id"] == owner_id and row["meeting_id"] == meeting_id
         ]
 
@@ -94,9 +95,7 @@ class FakeLibraryRepository:
         return row
 
     def get_meeting_photo_paths(self, owner_id, meeting_id):
-        return [
-            row["object_path"] for row in self.list_photo_attachments(owner_id, meeting_id)
-        ]
+        return [row["object_path"] for row in self.list_photo_attachments(owner_id, meeting_id)]
 
     def list_search_facets(self, owner_id, meeting_ids):
         assert owner_id == OWNER
