@@ -718,6 +718,103 @@ def test_photo_attachment_create_complete_list_and_delete_are_owner_scoped(monke
         app.dependency_overrides.clear()
 
 
+def test_photo_attachment_list_rejects_cross_owner_path_before_signing(monkeypatch):
+    _auth(monkeypatch)
+    repository = FakeLibraryRepository()
+    repository.photo_attachments[ACTION] = {
+        "id": ACTION,
+        "owner_id": OWNER,
+        "meeting_id": MEETING,
+        "filename": "private.jpg",
+        "content_type": "image/jpeg",
+        "size_bytes": 1024,
+        "object_path": f"another-owner/{MEETING}/photos/{ACTION}.jpg",
+        "status": "ready",
+        "created_at": "2026-12-24T00:00:00Z",
+        "updated_at": "2026-12-24T00:00:00Z",
+    }
+
+    class ForbiddenStorage:
+        def __init__(self):
+            raise AssertionError("Download signing must not run for a foreign-owner path.")
+
+    monkeypatch.setattr(library, "get_photo_storage", ForbiddenStorage)
+    app.dependency_overrides[library.library_dependency] = lambda: repository
+    try:
+        response = client.get(
+            f"/api/v1/library/meetings/{MEETING}/photos",
+            headers={"Authorization": "Bearer test-token"},
+        )
+        assert response.status_code == 409
+        assert response.json()["detail"]["code"] == "PHOTO_ATTACHMENT_PATH_INVALID"
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_photo_attachment_delete_removes_metadata_only_after_storage_delete(monkeypatch):
+    _auth(monkeypatch)
+    repository = FakeLibraryRepository()
+    repository.photo_attachments[ACTION] = {
+        "id": ACTION,
+        "owner_id": OWNER,
+        "meeting_id": MEETING,
+        "filename": "whiteboard.png",
+        "content_type": "image/png",
+        "size_bytes": 2048,
+        "object_path": f"{OWNER}/{MEETING}/photos/{ACTION}.png",
+        "status": "ready",
+        "created_at": "2026-12-24T00:00:00Z",
+        "updated_at": "2026-12-24T00:00:00Z",
+    }
+
+    class FailingStorage:
+        def close(self):
+            return None
+
+        def delete(self, object_path):
+            assert object_path == f"{OWNER}/{MEETING}/photos/{ACTION}.png"
+            raise RuntimeError("storage delete unavailable")
+
+    monkeypatch.setattr(library, "get_photo_storage", FailingStorage)
+    app.dependency_overrides[library.library_dependency] = lambda: repository
+    try:
+        with pytest.raises(RuntimeError, match="storage delete unavailable"):
+            client.delete(
+                f"/api/v1/library/meetings/{MEETING}/photos/{ACTION}",
+                headers={"Authorization": "Bearer test-token"},
+            )
+        assert ACTION in repository.photo_attachments
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_photo_attachment_rejects_oversize_from_server_configuration(monkeypatch):
+    from types import SimpleNamespace
+
+    _auth(monkeypatch)
+    monkeypatch.setattr(
+        library,
+        "get_settings",
+        lambda: SimpleNamespace(photo_max_size_bytes=2048),
+    )
+    app.dependency_overrides[library.library_dependency] = lambda: FakeLibraryRepository()
+    try:
+        response = client.post(
+            f"/api/v1/library/meetings/{MEETING}/photos",
+            json={
+                "id": ACTION,
+                "filename": "large.jpg",
+                "content_type": "image/jpeg",
+                "size_bytes": 2049,
+            },
+            headers={"Authorization": "Bearer test-token"},
+        )
+        assert response.status_code == 413
+        assert response.json()["detail"]["code"] == "PHOTO_TOO_LARGE"
+    finally:
+        app.dependency_overrides.clear()
+
+
 def test_another_owner_cannot_list_or_delete_a_guessed_photo_id(monkeypatch):
     from app.api import dependencies
 

@@ -84,6 +84,37 @@ def test_delete_meeting_also_removes_transcription_job_history():
     client.close()
 
 
+def test_meeting_photo_paths_are_owner_and_meeting_scoped():
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        assert request.method == "GET"
+        assert request.url.path.endswith("/meeting_photo_attachments")
+        return httpx.Response(
+            200,
+            json=[
+                {"object_path": f"{OWNER}/{MEETING}/photos/one.jpg"},
+                {"object_path": None},
+                {"object_path": ""},
+            ],
+        )
+
+    client = httpx.Client(
+        base_url="https://supabase.test/rest/v1",
+        transport=httpx.MockTransport(handler),
+    )
+    repository = LibraryRepository("https://supabase.test", "service-role-test", client=client)
+
+    assert repository.get_meeting_photo_paths(OWNER, MEETING) == [
+        f"{OWNER}/{MEETING}/photos/one.jpg"
+    ]
+    assert requests[0].url.params.get("owner_id") == f"eq.{OWNER}"
+    assert requests[0].url.params.get("meeting_id") == f"eq.{MEETING}"
+    assert requests[0].url.params.get("select") == "object_path"
+    client.close()
+
+
 def test_get_meetings_between_uses_owner_scoped_period_rpc():
     requests: list[httpx.Request] = []
 
