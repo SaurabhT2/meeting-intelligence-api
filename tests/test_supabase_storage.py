@@ -43,8 +43,7 @@ def test_photo_storage_uses_the_private_photo_bucket_and_owner_scoped_object_pat
     def handler(request: httpx.Request) -> httpx.Response:
         assert request.method == "POST"
         assert request.url.path == (
-            "/storage/v1/object/upload/sign/meeting-photos/"
-            "owner-1/meeting-1/photos/photo-1.webp"
+            "/storage/v1/object/upload/sign/meeting-photos/owner-1/meeting-1/photos/photo-1.webp"
         )
         assert request.headers["apikey"] == "service-secret"
         assert request.headers["x-upsert"] == "false"
@@ -80,8 +79,7 @@ def test_photo_storage_signed_download_uses_requested_short_expiry() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         assert request.method == "POST"
         assert request.url.path == (
-            "/storage/v1/object/sign/meeting-photos/"
-            "owner-1/meeting-1/photos/photo-1.webp"
+            "/storage/v1/object/sign/meeting-photos/owner-1/meeting-1/photos/photo-1.webp"
         )
         assert json.loads(request.content) == {"expiresIn": 900}
         return httpx.Response(
