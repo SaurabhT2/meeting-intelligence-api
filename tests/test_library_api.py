@@ -585,6 +585,12 @@ def test_audio_clip_create_complete_list_and_delete_are_owner_scoped(monkeypatch
         )
         assert completed.status_code == 200
         assert completed.json()["status"] == "ready"
+        completed_again = client.post(
+            f"/api/v1/library/meetings/{MEETING}/photos/{ACTION}/complete",
+            headers={"Authorization": "Bearer test-token"},
+        )
+        assert completed_again.status_code == 200
+        assert completed_again.json()["status"] == "ready"
 
         listed = client.get(
             f"/api/v1/library/meetings/{MEETING}/clips",
@@ -708,6 +714,46 @@ def test_photo_attachment_create_complete_list_and_delete_are_owner_scoped(monke
         )
         assert deleted.status_code == 204
         assert not storage_objects
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_another_owner_cannot_list_or_delete_a_guessed_photo_id(monkeypatch):
+    from app.api import dependencies
+
+    repository = FakeLibraryRepository()
+    repository.photo_attachments[ACTION] = {
+        "id": ACTION,
+        "owner_id": OWNER,
+        "meeting_id": MEETING,
+        "filename": "private.jpg",
+        "content_type": "image/jpeg",
+        "size_bytes": 1024,
+        "object_path": f"{OWNER}/{MEETING}/photos/{ACTION}.jpg",
+        "status": "ready",
+        "created_at": "2026-12-24T00:00:00Z",
+        "updated_at": "2026-12-24T00:00:00Z",
+    }
+    monkeypatch.setattr(
+        dependencies,
+        "verify_access_token",
+        lambda token: {"sub": "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb", "role": "authenticated"},
+    )
+    app.dependency_overrides[library.library_dependency] = lambda: repository
+    try:
+        headers = {"Authorization": "Bearer user-b-token"}
+        listed = client.get(
+            f"/api/v1/library/meetings/{MEETING}/photos",
+            headers=headers,
+        )
+        deleted = client.delete(
+            f"/api/v1/library/meetings/{MEETING}/photos/{ACTION}",
+            headers=headers,
+        )
+        assert listed.status_code == 200
+        assert listed.json() == []
+        assert deleted.status_code == 404
+        assert ACTION in repository.photo_attachments
     finally:
         app.dependency_overrides.clear()
 
