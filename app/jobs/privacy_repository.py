@@ -198,6 +198,13 @@ class PrivacyRepository:
             offset += len(rows)
         return list(dict.fromkeys(paths))
 
+    def prepare_owner_account_deletion(self, owner_id: str) -> int:
+        result = self._request(
+            "POST",
+            "/rpc/prepare_owner_account_deletion",
+            json={"p_owner_id": owner_id},
+        )
+        return int(result or 0)
     def delete_owner_vault_secrets(self, owner_id: str) -> int:
         result = self._request(
             "POST",
@@ -208,6 +215,8 @@ class PrivacyRepository:
 
     def delete_auth_user(self, owner_id: str) -> None:
         response = self._auth_client.delete(f"admin/users/{owner_id}")
+        if response.status_code == 404:
+            return
         response.raise_for_status()
 
     def get_retention_preferences(self, owner_id: str) -> dict[str, Any]:
