@@ -521,7 +521,12 @@ class MeetingIntelligenceWorkflowExecutor:
                     )
                     state["stage"] = "extract_chunk"
                     return self._enqueue(
-                        workflow.owner_id, workflow.workflow_id, workflow.notes_job_id, "extract_chunk", request, state
+                                                workflow.owner_id,
+                        workflow.workflow_id,
+                        workflow.notes_job_id,
+                        "extract_chunk",
+                        request,
+                        state,
                     )
                 partials = [MeetingNotes.model_validate(item) for item in state.get("partials", [])]
                 if not partials:
@@ -542,7 +547,12 @@ class MeetingIntelligenceWorkflowExecutor:
                     )
                     state["stage"] = "synthesize"
                     return self._enqueue(
-                        workflow.owner_id, workflow.workflow_id, workflow.notes_job_id, "synthesize", request, state
+                                                workflow.owner_id,
+                        workflow.workflow_id,
+                        workflow.notes_job_id,
+                        "synthesize",
+                        request,
+                        state,
                     )
             canonical = _ground_notes_to_source(
                 MeetingNotes.model_validate(state["canonical"]),
@@ -575,7 +585,12 @@ class MeetingIntelligenceWorkflowExecutor:
                 )
                 state["stage"] = "render_template"
                 return self._enqueue(
-                    workflow.owner_id, workflow.workflow_id, workflow.notes_job_id, "render_template", request, state
+                                            workflow.owner_id,
+                        workflow.workflow_id,
+                        workflow.notes_job_id,
+                        "render_template",
+                        request,
+                        state,
                 )
 
             final_notes = MeetingNotes.model_validate(
