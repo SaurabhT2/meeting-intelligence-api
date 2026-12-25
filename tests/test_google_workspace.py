@@ -18,6 +18,7 @@ from app.providers.google_workspace import (
     update_google_calendar_event,
 )
 
+
 def test_google_oauth_url_uses_state_and_pkce_s256() -> None:
     verifier, challenge = create_pkce_pair()
     url = build_authorization_url(
@@ -31,6 +32,7 @@ def test_google_oauth_url_uses_state_and_pkce_s256() -> None:
     assert params["access_type"] == ["offline"]
     assert set(params["scope"][0].split()) == set(GOOGLE_SCOPES)
     assert len(verifier) >= 43
+
 
 def test_gmail_adapter_sends_only_the_approved_message_payload() -> None:
     captured = {}
@@ -64,6 +66,7 @@ def test_gmail_adapter_sends_only_the_approved_message_payload() -> None:
     assert "Thanks for the discussion." in parsed.get_payload()
     assert result["message_id"] == "message-1"
     assert result["sent"] is True
+
 
 def test_google_calendar_adapter_creates_event_with_explicit_times() -> None:
     captured = {}
@@ -100,6 +103,7 @@ def test_google_calendar_adapter_creates_event_with_explicit_times() -> None:
     assert body["attendees"] == [{"email": "person@example.com"}]
     assert result["event_id"] == "event-1"
     assert result["created"] is True
+
 
 def test_google_calendar_list_supports_time_window_and_pagination() -> None:
     captured = {}
@@ -144,6 +148,7 @@ def test_google_calendar_list_supports_time_window_and_pagination() -> None:
     assert result["next_page_token"] == "page-2"
     assert result["next_sync_token"] == "sync-1"
 
+
 def test_google_calendar_incremental_sync_uses_sync_token_without_initial_query_params() -> None:
     captured = {}
 
@@ -168,6 +173,7 @@ def test_google_calendar_incremental_sync_uses_sync_token_without_initial_query_
     assert params["showDeleted"] == ["true"]
     assert result["next_sync_token"] == "sync-2"
 
+
 def test_google_calendar_incremental_sync_rejects_time_window() -> None:
     import pytest
 
@@ -179,6 +185,7 @@ def test_google_calendar_incremental_sync_rejects_time_window() -> None:
                 sync_token="sync-1",
                 time_min="2026-12-01T00:00:00Z",
             )
+
 
 def test_gmail_history_uses_metadata_scope_compatible_incremental_endpoint() -> None:
     from app.providers.google_workspace import list_gmail_history
@@ -215,6 +222,7 @@ def test_gmail_history_uses_metadata_scope_compatible_incremental_endpoint() -> 
         "next_page_token": "page-2",
         "history_id": "h4",
     }
+
 
 def test_gmail_metadata_adapter_requests_headers_only() -> None:
     from app.providers.google_workspace import get_gmail_message_metadata
@@ -256,6 +264,7 @@ def test_gmail_metadata_adapter_requests_headers_only() -> None:
     assert "metadataHeaders" in params
     assert result["headers"]["in-reply-to"] == "<original@example.com>"
 
+
 def test_gmail_bounce_classifier_requires_daemon_and_dsn_evidence() -> None:
     from app.providers.google_workspace import classify_gmail_delivery_failure
 
@@ -286,6 +295,7 @@ def test_gmail_bounce_classifier_requires_daemon_and_dsn_evidence() -> None:
         )
         is None
     )
+
 
 def test_google_calendar_update_uses_approved_etag_and_patch_allowlist() -> None:
     captured = []
@@ -319,6 +329,7 @@ def test_google_calendar_update_uses_approved_etag_and_patch_allowlist() -> None
     assert result["updated"] is True
     assert result["etag"] == '"v2"'
 
+
 def test_google_calendar_update_rejects_stale_etag_before_patch() -> None:
     methods = []
 
@@ -345,6 +356,7 @@ def test_google_calendar_update_rejects_stale_etag_before_patch() -> None:
     assert error.value.expected_etag == '"v1"'
     assert error.value.actual_etag == '"v2"'
 
+
 def test_google_calendar_update_rejects_unapproved_patch_fields() -> None:
     import pytest
 
@@ -360,6 +372,7 @@ def test_google_calendar_update_rejects_unapproved_patch_fields() -> None:
                 expected_etag='"v1"',
                 updates={"organizer": {"email": "attacker@example.com"}},
             )
+
 
 def test_google_calendar_delete_uses_etag_precondition_and_is_idempotent() -> None:
     captured = []
@@ -386,6 +399,7 @@ def test_google_calendar_delete_uses_etag_precondition_and_is_idempotent() -> No
     assert captured[1].headers["If-Match"] == '"v1"'
     assert result["deleted"] is True
     assert result["already_absent"] is False
+
 
 def test_google_calendar_update_reports_provider_race_as_conflict() -> None:
     methods = []
@@ -414,6 +428,7 @@ def test_google_calendar_update_reports_provider_race_as_conflict() -> None:
 
     assert methods == ["GET", "PATCH", "GET"]
     assert error.value.actual_etag == '"v3"'
+
 
 def test_google_calendar_delete_treats_missing_event_as_idempotent() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
