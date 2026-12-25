@@ -88,7 +88,7 @@ class PrivacyRetentionWorker:
                 continue
             if row.get("status") in {"queued", "processing"}:
                 continue
-            days = self._owner_preferences(owner_id)["audio_retention_days"
+            days = self._owner_preferences(owner_id)["audio_retention_days"]
             if not self._is_expired(row.get("created_at"), days):
                 continue
             if self.storage.object_exists(object_path):
