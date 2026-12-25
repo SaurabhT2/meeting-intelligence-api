@@ -67,6 +67,7 @@ def test_retention_preferences_default_to_90_days_and_are_owner_scoped(monkeypat
         assert response.json()["audio_retention_days"] == 90
         assert response.json()["transcript_retention_days"] == 90
         assert response.json()["embedding_retention_days"] == 90
+        assert response.json()["enforcement_enabled"] is False
     finally:
         app.dependency_overrides.clear()
 
@@ -87,6 +88,7 @@ def test_retention_preferences_can_be_updated(monkeypatch):
         assert response.json()["audio_retention_days"] == 60
         assert response.json()["transcript_retention_days"] == 90
         assert response.json()["embedding_retention_days"] == 30
+        assert response.json()["enforcement_enabled"] is False
         assert repository.rows[OWNER]["embedding_retention_days"] == 30
     finally:
         app.dependency_overrides.clear()
