@@ -83,18 +83,18 @@ def test_translation_result_is_reordered_by_index_and_validated():
         "result": {
             "response": {
                 "choices": [
-                {
-                    "message": {
-                        "content": json.dumps(
-                            {
-                                "translations": [
-                                    {"index": 1, "text": "दूसरा"},
-                                    {"index": 0, "text": "पहला"},
-                                ]
-                            }
-                        )
+                    {
+                        "message": {
+                            "content": json.dumps(
+                                {
+                                    "translations": [
+                                        {"index": 1, "text": "दूसरा"},
+                                        {"index": 0, "text": "पहला"},
+                                    ]
+                                }
+                            )
+                        }
                     }
-                }
                 ]
             }
         }
@@ -114,16 +114,11 @@ def test_translation_result_is_reordered_by_index_and_validated():
 def test_translation_result_rejects_missing_duplicate_or_empty_segments(items):
     body = {
         "result": {
-            "response": {
-                "choices": [
-                    {"message": {"content": json.dumps({"translations": items})}}
-                ]
-            }
+            "response": {"choices": [{"message": {"content": json.dumps({"translations": items})}}]}
         }
     }
     with pytest.raises(ValueError):
         _parse_translation_result(body, 2)
-
 
 
 def test_create_and_poll_translation_uses_local_queue_and_preserves_source_metadata(monkeypatch):
