@@ -14,10 +14,11 @@ Authentication, user isolation, encryption and Supabase Row-Level Security (RLS)
 - OAuth provider credentials are stored in Supabase Vault and are not returned to clients.
 
 ## Automated acceptance
-Run the new SQL suite only against isolated local/non-production Supabase with two synthetic auth.users identities:
-    supabase test db --local
+Run the new SQL suite only against isolated local/non-production Supabase with two synthetic auth.users identities. Supply their UUIDs explicitly:
 
-The script may also be run with psql variables owner_id and other_owner_id. It checks RLS on critical user-owned tables, anonymous access denial, service-only queue access, private audio bucket policy, positive owner access, forged-owner insert denial, cross-owner read/update denial and cross-owner live audio path denial.
+    psql "$NON_PROD_DATABASE_URL" -v owner_id="$OWNER_UUID" -v other_owner_id="$OTHER_UUID" -f tests/acceptance/p1_28_security.sql
+
+The SQL suite is not a plain `supabase test db --local` invocation because it requires the two explicit identity variables. It checks RLS on critical user-owned tables, anonymous access denial, service-only queue access, private audio bucket policy, positive owner access, forged-owner insert denial, cross-owner read/update denial and cross-owner live audio path denial.
 
 Existing suites remain required:
 - tests/acceptance/phase0_4_supabase.sql
