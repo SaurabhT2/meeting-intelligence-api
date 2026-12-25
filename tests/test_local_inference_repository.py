@@ -33,7 +33,7 @@ def test_local_inference_repository_enqueues_claims_and_completes():
         base_url="https://db.example.com/rest/v1", transport=httpx.MockTransport(handler)
     )
     repo = LocalInferenceJobRepository("https://db.example.com", "service-role", client)
-    assert repo.enqueue({"model": "qwen2.5:7b"}) == "job-1"
+    assert repo.enqueue({"model": "qwen2.5:7b"}, owner_id="11111111-1111-4111-8111-111111111111") == "job-1"
     claimed = repo.claim_next(
         "agent-1",
         300,
@@ -48,6 +48,7 @@ def test_local_inference_repository_enqueues_claims_and_completes():
         "renew_local_inference_job_lease",
         "complete_local_inference_job",
     ]
+    assert calls[0][1]["p_owner_id"] == "11111111-1111-4111-8111-111111111111"
     assert calls[0][1]["p_required_capabilities"] == {
         "operations": ["chat_completions"],
         "models": ["qwen2.5:7b"],
@@ -74,7 +75,7 @@ def test_identical_requests_get_distinct_keys_unless_retry_key_is_supplied():
     repo = LocalInferenceJobRepository("https://db.example.com", "service-role", client)
     request = {"model": "qwen2.5:7b", "messages": [{"role": "user", "content": "same"}]}
 
-    repo.enqueue(request)
+    repo.enqueue(request, owner_id="11111111-1111-4111-8111-111111111111")
     repo.enqueue(request)
     assert calls[0]["p_idempotency_key"] != calls[1]["p_idempotency_key"]
 
