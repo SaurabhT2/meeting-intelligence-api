@@ -31,11 +31,15 @@ class PrivacyRepository:
     def close(self) -> None:
         self._client.close()
 
-    def list_candidates(self, table: str, after_id: str | None = None, limit: int = 500) -> list[dict[str, Any]]:
+    def list_candidates(
+        self, table: str, after_id: str | None = None, limit: int = 500
+    ) -> list[dict[str, Any]]:
         if table not in {"transcription_jobs", "transcripts", "meeting_assistant_chunks"}:
             raise ValueError("Unsupported privacy retention table.")
         fields = {
-            "transcription_jobs": "id,owner_id,created_at,audio_object_path,audio_object_deleted_at",
+            "transcription_jobs": (
+                "id,owner_id,created_at,audio_object_path,audio_object_deleted_at"
+            ),
             "transcripts": "id,owner_id,created_at",
             "meeting_assistant_chunks": "id,owner_id,updated_at",
         }
@@ -56,7 +60,11 @@ class PrivacyRepository:
         self._request(
             "PATCH",
             "/transcription_jobs",
-            params={"id": f"eq.{job_id}", "owner_id": f"eq.{owner_id}", "audio_object_deleted_at": "is.null"},
+            params={
+                "id": f"eq.{job_id}",
+                "owner_id": f"eq.{owner_id}",
+                "audio_object_deleted_at": "is.null",
+            },
             json={"audio_object_deleted_at": datetime.now(UTC).isoformat()},
             headers={"Prefer": "return=minimal"},
         )
