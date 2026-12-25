@@ -150,7 +150,7 @@ class PrivacyRepository:
         return int(result or 0)
 
     def delete_auth_user(self, owner_id: str) -> None:
-        response = self._auth_client.delete(f"/admin/users/{owner_id}")
+        response = self._auth_client.delete(f"admin/users/{owner_id}")
         response.raise_for_status()
     def get_retention_preferences(self, owner_id: str) -> dict[str, Any]:
         rows = self._request(
