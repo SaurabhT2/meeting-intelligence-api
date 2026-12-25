@@ -764,3 +764,57 @@ def test_worker_rejects_calendar_mutation_without_calendar_scope(monkeypatch) ->
     assert repository.completed == []
     assert repository.failed[0][2] == "WORKFLOW_ACTION_FAILED"
     assert "permissions require reconnecting" in repository.failed[0][3]
+
+
+
+def test_calendar_worker_uses_google_meet_oauth_client_fallback(monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    import app.jobs.workflow_worker as worker_module
+
+    repository = FakeWorkflowRepository(
+        {
+            "action": {
+                "id": "calendar-fallback-client",
+                "owner_id": "owner-1",
+                "destination": "calendar",
+                "action_type": "update_calendar_event",
+                "payload": {
+                    "event_id": "event-1",
+                    "expected_etag": '"v1"',
+                    "updates": {"summary": "Fallback client test"},
+                },
+            }
+        }
+    )
+    monkeypatch.setattr(
+        worker_module,
+        "get_settings",
+        lambda: SimpleNamespace(
+            google_oauth_client_id=None,
+            google_oauth_client_secret=None,
+            google_meet_oauth_client_id="meet-client-id",
+            google_meet_oauth_client_secret="meet-client-secret",
+        ),
+    )
+
+    def ensure(client, credentials, client_id, client_secret):
+        assert client_id == "meet-client-id"
+        assert client_secret == "meet-client-secret"
+        return credentials
+
+    monkeypatch.setattr(worker_module, "ensure_fresh_access_token", ensure)
+    monkeypatch.setattr(
+        worker_module,
+        "update_google_calendar_event",
+        lambda client, access_token, **kwargs: {
+            "provider": "google_calendar",
+            "event_id": kwargs["event_id"],
+            "updated": True,
+        },
+    )
+    worker = WorkflowWorker(repository, "test-worker")
+
+    assert worker.process_action() is True
+    assert repository.completed[0][2]["updated"] is True
+    assert repository.failed == []
