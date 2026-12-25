@@ -3,7 +3,9 @@ import httpx
 from app.services.meeting_embeddings import (
     OllamaEmbeddingService,
     build_meeting_chunks,
+    configured_embedding_model,
     fuse_evidence,
+    prepare_embedding_inputs,
     validate_embedding_response,
 )
 
@@ -152,3 +154,35 @@ def test_validate_embedding_response_rejects_non_contiguous_openai_indexes():
             expected_count=1,
             dimensions=1,
         )
+
+
+def test_multilingual_embedding_inputs_use_model_task_prefixes():
+    model = "nomic-embed-text-v2-moe:latest"
+    assert prepare_embedding_inputs(["meeting text"], model, task="document") == [
+        "search_document: meeting text"
+    ]
+    assert prepare_embedding_inputs(["question text"], model, task="query") == [
+        "search_query: question text"
+    ]
+
+
+def test_legacy_embedding_inputs_remain_unchanged():
+    assert prepare_embedding_inputs(["meeting text"], "nomic-embed-text", task="document") == [
+        "meeting text"
+    ]
+    assert prepare_embedding_inputs(["question text"], "nomic-embed-text", task="query") == [
+        "question text"
+    ]
+
+
+def test_multilingual_embedding_model_is_opt_in():
+    from types import SimpleNamespace
+
+    settings = SimpleNamespace(
+        meeting_embedding_model="nomic-embed-text",
+        meeting_multilingual_embedding_model="nomic-embed-text-v2-moe",
+        meeting_multilingual_embeddings_enabled=False,
+    )
+    assert configured_embedding_model(settings) == "nomic-embed-text"
+    settings.meeting_multilingual_embeddings_enabled = True
+    assert configured_embedding_model(settings) == "nomic-embed-text-v2-moe"

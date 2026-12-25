@@ -9,6 +9,7 @@ from app.services.meeting_embeddings import (
     OllamaEmbeddingService,
     build_meeting_chunks,
     fuse_evidence,
+    prepare_embedding_inputs,
 )
 from app.services.meeting_qa import MeetingQAService, rank_evidence
 from app.worker.errors import NonRetryableJobError
@@ -89,7 +90,11 @@ class MeetingAssistantWorker:
                         for offset in range(0, len(changed), batch_size):
                             batch = changed[offset : offset + batch_size]
                             vectors = self.embedding_service.embed(
-                                [chunk["text"] for chunk in batch]
+                                prepare_embedding_inputs(
+                                    [chunk["text"] for chunk in batch],
+                                    self.embedding_model,
+                                    task="document",
+                                )
                             )
                             for chunk, vector in zip(batch, vectors, strict=True):
                                 chunk["embedding"] = vector
@@ -125,7 +130,11 @@ class MeetingAssistantWorker:
                 retrieval_mode = "lexical"
             if claimed.operation != "index" and semantic_available:
                 try:
-                    query_embedding = self.embedding_service.embed([claimed.question])[0]
+                    query_embedding = self.embedding_service.embed(
+                        prepare_embedding_inputs(
+                            [claimed.question], self.embedding_model, task="query"
+                        )
+                    )[0]
                     semantic_rows = self.queue.search_chunks(
                         claimed.owner_id,
                         query_embedding,

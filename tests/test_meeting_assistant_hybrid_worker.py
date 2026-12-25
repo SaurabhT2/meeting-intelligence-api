@@ -63,7 +63,11 @@ class HybridMeetings:
 
 
 class FakeEmbeddings:
+    def __init__(self):
+        self.inputs = []
+
     def embed(self, texts):
+        self.inputs.append(list(texts))
         return [[0.1] * 768 for _ in texts]
 
 
@@ -203,3 +207,34 @@ def test_index_only_job_is_idempotent_for_unchanged_transcript(monkeypatch):
     result = queue.completed[0][2]
     assert result["operation"] == "index"
     assert result["new_or_updated_chunk_count"] == 0
+
+
+def test_assistant_worker_uses_multilingual_document_and_query_prefixes(monkeypatch):
+    from app.worker import meeting_assistant
+
+    monkeypatch.setattr(
+        meeting_assistant,
+        "get_settings",
+        lambda: SimpleNamespace(
+            worker_lease_seconds=300,
+            worker_heartbeat_seconds=60,
+            worker_retry_delay_seconds=30,
+            meeting_embedding_batch_size=16,
+        ),
+    )
+    queue = HybridQueue()
+    embeddings = FakeEmbeddings()
+    worker = MeetingAssistantWorker(
+        queue,
+        HybridMeetings(),
+        HybridQAService(),
+        worker_id="multilingual-worker",
+        embedding_service=embeddings,
+        embedding_model="nomic-embed-text-v2-moe",
+    )
+
+    assert worker.run_once() is True
+    assert embeddings.inputs == [
+        ["search_document: We agreed to ship Friday."],
+        ["search_query: When will we ship?"],
+    ]
