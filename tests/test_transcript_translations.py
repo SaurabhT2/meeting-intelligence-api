@@ -1,8 +1,10 @@
 import json
+from types import SimpleNamespace
 
 import pytest
 from fastapi import HTTPException
 
+from app.api import translations
 from app.api.translations import (
     _batches,
     _inference_request,
@@ -113,3 +115,134 @@ def test_translation_result_rejects_missing_duplicate_or_empty_segments(items):
     body = {"result": {"response": {"choices": [{"message": {"content": json.dumps({"translations": items})}}]}}}
     with pytest.raises(ValueError):
         _parse_translation_result(body, 2)
+
+
+
+def test_create_and_poll_translation_uses_local_queue_and_preserves_source_metadata(monkeypatch):
+    owner_id = "11111111-1111-4111-8111-111111111111"
+    meeting_id = "22222222-2222-4222-8222-222222222222"
+    transcript_id = "33333333-3333-4333-8333-333333333333"
+    translation_id = "44444444-4444-4444-8444-444444444444"
+    source = {
+        "id": transcript_id,
+        "meeting_id": meeting_id,
+        "owner_id": owner_id,
+        "content": "Good morning",
+        "language": "en",
+        "segments": [
+            {
+                "start": 0.5,
+                "end": 1.5,
+                "speaker_id": "speaker_1",
+                "text": "Good morning",
+            }
+        ],
+    }
+
+    class FakeTranslationRepository:
+        def __init__(self):
+            self.row = None
+
+        def get_source_transcript(self, owner, meeting, transcript):
+            assert (owner, meeting, transcript) == (owner_id, meeting_id, transcript_id)
+            return source
+
+        def get_by_idempotency(self, owner, key):
+            return self.row
+
+        def create(self, **kwargs):
+            self.row = {
+                "id": translation_id,
+                "meeting_id": meeting_id,
+                "transcript_id": transcript_id,
+                "source_language": "en",
+                "target_language": "hi",
+                "status": "queued",
+                "model": "qwen2.5:7b",
+                "source_fingerprint": kwargs["source_fingerprint"],
+                "local_inference_job_ids": [],
+                "translated_segments": [],
+                "created_at": "2026-12-25T12:00:00Z",
+                "updated_at": "2026-12-25T12:00:00Z",
+            }
+            return self.row
+
+        def update(self, owner, row_id, values):
+            self.row.update(values)
+            return self.row
+
+        def get(self, owner, meeting, row_id):
+            return self.row
+
+    class FakeInferenceRepository:
+        def __init__(self):
+            self.jobs = {}
+
+        def enqueue(self, request, owner, **kwargs):
+            assert owner == owner_id
+            assert kwargs["source_transcript_id"] == transcript_id
+            job_id = f"local-{len(self.jobs)}"
+            self.jobs[job_id] = {
+                "status": "succeeded",
+                "result": {
+                    "response": {
+                        "choices": [
+                            {
+                                "message": {
+                                    "content": json.dumps(
+                                        {"translations": [{"index": 0, "text": "सुप्रभात"}]}
+                                    )
+                                }
+                            }
+                        ]
+                    }
+                },
+            }
+            return job_id
+
+        def get(self, job_id):
+            return self.jobs[job_id]
+
+    fake_repository = FakeTranslationRepository()
+    fake_inference = FakeInferenceRepository()
+    monkeypatch.setattr(translations, "_runtime", lambda: (fake_repository, fake_inference))
+    monkeypatch.setattr(
+        translations,
+        "get_settings",
+        lambda: SimpleNamespace(
+            supabase_url="https://db.example.test",
+            supabase_service_role_key="service-role",
+            meeting_notes_model="qwen2.5:7b",
+        ),
+    )
+    account = SimpleNamespace(user_id=owner_id)
+
+    created = translations.create_transcript_translation(
+        meeting_id,
+        translations.TranscriptTranslationCreate(
+            transcript_id=transcript_id,
+            target_language="hi",
+        ),
+        account,
+        "translation-idempotency-1",
+    )
+    assert created.status == "queued"
+    assert fake_repository.row["local_inference_job_ids"] == ["local-0"]
+
+    completed = translations.get_transcript_translation(
+        meeting_id,
+        translation_id,
+        account,
+    )
+    assert completed.status == "succeeded"
+    assert completed.translated_text == "सुप्रभात"
+    assert completed.translated_segments == [
+        {
+            "start": 0.5,
+            "end": 1.5,
+            "speaker_id": "speaker_1",
+            "original_text": "Good morning",
+            "translated_text": "सुप्रभात",
+        }
+    ]
+    assert source["content"] == "Good morning"
