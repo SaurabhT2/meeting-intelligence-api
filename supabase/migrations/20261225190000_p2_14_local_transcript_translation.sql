@@ -125,7 +125,7 @@ create index if not exists transcript_translations_source_idx
     on public.transcript_translations (transcript_id, owner_id);
 
 alter table public.transcript_translations enable row level security;
-revoke all privileges on public.transcript_translations from public, anon;
+revoke all privileges on public.transcript_translations from public, anon, authenticated;
 grant select on public.transcript_translations to authenticated;
 grant select, insert, update, delete on public.transcript_translations to service_role;
 
