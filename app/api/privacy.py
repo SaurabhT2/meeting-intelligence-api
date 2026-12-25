@@ -74,10 +74,10 @@ def run_privacy_retention(
         return {
             "status": "disabled",
             "deleted": {
-                "audio_objects": 0,
-                "transcripts": 0,
-                "embeddings": 0,
-                "inference_payloads": 0,
+                "audio_objects_deleted": 0,
+                "transcripts_deleted": 0,
+                "embeddings_deleted": 0,
+                "inference_payloads_deleted": 0,
             },
         }
     if not settings.supabase_url or not settings.supabase_service_role_key:
