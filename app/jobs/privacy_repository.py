@@ -46,6 +46,9 @@ class PrivacyRepository:
         }
         if after_id:
             params["id"] = f"gt.{after_id}"
+        if table == "transcription_jobs":
+            params["audio_object_path"] = "not.is.null"
+            params["audio_object_deleted_at"] = "is.null"
         rows = self._request("GET", f"/{table}", params=params)
         return rows or []
 
@@ -59,6 +62,14 @@ class PrivacyRepository:
         )
 
     def delete_transcript(self, owner_id: str, transcript_id: str) -> None:
+        # Transcription job results duplicate transcript text; scrub that copy too.
+        self._request(
+            "PATCH",
+            "/transcription_jobs",
+            params={"transcript_id": f"eq.{transcript_id}", "owner_id": f"eq.{owner_id}"},
+            json={"result": None},
+            headers={"Prefer": "return=minimal"},
+        )
         self._request(
             "DELETE",
             "/transcripts",
