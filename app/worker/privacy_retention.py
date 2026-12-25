@@ -86,7 +86,9 @@ class PrivacyRetentionWorker:
                 continue
             if row.get("audio_object_deleted_at") is not None:
                 continue
-            days = self._owner_preferences(owner_id)["audio_retention_days"]
+            if row.get("status") in {"queued", "processing"}:
+                continue
+            days = self._owner_preferences(owner_id)["audio_retention_days"
             if not self._is_expired(row.get("created_at"), days):
                 continue
             if self.storage.object_exists(object_path):
@@ -124,6 +126,7 @@ class PrivacyRetentionWorker:
                     or not isinstance(object_path, str)
                     or not object_path
                     or row.get("audio_object_deleted_at") is not None
+                    or row.get("status") in {"queued", "processing"}
                 ):
                     continue
                 days = self._owner_preferences(owner_id)["audio_retention_days"]
@@ -183,7 +186,11 @@ class PrivacyRetentionWorker:
         deleted = 0
         for row in self._rows("local_inference_jobs"):
             owner_id = row.get("owner_id")
-            if not isinstance(owner_id, str) or row.get("payload_deleted_at") is not None:
+            if (
+                not isinstance(owner_id, str)
+                or row.get("payload_deleted_at") is not None
+                or row.get("status") in {"queued", "processing"}
+            ):
                 continue
             days = self._owner_preferences(owner_id)["transcript_retention_days"]
             if not self._is_expired(row.get("created_at"), days):
