@@ -54,7 +54,7 @@ def update_retention_preferences(
     return PrivacyRetentionPreferences(**row)
 
 
-@router.post("/internal/cron/retention")
+@router.get("/internal/cron/retention")
 def run_privacy_retention(
     authorization: str | None = Header(default=None),
 ) -> dict[str, object]:
