@@ -863,6 +863,7 @@ def enqueue_meeting_assistant_job(
             )
         inference_job_id = inference_repository.enqueue(
             planning_request,
+            owner_id=account.user_id,
             operation="chat_completions",
             idempotency_key=f"meeting-assistant:{job['id']}:intent-planning",
             priority=75,
@@ -1300,6 +1301,7 @@ def _advance_ask_job_once(
                         }
                         next_inference_id = inference_repository.enqueue(
                             embedding_request,
+                            owner_id=account.user_id,
                             operation="embeddings",
                             idempotency_key=f"meeting-assistant:{job_id}:query-embedding",
                             priority=70,
@@ -1608,6 +1610,7 @@ def _advance_ask_job_once(
                             raise RuntimeError("MEETING_EVIDENCE_EMPTY")
                         next_inference_id = inference_repository.enqueue(
                             inference_request,
+                            owner_id=account.user_id,
                             operation="chat_completions",
                             idempotency_key=f"meeting-assistant:{job_id}:answer",
                             priority=60,
