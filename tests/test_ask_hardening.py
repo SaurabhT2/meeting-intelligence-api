@@ -158,7 +158,7 @@ def test_unresolvable_scope_is_reported_alone_and_other_intents_still_retrieve(m
         PLANNER_ID = "55555555-5555-4555-8555-555555555555"
         EMBEDDING_ID = "66666666-6666-4666-8666-666666666666"
 
-        def enqueue(self, request, operation, idempotency_key, priority):
+        def enqueue(self, request, owner_id, operation, idempotency_key, priority):
             self.enqueued.append((request, operation, idempotency_key, priority))
             return self.PLANNER_ID if len(self.enqueued) == 1 else self.EMBEDDING_ID
 
