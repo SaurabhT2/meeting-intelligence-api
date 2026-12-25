@@ -21,12 +21,27 @@ class FakeRepository:
         }
         self.rows = {
             "transcription_jobs": [
-                {"id": "a1", "owner_id": "owner-a", "created_at": old,
-                 "audio_object_path": "owner-a/old.m4a", "audio_object_deleted_at": None},
-                {"id": "b1", "owner_id": "owner-b", "created_at": old,
-                 "audio_object_path": "owner-b/old.m4a", "audio_object_deleted_at": None},
-                {"id": "a2", "owner_id": "owner-a", "created_at": recent,
-                 "audio_object_path": "owner-a/new.m4a", "audio_object_deleted_at": None},
+                {
+                    "id": "a1",
+                    "owner_id": "owner-a",
+                    "created_at": old,
+                    "audio_object_path": "owner-a/old.m4a",
+                    "audio_object_deleted_at": None,
+                },
+                {
+                    "id": "b1",
+                    "owner_id": "owner-b",
+                    "created_at": old,
+                    "audio_object_path": "owner-b/old.m4a",
+                    "audio_object_deleted_at": None,
+                },
+                {
+                    "id": "a2",
+                    "owner_id": "owner-a",
+                    "created_at": recent,
+                    "audio_object_path": "owner-a/new.m4a",
+                    "audio_object_deleted_at": None,
+                },
             ],
             "transcripts": [
                 {"id": "t1", "owner_id": "owner-a", "created_at": old},
@@ -39,15 +54,33 @@ class FakeRepository:
                 {"id": "e3", "owner_id": "owner-a", "updated_at": recent},
             ],
             "meeting_audio_clips": [
-                {"id": "c1", "owner_id": "owner-a", "created_at": old,
-                 "object_path": "owner-a/meeting/clips/old.wav"},
-                {"id": "c2", "owner_id": "owner-b", "created_at": old,
-                 "object_path": "owner-b/meeting/clips/old.wav"},
+                {
+                    "id": "c1",
+                    "owner_id": "owner-a",
+                    "created_at": old,
+                    "object_path": "owner-a/meeting/clips/old.wav",
+                },
+                {
+                    "id": "c2",
+                    "owner_id": "owner-b",
+                    "created_at": old,
+                    "object_path": "owner-b/meeting/clips/old.wav",
+                },
             ],
         }
         self.live_transcripts = [
-            {"session_id": "session-a", "chunk_index": 0, "owner_id": "owner-a", "created_at": old},
-            {"session_id": "session-b", "chunk_index": 0, "owner_id": "owner-b", "created_at": old},
+            {
+                "session_id": "session-a",
+                "chunk_index": 0,
+                "owner_id": "owner-a",
+                "created_at": old,
+            },
+            {
+                "session_id": "session-b",
+                "chunk_index": 0,
+                "owner_id": "owner-b",
+                "created_at": old,
+            },
         ]
         self.deleted_transcripts = []
         self.deleted_embeddings = []
@@ -56,11 +89,14 @@ class FakeRepository:
         self.cleared_live_transcripts = []
 
     def get_retention_preferences(self, owner_id):
-        return self.preferences.get(owner_id, {
-            "audio_retention_days": 90,
-            "transcript_retention_days": 90,
-            "embedding_retention_days": 90,
-        })
+        return self.preferences.get(
+            owner_id,
+            {
+                "audio_retention_days": 90,
+                "transcript_retention_days": 90,
+                "embedding_retention_days": 90,
+            },
+        )
 
     def list_candidates(self, table, after_id=None, limit=500):
         rows = sorted(self.rows[table], key=lambda row: row["id"])
@@ -86,8 +122,10 @@ class FakeRepository:
         )
         if after_session_id is not None:
             rows = [
-                row for row in rows
-                if (row["session_id"], row["chunk_index"]) > (after_session_id, after_chunk_index)
+                row
+                for row in rows
+                if (row["session_id"], row["chunk_index"])
+                > (after_session_id, after_chunk_index)
             ]
         return rows[:limit]
 
