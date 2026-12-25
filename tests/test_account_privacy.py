@@ -1,7 +1,6 @@
 from fastapi.testclient import TestClient
 
 from app.api import account
-from app.api.dependencies import get_current_account
 from app.main import app
 
 client = TestClient(app)
