@@ -59,27 +59,37 @@ class TranscriptTranslationRepository:
         idempotency_key: str,
         source_fingerprint: str,
     ) -> dict[str, Any]:
-        rows = self._request(
-            "POST",
-            "/transcript_translations",
-            json={
-                "owner_id": owner_id,
-                "meeting_id": meeting_id,
-                "transcript_id": transcript_id,
-                "source_language": source_language,
-                "target_language": target_language,
-                "model": model,
-                "idempotency_key": idempotency_key,
-                "source_fingerprint": source_fingerprint,
-                "status": "queued",
-            },
-            headers={"Prefer": "return=representation"},
-        )
+        try:
+            rows = self._request(
+                "POST",
+                "/transcript_translations",
+                json={
+                    "owner_id": owner_id,
+                    "meeting_id": meeting_id,
+                    "transcript_id": transcript_id,
+                    "source_language": source_language,
+                    "target_language": target_language,
+                    "model": model,
+                    "idempotency_key": idempotency_key,
+                    "source_fingerprint": source_fingerprint,
+                    "status": "queued",
+                },
+                headers={"Prefer": "return=representation"},
+            )
+        except httpx.HTTPStatusError as exc:
+            if exc.response.status_code != 409:
+                raise
+            rows = None
         if rows:
             return rows[0]
         existing = self.get_by_idempotency(owner_id, idempotency_key)
         if existing is None:
             raise RuntimeError("Transcript translation job was not created.")
+        if (
+            existing["transcript_id"] != transcript_id
+            or existing["target_language"] != target_language
+        ):
+            raise ValueError("IDEMPOTENCY_KEY_REUSED")
         return existing
 
     def get_by_idempotency(self, owner_id: str, idempotency_key: str) -> dict[str, Any] | None:
