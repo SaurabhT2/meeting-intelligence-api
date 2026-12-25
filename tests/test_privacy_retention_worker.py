@@ -65,9 +65,27 @@ class FakeRepository:
                 {"id": "e3", "owner_id": "owner-a", "updated_at": recent},
             ],
             "local_inference_jobs": [
-                {"id": "i1", "owner_id": "owner-a", "created_at": old, "payload_deleted_at": None, "status": "succeeded"},
-                {"id": "i2", "owner_id": "owner-b", "created_at": old, "payload_deleted_at": None, "status": "succeeded"},
-                {"id": "i3", "owner_id": "owner-a", "created_at": old, "payload_deleted_at": None, "status": "processing"},
+                {
+                    "id": "i1",
+                    "owner_id": "owner-a",
+                    "created_at": old,
+                    "payload_deleted_at": None,
+                    "status": "succeeded",
+                },
+                {
+                    "id": "i2",
+                    "owner_id": "owner-b",
+                    "created_at": old,
+                    "payload_deleted_at": None,
+                    "status": "succeeded",
+                },
+                {
+                    "id": "i3",
+                    "owner_id": "owner-a",
+                    "created_at": old,
+                    "payload_deleted_at": None,
+                    "status": "processing",
+                },
             ],
             "meeting_audio_clips": [
                 {
