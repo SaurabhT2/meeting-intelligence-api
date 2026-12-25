@@ -96,8 +96,10 @@ def test_account_export_includes_owner_data_and_signed_storage_files(monkeypatch
         assert payload["owner_id"] == OWNER
         assert payload["tables"]["meetings"] == [{"id": "m1"}]
         assert len(payload["files"]) == 3
-        assert all(file["download_url"].startswith("https://storage.invalid/")
-                   for file in payload["files"])
+        assert all(
+            file["download_url"].startswith("https://storage.invalid/")
+            for file in payload["files"]
+        )
     finally:
         app.dependency_overrides.clear()
 
