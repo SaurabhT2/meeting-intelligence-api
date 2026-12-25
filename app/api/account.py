@@ -88,7 +88,11 @@ def export_account_data(
         for bucket, paths in bucket_paths.items():
             storage = audio_storage if bucket == settings.audio_storage_bucket else photo_storage
             for object_path in sorted(paths):
-                signed = storage.create_signed_download_url(object_path, expires_in_seconds=3600)
+                if not storage.object_exists(object_path):
+                    continue
+                signed = storage.create_signed_download_url(
+                    object_path, expires_in_seconds=3600
+                )
                 files.append({
                     "bucket": bucket,
                     "path": object_path,
@@ -132,9 +136,11 @@ def delete_account(
         audio_paths.update(repository.list_live_chunk_paths(account.user_id))
         photo_paths = set(_storage_paths(photo_storage, account.user_id))
         for object_path in sorted(audio_paths):
-            audio_storage.delete(object_path)
+            if audio_storage.object_exists(object_path):
+                audio_storage.delete(object_path)
         for object_path in sorted(photo_paths):
-            photo_storage.delete(object_path)
+            if photo_storage.object_exists(object_path):
+                photo_storage.delete(object_path)
         repository.prepare_owner_account_deletion(account.user_id)
         repository.delete_owner_vault_secrets(account.user_id)
         repository.delete_auth_user(account.user_id)
