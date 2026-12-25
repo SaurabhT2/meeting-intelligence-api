@@ -37,7 +37,10 @@ def get_retention_preferences(
 ) -> PrivacyRetentionPreferences:
     settings = get_settings()
     row = require_privacy_repository(repository).get_retention_preferences(account.user_id)
-    return PrivacyRetentionPreferences(**row, enforcement_enabled=settings.privacy_retention_enabled)
+    return PrivacyRetentionPreferences(
+        **row,
+        enforcement_enabled=settings.privacy_retention_enabled,
+    )
 
 
 @router.put("/retention", response_model=PrivacyRetentionPreferences)
