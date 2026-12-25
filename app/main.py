@@ -27,6 +27,7 @@ from app.api import (
     meetings,
     notes_templates,
     notifications,
+    privacy,
     transcriptions,
     v1,
     workflows,
@@ -159,6 +160,7 @@ def create_app() -> FastAPI:
     )
     application.include_router(v1.router, prefix=settings.api_v1_prefix)
     application.include_router(account.router, prefix=settings.api_v1_prefix)
+    application.include_router(privacy.router, prefix=f"{settings.api_v1_prefix}/privacy")
     application.include_router(
         commitments.router,
         prefix=f"{settings.api_v1_prefix}/commitments",
