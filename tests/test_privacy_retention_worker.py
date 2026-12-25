@@ -27,6 +27,7 @@ class FakeRepository:
                     "created_at": old,
                     "audio_object_path": "owner-a/old.m4a",
                     "audio_object_deleted_at": None,
+                    "status": "succeeded",
                 },
                 {
                     "id": "b1",
@@ -34,6 +35,7 @@ class FakeRepository:
                     "created_at": old,
                     "audio_object_path": "owner-b/old.m4a",
                     "audio_object_deleted_at": None,
+                    "status": "succeeded",
                 },
                 {
                     "id": "a2",
@@ -41,6 +43,15 @@ class FakeRepository:
                     "created_at": recent,
                     "audio_object_path": "owner-a/new.m4a",
                     "audio_object_deleted_at": None,
+                    "status": "succeeded",
+                },
+                {
+                    "id": "a3",
+                    "owner_id": "owner-a",
+                    "created_at": old,
+                    "audio_object_path": "owner-a/processing.m4a",
+                    "audio_object_deleted_at": None,
+                    "status": "processing",
                 },
             ],
             "transcripts": [
@@ -54,8 +65,27 @@ class FakeRepository:
                 {"id": "e3", "owner_id": "owner-a", "updated_at": recent},
             ],
             "local_inference_jobs": [
-                {"id": "i1", "owner_id": "owner-a", "created_at": old, "payload_deleted_at": None},
-                {"id": "i2", "owner_id": "owner-b", "created_at": old, "payload_deleted_at": None},
+                {
+                    "id": "i1",
+                    "owner_id": "owner-a",
+                    "created_at": old,
+                    "payload_deleted_at": None,
+                    "status": "succeeded",
+                },
+                {
+                    "id": "i2",
+                    "owner_id": "owner-b",
+                    "created_at": old,
+                    "payload_deleted_at": None,
+                    "status": "succeeded",
+                },
+                {
+                    "id": "i3",
+                    "owner_id": "owner-a",
+                    "created_at": old,
+                    "payload_deleted_at": None,
+                    "status": "processing",
+                },
             ],
             "meeting_audio_clips": [
                 {
@@ -72,18 +102,56 @@ class FakeRepository:
                 },
             ],
         }
-        self.live_transcripts = [
+        self.live_audio = [
             {
                 "session_id": "session-a",
                 "chunk_index": 0,
                 "owner_id": "owner-a",
                 "created_at": old,
+                "audio_object_path": "owner-a/live/old.wav",
+                "audio_object_deleted_at": None,
+                "status": "succeeded",
             },
             {
                 "session_id": "session-b",
                 "chunk_index": 0,
                 "owner_id": "owner-b",
                 "created_at": old,
+                "audio_object_path": "owner-b/live/old.wav",
+                "audio_object_deleted_at": None,
+                "status": "succeeded",
+            },
+            {
+                "session_id": "session-c",
+                "chunk_index": 0,
+                "owner_id": "owner-a",
+                "created_at": old,
+                "audio_object_path": "owner-a/live/processing.wav",
+                "audio_object_deleted_at": None,
+                "status": "processing",
+            },
+        ]
+        self.live_transcripts = [
+            {
+                "session_id": "session-a",
+                "chunk_index": 0,
+                "owner_id": "owner-a",
+                "created_at": old,
+                "status": "succeeded",
+            },
+            {
+                "session_id": "session-b",
+                "chunk_index": 0,
+                "owner_id": "owner-b",
+                "created_at": old,
+                "status": "succeeded",
+            },
+            {
+                "session_id": "session-c",
+                "chunk_index": 0,
+                "owner_id": "owner-a",
+                "created_at": old,
+                "status": "processing",
             },
         ]
         self.deleted_transcripts = []
@@ -133,6 +201,22 @@ class FakeRepository:
             ]
         return rows[:limit]
 
+    def list_live_audio_candidates(self, after_session_id=None, after_chunk_index=None, limit=500):
+        rows = sorted(
+            self.live_audio,
+            key=lambda row: (row["session_id"], row["chunk_index"]),
+        )
+        if after_session_id is not None:
+            rows = [
+                row
+                for row in rows
+                if (row["session_id"], row["chunk_index"]) > (after_session_id, after_chunk_index)
+            ]
+        return rows[:limit]
+
+    def mark_live_chunk_audio_deleted(self, owner_id, session_id, chunk_index):
+        self.marked_audio.append((owner_id, session_id, chunk_index))
+
     def clear_live_chunk_transcript(self, owner_id, session_id, chunk_index):
         self.cleared_live_transcripts.append((owner_id, session_id, chunk_index))
 
@@ -175,7 +259,7 @@ def test_retention_windows_are_independent_and_owner_scoped():
     result = worker.run_once()
 
     assert result == {
-        "audio_objects_deleted": 2,
+        "audio_objects_deleted": 3,
         "transcripts_deleted": 2,
         "embeddings_deleted": 0,
         "inference_payloads_deleted": 1,
@@ -183,8 +267,12 @@ def test_retention_windows_are_independent_and_owner_scoped():
     assert storage.deleted == [
         "owner-a/old.m4a",
         "owner-a/meeting/clips/old.wav",
+        "owner-a/live/old.wav",
     ]
-    assert repository.marked_audio == [("owner-a", "a1")]
+    assert repository.marked_audio == [
+        ("owner-a", "a1"),
+        ("owner-a", "session-a", 0),
+    ]
     assert repository.deleted_audio_clips == [("owner-a", "c1")]
     assert repository.deleted_transcripts == [("owner-a", "t1")]
     assert repository.cleared_live_transcripts == [("owner-a", "session-a", 0)]

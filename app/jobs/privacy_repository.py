@@ -50,12 +50,12 @@ class PrivacyRepository:
             raise ValueError("Unsupported privacy retention table.")
         fields = {
             "transcription_jobs": (
-                "id,owner_id,created_at,audio_object_path,audio_object_deleted_at"
+                "id,owner_id,created_at,status,audio_object_path,audio_object_deleted_at"
             ),
             "transcripts": "id,owner_id,created_at",
             "meeting_assistant_chunks": "id,owner_id,updated_at",
             "meeting_audio_clips": "id,owner_id,created_at,object_path",
-            "local_inference_jobs": "id,owner_id,created_at,payload_deleted_at",
+            "local_inference_jobs": "id,owner_id,created_at,status,payload_deleted_at",
         }
         params: dict[str, str] = {
             "select": fields[table],
@@ -89,7 +89,7 @@ class PrivacyRepository:
             "PATCH",
             "/transcription_jobs",
             params={"transcript_id": f"eq.{transcript_id}", "owner_id": f"eq.{owner_id}"},
-            json={"result": None},
+            json={"result": None, "initial_prompt": None},
             headers={"Prefer": "return=minimal"},
         )
         self._request(
@@ -117,7 +117,7 @@ class PrivacyRepository:
         limit: int = 500,
     ) -> list[dict[str, Any]]:
         params: dict[str, str] = {
-            "select": "session_id,chunk_index,owner_id,created_at,transcript_deleted_at",
+            "select": "session_id,chunk_index,owner_id,created_at,transcript_deleted_at,status",
             "order": "session_id.asc,chunk_index.asc",
             "transcript_deleted_at": "is.null",
             "limit": str(limit),
@@ -129,6 +129,45 @@ class PrivacyRepository:
             )
         rows = self._request("GET", "/live_chunks", params=params)
         return rows or []
+
+    def list_live_audio_candidates(
+        self,
+        after_session_id: str | None = None,
+        after_chunk_index: int | None = None,
+        limit: int = 500,
+    ) -> list[dict[str, Any]]:
+        params: dict[str, str] = {
+            "select": (
+                "session_id,chunk_index,owner_id,created_at,"
+                "audio_object_path,audio_object_deleted_at,status"
+            ),
+            "order": "session_id.asc,chunk_index.asc",
+            "audio_object_deleted_at": "is.null",
+            "limit": str(limit),
+        }
+        if after_session_id is not None and after_chunk_index is not None:
+            params["or"] = (
+                f"(session_id.gt.{after_session_id},"
+                f"and(session_id.eq.{after_session_id},chunk_index.gt.{after_chunk_index}))"
+            )
+        rows = self._request("GET", "/live_chunks", params=params)
+        return rows or []
+
+    def mark_live_chunk_audio_deleted(
+        self, owner_id: str, session_id: str, chunk_index: int
+    ) -> None:
+        self._request(
+            "PATCH",
+            "/live_chunks",
+            params={
+                "owner_id": f"eq.{owner_id}",
+                "session_id": f"eq.{session_id}",
+                "chunk_index": f"eq.{chunk_index}",
+                "audio_object_deleted_at": "is.null",
+            },
+            json={"audio_object_deleted_at": datetime.now(UTC).isoformat()},
+            headers={"Prefer": "return=minimal"},
+        )
 
     def clear_live_chunk_transcript(self, owner_id: str, session_id: str, chunk_index: int) -> None:
         self._request(

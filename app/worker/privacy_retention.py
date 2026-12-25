@@ -86,6 +86,8 @@ class PrivacyRetentionWorker:
                 continue
             if row.get("audio_object_deleted_at") is not None:
                 continue
+            if row.get("status") in {"queued", "processing"}:
+                continue
             days = self._owner_preferences(owner_id)["audio_retention_days"]
             if not self._is_expired(row.get("created_at"), days):
                 continue
@@ -106,6 +108,40 @@ class PrivacyRetentionWorker:
                 self.storage.delete(object_path)
             self.repository.delete_audio_clip(owner_id, str(row["id"]))
             deleted += 1
+        after_session_id: str | None = None
+        after_chunk_index: int | None = None
+        while True:
+            rows = self.repository.list_live_audio_candidates(
+                after_session_id=after_session_id,
+                after_chunk_index=after_chunk_index,
+                limit=self.page_size,
+            )
+            if not rows:
+                break
+            for row in rows:
+                owner_id = row.get("owner_id")
+                object_path = row.get("audio_object_path")
+                if (
+                    not isinstance(owner_id, str)
+                    or not isinstance(object_path, str)
+                    or not object_path
+                    or row.get("audio_object_deleted_at") is not None
+                    or row.get("status") in {"queued", "processing"}
+                ):
+                    continue
+                days = self._owner_preferences(owner_id)["audio_retention_days"]
+                if not self._is_expired(row.get("created_at"), days):
+                    continue
+                if self.storage.object_exists(object_path):
+                    self.storage.delete(object_path)
+                self.repository.mark_live_chunk_audio_deleted(
+                    owner_id, str(row["session_id"]), int(row["chunk_index"])
+                )
+                deleted += 1
+            after_session_id = str(rows[-1]["session_id"])
+            after_chunk_index = int(rows[-1]["chunk_index"])
+            if len(rows) < self.page_size:
+                break
         return deleted
 
     def _expire_transcripts(self) -> int:
@@ -132,7 +168,7 @@ class PrivacyRetentionWorker:
                 break
             for row in rows:
                 owner_id = row.get("owner_id")
-                if not isinstance(owner_id, str):
+                if not isinstance(owner_id, str) or row.get("status") in {"queued", "processing"}:
                     continue
                 days = self._owner_preferences(owner_id)["transcript_retention_days"]
                 if self._is_expired(row.get("created_at"), days):
@@ -150,7 +186,11 @@ class PrivacyRetentionWorker:
         deleted = 0
         for row in self._rows("local_inference_jobs"):
             owner_id = row.get("owner_id")
-            if not isinstance(owner_id, str) or row.get("payload_deleted_at") is not None:
+            if (
+                not isinstance(owner_id, str)
+                or row.get("payload_deleted_at") is not None
+                or row.get("status") in {"queued", "processing"}
+            ):
                 continue
             days = self._owner_preferences(owner_id)["transcript_retention_days"]
             if not self._is_expired(row.get("created_at"), days):

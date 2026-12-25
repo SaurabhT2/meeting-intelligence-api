@@ -11,6 +11,7 @@ class PrivacyRetentionPreferences(BaseModel):
     transcript_retention_days: int = Field(default=90, ge=1, le=365)
     embedding_retention_days: int = Field(default=90, ge=1, le=365)
     updated_at: datetime | None = None
+    enforcement_enabled: bool = False
 
 
 class PrivacyRetentionPreferencesUpdate(BaseModel):

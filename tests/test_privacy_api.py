@@ -58,6 +58,9 @@ def test_retention_preferences_require_authentication():
 
 def test_retention_preferences_default_to_90_days_and_are_owner_scoped(monkeypatch):
     _auth(monkeypatch)
+    monkeypatch.setattr(
+        privacy, "get_settings", lambda: SimpleNamespace(privacy_retention_enabled=False)
+    )
     try:
         response = client.get(
             "/api/v1/privacy/retention",
@@ -67,12 +70,16 @@ def test_retention_preferences_default_to_90_days_and_are_owner_scoped(monkeypat
         assert response.json()["audio_retention_days"] == 90
         assert response.json()["transcript_retention_days"] == 90
         assert response.json()["embedding_retention_days"] == 90
+        assert response.json()["enforcement_enabled"] is False
     finally:
         app.dependency_overrides.clear()
 
 
 def test_retention_preferences_can_be_updated(monkeypatch):
     repository = _auth(monkeypatch)
+    monkeypatch.setattr(
+        privacy, "get_settings", lambda: SimpleNamespace(privacy_retention_enabled=False)
+    )
     try:
         response = client.put(
             "/api/v1/privacy/retention",
@@ -87,6 +94,7 @@ def test_retention_preferences_can_be_updated(monkeypatch):
         assert response.json()["audio_retention_days"] == 60
         assert response.json()["transcript_retention_days"] == 90
         assert response.json()["embedding_retention_days"] == 30
+        assert response.json()["enforcement_enabled"] is False
         assert repository.rows[OWNER]["embedding_retention_days"] == 30
     finally:
         app.dependency_overrides.clear()
@@ -126,8 +134,54 @@ def test_retention_cron_is_secret_protected_and_disabled_by_default(monkeypatch)
     assert response.status_code == 200
     assert response.json()["status"] == "disabled"
     assert response.json()["deleted"] == {
-        "audio_objects": 0,
-        "transcripts": 0,
-        "embeddings": 0,
-        "inference_payloads": 0,
+        "audio_objects_deleted": 0,
+        "transcripts_deleted": 0,
+        "embeddings_deleted": 0,
+        "inference_payloads_deleted": 0,
     }
+
+
+def test_retention_preferences_report_enabled_enforcement(monkeypatch):
+    _auth(monkeypatch)
+    monkeypatch.setattr(
+        privacy,
+        "get_settings",
+        lambda: SimpleNamespace(
+            privacy_retention_enabled=True,
+            supabase_url="https://supabase.example",
+            supabase_service_role_key="service-role",
+            cron_secret="cron-secret",
+        ),
+    )
+    try:
+        response = client.get(
+            "/api/v1/privacy/retention",
+            headers={"Authorization": "Bearer test-token"},
+        )
+        assert response.status_code == 200
+        assert response.json()["enforcement_enabled"] is True
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_retention_status_is_false_when_cron_secret_is_missing(monkeypatch):
+    _auth(monkeypatch)
+    monkeypatch.setattr(
+        privacy,
+        "get_settings",
+        lambda: SimpleNamespace(
+            privacy_retention_enabled=True,
+            supabase_url="https://supabase.example",
+            supabase_service_role_key="service-role",
+            cron_secret=None,
+        ),
+    )
+    try:
+        response = client.get(
+            "/api/v1/privacy/retention",
+            headers={"Authorization": "Bearer test-token"},
+        )
+        assert response.status_code == 200
+        assert response.json()["enforcement_enabled"] is False
+    finally:
+        app.dependency_overrides.clear()
