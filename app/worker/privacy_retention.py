@@ -168,10 +168,7 @@ class PrivacyRetentionWorker:
                 break
             for row in rows:
                 owner_id = row.get("owner_id")
-                if (
-                    not isinstance(owner_id, str)
-                    or row.get("status") in {"queued", "processing"}
-                ):
+                if not isinstance(owner_id, str) or row.get("status") in {"queued", "processing"}:
                     continue
                 days = self._owner_preferences(owner_id)["transcript_retention_days"]
                 if self._is_expired(row.get("created_at"), days):
