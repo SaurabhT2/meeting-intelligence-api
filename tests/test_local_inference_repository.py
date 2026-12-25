@@ -60,6 +60,7 @@ def test_local_inference_repository_enqueues_claims_and_completes():
         "models": ["qwen2.5:7b"],
     }
     assert calls[0][1]["p_priority"] == 100
+    assert calls[0][1]["p_source_transcript_id"] is None
     assert calls[1][1]["p_capabilities"] == {
         "operations": ["chat_completions"],
         "models": ["qwen2.5:7b"],
@@ -96,3 +97,27 @@ def test_identical_requests_get_distinct_keys_unless_retry_key_is_supplied():
         idempotency_key="workflow-retry-123",
     )
     assert calls[2]["p_idempotency_key"] == calls[3]["p_idempotency_key"] == "workflow-retry-123"
+
+
+def test_local_inference_job_can_be_bound_to_source_transcript_for_retention():
+    calls = []
+
+    def handler(request):
+        calls.append(json.loads(request.content))
+        return httpx.Response(200, json=[{"id": "job-linked"}])
+
+    client = httpx.Client(
+        base_url="https://db.example.com/rest/v1",
+        transport=httpx.MockTransport(handler),
+    )
+    repo = LocalInferenceJobRepository("https://db.example.com", "service-role", client)
+
+    result = repo.enqueue(
+        {"model": "qwen2.5:7b"},
+        owner_id="11111111-1111-4111-8111-111111111111",
+        idempotency_key="translation-1:0",
+        source_transcript_id="22222222-2222-4222-8222-222222222222",
+    )
+
+    assert result == "job-linked"
+    assert calls[0]["p_source_transcript_id"] == "22222222-2222-4222-8222-222222222222"
