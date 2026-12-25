@@ -179,13 +179,15 @@ def list_google_calendar_events(
 ) -> dict[str, Any]:
     """List one page or fetch an incremental primary-calendar sync page."""
     params: dict[str, Any] = {"maxResults": min(max(max_results, 1), 2500)}
+    # Keep the recurrence-expansion and deletion parameters identical across the
+    # initial and incremental requests. Google forbids orderBy with syncToken.
+    params["singleEvents"] = "true"
+    params["showDeleted"] = "true"
     if sync_token:
         if time_min or time_max:
             raise ValueError("time_min/time_max cannot be combined with a sync token.")
         params["syncToken"] = sync_token
     else:
-        params["singleEvents"] = "true"
-        params["orderBy"] = "startTime"
         if time_min:
             params["timeMin"] = time_min
         if time_max:
