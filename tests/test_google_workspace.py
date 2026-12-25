@@ -303,7 +303,17 @@ def test_google_calendar_update_uses_approved_etag_and_patch_allowlist() -> None
     def handler(request: httpx.Request) -> httpx.Response:
         captured.append(request)
         if request.method == "GET":
-            return httpx.Response(200, json={"id": "event-1", "etag": '"v1"'})
+            return httpx.Response(
+                200,
+                json={
+                    "id": "event-1",
+                    "etag": '"v1"',
+                    "summary": "Original title",
+                    "location": "Room 2",
+                    "start": {"dateTime": "2026-12-26T10:00:00+05:30"},
+                    "end": {"dateTime": "2026-12-26T10:30:00+05:30"},
+                },
+            )
         return httpx.Response(
             200,
             json={"id": "event-1", "etag": '"v2"', "status": "confirmed"},
@@ -322,10 +332,12 @@ def test_google_calendar_update_uses_approved_etag_and_patch_allowlist() -> None
             send_updates="none",
         )
 
-    assert [request.method for request in captured] == ["GET", "PATCH"]
+    assert [request.method for request in captured] == ["GET", "PUT"]
     assert captured[1].headers["If-Match"] == '"v1"'
     assert captured[1].url.params["sendUpdates"] == "none"
     assert b'"summary":"Updated review"' in captured[1].content
+    assert b'"location":"Room 2"' in captured[1].content
+    assert b'"start":{"dateTime":"2026-12-26T10:00:00+05:30"}' in captured[1].content
     assert result["updated"] is True
     assert result["etag"] == '"v2"'
 
@@ -426,7 +438,7 @@ def test_google_calendar_update_reports_provider_race_as_conflict() -> None:
                 updates={"summary": "Concurrent edit"},
             )
 
-    assert methods == ["GET", "PATCH", "GET"]
+    assert methods == ["GET", "PUT", "GET"]
     assert error.value.actual_etag == '"v3"'
 
 
@@ -447,3 +459,20 @@ def test_google_calendar_delete_treats_missing_event_as_idempotent() -> None:
 
     assert result["deleted"] is True
     assert result["already_absent"] is True
+
+
+def test_google_calendar_update_requires_start_and_end_together() -> None:
+    import pytest
+
+    with httpx.Client(
+        base_url="https://www.googleapis.com/calendar/v3",
+        transport=httpx.MockTransport(lambda request: httpx.Response(200, json={})),
+    ) as client:
+        with pytest.raises(ValueError, match="start and end must be updated together"):
+            update_google_calendar_event(
+                client,
+                "access-token",
+                event_id="event-1",
+                expected_etag='"v1"',
+                updates={"start": {"dateTime": "2026-12-26T10:00:00+05:30"}},
+            )
