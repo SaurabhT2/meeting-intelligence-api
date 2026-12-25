@@ -1,8 +1,7 @@
 import hashlib
+import httpx
 import math
 from typing import Any
-
-import httpx
 
 
 MULTILINGUAL_EMBEDDING_MODEL = "nomic-embed-text-v2-moe"
