@@ -89,12 +89,14 @@ begin
     end loop;
 
     select count(*) into v_function_count
-      from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-     where n.nspname = 'public' and p.proname = any(v_function_names);
+      from unnest(v_function_names) expected(function_name)
+     where not exists (
+        select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+         where n.nspname = 'public' and p.proname = expected.function_name
+     );
 
-    if v_function_count < cardinality(v_function_names) then
-        raise exception 'P1-28: expected server-only queue functions are missing (found %, expected at least %)',
-            v_function_count, cardinality(v_function_names);
+    if v_function_count > 0 then
+        raise exception 'P1-28: % expected server-only queue functions are missing', v_function_count;
     end if;
 
     if exists (
