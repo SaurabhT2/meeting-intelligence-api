@@ -22,7 +22,7 @@ begin
     if v_export->>'owner_id' <> v_owner::text then
         raise exception 'Export owner id does not match authenticated owner';
     end if;
-    if (select count(*) from jsonb_array_elements(v_export->'tables'->'meetings') item
+    if (select count(*) from jsonb_array_elements(v_export->'tables'->'meetings') as rows(item)
         where item->>'title' = 'P2-31 export probe') <> 1 then
         raise exception 'Export did not return exactly the owner meeting';
     end if;
