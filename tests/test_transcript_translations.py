@@ -1,6 +1,7 @@
 import json
 
 import pytest
+from fastapi import HTTPException
 
 from app.api.translations import (
     _batches,
@@ -52,10 +53,12 @@ def test_translation_batches_keep_segment_order_and_bound_prompt_size():
 
 
 def test_translation_rejects_oversized_segment_and_empty_source():
-    with pytest.raises(Exception, match="TRANSCRIPT_SEGMENT_TOO_LARGE"):
+    with pytest.raises(HTTPException) as oversized:
         _batches([{"text": "x" * 8001}])
-    with pytest.raises(Exception, match="TRANSCRIPT_EMPTY"):
+    assert oversized.value.detail["code"] == "TRANSCRIPT_SEGMENT_TOO_LARGE"
+    with pytest.raises(HTTPException) as empty:
         _segments({"content": "", "segments": []})
+    assert empty.value.detail["code"] == "TRANSCRIPT_EMPTY"
 
 
 def test_local_translation_request_is_ollama_chat_completion_with_json_contract():
@@ -75,8 +78,9 @@ def test_local_translation_request_is_ollama_chat_completion_with_json_contract(
 
 def test_translation_result_is_reordered_by_index_and_validated():
     body = {
-        "response": {
-            "choices": [
+        "result": {
+            "response": {
+                "choices": [
                 {
                     "message": {
                         "content": json.dumps(
@@ -89,7 +93,8 @@ def test_translation_result_is_reordered_by_index_and_validated():
                         )
                     }
                 }
-            ]
+                ]
+            }
         }
     }
 
