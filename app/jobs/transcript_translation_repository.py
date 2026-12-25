@@ -57,6 +57,7 @@ class TranscriptTranslationRepository:
         target_language: str,
         model: str,
         idempotency_key: str,
+        source_fingerprint: str,
     ) -> dict[str, Any]:
         rows = self._request(
             "POST",
@@ -69,6 +70,7 @@ class TranscriptTranslationRepository:
                 "target_language": target_language,
                 "model": model,
                 "idempotency_key": idempotency_key,
+                "source_fingerprint": source_fingerprint,
                 "status": "queued",
             },
             headers={"Prefer": "return=representation"},
