@@ -40,9 +40,7 @@ def _advance(
 ) -> dict[str, Any]:
     settings = get_settings()
     state = job.get("result") or {}
-    embedding_model = str(
-        state.get("embedding_model") or configured_embedding_model(settings)
-    )
+    embedding_model = str(state.get("embedding_model") or configured_embedding_model(settings))
     owner_id = str(job["owner_id"])
     meeting_ids = [str(value) for value in job["meeting_ids"]]
     meeting_index = int(state.get("meeting_index", 0))
@@ -54,17 +52,13 @@ def _advance(
         if meeting is None:
             raise RuntimeError("INDEX_MEETING_NOT_FOUND")
         chunks = build_meeting_chunks(meeting)
-        existing = assistant.get_chunk_hashes(
-            owner_id, meeting_id, embedding_model
-        )
+        existing = assistant.get_chunk_hashes(owner_id, meeting_id, embedding_model)
         pending = [
             chunk for chunk in chunks if existing.get(chunk["chunk_index"]) != chunk["content_hash"]
         ]
         if not pending:
             # Also removes stale trailing chunks after transcript edits or truncation.
-            assistant.upsert_chunks(
-                owner_id, meeting_id, embedding_model, [], len(chunks)
-            )
+            assistant.upsert_chunks(owner_id, meeting_id, embedding_model, [], len(chunks))
             meeting_index += 1
             batch_offset = 0
             state = {
