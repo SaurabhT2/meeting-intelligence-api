@@ -28,7 +28,11 @@ class PrivacyRetentionWorker:
 
     def run_once(self) -> dict[str, int]:
         if not self.enabled:
-            return {"audio_objects_deleted": 0, "transcripts_deleted": 0, "embeddings_deleted": 0}
+            return {
+                "audio_objects_deleted": 0,
+                "transcripts_deleted": 0,
+                "embeddings_deleted": 0,
+            }
 
         counts = {
             "audio_objects_deleted": 0,
@@ -62,7 +66,9 @@ class PrivacyRetentionWorker:
     def _rows(self, table: str):
         after_id: str | None = None
         while True:
-            rows = self.repository.list_candidates(table, after_id=after_id, limit=self.page_size)
+            rows = self.repository.list_candidates(
+                table, after_id=after_id, limit=self.page_size
+            )
             if not rows:
                 break
             yield from rows
@@ -138,6 +144,7 @@ class PrivacyRetentionWorker:
             if len(rows) < self.page_size:
                 break
         return deleted
+
     def _expire_embeddings(self) -> int:
         deleted = 0
         for row in self._rows("meeting_assistant_chunks"):
