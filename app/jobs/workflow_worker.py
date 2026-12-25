@@ -237,6 +237,12 @@ class WorkflowWorker:
         credentials = credentials_record.get("credentials")
         if not isinstance(credentials, dict):
             raise ValueError("Google Workspace credentials are unavailable.")
+        if provider == "google_calendar":
+            granted_scopes = set(credentials_record.get("granted_scopes") or [])
+            if "https://www.googleapis.com/auth/calendar.events" not in granted_scopes:
+                raise ValueError(
+                    "Google Calendar event permissions require reconnecting Google Workspace."
+                )
 
         with httpx.Client(timeout=25.0, follow_redirects=False, trust_env=False) as client:
             fresh = ensure_fresh_access_token(
