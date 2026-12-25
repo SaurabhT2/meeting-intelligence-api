@@ -1,6 +1,9 @@
 -- Exercise the Local Agent inference queue against real Postgres RPCs.
 -- The transaction is rolled back so this acceptance test leaves no queue rows behind.
 begin;
+insert into auth.users (id)
+values ('11111111-1111-4111-8111-111111111111')
+on conflict (id) do nothing;
 set local role service_role;
 
 do $$
@@ -15,7 +18,7 @@ begin
     from public.enqueue_local_inference_job(
       'ollama', 'chat_completions',
       '{"model":"acceptance-model","messages":[{"role":"user","content":"ping"}]}'::jsonb,
-      'local-inference-acceptance-idempotency', 3
+      'local-inference-acceptance-idempotency', '11111111-1111-4111-8111-111111111111', 3
     );
 
   select id into duplicate_id
@@ -54,7 +57,7 @@ begin
   select id into first_id
     from public.enqueue_local_inference_job(
       'ollama', 'embeddings', '{"model":"acceptance-embed","input":["ping"]}'::jsonb,
-      'local-inference-acceptance-retry', 3
+      'local-inference-acceptance-retry', '11111111-1111-4111-8111-111111111111', 3
     );
   select * into claimed
     from public.claim_local_inference_job('acceptance-agent', 60);
