@@ -2,7 +2,6 @@ from typing import Any
 
 from app.jobs.workflow_worker import WorkflowWorker, _validate_webhook_target
 
-
 class FakeWorkflowRepository:
     def __init__(self, action: dict[str, Any] | None) -> None:
         self.action = action
@@ -125,7 +124,6 @@ class FakeWorkflowRepository:
             "original_action_preserved": outcome == "manual_required",
         }
 
-
 def _external_compensation_action() -> dict[str, Any]:
     return {
         "action": {
@@ -139,7 +137,6 @@ def _external_compensation_action() -> dict[str, Any]:
             },
         }
     }
-
 
 def test_worker_executes_only_the_approved_internal_prepared_draft_compensation() -> None:
     repository = FakeWorkflowRepository(
@@ -177,7 +174,6 @@ def test_worker_executes_only_the_approved_internal_prepared_draft_compensation(
     assert repository.completed[0][0] == "compensation-1"
     assert repository.completed[0][2]["status"] == "rolled_back"
 
-
 def test_external_compensation_without_adapter_requires_manual_reconciliation() -> None:
     repository = FakeWorkflowRepository(_external_compensation_action())
     repository.originals[("owner-1", "original-3")] = {
@@ -194,7 +190,6 @@ def test_external_compensation_without_adapter_requires_manual_reconciliation() 
     assert repository.completed == []
     assert repository.failed[0][2] == "COMPENSATION_MANUAL_REQUIRED"
     assert repository.failed[0][4] is False
-
 
 def test_external_compensation_adapter_can_confirm_a_reversal() -> None:
     repository = FakeWorkflowRepository(_external_compensation_action())
@@ -221,7 +216,6 @@ def test_external_compensation_adapter_can_confirm_a_reversal() -> None:
     assert repository.compensations[0][5] == "reversed"
     assert repository.completed[0][2]["status"] == "rolled_back"
     assert repository.failed == []
-
 
 def test_ambiguous_external_compensation_is_never_automatically_replayed() -> None:
     repository = FakeWorkflowRepository(_external_compensation_action())
@@ -250,7 +244,6 @@ def test_ambiguous_external_compensation_is_never_automatically_replayed() -> No
     assert repository.failed[0][2] == "COMPENSATION_MANUAL_REQUIRED"
     assert repository.failed[0][4] is False
 
-
 def test_worker_rejects_mismatched_compensation_type_without_side_effect() -> None:
     repository = FakeWorkflowRepository(_external_compensation_action())
     repository.originals[("owner-1", "original-3")] = {
@@ -265,7 +258,6 @@ def test_worker_rejects_mismatched_compensation_type_without_side_effect() -> No
     assert repository.compensations == []
     assert repository.failed[0][2] == "WORKFLOW_ACTION_FAILED"
     assert repository.failed[0][4] is False
-
 
 def test_worker_completes_only_approved_internal_followup_draft() -> None:
     repository = FakeWorkflowRepository(
@@ -284,7 +276,6 @@ def test_worker_completes_only_approved_internal_followup_draft() -> None:
     assert repository.completed[0][2]["external_send"] is False
     assert repository.completed[0][2]["ready_for_user_review"] is True
 
-
 def test_worker_fails_unknown_action_without_retry() -> None:
     repository = FakeWorkflowRepository(
         {
@@ -302,7 +293,6 @@ def test_worker_fails_unknown_action_without_retry() -> None:
     assert repository.failed[0][2] == "WORKFLOW_ACTION_FAILED"
     assert repository.failed[0][4] is False
 
-
 def test_webhook_target_rejects_non_https_and_local_hosts() -> None:
     import pytest
 
@@ -310,7 +300,6 @@ def test_webhook_target_rejects_non_https_and_local_hosts() -> None:
         _validate_webhook_target("http://example.com/hook")
     with pytest.raises(ValueError):
         _validate_webhook_target("https://localhost/hook")
-
 
 def test_worker_sends_hmac_signed_webhook(monkeypatch) -> None:
     import hashlib
@@ -371,7 +360,6 @@ def test_worker_sends_hmac_signed_webhook(monkeypatch) -> None:
     assert captured["signature"] == f"sha256={expected}"
     assert captured["completed"] == ("delivery-1", "test-worker", 204)
 
-
 def test_worker_rejects_incomplete_draft_compensation_without_side_effect() -> None:
     repository = FakeWorkflowRepository(
         {
@@ -389,7 +377,6 @@ def test_worker_rejects_incomplete_draft_compensation_without_side_effect() -> N
     assert repository.rolled_back == []
     assert repository.failed[0][2] == "WORKFLOW_ACTION_FAILED"
     assert repository.failed[0][4] is False
-
 
 def test_worker_executes_approved_gmail_action(monkeypatch) -> None:
     from types import SimpleNamespace
@@ -450,7 +437,6 @@ def test_worker_executes_approved_gmail_action(monkeypatch) -> None:
     assert repository.gmail_tracking[0][2]["rfc_message_id"] == "<rfc-message-1@example.com>"
     assert repository.failed == []
 
-
 def test_worker_executes_approved_google_calendar_action(monkeypatch) -> None:
     from types import SimpleNamespace
 
@@ -501,7 +487,6 @@ def test_worker_executes_approved_google_calendar_action(monkeypatch) -> None:
     assert repository.completed[0][2]["event_id"] == "event-1"
     assert repository.completed[0][2]["external_side_effect"] is True
     assert repository.failed == []
-
 
 def test_worker_reconciles_correlated_gmail_bounce_notice(monkeypatch) -> None:
     from types import SimpleNamespace
@@ -568,8 +553,6 @@ def test_worker_reconciles_correlated_gmail_bounce_notice(monkeypatch) -> None:
     assert repository.gmail_bounces[0][0:3] == ("owner-1", "tracking-1", "bounce-1")
     assert repository.gmail_sync_completed == [("owner-1", "test-worker", "history-2", None, None)]
 
-
-
 def test_worker_executes_only_approved_calendar_update_with_expected_etag(monkeypatch) -> None:
     from types import SimpleNamespace
 
@@ -626,7 +609,6 @@ def test_worker_executes_only_approved_calendar_update_with_expected_etag(monkey
     assert repository.completed[0][2]["external_side_effect"] is True
     assert repository.failed == []
 
-
 def test_worker_surfaces_calendar_etag_conflict_without_retry(monkeypatch) -> None:
     from types import SimpleNamespace
 
@@ -674,7 +656,6 @@ def test_worker_surfaces_calendar_etag_conflict_without_retry(monkeypatch) -> No
     assert repository.completed == []
     assert repository.failed[0][2] == "GOOGLE_CALENDAR_EVENT_CONFLICT"
     assert repository.failed[0][4] is False
-
 
 def test_worker_executes_approved_calendar_deletion_with_expected_etag(monkeypatch) -> None:
     from types import SimpleNamespace
@@ -724,8 +705,6 @@ def test_worker_executes_approved_calendar_deletion_with_expected_etag(monkeypat
     assert repository.completed[0][2]["deleted"] is True
     assert repository.failed == []
 
-
-
 def test_worker_rejects_calendar_mutation_without_calendar_scope(monkeypatch) -> None:
     from types import SimpleNamespace
 
@@ -764,8 +743,6 @@ def test_worker_rejects_calendar_mutation_without_calendar_scope(monkeypatch) ->
     assert repository.completed == []
     assert repository.failed[0][2] == "WORKFLOW_ACTION_FAILED"
     assert "permissions require reconnecting" in repository.failed[0][3]
-
-
 
 def test_calendar_worker_uses_google_meet_oauth_client_fallback(monkeypatch) -> None:
     from types import SimpleNamespace
