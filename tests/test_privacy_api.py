@@ -133,3 +133,21 @@ def test_retention_cron_is_secret_protected_and_disabled_by_default(monkeypatch)
         "embeddings": 0,
         "inference_payloads": 0,
     }
+
+
+def test_retention_preferences_report_enabled_enforcement(monkeypatch):
+    _auth(monkeypatch)
+    monkeypatch.setattr(
+        privacy,
+        "get_settings",
+        lambda: SimpleNamespace(privacy_retention_enabled=True),
+    )
+    try:
+        response = client.get(
+            "/api/v1/privacy/retention",
+            headers={"Authorization": "Bearer test-token"},
+        )
+        assert response.status_code == 200
+        assert response.json()["enforcement_enabled"] is True
+    finally:
+        app.dependency_overrides.clear()
