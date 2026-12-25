@@ -32,17 +32,20 @@ class PrivacyRetentionWorker:
                 "audio_objects_deleted": 0,
                 "transcripts_deleted": 0,
                 "embeddings_deleted": 0,
+                "inference_payloads_deleted": 0,
             }
 
         counts = {
             "audio_objects_deleted": 0,
             "transcripts_deleted": 0,
             "embeddings_deleted": 0,
+            "inference_payloads_deleted": 0,
         }
         self._preferences.clear()
         counts["audio_objects_deleted"] = self._expire_audio()
         counts["transcripts_deleted"] = self._expire_transcripts()
         counts["embeddings_deleted"] = self._expire_embeddings()
+        counts["inference_payloads_deleted"] = self._expire_inference_payloads()
         return counts
 
     def _owner_preferences(self, owner_id: str) -> dict[str, Any]:
@@ -145,6 +148,18 @@ class PrivacyRetentionWorker:
                 break
         return deleted
 
+    def _expire_inference_payloads(self) -> int:
+        deleted = 0
+        for row in self._rows("local_inference_jobs"):
+            owner_id = row.get("owner_id")
+            if not isinstance(owner_id, str) or row.get("payload_deleted_at") is not None:
+                continue
+            days = self._owner_preferences(owner_id)["transcript_retention_days"]
+            if not self._is_expired(row.get("created_at"), days):
+                continue
+            self.repository.scrub_local_inference_payload(owner_id, str(row["id"]))
+            deleted += 1
+        return deleted
     def _expire_embeddings(self) -> int:
         deleted = 0
         for row in self._rows("meeting_assistant_chunks"):
