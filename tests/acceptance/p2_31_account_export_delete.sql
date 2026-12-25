@@ -14,6 +14,9 @@ declare
     v_table record;
     v_count bigint;
 begin
+    insert into auth.users (id) values (v_owner), (v_other)
+    on conflict (id) do nothing;
+
     insert into public.meetings (owner_id, title, source)
     values (v_owner, 'P2-31 export probe', 'web'),
            (v_other, 'P2-31 export probe', 'web');
