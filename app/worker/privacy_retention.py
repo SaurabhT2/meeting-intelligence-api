@@ -69,9 +69,7 @@ class PrivacyRetentionWorker:
     def _rows(self, table: str):
         after_id: str | None = None
         while True:
-            rows = self.repository.list_candidates(
-                table, after_id=after_id, limit=self.page_size
-            )
+            rows = self.repository.list_candidates(table, after_id=after_id, limit=self.page_size)
             if not rows:
                 break
             yield from rows
@@ -160,6 +158,7 @@ class PrivacyRetentionWorker:
             self.repository.scrub_local_inference_payload(owner_id, str(row["id"]))
             deleted += 1
         return deleted
+
     def _expire_embeddings(self) -> int:
         deleted = 0
         for row in self._rows("meeting_assistant_chunks"):
