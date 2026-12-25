@@ -93,3 +93,43 @@ revoke all on function public.export_owner_data(uuid) from public, anon, authent
 revoke all on function public.delete_owner_vault_secrets(uuid) from public, anon, authenticated;
 grant execute on function public.export_owner_data(uuid) to service_role;
 grant execute on function public.delete_owner_vault_secrets(uuid) to service_role;
+
+-- Cross-owner approval history must survive an actor account deletion. Store
+-- a neutral label and release the FK before deleting auth.users.
+alter table public.workflow_approvals
+    alter column requested_by drop not null,
+    add column if not exists requested_by_label text not null default 'Account owner',
+    add column if not exists decided_by_label text;
+
+create or replace function public.prepare_owner_account_deletion(p_owner_id uuid)
+returns integer
+language plpgsql
+security definer
+set search_path = pg_catalog, public
+as $$
+declare
+    v_updated integer := 0;
+    v_count integer := 0;
+begin
+    if p_owner_id is null then
+        raise exception 'Owner id is required';
+    end if;
+
+    update public.workflow_approvals
+       set requested_by = null, requested_by_label = 'Deleted account'
+     where requested_by = p_owner_id and owner_id <> p_owner_id;
+    get diagnostics v_count = row_count;
+    v_updated := v_updated + v_count;
+
+    update public.workflow_approvals
+       set decided_by = null, decided_by_label = 'Deleted account'
+     where decided_by = p_owner_id and owner_id <> p_owner_id;
+    get diagnostics v_count = row_count;
+    v_updated := v_updated + v_count;
+
+    return v_updated;
+end;
+$$;
+
+revoke all on function public.prepare_owner_account_deletion(uuid) from public, anon, authenticated;
+grant execute on function public.prepare_owner_account_deletion(uuid) to service_role;
