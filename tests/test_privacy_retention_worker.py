@@ -137,12 +137,21 @@ class FakeRepository:
                 "chunk_index": 0,
                 "owner_id": "owner-a",
                 "created_at": old,
+                "status": "succeeded",
             },
             {
                 "session_id": "session-b",
                 "chunk_index": 0,
                 "owner_id": "owner-b",
                 "created_at": old,
+                "status": "succeeded",
+            },
+            {
+                "session_id": "session-c",
+                "chunk_index": 0,
+                "owner_id": "owner-a",
+                "created_at": old,
+                "status": "processing",
             },
         ]
         self.deleted_transcripts = []
