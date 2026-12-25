@@ -1,7 +1,7 @@
 -- P2-31: bind the local inference queue to its data owner.
 -- Workflow-linked legacy jobs are backfilled. Completed jobs that cannot be
 -- attributed to an owner have their prompt/result payloads scrubbed before
--- the owner_id column becomes mandatory.
+-- owner_id is mandatory for payload-bearing jobs; scrubbed legacy metadata may remain unowned.
 
 alter table public.local_inference_jobs
     add column if not exists owner_id uuid references auth.users(id) on delete cascade,
@@ -27,13 +27,21 @@ $$;
 update public.local_inference_jobs
    set request = '{}'::jsonb,
        result = null,
+       payload_deleted_at = now(),
        error_code = coalesce(error_code, 'LEGACY_UNOWNED_PAYLOAD_SCRUBBED'),
        updated_at = now()
  where owner_id is null;
 
 alter table public.local_inference_jobs
-    alter column owner_id set not null;
-
+    add constraint local_inference_jobs_owner_or_scrubbed_check
+    check (
+        owner_id is not null
+        or (
+            payload_deleted_at is not null
+            and request = '{}'::jsonb
+            and result is null
+        )
+    );
 create index if not exists local_inference_jobs_owner_created_idx
     on public.local_inference_jobs (owner_id, created_at desc);
 
