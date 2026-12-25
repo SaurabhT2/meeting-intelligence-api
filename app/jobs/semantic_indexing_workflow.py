@@ -159,7 +159,7 @@ def run_semantic_indexing_workflow_once() -> dict[str, Any]:
             vectors = validate_embedding_response(
                 payload,
                 len(state.get("chunks") or []),
-                get_settings().meeting_embedding_dimensions,
+                768,
             )
         except (RuntimeError, TypeError, ValueError):
             assistant.fail_index_from_inference(
