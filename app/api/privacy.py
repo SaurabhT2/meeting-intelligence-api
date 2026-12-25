@@ -1,5 +1,5 @@
-from typing import Annotated
 import secrets
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, HTTPException
 
@@ -7,12 +7,12 @@ from app.api.dependencies import get_current_account
 from app.core.config import get_settings
 from app.jobs.privacy_repository import PrivacyRepository
 from app.schemas.account import AuthenticatedAccount
-from app.storage.supabase import SupabaseStorage
-from app.worker.privacy_retention import PrivacyRetentionWorker
 from app.schemas.privacy import (
     PrivacyRetentionPreferences,
     PrivacyRetentionPreferencesUpdate,
 )
+from app.storage.supabase import SupabaseStorage
+from app.worker.privacy_retention import PrivacyRetentionWorker
 
 router = APIRouter(tags=["privacy"])
 
@@ -63,9 +63,14 @@ def run_privacy_retention(
     if not expected or not authorization or not secrets.compare_digest(authorization, expected):
         raise HTTPException(status_code=401, detail={"code": "CRON_UNAUTHORIZED"})
     if not settings.privacy_retention_enabled:
-        return {"status": "disabled", "deleted": {
-            "audio_objects": 0, "transcripts": 0, "embeddings": 0
-        }}
+        return {
+            "status": "disabled",
+            "deleted": {
+                "audio_objects": 0,
+                "transcripts": 0,
+                "embeddings": 0,
+            },
+        }
     if not settings.supabase_url or not settings.supabase_service_role_key:
         raise HTTPException(status_code=503, detail={"code": "PRIVACY_STORE_NOT_CONFIGURED"})
     repository = PrivacyRepository(settings.supabase_url, settings.supabase_service_role_key)
