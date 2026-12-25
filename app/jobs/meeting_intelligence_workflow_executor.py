@@ -586,11 +586,11 @@ class MeetingIntelligenceWorkflowExecutor:
                 state["stage"] = "render_template"
                 return self._enqueue(
                     workflow.owner_id,
-                        workflow.workflow_id,
-                        workflow.notes_job_id,
-                        "render_template",
-                        request,
-                        state,
+                    workflow.workflow_id,
+                    workflow.notes_job_id,
+                    "render_template",
+                    request,
+                    state,
                 )
 
             final_notes = MeetingNotes.model_validate(
