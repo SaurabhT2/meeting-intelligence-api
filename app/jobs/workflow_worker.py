@@ -225,7 +225,11 @@ class WorkflowWorker:
         self, action: dict, action_type: str | None, payload: dict
     ) -> None:
         settings = get_settings()
-        if not settings.google_oauth_client_id or not settings.google_oauth_client_secret:
+        google_client_id = settings.google_oauth_client_id or settings.google_meet_oauth_client_id
+        google_client_secret = (
+            settings.google_oauth_client_secret or settings.google_meet_oauth_client_secret
+        )
+        if not google_client_id or not google_client_secret:
             raise ValueError("Google Workspace OAuth is not configured on this worker.")
 
         owner_id = action.get("owner_id")
@@ -248,8 +252,8 @@ class WorkflowWorker:
             fresh = ensure_fresh_access_token(
                 client,
                 credentials,
-                settings.google_oauth_client_id,
-                settings.google_oauth_client_secret,
+                google_client_id,
+                google_client_secret,
             )
             if provider == "gmail":
                 if action_type != "send_email":
