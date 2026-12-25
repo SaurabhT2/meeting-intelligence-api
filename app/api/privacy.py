@@ -20,6 +20,15 @@ router = APIRouter(tags=["privacy"])
 logger = logging.getLogger(__name__)
 
 
+def retention_enforcement_ready(settings: object) -> bool:
+    return bool(
+        getattr(settings, "privacy_retention_enabled", False)
+        and getattr(settings, "supabase_url", None)
+        and getattr(settings, "supabase_service_role_key", None)
+        and getattr(settings, "cron_secret", None)
+    )
+
+
 def get_privacy_repository() -> Iterator[PrivacyRepository | None]:
     settings = get_settings()
     if not settings.supabase_url or not settings.supabase_service_role_key:
@@ -47,7 +56,7 @@ def get_retention_preferences(
     row = require_privacy_repository(repository).get_retention_preferences(account.user_id)
     return PrivacyRetentionPreferences(
         **row,
-        enforcement_enabled=settings.privacy_retention_enabled,
+        enforcement_enabled=retention_enforcement_ready(settings),
     )
 
 
