@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import re
@@ -184,12 +185,22 @@ def create_transcript_translation(
     if source is None:
         raise HTTPException(status_code=404, detail={"code": "TRANSCRIPT_NOT_FOUND"})
     source_language = str(source.get("language") or "auto").lower()
+    if source_language != "auto":
+        source_language = source_language.split("-", maxsplit=1)[0]
     if source_language == target:
         raise HTTPException(status_code=422, detail={"code": "SOURCE_AND_TARGET_LANGUAGE_MATCH"})
     key = idempotency_key or str(uuid4())
     if len(key.strip()) < 1:
         raise HTTPException(status_code=422, detail={"code": "INVALID_IDEMPOTENCY_KEY"})
     model = settings.meeting_notes_model
+    source_fingerprint = hashlib.sha256(
+        json.dumps(
+            {"content": source.get("content") or "", "segments": source.get("segments") or []},
+            ensure_ascii=False,
+            sort_keys=True,
+            separators=(",", ":"),
+        ).encode("utf-8")
+    ).hexdigest()
     existing = repository.get_by_idempotency(account.user_id, key)
     if existing:
         if existing["transcript_id"] != str(payload.transcript_id) or existing["target_language"] != target:
@@ -206,6 +217,7 @@ def create_transcript_translation(
         target_language=target,
         model=model,
         idempotency_key=key,
+        source_fingerprint=source_fingerprint,
     )
     try:
         job_ids = []
@@ -269,7 +281,15 @@ def get_transcript_translation(
         return _response(updated or row)
     source_segments = _segments(source)
     batches = _batches(source_segments)
-    if len(batches) != len(jobs):
+    current_fingerprint = hashlib.sha256(
+        json.dumps(
+            {"content": source.get("content") or "", "segments": source.get("segments") or []},
+            ensure_ascii=False,
+            sort_keys=True,
+            separators=(",", ":"),
+        ).encode("utf-8")
+    ).hexdigest()
+    if current_fingerprint != row["source_fingerprint"] or len(batches) != len(jobs):
         updated = repository.update(account.user_id, row["id"], {"status": "failed", "error_code": "SOURCE_TRANSCRIPT_CHANGED"})
         return _response(updated or row)
     translated_segments = []
@@ -277,11 +297,14 @@ def get_transcript_translation(
         for batch, job in zip(batches, jobs, strict=True):
             translations = _parse_translation_result(job, len(batch))
             for source_segment, translated_text in zip(batch, translations, strict=True):
+                metadata = {
+                    key: value
+                    for key, value in source_segment.items()
+                    if key not in {"text", "translation_index"}
+                }
                 translated_segments.append(
                     {
-                        "start": source_segment.get("start"),
-                        "end": source_segment.get("end"),
-                        "speaker_id": source_segment.get("speaker_id"),
+                        **metadata,
                         "original_text": source_segment.get("text"),
                         "translated_text": translated_text,
                     }
