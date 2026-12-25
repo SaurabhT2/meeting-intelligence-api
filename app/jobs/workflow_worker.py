@@ -22,8 +22,8 @@ from app.providers.google_workspace import (
     get_gmail_message_metadata,
     get_gmail_profile_history_id,
     list_gmail_history,
-    update_google_calendar_event,
     send_gmail_message,
+    update_google_calendar_event,
 )
 
 logger = logging.getLogger("workflow-worker")
