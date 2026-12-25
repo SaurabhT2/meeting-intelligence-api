@@ -56,7 +56,10 @@ def update_retention_preferences(
         payload.transcript_retention_days,
         payload.embedding_retention_days,
     )
-    return PrivacyRetentionPreferences(**row, enforcement_enabled=settings.privacy_retention_enabled)
+    return PrivacyRetentionPreferences(
+        **row,
+        enforcement_enabled=settings.privacy_retention_enabled,
+    )
 
 
 @router.get("/internal/cron/retention")
