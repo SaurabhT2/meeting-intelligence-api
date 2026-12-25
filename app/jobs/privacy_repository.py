@@ -34,8 +34,13 @@ class PrivacyRepository:
     def list_candidates(self, table: str, after_id: str | None = None, limit: int = 500) -> list[dict[str, Any]]:
         if table not in {"transcription_jobs", "transcripts", "meeting_assistant_chunks"}:
             raise ValueError("Unsupported privacy retention table.")
+        fields = {
+            "transcription_jobs": "id,owner_id,created_at,audio_object_path,audio_object_deleted_at",
+            "transcripts": "id,owner_id,created_at",
+            "meeting_assistant_chunks": "id,owner_id,updated_at",
+        }
         params: dict[str, str] = {
-            "select": "*",
+            "select": fields[table],
             "order": "id.asc",
             "limit": str(limit),
         }
