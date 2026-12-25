@@ -16,6 +16,9 @@ class FakeRenewalRepository:
         self.updates = []
         self.list_calls = 0
 
+    def get_pubsub_quota_gate(self):
+        return {"state": "NORMAL"}
+
     def list_due_google_workspace_event_subscriptions(self, expires_before, limit):
         self.list_calls += 1
         assert expires_before.tzinfo is not None
