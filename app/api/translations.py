@@ -309,7 +309,7 @@ def get_transcript_translation(
                         "translated_text": translated_text,
                     }
                 )
-    except (ValueError, TypeError, KeyError, json.JSONDecodeError) as exc:
+    except (ValueError, TypeError, KeyError, IndexError, AttributeError, json.JSONDecodeError) as exc:
         logger.warning("Local transcript translation output invalid: %s", exc)
         updated = repository.update(account.user_id, row["id"], {"status": "failed", "error_code": "LOCAL_TRANSLATION_OUTPUT_INVALID"})
         return _response(updated or row)
