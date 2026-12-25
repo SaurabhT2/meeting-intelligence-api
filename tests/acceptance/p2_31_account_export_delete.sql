@@ -4,6 +4,52 @@ begin;
 set local app.p2_31_owner_id = :'owner_id';
 set local app.p2_31_other_owner_id = :'other_owner_id';
 
+-- Transcript expiry must preserve Executive Memory rows and clear only source links.
+do $
+declare
+    v_check record;
+    v_attnum smallint;
+begin
+    for v_check in
+        select *
+          from (values
+              ('memory_observations', 'memory_observations_source_transcript_id_owner_id_fkey', 'source_transcript_id'),
+              ('memory_decisions', 'memory_decisions_source_transcript_id_owner_id_fkey', 'source_transcript_id'),
+              ('memory_decision_revisions', 'memory_decision_revisions_source_transcript_id_owner_id_fkey', 'source_transcript_id'),
+              ('memory_ingestion_runs', 'memory_ingestion_runs_transcript_owner_fk', 'transcript_id')
+          ) as expected(table_name, constraint_name, nullable_source_column)
+    loop
+        select attnum
+          into v_attnum
+          from pg_attribute
+         where attrelid = format('public.%I', v_check.table_name)::regclass
+           and attname = v_check.nullable_source_column
+           and not attisdropped;
+
+        if not exists (
+            select 1
+              from pg_constraint constraint_row
+             where constraint_row.conrelid = format('public.%I', v_check.table_name)::regclass
+               and constraint_row.conname = v_check.constraint_name
+               and constraint_row.confdeltype = 'n'
+               and constraint_row.confdelsetcols = array[v_attnum]::smallint[]
+        ) then
+            raise exception 'Transcript expiry would not preserve % records', v_check.table_name;
+        end if;
+    end loop;
+
+    if not exists (
+        select 1
+          from information_schema.columns
+         where table_schema = 'public'
+           and table_name = 'live_chunks'
+           and column_name = 'audio_object_deleted_at'
+    ) then
+        raise exception 'Live-capture audio retention marker is missing';
+    end if;
+end;
+$;
+
 do $$
 declare
     v_owner uuid := current_setting('app.p2_31_owner_id')::uuid;
