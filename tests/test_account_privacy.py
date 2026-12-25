@@ -50,6 +50,9 @@ class FakeStorage:
             return {"objects": [{"name": "meeting-audio-file.m4a"}], "hasNext": False}
         return {"objects": [{"name": "meeting-photo.jpg"}], "hasNext": False}
 
+    def object_exists(self, path):
+        return True
+
     def create_signed_download_url(self, path, expires_in_seconds=3600):
         return {"signed_url": f"https://storage.invalid/{self.bucket}/{path}",
                 "expires_in_seconds": expires_in_seconds}
