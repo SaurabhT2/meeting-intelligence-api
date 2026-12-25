@@ -20,6 +20,10 @@ class FakeRepository:
         assert owner_id == OWNER
         return ["live/owner-session/chunk.wav"]
 
+    def prepare_owner_account_deletion(self, owner_id):
+        assert owner_id == OWNER
+        return 0
+
     def delete_owner_vault_secrets(self, owner_id):
         assert owner_id == OWNER
         self.vault_deleted = True
