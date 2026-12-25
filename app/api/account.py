@@ -22,6 +22,7 @@ def get_my_account(
 ) -> AuthenticatedAccount:
     return account
 
+
 logger = logging.getLogger(__name__)
 
 
@@ -90,15 +91,15 @@ def export_account_data(
             for object_path in sorted(paths):
                 if not storage.object_exists(object_path):
                     continue
-                signed = storage.create_signed_download_url(
-                    object_path, expires_in_seconds=3600
+                signed = storage.create_signed_download_url(object_path, expires_in_seconds=3600)
+                files.append(
+                    {
+                        "bucket": bucket,
+                        "path": object_path,
+                        "download_url": signed["signed_url"],
+                        "expires_in_seconds": signed["expires_in_seconds"],
+                    }
                 )
-                files.append({
-                    "bucket": bucket,
-                    "path": object_path,
-                    "download_url": signed["signed_url"],
-                    "expires_in_seconds": signed["expires_in_seconds"],
-                })
         data["files"] = files
         return JSONResponse(
             content=data,
