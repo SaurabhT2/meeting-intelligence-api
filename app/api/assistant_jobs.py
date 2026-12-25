@@ -1299,10 +1299,7 @@ def _advance_ask_job_once(
                         embedding_request = {
                             "model": embedding_model,
                             "input": prepare_embedding_inputs(
-                                [
-                                    str(item.get("query") or question)
-                                    for item in semantic_intents
-                                ],
+                                [str(item.get("query") or question) for item in semantic_intents],
                                 embedding_model,
                                 task="query",
                             ),
