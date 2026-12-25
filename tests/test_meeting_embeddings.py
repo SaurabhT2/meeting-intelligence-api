@@ -167,12 +167,12 @@ def test_multilingual_embedding_inputs_use_model_task_prefixes():
 
 
 def test_legacy_embedding_inputs_remain_unchanged():
-    assert prepare_embedding_inputs(
-        ["meeting text"], "nomic-embed-text", task="document"
-    ) == ["meeting text"]
-    assert prepare_embedding_inputs(
-        ["question text"], "nomic-embed-text", task="query"
-    ) == ["question text"]
+    assert prepare_embedding_inputs(["meeting text"], "nomic-embed-text", task="document") == [
+        "meeting text"
+    ]
+    assert prepare_embedding_inputs(["question text"], "nomic-embed-text", task="query") == [
+        "question text"
+    ]
 
 
 def test_multilingual_embedding_model_is_opt_in():
