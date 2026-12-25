@@ -45,6 +45,7 @@ class PrivacyRepository:
             "transcripts",
             "meeting_assistant_chunks",
             "meeting_audio_clips",
+            "local_inference_jobs",
         }:
             raise ValueError("Unsupported privacy retention table.")
         fields = {
@@ -54,6 +55,7 @@ class PrivacyRepository:
             "transcripts": "id,owner_id,created_at",
             "meeting_assistant_chunks": "id,owner_id,updated_at",
             "meeting_audio_clips": "id,owner_id,created_at,object_path",
+            "local_inference_jobs": "id,owner_id,created_at,payload_deleted_at",
         }
         params: dict[str, str] = {
             "select": fields[table],
@@ -145,6 +147,22 @@ class PrivacyRepository:
                 "segments": [],
                 "language": None,
                 "transcript_deleted_at": datetime.now(UTC).isoformat(),
+            },
+            headers={"Prefer": "return=minimal"},
+        )
+    def scrub_local_inference_payload(self, owner_id: str, job_id: str) -> None:
+        self._request(
+            "PATCH",
+            "/local_inference_jobs",
+            params={
+                "id": f"eq.{job_id}",
+                "owner_id": f"eq.{owner_id}",
+                "payload_deleted_at": "is.null",
+            },
+            json={
+                "request": {},
+                "result": None,
+                "payload_deleted_at": datetime.now(UTC).isoformat(),
             },
             headers={"Prefer": "return=minimal"},
         )
