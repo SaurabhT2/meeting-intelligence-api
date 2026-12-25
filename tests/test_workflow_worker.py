@@ -723,3 +723,44 @@ def test_worker_executes_approved_calendar_deletion_with_expected_etag(monkeypat
     assert captured["send_updates"] == "all"
     assert repository.completed[0][2]["deleted"] is True
     assert repository.failed == []
+
+
+
+def test_worker_rejects_calendar_mutation_without_calendar_scope(monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    import app.jobs.workflow_worker as worker_module
+
+    repository = FakeWorkflowRepository(
+        {
+            "action": {
+                "id": "calendar-no-scope",
+                "owner_id": "owner-1",
+                "destination": "calendar",
+                "action_type": "update_calendar_event",
+                "payload": {
+                    "event_id": "event-1",
+                    "expected_etag": '"v1"',
+                    "updates": {"summary": "No scope"},
+                },
+            }
+        }
+    )
+    repository.get_google_credentials = lambda owner_id, provider: {
+        "credentials": {"access_token": "token"},
+        "granted_scopes": ["https://www.googleapis.com/auth/gmail.metadata"],
+    }
+    monkeypatch.setattr(
+        worker_module,
+        "get_settings",
+        lambda: SimpleNamespace(
+            google_oauth_client_id="client-id",
+            google_oauth_client_secret="client-secret",
+        ),
+    )
+    worker = WorkflowWorker(repository, "test-worker")
+
+    assert worker.process_action() is True
+    assert repository.completed == []
+    assert repository.failed[0][2] == "WORKFLOW_ACTION_FAILED"
+    assert "permissions require reconnecting" in repository.failed[0][3]
