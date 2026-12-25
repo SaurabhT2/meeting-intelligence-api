@@ -117,7 +117,7 @@ class FakeInferenceRepository:
         self.enqueued = []
         self.result = None
 
-    def enqueue(self, request, operation, idempotency_key, priority):
+    def enqueue(self, request, owner_id, operation, idempotency_key, priority):
         self.enqueued.append(
             {
                 "request": request,

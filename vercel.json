@@ -11,6 +11,10 @@
     {
       "path": "/api/v1/meeting-capture/internal/cron/google-meet-subscriptions/renew",
       "schedule": "0 6 * * *"
+    },
+    {
+      "path": "/api/v1/privacy/internal/cron/retention",
+      "schedule": "0 5 * * *"
     }
   ],
   "functions": {

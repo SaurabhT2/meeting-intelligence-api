@@ -46,6 +46,7 @@ class LocalInferenceJobRepository:
     def enqueue(
         self,
         request: dict[str, Any],
+        owner_id: str,
         operation: str = "chat_completions",
         idempotency_key: str | None = None,
         priority: int = 100,
@@ -63,6 +64,7 @@ class LocalInferenceJobRepository:
             json={
                 "p_provider": "ollama",
                 "p_operation": operation,
+                "p_owner_id": owner_id,
                 "p_request": request,
                 "p_idempotency_key": idempotency_key,
                 "p_required_capabilities": required_capabilities,
