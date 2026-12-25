@@ -50,12 +50,12 @@ class PrivacyRepository:
             raise ValueError("Unsupported privacy retention table.")
         fields = {
             "transcription_jobs": (
-                "id,owner_id,created_at,audio_object_path,audio_object_deleted_at"
+                "id,owner_id,created_at,status,audio_object_path,audio_object_deleted_at"
             ),
             "transcripts": "id,owner_id,created_at",
             "meeting_assistant_chunks": "id,owner_id,updated_at",
             "meeting_audio_clips": "id,owner_id,created_at,object_path",
-            "local_inference_jobs": "id,owner_id,created_at,payload_deleted_at",
+            "local_inference_jobs": "id,owner_id,created_at,status,payload_deleted_at",
         }
         params: dict[str, str] = {
             "select": fields[table],
@@ -139,7 +139,7 @@ class PrivacyRepository:
         params: dict[str, str] = {
             "select": (
                 "session_id,chunk_index,owner_id,created_at,"
-                "audio_object_path,audio_object_deleted_at"
+                "audio_object_path,audio_object_deleted_at,status"
             ),
             "order": "session_id.asc,chunk_index.asc",
             "audio_object_deleted_at": "is.null",
