@@ -173,7 +173,7 @@ class FakeInferenceRepository:
         self.status = status
         self.enqueued = []
 
-    def enqueue(self, request, operation, idempotency_key, priority):
+    def enqueue(self, request, owner_id, operation, idempotency_key, priority):
         self.enqueued.append((request, operation, idempotency_key, priority))
         return INFERENCE_ID
 
@@ -557,7 +557,7 @@ def test_meeting_count_question_can_return_zero_without_meeting_ids(monkeypatch)
 class FakeTwoStageInferenceRepository(FakeInferenceRepository):
     CHAT_ID = "55555555-5555-4555-8555-555555555555"
 
-    def enqueue(self, request, operation, idempotency_key, priority):
+    def enqueue(self, request, owner_id, operation, idempotency_key, priority):
         self.enqueued.append((request, operation, idempotency_key, priority))
         assert operation == "chat_completions"
         return self.CHAT_ID
@@ -672,7 +672,7 @@ def test_compound_semantic_ask_embeds_and_retrieves_each_intent_independently(mo
         PLANNER_ID = "55555555-5555-4555-8555-555555555555"
         EMBEDDING_ID = "66666666-6666-4666-8666-666666666666"
 
-        def enqueue(self, request, operation, idempotency_key, priority):
+        def enqueue(self, request, owner_id, operation, idempotency_key, priority):
             self.enqueued.append((request, operation, idempotency_key, priority))
             return self.PLANNER_ID if len(self.enqueued) == 1 else self.EMBEDDING_ID
 
@@ -1050,7 +1050,7 @@ def test_multi_intent_scopes_stay_within_selected_meetings_when_one_retrieval_fa
     class ThreeEmbeddingInference(FakeInferenceRepository):
         CHAT_ID = "77777777-7777-4777-8777-777777777777"
 
-        def enqueue(self, request, operation, idempotency_key, priority):
+        def enqueue(self, request, owner_id, operation, idempotency_key, priority):
             self.enqueued.append((request, operation, idempotency_key, priority))
             assert operation == "chat_completions"
             return self.CHAT_ID
