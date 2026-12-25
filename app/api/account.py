@@ -60,7 +60,7 @@ def _storage_paths(storage: SupabaseStorage, owner_id: str) -> list[str]:
     return list(dict.fromkeys(paths))
 
 
-@router.get("/export")
+@router.get("/account/export")
 def export_account_data(
     account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
 ) -> JSONResponse:
@@ -113,7 +113,7 @@ def export_account_data(
         photo_storage.close()
 
 
-@router.delete("/me")
+@router.delete("/account/me")
 def delete_account(
     payload: AccountDeletionRequest,
     account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
