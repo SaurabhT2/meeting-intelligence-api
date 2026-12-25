@@ -189,9 +189,9 @@ def create_transcript_translation(
         source_language = source_language.split("-", maxsplit=1)[0]
     if source_language == target:
         raise HTTPException(status_code=422, detail={"code": "SOURCE_AND_TARGET_LANGUAGE_MATCH"})
-    key = idempotency_key or str(uuid4())
-    if len(key.strip()) < 1:
+    if idempotency_key is not None and not idempotency_key.strip():
         raise HTTPException(status_code=422, detail={"code": "INVALID_IDEMPOTENCY_KEY"})
+    key = idempotency_key or str(uuid4())
     model = settings.meeting_notes_model
     source_fingerprint = hashlib.sha256(
         json.dumps(
