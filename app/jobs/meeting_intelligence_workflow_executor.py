@@ -585,7 +585,7 @@ class MeetingIntelligenceWorkflowExecutor:
                 )
                 state["stage"] = "render_template"
                 return self._enqueue(
-                                            workflow.owner_id,
+                    workflow.owner_id,
                         workflow.workflow_id,
                         workflow.notes_job_id,
                         "render_template",
