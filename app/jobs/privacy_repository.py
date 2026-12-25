@@ -31,6 +31,44 @@ class PrivacyRepository:
     def close(self) -> None:
         self._client.close()
 
+    def list_candidates(self, table: str, after_id: str | None = None, limit: int = 500) -> list[dict[str, Any]]:
+        if table not in {"transcription_jobs", "transcripts", "meeting_assistant_chunks"}:
+            raise ValueError("Unsupported privacy retention table.")
+        params: dict[str, str] = {
+            "select": "*",
+            "order": "id.asc",
+            "limit": str(limit),
+        }
+        if after_id:
+            params["id"] = f"gt.{after_id}"
+        rows = self._request("GET", f"/{table}", params=params)
+        return rows or []
+
+    def mark_audio_deleted(self, owner_id: str, job_id: str) -> None:
+        self._request(
+            "PATCH",
+            "/transcription_jobs",
+            params={"id": f"eq.{job_id}", "owner_id": f"eq.{owner_id}", "audio_object_deleted_at": "is.null"},
+            json={"audio_object_deleted_at": datetime.now(UTC).isoformat()},
+            headers={"Prefer": "return=minimal"},
+        )
+
+    def delete_transcript(self, owner_id: str, transcript_id: str) -> None:
+        self._request(
+            "DELETE",
+            "/transcripts",
+            params={"id": f"eq.{transcript_id}", "owner_id": f"eq.{owner_id}"},
+            headers={"Prefer": "return=minimal"},
+        )
+
+    def delete_embedding(self, owner_id: str, chunk_id: str) -> None:
+        self._request(
+            "DELETE",
+            "/meeting_assistant_chunks",
+            params={"id": f"eq.{chunk_id}", "owner_id": f"eq.{owner_id}"},
+            headers={"Prefer": "return=minimal"},
+        )
+
     def _request(self, method: str, path: str, **kwargs: Any) -> Any:
         response = self._client.request(method, path.lstrip("/"), **kwargs)
         response.raise_for_status()
