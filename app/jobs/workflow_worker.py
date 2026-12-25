@@ -14,11 +14,11 @@ import httpx
 from app.core.config import get_settings
 from app.jobs.workflow_repository import WorkflowRepository
 from app.providers.google_workspace import (
+    GoogleCalendarEventConflictError,
     classify_gmail_delivery_failure,
     create_google_calendar_event,
     delete_google_calendar_event,
     ensure_fresh_access_token,
-    GoogleCalendarEventConflictError,
     get_gmail_message_metadata,
     get_gmail_profile_history_id,
     list_gmail_history,
