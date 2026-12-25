@@ -315,8 +315,7 @@ class WorkflowWorker:
                     start = payload.get("start")
                     end = payload.get("end")
                     if not all(
-                        isinstance(value, str) and value.strip()
-                        for value in (summary, start, end)
+                        isinstance(value, str) and value.strip() for value in (summary, start, end)
                     ):
                         raise ValueError(
                             "Approved Calendar action requires summary, start and end."
