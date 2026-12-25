@@ -50,7 +50,7 @@ begin
 end;
 $p2_31$;
 
-do $
+do $p2_31_account$
 declare
     v_owner uuid := current_setting('app.p2_31_owner_id')::uuid;
     v_other uuid := current_setting('app.p2_31_other_owner_id')::uuid;
@@ -117,6 +117,6 @@ begin
         end if;
     end loop;
 end;
-$$;
+$p2_31_account$;
 
 rollback;
