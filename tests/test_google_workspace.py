@@ -303,17 +303,7 @@ def test_google_calendar_update_uses_approved_etag_and_patch_allowlist() -> None
     def handler(request: httpx.Request) -> httpx.Response:
         captured.append(request)
         if request.method == "GET":
-            return httpx.Response(
-                200,
-                json={
-                    "id": "event-1",
-                    "etag": '"v1"',
-                    "summary": "Original title",
-                    "location": "Room 2",
-                    "start": {"dateTime": "2026-12-26T10:00:00+05:30"},
-                    "end": {"dateTime": "2026-12-26T10:30:00+05:30"},
-                },
-            )
+            return httpx.Response(200, json={"id": "event-1", "etag": '"v1"'})
         return httpx.Response(
             200,
             json={"id": "event-1", "etag": '"v2"', "status": "confirmed"},
@@ -332,12 +322,11 @@ def test_google_calendar_update_uses_approved_etag_and_patch_allowlist() -> None
             send_updates="none",
         )
 
-    assert [request.method for request in captured] == ["GET", "PUT"]
+    assert [request.method for request in captured] == ["GET", "PATCH"]
     assert captured[1].headers["If-Match"] == '"v1"'
     assert captured[1].url.params["sendUpdates"] == "none"
     assert b'"summary":"Updated review"' in captured[1].content
-    assert b'"location":"Room 2"' in captured[1].content
-    assert b'"start":{"dateTime":"2026-12-26T10:00:00+05:30"}' in captured[1].content
+    assert b'"location"' not in captured[1].content
     assert result["updated"] is True
     assert result["etag"] == '"v2"'
 
@@ -438,7 +427,7 @@ def test_google_calendar_update_reports_provider_race_as_conflict() -> None:
                 updates={"summary": "Concurrent edit"},
             )
 
-    assert methods == ["GET", "PUT", "GET"]
+    assert methods == ["GET", "PATCH", "GET"]
     assert error.value.actual_etag == '"v3"'
 
 
