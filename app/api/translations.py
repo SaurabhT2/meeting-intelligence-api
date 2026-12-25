@@ -32,7 +32,7 @@ Return only valid JSON with exactly this shape:
 Return exactly one translation for every input index, in the same order.
 Do not summarize, omit, combine, reorder, explain, or add content.
 Preserve meaning, uncertainty, names, product names, acronyms, numbers and technical terms.
-Keep speaker labels and identifiers out of the translated text; those are preserved by the application.
+Keep speaker labels and identifiers out of translated text; the application preserves them.
 Use natural, fluent language. Preserve the original tone and register.
 Do not translate content that is already a proper noun or an established technical token."""
 
@@ -52,7 +52,11 @@ def _segments(source: dict) -> list[dict]:
     if isinstance(supplied, list):
         result = []
         for index, item in enumerate(supplied):
-            if isinstance(item, dict) and isinstance(item.get("text"), str) and item["text"].strip():
+            if (
+                isinstance(item, dict)
+                and isinstance(item.get("text"), str)
+                and item["text"].strip()
+            ):
                 result.append({**item, "translation_index": index})
         if result:
             return result
@@ -73,7 +77,10 @@ def _batches(segments: list[dict], max_chars: int = 8000) -> list[list[dict]]:
         if len(text) > max_chars:
             raise HTTPException(
                 status_code=422,
-                detail={"code": "TRANSCRIPT_SEGMENT_TOO_LARGE", "message": "A transcript segment exceeds the local translation limit."},
+                detail={
+                    "code": "TRANSCRIPT_SEGMENT_TOO_LARGE",
+                    "message": "A transcript segment exceeds the local translation limit.",
+                },
             )
         if current and current_chars + len(text) > max_chars:
             batches.append(current)
@@ -86,7 +93,10 @@ def _batches(segments: list[dict], max_chars: int = 8000) -> list[list[dict]]:
     if len(batches) > 80:
         raise HTTPException(
             status_code=413,
-            detail={"code": "TRANSCRIPT_TRANSLATION_TOO_LARGE", "message": "Split this transcript into smaller recordings before translating."},
+            detail={
+                "code": "TRANSCRIPT_TRANSLATION_TOO_LARGE",
+                "message": "Split this transcript into smaller recordings before translating.",
+            },
         )
     return batches
 
@@ -175,13 +185,18 @@ def create_transcript_translation(
     if target not in SUPPORTED_TRANSLATION_LANGUAGES:
         raise HTTPException(
             status_code=422,
-            detail={"code": "UNSUPPORTED_TRANSLATION_LANGUAGE", "supported": sorted(SUPPORTED_TRANSLATION_LANGUAGES)},
+            detail={
+                "code": "UNSUPPORTED_TRANSLATION_LANGUAGE",
+                "supported": sorted(SUPPORTED_TRANSLATION_LANGUAGES),
+            },
         )
     settings = get_settings()
     if not settings.supabase_url or not settings.supabase_service_role_key:
         raise HTTPException(status_code=503, detail={"code": "TRANSLATION_STORAGE_NOT_CONFIGURED"})
     repository, inference = _runtime()
-    source = repository.get_source_transcript(account.user_id, str(meeting_id), str(payload.transcript_id))
+    source = repository.get_source_transcript(
+        account.user_id, str(meeting_id), str(payload.transcript_id)
+    )
     if source is None:
         raise HTTPException(status_code=404, detail={"code": "TRANSCRIPT_NOT_FOUND"})
     source_language = str(source.get("language") or "auto").lower()
@@ -203,7 +218,10 @@ def create_transcript_translation(
     ).hexdigest()
     existing = repository.get_by_idempotency(account.user_id, key)
     if existing:
-        if existing["transcript_id"] != str(payload.transcript_id) or existing["target_language"] != target:
+        if (
+            existing["transcript_id"] != str(payload.transcript_id)
+            or existing["target_language"] != target
+        ):
             raise HTTPException(status_code=409, detail={"code": "IDEMPOTENCY_KEY_REUSED"})
         return _response(existing)
 
@@ -222,7 +240,9 @@ def create_transcript_translation(
         )
     except ValueError as exc:
         if str(exc) == "IDEMPOTENCY_KEY_REUSED":
-            raise HTTPException(status_code=409, detail={"code": "IDEMPOTENCY_KEY_REUSED"}) from None
+            raise HTTPException(
+                status_code=409, detail={"code": "IDEMPOTENCY_KEY_REUSED"}
+            ) from None
         raise
     if row.get("local_inference_job_ids"):
         return _response(row)
@@ -247,8 +267,14 @@ def create_transcript_translation(
         return _response(updated or row)
     except Exception:
         logger.exception("Unable to enqueue local transcript translation %s", row["id"])
-        repository.update(account.user_id, row["id"], {"status": "failed", "error_code": "LOCAL_TRANSLATION_ENQUEUE_FAILED"})
-        raise HTTPException(status_code=503, detail={"code": "LOCAL_TRANSLATION_QUEUE_UNAVAILABLE"}) from None
+        repository.update(
+            account.user_id,
+            row["id"],
+            {"status": "failed", "error_code": "LOCAL_TRANSLATION_ENQUEUE_FAILED"},
+        )
+        raise HTTPException(
+            status_code=503, detail={"code": "LOCAL_TRANSLATION_QUEUE_UNAVAILABLE"}
+        ) from None
 
 
 @router.get(
@@ -272,19 +298,37 @@ def get_transcript_translation(
         return _response(row)
     jobs = [inference.get(job_id) for job_id in job_ids]
     if any(job is None for job in jobs):
-        updated = repository.update(account.user_id, row["id"], {"status": "failed", "error_code": "LOCAL_TRANSLATION_JOB_NOT_FOUND"})
+        updated = repository.update(
+            account.user_id,
+            row["id"],
+            {"status": "failed", "error_code": "LOCAL_TRANSLATION_JOB_NOT_FOUND"},
+        )
         return _response(updated or row)
     if any(job["status"] in {"failed", "cancelled"} for job in jobs):
-        updated = repository.update(account.user_id, row["id"], {"status": "failed", "error_code": "LOCAL_TRANSLATION_INFERENCE_FAILED"})
+        updated = repository.update(
+            account.user_id,
+            row["id"],
+            {"status": "failed", "error_code": "LOCAL_TRANSLATION_INFERENCE_FAILED"},
+        )
         return _response(updated or row)
     if any(job["status"] != "succeeded" for job in jobs):
-        status_value = "processing" if any(job["status"] == "processing" for job in jobs) else "queued"
+        status_value = (
+            "processing"
+            if any(job["status"] == "processing" for job in jobs)
+            else "queued"
+        )
         updated = repository.update(account.user_id, row["id"], {"status": status_value})
         return _response(updated or row)
 
-    source = repository.get_source_transcript(account.user_id, str(meeting_id), row["transcript_id"])
+    source = repository.get_source_transcript(
+        account.user_id, str(meeting_id), row["transcript_id"]
+    )
     if source is None:
-        updated = repository.update(account.user_id, row["id"], {"status": "failed", "error_code": "SOURCE_TRANSCRIPT_EXPIRED"})
+        updated = repository.update(
+            account.user_id,
+            row["id"],
+            {"status": "failed", "error_code": "SOURCE_TRANSCRIPT_EXPIRED"},
+        )
         return _response(updated or row)
     source_segments = _segments(source)
     batches = _batches(source_segments)
@@ -297,7 +341,11 @@ def get_transcript_translation(
         ).encode("utf-8")
     ).hexdigest()
     if current_fingerprint != row["source_fingerprint"] or len(batches) != len(jobs):
-        updated = repository.update(account.user_id, row["id"], {"status": "failed", "error_code": "SOURCE_TRANSCRIPT_CHANGED"})
+        updated = repository.update(
+            account.user_id,
+            row["id"],
+            {"status": "failed", "error_code": "SOURCE_TRANSCRIPT_CHANGED"},
+        )
         return _response(updated or row)
     translated_segments = []
     try:
@@ -316,9 +364,20 @@ def get_transcript_translation(
                         "translated_text": translated_text,
                     }
                 )
-    except (ValueError, TypeError, KeyError, IndexError, AttributeError, json.JSONDecodeError) as exc:
+    except (
+        ValueError,
+        TypeError,
+        KeyError,
+        IndexError,
+        AttributeError,
+        json.JSONDecodeError,
+    ) as exc:
         logger.warning("Local transcript translation output invalid: %s", exc)
-        updated = repository.update(account.user_id, row["id"], {"status": "failed", "error_code": "LOCAL_TRANSLATION_OUTPUT_INVALID"})
+        updated = repository.update(
+            account.user_id,
+            row["id"],
+            {"status": "failed", "error_code": "LOCAL_TRANSLATION_OUTPUT_INVALID"},
+        )
         return _response(updated or row)
     translated_text = "\n".join(item["translated_text"] for item in translated_segments)
     updated = repository.update(
