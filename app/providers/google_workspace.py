@@ -6,7 +6,7 @@ import secrets
 from datetime import UTC, datetime
 from email.message import EmailMessage
 from typing import Any
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 
 import httpx
 
@@ -179,13 +179,15 @@ def list_google_calendar_events(
 ) -> dict[str, Any]:
     """List one page or fetch an incremental primary-calendar sync page."""
     params: dict[str, Any] = {"maxResults": min(max(max_results, 1), 2500)}
+    # Keep the recurrence-expansion and deletion parameters identical across the
+    # initial and incremental requests. Google forbids orderBy with syncToken.
+    params["singleEvents"] = "true"
+    params["showDeleted"] = "true"
     if sync_token:
         if time_min or time_max:
             raise ValueError("time_min/time_max cannot be combined with a sync token.")
         params["syncToken"] = sync_token
     else:
-        params["singleEvents"] = "true"
-        params["orderBy"] = "startTime"
         if time_min:
             params["timeMin"] = time_min
         if time_max:
@@ -262,6 +264,175 @@ def create_google_calendar_event(
         "status": result.get("status"),
         "created": True,
         "idempotent_replay": replayed,
+    }
+
+
+class GoogleCalendarEventConflictError(RuntimeError):
+    """An event changed after the approved action was prepared."""
+
+    def __init__(self, event_id: str, expected_etag: str, actual_etag: str | None) -> None:
+        self.event_id = event_id
+        self.expected_etag = expected_etag
+        self.actual_etag = actual_etag
+        super().__init__(
+            f"Calendar event {event_id} changed after approval "
+            f"(expected ETag {expected_etag}, current ETag {actual_etag or 'unavailable'}). "
+            "Review the latest event and submit a new approved action."
+        )
+
+
+def get_google_calendar_event(
+    client: httpx.Client, access_token: str, event_id: str
+) -> dict[str, Any]:
+    if not isinstance(event_id, str) or not event_id.strip() or len(event_id) > 1024:
+        raise ValueError("A valid Google Calendar event ID is required.")
+    response = client.get(
+        f"{GOOGLE_CALENDAR_EVENTS_URL}/{quote(event_id, safe='')}",
+        headers={"Authorization": f"Bearer {access_token}"},
+    )
+    response.raise_for_status()
+    result = response.json()
+    if not isinstance(result, dict) or not isinstance(result.get("id"), str):
+        raise ValueError("Google Calendar returned an invalid event.")
+    return result
+
+
+def update_google_calendar_event(
+    client: httpx.Client,
+    access_token: str,
+    *,
+    event_id: str,
+    expected_etag: str,
+    updates: dict[str, Any],
+    send_updates: str = "none",
+) -> dict[str, Any]:
+    """Patch only approved fields, guarded by the ETag seen at approval time."""
+    allowed_fields = {"summary", "description", "location", "start", "end", "attendees"}
+    if not isinstance(expected_etag, str) or not expected_etag.strip() or len(expected_etag) > 512:
+        raise ValueError("The approved Calendar update must include the event ETag.")
+    if not isinstance(updates, dict) or not updates or set(updates) - allowed_fields:
+        raise ValueError("Calendar updates must contain only approved event fields.")
+    if send_updates not in {"none", "all", "externalOnly"}:
+        raise ValueError("Unsupported Calendar attendee notification mode.")
+    if "summary" in updates and (
+        not isinstance(updates["summary"], str) or not updates["summary"].strip()
+    ):
+        raise ValueError("Calendar event summary must not be blank.")
+    if ("start" in updates) != ("end" in updates):
+        raise ValueError("Calendar event start and end must be updated together.")
+    for field in ("start", "end"):
+        if field in updates:
+            value = updates[field]
+            if not isinstance(value, dict) or not any(
+                isinstance(value.get(key), str) and value[key].strip()
+                for key in ("dateTime", "date")
+            ):
+                raise ValueError(f"Calendar event {field} must include dateTime or date.")
+    for field in ("description", "location"):
+        if field in updates and updates[field] is not None and not isinstance(updates[field], str):
+            raise ValueError(f"Calendar event {field} must be a string or null.")
+    if "attendees" in updates:
+        attendees = updates["attendees"]
+        if not isinstance(attendees, list) or any(
+            not isinstance(item, dict)
+            or not isinstance(item.get("email"), str)
+            or "@" not in item["email"]
+            for item in attendees
+        ):
+            raise ValueError("Calendar attendees must be a list of email objects.")
+
+    current = get_google_calendar_event(client, access_token, event_id)
+    actual_etag = current.get("etag")
+    if actual_etag != expected_etag:
+        raise GoogleCalendarEventConflictError(event_id, expected_etag, actual_etag)
+
+    response = client.patch(
+        f"{GOOGLE_CALENDAR_EVENTS_URL}/{quote(event_id, safe='')}",
+        headers={
+            "Authorization": f"Bearer {access_token}",
+            "If-Match": expected_etag,
+        },
+        params={"sendUpdates": send_updates},
+        json=updates,
+    )
+    if response.status_code == 412:
+        latest = None
+        try:
+            latest = get_google_calendar_event(client, access_token, event_id).get("etag")
+        except httpx.HTTPError:
+            pass
+        raise GoogleCalendarEventConflictError(event_id, expected_etag, latest)
+    response.raise_for_status()
+    result = response.json()
+    if not isinstance(result, dict) or result.get("id") != event_id:
+        raise ValueError("Google Calendar returned an invalid update response.")
+    return {
+        "provider": "google_calendar",
+        "event_id": result.get("id"),
+        "html_link": result.get("htmlLink"),
+        "status": result.get("status"),
+        "etag": result.get("etag"),
+        "updated": True,
+        "send_updates": send_updates,
+    }
+
+
+def delete_google_calendar_event(
+    client: httpx.Client,
+    access_token: str,
+    *,
+    event_id: str,
+    expected_etag: str,
+    send_updates: str = "none",
+) -> dict[str, Any]:
+    """Delete only the exact event version approved by the owner."""
+    if not isinstance(expected_etag, str) or not expected_etag.strip() or len(expected_etag) > 512:
+        raise ValueError("The approved Calendar deletion must include the event ETag.")
+    if send_updates not in {"none", "all", "externalOnly"}:
+        raise ValueError("Unsupported Calendar attendee notification mode.")
+    try:
+        current = get_google_calendar_event(client, access_token, event_id)
+    except httpx.HTTPStatusError as exc:
+        if exc.response.status_code == 404:
+            return {
+                "provider": "google_calendar",
+                "event_id": event_id,
+                "deleted": True,
+                "already_absent": True,
+            }
+        raise
+    actual_etag = current.get("etag")
+    if actual_etag != expected_etag:
+        raise GoogleCalendarEventConflictError(event_id, expected_etag, actual_etag)
+    response = client.delete(
+        f"{GOOGLE_CALENDAR_EVENTS_URL}/{quote(event_id, safe='')}",
+        headers={
+            "Authorization": f"Bearer {access_token}",
+            "If-Match": expected_etag,
+        },
+        params={"sendUpdates": send_updates},
+    )
+    if response.status_code == 412:
+        latest = None
+        try:
+            latest = get_google_calendar_event(client, access_token, event_id).get("etag")
+        except httpx.HTTPError:
+            pass
+        raise GoogleCalendarEventConflictError(event_id, expected_etag, latest)
+    if response.status_code == 404:
+        return {
+            "provider": "google_calendar",
+            "event_id": event_id,
+            "deleted": True,
+            "already_absent": True,
+        }
+    response.raise_for_status()
+    return {
+        "provider": "google_calendar",
+        "event_id": event_id,
+        "deleted": True,
+        "already_absent": False,
+        "send_updates": send_updates,
     }
 
 

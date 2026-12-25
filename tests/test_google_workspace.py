@@ -8,11 +8,14 @@ import httpx
 
 from app.providers.google_workspace import (
     GOOGLE_SCOPES,
+    GoogleCalendarEventConflictError,
     build_authorization_url,
     create_google_calendar_event,
     create_pkce_pair,
+    delete_google_calendar_event,
     list_google_calendar_events,
     send_gmail_message,
+    update_google_calendar_event,
 )
 
 
@@ -137,6 +140,9 @@ def test_google_calendar_list_supports_time_window_and_pagination() -> None:
     assert params["timeMax"] == ["2026-12-31T23:59:59+05:30"]
     assert params["pageToken"] == ["page-1"]
     assert params["maxResults"] == ["75"]
+    assert params["singleEvents"] == ["true"]
+    assert params["showDeleted"] == ["true"]
+    assert "orderBy" not in params
     assert params["conferenceDataVersion"] == ["1"]
     assert result["items"][0]["id"] == "event-1"
     assert result["next_page_token"] == "page-2"
@@ -163,7 +169,8 @@ def test_google_calendar_incremental_sync_uses_sync_token_without_initial_query_
     assert "timeMin" not in params
     assert "timeMax" not in params
     assert "orderBy" not in params
-    assert "singleEvents" not in params
+    assert params["singleEvents"] == ["true"]
+    assert params["showDeleted"] == ["true"]
     assert result["next_sync_token"] == "sync-2"
 
 
@@ -288,3 +295,173 @@ def test_gmail_bounce_classifier_requires_daemon_and_dsn_evidence() -> None:
         )
         is None
     )
+
+
+def test_google_calendar_update_uses_approved_etag_and_patch_allowlist() -> None:
+    captured = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured.append(request)
+        if request.method == "GET":
+            return httpx.Response(200, json={"id": "event-1", "etag": '"v1"'})
+        return httpx.Response(
+            200,
+            json={"id": "event-1", "etag": '"v2"', "status": "confirmed"},
+        )
+
+    with httpx.Client(
+        base_url="https://www.googleapis.com/calendar/v3",
+        transport=httpx.MockTransport(handler),
+    ) as client:
+        result = update_google_calendar_event(
+            client,
+            "access-token",
+            event_id="event-1",
+            expected_etag='"v1"',
+            updates={"summary": "Updated review"},
+            send_updates="none",
+        )
+
+    assert [request.method for request in captured] == ["GET", "PATCH"]
+    assert captured[1].headers["If-Match"] == '"v1"'
+    assert captured[1].url.params["sendUpdates"] == "none"
+    assert b'"summary":"Updated review"' in captured[1].content
+    assert b'"location"' not in captured[1].content
+    assert result["updated"] is True
+    assert result["etag"] == '"v2"'
+
+
+def test_google_calendar_update_rejects_stale_etag_before_patch() -> None:
+    methods = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        methods.append(request.method)
+        return httpx.Response(200, json={"id": "event-1", "etag": '"v2"'})
+
+    with httpx.Client(
+        base_url="https://www.googleapis.com/calendar/v3",
+        transport=httpx.MockTransport(handler),
+    ) as client:
+        import pytest
+
+        with pytest.raises(GoogleCalendarEventConflictError) as error:
+            update_google_calendar_event(
+                client,
+                "access-token",
+                event_id="event-1",
+                expected_etag='"v1"',
+                updates={"summary": "Do not overwrite newer edit"},
+            )
+
+    assert methods == ["GET"]
+    assert error.value.expected_etag == '"v1"'
+    assert error.value.actual_etag == '"v2"'
+
+
+def test_google_calendar_update_rejects_unapproved_patch_fields() -> None:
+    import pytest
+
+    with httpx.Client(
+        base_url="https://www.googleapis.com/calendar/v3",
+        transport=httpx.MockTransport(lambda request: httpx.Response(200, json={})),
+    ) as client:
+        with pytest.raises(ValueError, match="approved event fields"):
+            update_google_calendar_event(
+                client,
+                "access-token",
+                event_id="event-1",
+                expected_etag='"v1"',
+                updates={"organizer": {"email": "attacker@example.com"}},
+            )
+
+
+def test_google_calendar_delete_uses_etag_precondition_and_is_idempotent() -> None:
+    captured = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured.append(request)
+        if request.method == "GET":
+            return httpx.Response(200, json={"id": "event-1", "etag": '"v1"'})
+        return httpx.Response(204)
+
+    with httpx.Client(
+        base_url="https://www.googleapis.com/calendar/v3",
+        transport=httpx.MockTransport(handler),
+    ) as client:
+        result = delete_google_calendar_event(
+            client,
+            "access-token",
+            event_id="event-1",
+            expected_etag='"v1"',
+            send_updates="none",
+        )
+
+    assert [request.method for request in captured] == ["GET", "DELETE"]
+    assert captured[1].headers["If-Match"] == '"v1"'
+    assert result["deleted"] is True
+    assert result["already_absent"] is False
+
+
+def test_google_calendar_update_reports_provider_race_as_conflict() -> None:
+    methods = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        methods.append(request.method)
+        if request.method == "GET":
+            etag = '"v1"' if len(methods) == 1 else '"v3"'
+            return httpx.Response(200, json={"id": "event-1", "etag": etag})
+        return httpx.Response(412)
+
+    with httpx.Client(
+        base_url="https://www.googleapis.com/calendar/v3",
+        transport=httpx.MockTransport(handler),
+    ) as client:
+        import pytest
+
+        with pytest.raises(GoogleCalendarEventConflictError) as error:
+            update_google_calendar_event(
+                client,
+                "access-token",
+                event_id="event-1",
+                expected_etag='"v1"',
+                updates={"summary": "Concurrent edit"},
+            )
+
+    assert methods == ["GET", "PATCH", "GET"]
+    assert error.value.actual_etag == '"v3"'
+
+
+def test_google_calendar_delete_treats_missing_event_as_idempotent() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(404)
+
+    with httpx.Client(
+        base_url="https://www.googleapis.com/calendar/v3",
+        transport=httpx.MockTransport(handler),
+    ) as client:
+        result = delete_google_calendar_event(
+            client,
+            "access-token",
+            event_id="event-already-gone",
+            expected_etag='"v1"',
+        )
+
+    assert result["deleted"] is True
+    assert result["already_absent"] is True
+
+
+def test_google_calendar_update_requires_start_and_end_together() -> None:
+    import pytest
+
+    with httpx.Client(
+        base_url="https://www.googleapis.com/calendar/v3",
+        transport=httpx.MockTransport(lambda request: httpx.Response(200, json={})),
+    ) as client:
+        with pytest.raises(ValueError, match="start and end must be updated together"):
+            update_google_calendar_event(
+                client,
+                "access-token",
+                event_id="event-1",
+                expected_etag='"v1"',
+                updates={"start": {"dateTime": "2026-12-26T10:00:00+05:30"}},
+            )

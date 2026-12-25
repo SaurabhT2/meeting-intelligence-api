@@ -47,6 +47,7 @@ class FakeWorkflowRepository:
             "granted_scopes": [
                 "https://www.googleapis.com/auth/gmail.send",
                 "https://www.googleapis.com/auth/gmail.metadata",
+                "https://www.googleapis.com/auth/calendar.events",
             ],
         }
 
@@ -566,3 +567,251 @@ def test_worker_reconciles_correlated_gmail_bounce_notice(monkeypatch) -> None:
     assert worker.process_gmail_delivery_sync() is True
     assert repository.gmail_bounces[0][0:3] == ("owner-1", "tracking-1", "bounce-1")
     assert repository.gmail_sync_completed == [("owner-1", "test-worker", "history-2", None, None)]
+
+
+def test_worker_executes_only_approved_calendar_update_with_expected_etag(monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    import app.jobs.workflow_worker as worker_module
+
+    repository = FakeWorkflowRepository(
+        {
+            "action": {
+                "id": "calendar-update-1",
+                "owner_id": "owner-1",
+                "destination": "calendar",
+                "action_type": "update_calendar_event",
+                "payload": {
+                    "event_id": "event-1",
+                    "expected_etag": '"v1"',
+                    "updates": {"summary": "Revised planning"},
+                    "send_updates": "none",
+                },
+            }
+        }
+    )
+    captured = {}
+    monkeypatch.setattr(
+        worker_module,
+        "get_settings",
+        lambda: SimpleNamespace(
+            google_oauth_client_id="client-id",
+            google_oauth_client_secret="client-secret",
+        ),
+    )
+    monkeypatch.setattr(
+        worker_module,
+        "ensure_fresh_access_token",
+        lambda client, credentials, client_id, client_secret: credentials,
+    )
+
+    def update(client, access_token, **kwargs):
+        captured.update(kwargs)
+        return {
+            "provider": "google_calendar",
+            "event_id": kwargs["event_id"],
+            "updated": True,
+            "etag": '"v2"',
+        }
+
+    monkeypatch.setattr(worker_module, "update_google_calendar_event", update)
+    worker = WorkflowWorker(repository, "test-worker")
+
+    assert worker.process_action() is True
+    assert captured["expected_etag"] == '"v1"'
+    assert captured["updates"] == {"summary": "Revised planning"}
+    assert repository.completed[0][0] == "calendar-update-1"
+    assert repository.completed[0][2]["updated"] is True
+    assert repository.completed[0][2]["external_side_effect"] is True
+    assert repository.failed == []
+
+
+def test_worker_surfaces_calendar_etag_conflict_without_retry(monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    import app.jobs.workflow_worker as worker_module
+    from app.providers.google_workspace import GoogleCalendarEventConflictError
+
+    repository = FakeWorkflowRepository(
+        {
+            "action": {
+                "id": "calendar-update-conflict",
+                "owner_id": "owner-1",
+                "destination": "calendar",
+                "action_type": "update_calendar_event",
+                "payload": {
+                    "event_id": "event-1",
+                    "expected_etag": '"v1"',
+                    "updates": {"summary": "Stale overwrite"},
+                },
+            }
+        }
+    )
+    monkeypatch.setattr(
+        worker_module,
+        "get_settings",
+        lambda: SimpleNamespace(
+            google_oauth_client_id="client-id",
+            google_oauth_client_secret="client-secret",
+        ),
+    )
+    monkeypatch.setattr(
+        worker_module,
+        "ensure_fresh_access_token",
+        lambda client, credentials, client_id, client_secret: credentials,
+    )
+    monkeypatch.setattr(
+        worker_module,
+        "update_google_calendar_event",
+        lambda *args, **kwargs: (_ for _ in ()).throw(
+            GoogleCalendarEventConflictError("event-1", '"v1"', '"v2"')
+        ),
+    )
+    worker = WorkflowWorker(repository, "test-worker")
+
+    assert worker.process_action() is True
+    assert repository.completed == []
+    assert repository.failed[0][2] == "GOOGLE_CALENDAR_EVENT_CONFLICT"
+    assert repository.failed[0][4] is False
+
+
+def test_worker_executes_approved_calendar_deletion_with_expected_etag(monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    import app.jobs.workflow_worker as worker_module
+
+    repository = FakeWorkflowRepository(
+        {
+            "action": {
+                "id": "calendar-delete-1",
+                "owner_id": "owner-1",
+                "destination": "calendar",
+                "action_type": "delete_calendar_event",
+                "payload": {
+                    "event_id": "event-1",
+                    "expected_etag": '"v3"',
+                    "send_updates": "all",
+                },
+            }
+        }
+    )
+    captured = {}
+    monkeypatch.setattr(
+        worker_module,
+        "get_settings",
+        lambda: SimpleNamespace(
+            google_oauth_client_id="client-id",
+            google_oauth_client_secret="client-secret",
+        ),
+    )
+    monkeypatch.setattr(
+        worker_module,
+        "ensure_fresh_access_token",
+        lambda client, credentials, client_id, client_secret: credentials,
+    )
+
+    def delete(client, access_token, **kwargs):
+        captured.update(kwargs)
+        return {"provider": "google_calendar", "event_id": kwargs["event_id"], "deleted": True}
+
+    monkeypatch.setattr(worker_module, "delete_google_calendar_event", delete)
+    worker = WorkflowWorker(repository, "test-worker")
+
+    assert worker.process_action() is True
+    assert captured["expected_etag"] == '"v3"'
+    assert captured["send_updates"] == "all"
+    assert repository.completed[0][2]["deleted"] is True
+    assert repository.failed == []
+
+
+def test_worker_rejects_calendar_mutation_without_calendar_scope(monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    import app.jobs.workflow_worker as worker_module
+
+    repository = FakeWorkflowRepository(
+        {
+            "action": {
+                "id": "calendar-no-scope",
+                "owner_id": "owner-1",
+                "destination": "calendar",
+                "action_type": "update_calendar_event",
+                "payload": {
+                    "event_id": "event-1",
+                    "expected_etag": '"v1"',
+                    "updates": {"summary": "No scope"},
+                },
+            }
+        }
+    )
+    repository.get_google_credentials = lambda owner_id, provider: {
+        "credentials": {"access_token": "token"},
+        "granted_scopes": ["https://www.googleapis.com/auth/gmail.metadata"],
+    }
+    monkeypatch.setattr(
+        worker_module,
+        "get_settings",
+        lambda: SimpleNamespace(
+            google_oauth_client_id="client-id",
+            google_oauth_client_secret="client-secret",
+        ),
+    )
+    worker = WorkflowWorker(repository, "test-worker")
+
+    assert worker.process_action() is True
+    assert repository.completed == []
+    assert repository.failed[0][2] == "WORKFLOW_ACTION_FAILED"
+    assert "permissions require reconnecting" in repository.failed[0][3]
+
+
+def test_calendar_worker_uses_google_meet_oauth_client_fallback(monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    import app.jobs.workflow_worker as worker_module
+
+    repository = FakeWorkflowRepository(
+        {
+            "action": {
+                "id": "calendar-fallback-client",
+                "owner_id": "owner-1",
+                "destination": "calendar",
+                "action_type": "update_calendar_event",
+                "payload": {
+                    "event_id": "event-1",
+                    "expected_etag": '"v1"',
+                    "updates": {"summary": "Fallback client test"},
+                },
+            }
+        }
+    )
+    monkeypatch.setattr(
+        worker_module,
+        "get_settings",
+        lambda: SimpleNamespace(
+            google_oauth_client_id=None,
+            google_oauth_client_secret=None,
+            google_meet_oauth_client_id="meet-client-id",
+            google_meet_oauth_client_secret="meet-client-secret",
+        ),
+    )
+
+    def ensure(client, credentials, client_id, client_secret):
+        assert client_id == "meet-client-id"
+        assert client_secret == "meet-client-secret"
+        return credentials
+
+    monkeypatch.setattr(worker_module, "ensure_fresh_access_token", ensure)
+    monkeypatch.setattr(
+        worker_module,
+        "update_google_calendar_event",
+        lambda client, access_token, **kwargs: {
+            "provider": "google_calendar",
+            "event_id": kwargs["event_id"],
+            "updated": True,
+        },
+    )
+    worker = WorkflowWorker(repository, "test-worker")
+
+    assert worker.process_action() is True
+    assert repository.completed[0][2]["updated"] is True
+    assert repository.failed == []

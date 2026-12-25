@@ -325,12 +325,14 @@ async function processCalendarOwner(
     let finalPage: any = null;
     let pages = 0;
     while (pages < 2) {
-      const params = new URLSearchParams({ maxResults: "500" });
+      const params = new URLSearchParams({
+        maxResults: "500",
+        singleEvents: "true",
+        showDeleted: "true",
+      });
       if (syncToken) {
         params.set("syncToken", syncToken);
       } else {
-        params.set("singleEvents", "true");
-        params.set("orderBy", "startTime");
         if (timeMin) params.set("timeMin", timeMin);
         if (timeMax) params.set("timeMax", timeMax);
       }

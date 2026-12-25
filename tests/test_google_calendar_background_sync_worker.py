@@ -16,7 +16,10 @@ def test_calendar_background_worker_uses_existing_cron_and_vault_credentials():
     assert "google_calendar_events?on_conflict=owner_id%2Cprovider_event_id" in source
     assert "AbortSignal.timeout(4000)" in source
     assert "while (pages < 2)" in source
-    assert 'new URLSearchParams({ maxResults: "500" })' in source
+    assert 'maxResults: "500"' in source
+    assert 'singleEvents: "true"' in source
+    assert 'showDeleted: "true"' in source
+    assert 'params.set("orderBy"' not in source
     assert "p_limit: 1" in source
 
 
@@ -25,4 +28,6 @@ def test_calendar_background_sync_docs_keep_deployment_as_an_acceptance_gate():
     assert "GOOGLE_OAUTH_CLIENT_ID" in docs
     assert "GOOGLE_OAUTH_CLIENT_SECRET" in docs
     assert "do not alter a hosted database" in docs
-    assert "Approval-gated Calendar event updates and conflict resolution remain separate" in docs
+    assert "expected_etag" in docs
+    assert "GOOGLE_CALENDAR_EVENT_CONFLICT" in docs
+    assert "85% circuit breaker" in docs
