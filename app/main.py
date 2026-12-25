@@ -159,7 +159,7 @@ def create_app() -> FastAPI:
         prefix=f"{settings.api_v1_prefix}/notes/templates",
     )
     application.include_router(v1.router, prefix=settings.api_v1_prefix)
-    application.include_router(account.router, prefix=f"{settings.api_v1_prefix}/account")
+    application.include_router(account.router, prefix=settings.api_v1_prefix)
     application.include_router(privacy.router, prefix=f"{settings.api_v1_prefix}/privacy")
     application.include_router(
         commitments.router,
