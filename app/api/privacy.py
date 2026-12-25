@@ -69,6 +69,7 @@ def run_privacy_retention(
                 "audio_objects": 0,
                 "transcripts": 0,
                 "embeddings": 0,
+                "inference_payloads": 0,
             },
         }
     if not settings.supabase_url or not settings.supabase_service_role_key:
