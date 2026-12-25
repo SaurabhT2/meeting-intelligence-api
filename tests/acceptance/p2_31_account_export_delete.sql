@@ -17,6 +17,15 @@ begin
     insert into auth.users (id) values (v_owner), (v_other)
     on conflict (id) do nothing;
 
+    perform public.enqueue_local_inference_job(
+        'ollama',
+        'chat_completions',
+        '{"model":"p2-31-export-probe","messages":[]}'::jsonb,
+        'p2-31-owner-export-' || v_owner::text,
+        v_owner,
+        3
+    );
+
     insert into public.meetings (owner_id, title, source)
     values (v_owner, 'P2-31 export probe', 'web'),
            (v_other, 'P2-31 export probe', 'web');
@@ -30,7 +39,11 @@ begin
         raise exception 'Export did not return exactly the owner meeting';
     end if;
 
-    v_secret_id := vault.create_secret('p2-31-synthetic-secret', 'p2-31-' || v_owner::text);
+    if (select count(*) from jsonb_array_elements(v_export->'tables'->'local_inference_jobs') as rows(item)
+        where item->>'idempotency_key' = 'p2-31-owner-export-' || v_owner::text) <> 1 then
+        raise exception 'Owner-scoped local inference job is missing from export';
+    end if;
+        v_secret_id := vault.create_secret('p2-31-synthetic-secret', 'p2-31-' || v_owner::text);
     insert into public.integration_connections (
         owner_id, provider, status, credential_secret_id
     ) values (v_owner, 'google_calendar', 'connected', v_secret_id);
