@@ -164,7 +164,6 @@ def test_retention_preferences_report_enabled_enforcement(monkeypatch):
         app.dependency_overrides.clear()
 
 
-
 def test_retention_status_is_false_when_cron_secret_is_missing(monkeypatch):
     _auth(monkeypatch)
     monkeypatch.setattr(
