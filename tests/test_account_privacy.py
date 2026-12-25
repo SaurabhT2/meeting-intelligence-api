@@ -54,8 +54,10 @@ class FakeStorage:
         return True
 
     def create_signed_download_url(self, path, expires_in_seconds=3600):
-        return {"signed_url": f"https://storage.invalid/{self.bucket}/{path}",
-                "expires_in_seconds": expires_in_seconds}
+        return {
+            "signed_url": f"https://storage.invalid/{self.bucket}/{path}",
+            "expires_in_seconds": expires_in_seconds,
+        }
 
     def delete(self, path):
         self.deleted.append(path)
@@ -97,8 +99,7 @@ def test_account_export_includes_owner_data_and_signed_storage_files(monkeypatch
         assert payload["tables"]["meetings"] == [{"id": "m1"}]
         assert len(payload["files"]) == 3
         assert all(
-            file["download_url"].startswith("https://storage.invalid/")
-            for file in payload["files"]
+            file["download_url"].startswith("https://storage.invalid/") for file in payload["files"]
         )
     finally:
         app.dependency_overrides.clear()
