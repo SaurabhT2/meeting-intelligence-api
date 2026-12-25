@@ -94,7 +94,9 @@ def export_account_data(
         data["files"] = files
         return JSONResponse(
             content=data,
-            headers={"Content-Disposition": 'attachment; filename="meeting-intelligence-export.json"'},
+            headers={
+                "Content-Disposition": 'attachment; filename="meeting-intelligence-export.json"'
+            },
         )
     finally:
         repository.close()
@@ -108,7 +110,10 @@ def delete_account(
     account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
 ) -> dict[str, str]:
     if payload.confirmation != "DELETE MY ACCOUNT":
-        raise HTTPException(status_code=422, detail={"code": "ACCOUNT_DELETION_CONFIRMATION_REQUIRED"})
+        raise HTTPException(
+            status_code=422,
+            detail={"code": "ACCOUNT_DELETION_CONFIRMATION_REQUIRED"},
+        )
     settings = get_settings()
     repository = _privacy_repository()
     audio_storage = SupabaseStorage(
@@ -129,12 +134,18 @@ def delete_account(
         repository.delete_owner_vault_secrets(account.user_id)
         repository.delete_auth_user(account.user_id)
         return {"status": "deleted"}
-    except Exception:
+    except Exception as exc:
         logger.exception("Account-wide deletion failed for owner %s", account.user_id)
         raise HTTPException(
             status_code=502,
-            detail={"code": "ACCOUNT_DELETION_INCOMPLETE", "message": "Account deletion did not complete. Retry or contact support before assuming data has been removed."},
-        )
+            detail={
+                "code": "ACCOUNT_DELETION_INCOMPLETE",
+                "message": (
+                    "Account deletion did not complete. Retry or contact support "
+                    "before assuming data has been removed."
+                ),
+            },
+        ) from exc
     finally:
         repository.close()
         audio_storage.close()
