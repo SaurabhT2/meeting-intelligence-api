@@ -3,8 +3,8 @@ import httpx
 from app.services.meeting_embeddings import (
     OllamaEmbeddingService,
     build_meeting_chunks,
-    fuse_evidence,
     configured_embedding_model,
+    fuse_evidence,
     prepare_embedding_inputs,
     validate_embedding_response,
 )
