@@ -51,6 +51,41 @@ from public.enqueue_local_inference_job(
     '33333333-3333-4333-8333-333333333332'::uuid
 ) as j;
 
+-- The legacy eight-argument RPC remains callable during the API rollout.
+select id
+from public.enqueue_local_inference_job(
+    'ollama',
+    'chat_completions',
+    '{"model":"qwen2.5:7b","messages":[{"role":"user","content":"legacy compatibility"}]}'::jsonb,
+    'p2-14-legacy-rpc-compatibility',
+    :'owner_id'::uuid,
+    3,
+    '{"operations":["chat_completions"],"models":["qwen2.5:7b"]}'::jsonb,
+    80
+);
+
+update public.transcript_translations
+   set status = 'processing'
+ where id = '33333333-3333-4333-8333-333333333333';
+
+do $
+begin
+    if not exists (
+        select 1 from public.local_inference_jobs
+         where idempotency_key = 'p2-14-legacy-rpc-compatibility'
+    ) then
+        raise exception 'P2-14 rolling deploy failed: legacy eight-argument inference RPC unavailable';
+    end if;
+    if not exists (
+        select 1 from public.transcript_translations
+         where id = '33333333-3333-4333-8333-333333333333'
+           and updated_at > created_at
+    ) then
+        raise exception 'P2-14 updated_at trigger failed to advance the translation timestamp';
+    end if;
+end;
+$;
+
 -- A different authenticated owner must not be able to read the translation.
 set local role authenticated;
 select set_config('request.jwt.claim.sub', :'other_owner_id', true);
