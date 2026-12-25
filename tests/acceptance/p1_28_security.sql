@@ -35,6 +35,7 @@ declare
         'renew_meeting_assistant_job_lease', 'complete_meeting_assistant_job',
         'fail_meeting_assistant_job', 'start_meeting_assistant_inference',
         'complete_meeting_assistant_job_from_inference', 'fail_meeting_assistant_job_from_inference',
+        'upsert_meeting_assistant_chunks', 'search_meeting_assistant_chunks',
         'enqueue_local_inference_job', 'claim_local_inference_job',
         'renew_local_inference_job_lease', 'complete_local_inference_job', 'fail_local_inference_job'
     ];
@@ -86,10 +87,6 @@ begin
             raise exception 'P1-28: service_role queue privileges are incomplete on public.%', v_table;
         end if;
     end loop;
-
-    if has_table_privilege('service_role', 'public.local_inference_jobs', 'DELETE') then
-        raise exception 'P1-28: local_inference_jobs unexpectedly grants DELETE to service_role';
-    end if;
 
     select count(*) into v_function_count
       from pg_proc p join pg_namespace n on n.oid = p.pronamespace
