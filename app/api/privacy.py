@@ -1,4 +1,6 @@
+import logging
 import secrets
+from collections.abc import Iterator
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, HTTPException
@@ -15,13 +17,19 @@ from app.storage.supabase import SupabaseStorage
 from app.worker.privacy_retention import PrivacyRetentionWorker
 
 router = APIRouter(tags=["privacy"])
+logger = logging.getLogger(__name__)
 
 
-def get_privacy_repository() -> PrivacyRepository | None:
+def get_privacy_repository() -> Iterator[PrivacyRepository | None]:
     settings = get_settings()
-    if settings.supabase_url and settings.supabase_service_role_key:
-        return PrivacyRepository(settings.supabase_url, settings.supabase_service_role_key)
-    return None
+    if not settings.supabase_url or not settings.supabase_service_role_key:
+        yield None
+        return
+    repository = PrivacyRepository(settings.supabase_url, settings.supabase_service_role_key)
+    try:
+        yield repository
+    finally:
+        repository.close()
 
 
 def require_privacy_repository(repository: PrivacyRepository | None) -> PrivacyRepository:
@@ -71,6 +79,7 @@ def run_privacy_retention(
     if not expected or not authorization or not secrets.compare_digest(authorization, expected):
         raise HTTPException(status_code=401, detail={"code": "CRON_UNAUTHORIZED"})
     if not settings.privacy_retention_enabled:
+        logger.info("Privacy retention cron skipped because enforcement is disabled")
         return {
             "status": "disabled",
             "deleted": {
@@ -91,7 +100,11 @@ def run_privacy_retention(
     try:
         worker = PrivacyRetentionWorker(repository, storage, enabled=True)
         counts = worker.run_once()
+        logger.info("Privacy retention cron completed", extra={"retention_deleted": counts})
         return {"status": "completed", "deleted": counts}
+    except Exception:
+        logger.exception("Privacy retention cron failed")
+        raise
     finally:
         repository.close()
         storage.close()
