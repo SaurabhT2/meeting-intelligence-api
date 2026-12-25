@@ -11,7 +11,7 @@ Call `POST /api/v1/integrations/google/calendar/sync`.
 - `max_pages` bounds work per request (1–5; defaults to 5).
 - If the response says `status=syncing` and `has_more=true`, call the same endpoint again without time bounds. The pending page cursor and original query window are stored server-side.
 - Once the final page is processed, the API persists Google's `nextSyncToken`. Subsequent calls use that cursor for incremental changes.
-- Provider events are upserted by (owner, provider event ID). Cancelled events are retained as cancellation tombstones so clients can remove them from their active calendar view.
+- Initial and incremental requests use the same `singleEvents=true` and `showDeleted=true` parameters so recurring instances and cancellation tombstones remain consistent. `orderBy` is intentionally omitted because Google disallows it with `syncToken`. Provider events are upserted by (owner, provider event ID); cancelled events remain as tombstones so clients can remove them from their active calendar view.
 - Event snapshots intentionally omit attendee lists and other unneeded provider fields. They include event status, title, description, location, start/end values and time zones, provider update time, ETag and event link.
 
 The sync state is available from `GET /api/v1/integrations/google/calendar/sync-state`; locally synchronized events are available from `GET /api/v1/integrations/google/calendar/synced-events`. Both are owner-scoped. Sync tokens and OAuth credentials are not returned to clients.
