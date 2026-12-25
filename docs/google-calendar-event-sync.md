@@ -52,9 +52,23 @@ A request with `sync_token` must not include `time_min` or `time_max`.
 - Credentials are retrieved server-side for the authenticated owner; OAuth tokens and sync cursors are not returned to the client.
 - The existing refresh-token flow is used when the access token needs refreshing.
 - Event snapshots and cursor state are stored in service-role-only tables with RLS enabled and no direct client grants or policies.
-- Listing is read-only. Creating or updating Calendar events remains a separately approved action.
+- Listing and background synchronization are read-only. Creating, updating and deleting Calendar events execute only through the existing approved-workflow queue.
 - CI uses deterministic HTTP mocks and synthetic owner IDs; no live Google account is accessed.
 
-## Remaining P5-13 acceptance
+## Approved Calendar event mutations
 
-Scheduled/background sync implementation is added in this branch. It still requires CI and local Supabase migration acceptance, then deployment/configuration and live-account acceptance in a separately approved environment. Approval-gated Calendar event updates and conflict resolution remain separate work and are not claimed complete.
+External Calendar writes use the existing workflow action and approval lifecycle. The worker accepts these Calendar action types only after the action has been approved and claimed:
+
+- `create_calendar_event`: deterministic event ID derived from the approved workflow action ID, making replay safe.
+- `update_calendar_event`: requires `event_id`, the `expected_etag` observed when the approval was prepared, and a non-empty `updates` object. Only `summary`, `description`, `location`, `start`, `end` and `attendees` may be patched.
+- `delete_calendar_event`: requires `event_id` and `expected_etag`.
+
+Updates and deletions first retrieve the current provider event, compare its ETag with the approved ETag, and send the mutation with the HTTP `If-Match` precondition. A mismatch or provider HTTP 412 is recorded as `GOOGLE_CALENDAR_EVENT_CONFLICT` and is never automatically retried. The owner must review the latest event and submit a new action for approval. Attendee notifications default to `none`; sending notifications requires the approved payload to explicitly select `all` or `externalOnly`.
+
+## Production acceptance and safety gates
+
+The API, background worker and migration changes must pass CI and local Supabase migration/acceptance checks before deployment. Hosted deployment and live-account acceptance are separate gates.
+
+Google Meet Workspace Events / Pub/Sub attendee-event ingestion remains disabled until the billing-account-wide meter is authoritative, fresh, complete and reconciled, and the 85% circuit breaker is enforced at every provisioning, renewal and delivery boundary. The open PR #116 is only a fail-closed foundation; it does not provide the authoritative billing feed or a provider-enforced spending cap. No Pub/Sub resources, billing settings or paid infrastructure may be created as part of this work.
+
+The Calendar REST sync and approved event actions remain usable independently of the Pub/Sub event-capture gate.
