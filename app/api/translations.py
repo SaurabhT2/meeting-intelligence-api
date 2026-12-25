@@ -209,16 +209,23 @@ def create_transcript_translation(
 
     segments = _segments(source)
     batches = _batches(segments)
-    row = repository.create(
-        owner_id=account.user_id,
-        meeting_id=str(meeting_id),
-        transcript_id=str(payload.transcript_id),
-        source_language=source_language,
-        target_language=target,
-        model=model,
-        idempotency_key=key,
-        source_fingerprint=source_fingerprint,
-    )
+    try:
+        row = repository.create(
+            owner_id=account.user_id,
+            meeting_id=str(meeting_id),
+            transcript_id=str(payload.transcript_id),
+            source_language=source_language,
+            target_language=target,
+            model=model,
+            idempotency_key=key,
+            source_fingerprint=source_fingerprint,
+        )
+    except ValueError as exc:
+        if str(exc) == "IDEMPOTENCY_KEY_REUSED":
+            raise HTTPException(status_code=409, detail={"code": "IDEMPOTENCY_KEY_REUSED"}) from None
+        raise
+    if row.get("local_inference_job_ids"):
+        return _response(row)
     try:
         job_ids = []
         for batch_index, batch in enumerate(batches):
@@ -267,7 +274,7 @@ def get_transcript_translation(
     if any(job is None for job in jobs):
         updated = repository.update(account.user_id, row["id"], {"status": "failed", "error_code": "LOCAL_TRANSLATION_JOB_NOT_FOUND"})
         return _response(updated or row)
-    if any(job["status"] == "failed" for job in jobs):
+    if any(job["status"] in {"failed", "cancelled"} for job in jobs):
         updated = repository.update(account.user_id, row["id"], {"status": "failed", "error_code": "LOCAL_TRANSLATION_INFERENCE_FAILED"})
         return _response(updated or row)
     if any(job["status"] != "succeeded" for job in jobs):
