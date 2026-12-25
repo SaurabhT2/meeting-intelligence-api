@@ -58,6 +58,9 @@ def test_retention_preferences_require_authentication():
 
 def test_retention_preferences_default_to_90_days_and_are_owner_scoped(monkeypatch):
     _auth(monkeypatch)
+    monkeypatch.setattr(
+        privacy, "get_settings", lambda: SimpleNamespace(privacy_retention_enabled=False)
+    )
     try:
         response = client.get(
             "/api/v1/privacy/retention",
@@ -74,6 +77,9 @@ def test_retention_preferences_default_to_90_days_and_are_owner_scoped(monkeypat
 
 def test_retention_preferences_can_be_updated(monkeypatch):
     repository = _auth(monkeypatch)
+    monkeypatch.setattr(
+        privacy, "get_settings", lambda: SimpleNamespace(privacy_retention_enabled=False)
+    )
     try:
         response = client.put(
             "/api/v1/privacy/retention",
