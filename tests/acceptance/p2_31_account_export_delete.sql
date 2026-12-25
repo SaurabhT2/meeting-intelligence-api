@@ -31,6 +31,7 @@ begin
     insert into public.integration_connections (
         owner_id, provider, status, credential_secret_id
     ) values (v_owner, 'google_calendar', 'connected', v_secret_id);
+    perform public.prepare_owner_account_deletion(v_owner);
     v_remaining := public.delete_owner_vault_secrets(v_owner);
     if exists (select 1 from vault.secrets where id = v_secret_id) then
         raise exception 'Owner Vault credential was not deleted';
