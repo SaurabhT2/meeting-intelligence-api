@@ -140,6 +140,9 @@ def test_google_calendar_list_supports_time_window_and_pagination() -> None:
     assert params["timeMax"] == ["2026-12-31T23:59:59+05:30"]
     assert params["pageToken"] == ["page-1"]
     assert params["maxResults"] == ["75"]
+    assert params["singleEvents"] == ["true"]
+    assert params["showDeleted"] == ["true"]
+    assert "orderBy" not in params
     assert params["conferenceDataVersion"] == ["1"]
     assert result["items"][0]["id"] == "event-1"
     assert result["next_page_token"] == "page-2"
@@ -166,7 +169,8 @@ def test_google_calendar_incremental_sync_uses_sync_token_without_initial_query_
     assert "timeMin" not in params
     assert "timeMax" not in params
     assert "orderBy" not in params
-    assert "singleEvents" not in params
+    assert params["singleEvents"] == ["true"]
+    assert params["showDeleted"] == ["true"]
     assert result["next_sync_token"] == "sync-2"
 
 
