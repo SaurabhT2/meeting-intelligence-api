@@ -40,7 +40,12 @@ class PrivacyRepository:
     def list_candidates(
         self, table: str, after_id: str | None = None, limit: int = 500
     ) -> list[dict[str, Any]]:
-        if table not in {"transcription_jobs", "transcripts", "meeting_assistant_chunks"}:
+        if table not in {
+            "transcription_jobs",
+            "transcripts",
+            "meeting_assistant_chunks",
+            "meeting_audio_clips",
+        }:
             raise ValueError("Unsupported privacy retention table.")
         fields = {
             "transcription_jobs": (
@@ -48,6 +53,7 @@ class PrivacyRepository:
             ),
             "transcripts": "id,owner_id,created_at",
             "meeting_assistant_chunks": "id,owner_id,updated_at",
+            "meeting_audio_clips": "id,owner_id,created_at,object_path",
         }
         params: dict[str, str] = {
             "select": fields[table],
@@ -91,6 +97,51 @@ class PrivacyRepository:
             headers={"Prefer": "return=minimal"},
         )
 
+    def delete_audio_clip(self, owner_id: str, clip_id: str) -> None:
+        self._request(
+            "DELETE",
+            "/meeting_audio_clips",
+            params={"id": f"eq.{clip_id}", "owner_id": f"eq.{owner_id}"},
+            headers={"Prefer": "return=minimal"},
+        )
+
+    def list_live_transcript_candidates(
+        self, after_session_id: str | None = None, after_chunk_index: int | None = None, limit: int = 500
+    ) -> list[dict[str, Any]]:
+        params: dict[str, str] = {
+            "select": "session_id,chunk_index,owner_id,created_at,transcript_deleted_at",
+            "order": "session_id.asc,chunk_index.asc",
+            "transcript_deleted_at": "is.null",
+            "limit": str(limit),
+        }
+        if after_session_id is not None and after_chunk_index is not None:
+            params["or"] = (
+                f"(session_id.gt.{after_session_id},"
+                f"and(session_id.eq.{after_session_id},chunk_index.gt.{after_chunk_index}))"
+            )
+        rows = self._request("GET", "/live_chunks", params=params)
+        return rows or []
+
+    def clear_live_chunk_transcript(
+        self, owner_id: str, session_id: str, chunk_index: int
+    ) -> None:
+        self._request(
+            "PATCH",
+            "/live_chunks",
+            params={
+                "owner_id": f"eq.{owner_id}",
+                "session_id": f"eq.{session_id}",
+                "chunk_index": f"eq.{chunk_index}",
+                "transcript_deleted_at": "is.null",
+            },
+            json={
+                "text": "",
+                "segments": [],
+                "language": None,
+                "transcript_deleted_at": datetime.now(UTC).isoformat(),
+            },
+            headers={"Prefer": "return=minimal"},
+        )
     def delete_embedding(self, owner_id: str, chunk_id: str) -> None:
         self._request(
             "DELETE",
