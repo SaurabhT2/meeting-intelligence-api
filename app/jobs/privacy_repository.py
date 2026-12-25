@@ -27,9 +27,15 @@ class PrivacyRepository:
         )
         if client is not None:
             self._client.headers.update(headers)
+        self._auth_client = httpx.Client(
+            base_url=f"{supabase_url.rstrip('/')}/auth/v1",
+            headers=headers,
+            timeout=30.0,
+        )
 
     def close(self) -> None:
         self._client.close()
+        self._auth_client.close()
 
     def list_candidates(
         self, table: str, after_id: str | None = None, limit: int = 500
@@ -100,6 +106,52 @@ class PrivacyRepository:
             return None
         return response.json()
 
+    def export_owner_data(self, owner_id: str) -> dict[str, Any]:
+        result = self._request(
+            "POST",
+            "/rpc/export_owner_data",
+            json={"p_owner_id": owner_id},
+        )
+        if not isinstance(result, dict):
+            raise RuntimeError("Account export returned an invalid response.")
+        return result
+
+    def list_live_chunk_paths(self, owner_id: str, limit: int = 1000) -> list[str]:
+        paths: list[str] = []
+        offset = 0
+        while True:
+            rows = self._request(
+                "GET",
+                "/live_chunks",
+                params={
+                    "select": "audio_object_path",
+                    "owner_id": f"eq.{owner_id}",
+                    "order": "session_id.asc,chunk_index.asc",
+                    "limit": str(limit),
+                    "offset": str(offset),
+                },
+            ) or []
+            paths.extend(
+                row["audio_object_path"]
+                for row in rows
+                if isinstance(row.get("audio_object_path"), str) and row["audio_object_path"]
+            )
+            if len(rows) < limit:
+                break
+            offset += len(rows)
+        return list(dict.fromkeys(paths))
+
+    def delete_owner_vault_secrets(self, owner_id: str) -> int:
+        result = self._request(
+            "POST",
+            "/rpc/delete_owner_vault_secrets",
+            json={"p_owner_id": owner_id},
+        )
+        return int(result or 0)
+
+    def delete_auth_user(self, owner_id: str) -> None:
+        response = self._auth_client.delete(f"/admin/users/{owner_id}")
+        response.raise_for_status()
     def get_retention_preferences(self, owner_id: str) -> dict[str, Any]:
         rows = self._request(
             "GET",
