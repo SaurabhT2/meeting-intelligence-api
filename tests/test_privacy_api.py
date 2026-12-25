@@ -1,3 +1,5 @@
+from types import SimpleNamespace
+
 from fastapi.testclient import TestClient
 
 from app.api import privacy
@@ -105,3 +107,26 @@ def test_retention_preferences_reject_values_outside_supported_range(monkeypatch
         assert response.status_code == 422
     finally:
         app.dependency_overrides.clear()
+
+
+def test_retention_cron_is_secret_protected_and_disabled_by_default(monkeypatch):
+    settings = SimpleNamespace(
+        cron_secret="test-cron-secret",
+        privacy_retention_enabled=False,
+    )
+    monkeypatch.setattr(privacy, "get_settings", lambda: settings)
+
+    unauthorized = client.get("/api/v1/privacy/internal/cron/retention")
+    assert unauthorized.status_code == 401
+
+    response = client.get(
+        "/api/v1/privacy/internal/cron/retention",
+        headers={"Authorization": "Bearer test-cron-secret"},
+    )
+    assert response.status_code == 200
+    assert response.json()["status"] == "disabled"
+    assert response.json()["deleted"] == {
+        "audio_objects": 0,
+        "transcripts": 0,
+        "embeddings": 0,
+    }
