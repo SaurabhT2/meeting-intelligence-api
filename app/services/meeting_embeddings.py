@@ -5,6 +5,29 @@ from typing import Any
 import httpx
 
 
+MULTILINGUAL_EMBEDDING_MODEL = "nomic-embed-text-v2-moe"
+
+
+def configured_embedding_model(settings: Any) -> str:
+    """Resolve the opt-in multilingual model without changing the legacy default."""
+    if getattr(settings, "meeting_multilingual_embeddings_enabled", False):
+        return str(
+            getattr(settings, "meeting_multilingual_embedding_model", MULTILINGUAL_EMBEDDING_MODEL)
+        )
+    return str(settings.meeting_embedding_model)
+
+
+def prepare_embedding_inputs(texts: list[str], model: str, task: str) -> list[str]:
+    """Apply Nomic v2 task prefixes; preserve legacy model input unchanged."""
+    if task not in {"document", "query"}:
+        raise ValueError("Embedding task must be 'document' or 'query'.")
+    model_name = model.split(":", 1)[0].strip().lower()
+    if model_name != MULTILINGUAL_EMBEDDING_MODEL:
+        return list(texts)
+    prefix = "search_document: " if task == "document" else "search_query: "
+    return [f"{prefix}{text}" for text in texts]
+
+
 class OllamaEmbeddingService:
     """Local Ollama embeddings over the private Windows/WSL relay."""
 
