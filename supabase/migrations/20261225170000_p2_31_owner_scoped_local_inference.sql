@@ -1,10 +1,11 @@
 -- P2-31: bind the local inference queue to its data owner.
 -- Workflow-linked legacy jobs are backfilled. Completed jobs that cannot be
--- be attributed to an owner have their prompt/result payloads scrubbed before
+-- attributed to an owner have their prompt/result payloads scrubbed before
 -- the owner_id column becomes mandatory.
 
 alter table public.local_inference_jobs
-    add column if not exists owner_id uuid references auth.users(id) on delete cascade;
+    add column if not exists owner_id uuid references auth.users(id) on delete cascade,
+    add column if not exists payload_deleted_at timestamptz;
 
 update public.local_inference_jobs job
    set owner_id = workflow.owner_id
@@ -35,6 +36,10 @@ alter table public.local_inference_jobs
 
 create index if not exists local_inference_jobs_owner_created_idx
     on public.local_inference_jobs (owner_id, created_at desc);
+
+create index if not exists local_inference_jobs_payload_expiry_idx
+    on public.local_inference_jobs (id, owner_id, created_at)
+    where payload_deleted_at is null;
 
 -- Replace the capability-aware enqueue RPC with a single owner-required signature.
 drop function if exists public.enqueue_local_inference_job(text, text, jsonb, text, integer);
