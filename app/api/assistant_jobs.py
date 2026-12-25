@@ -32,7 +32,11 @@ from app.services.ask_semantic_planner import (
     build_intent_planning_request,
     parse_intent_plan_response,
 )
-from app.services.meeting_embeddings import validate_embedding_response
+from app.services.meeting_embeddings import (
+    configured_embedding_model,
+    prepare_embedding_inputs,
+    validate_embedding_response,
+)
 from app.services.meeting_qa import MeetingQAService, build_evidence, rank_evidence
 from app.services.meeting_query_intents import (
     append_open_todos,
@@ -833,7 +837,7 @@ def enqueue_meeting_assistant_job(
 
     settings = get_settings()
     model = settings.meeting_notes_model
-    embedding_model = settings.meeting_embedding_model
+    embedding_model = configured_embedding_model(settings)
     if payload.model and payload.model != model:
         raise HTTPException(status_code=422, detail={"code": "UNSUPPORTED_LOCAL_MODEL"})
 
@@ -1291,12 +1295,17 @@ def _advance_ask_job_once(
                         )
                     else:
                         settings = get_settings()
-                        embedding_model = settings.meeting_embedding_model
+                        embedding_model = configured_embedding_model(settings)
                         embedding_request = {
                             "model": embedding_model,
-                            "input": [
-                                str(item.get("query") or question) for item in semantic_intents
-                            ],
+                            "input": prepare_embedding_inputs(
+                                [
+                                    str(item.get("query") or question)
+                                    for item in semantic_intents
+                                ],
+                                embedding_model,
+                                task="query",
+                            ),
                             "truncate": True,
                         }
                         next_inference_id = inference_repository.enqueue(
@@ -1353,7 +1362,7 @@ def _advance_ask_job_once(
                 try:
                     settings = get_settings()
                     embedding_model = str(
-                        workflow_state.get("embedding_model") or settings.meeting_embedding_model
+                        workflow_state.get("embedding_model") or configured_embedding_model(settings)
                     )
                     question = str(workflow_state.get("question") or "")
                     intent_plan = workflow_state.get("intent_plan") or plan_ask_intents(question)
