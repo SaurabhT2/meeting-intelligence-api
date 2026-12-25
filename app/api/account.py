@@ -73,6 +73,10 @@ def export_account_data(
     )
     try:
         data = repository.export_owner_data(account.user_id)
+        data["account"] = {
+            "user_id": account.user_id,
+            "email": account.email,
+        }
         files: list[dict[str, object]] = []
         bucket_paths = {
             settings.audio_storage_bucket: set(_storage_paths(audio_storage, account.user_id)),
