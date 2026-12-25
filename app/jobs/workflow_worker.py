@@ -16,10 +16,13 @@ from app.jobs.workflow_repository import WorkflowRepository
 from app.providers.google_workspace import (
     classify_gmail_delivery_failure,
     create_google_calendar_event,
+    delete_google_calendar_event,
     ensure_fresh_access_token,
+    GoogleCalendarEventConflictError,
     get_gmail_message_metadata,
     get_gmail_profile_history_id,
     list_gmail_history,
+    update_google_calendar_event,
     send_gmail_message,
 )
 
@@ -204,6 +207,14 @@ class WorkflowWorker:
                 self.repository.complete_action(action_id, self.worker_id, result)
             else:
                 raise ValueError("Unsupported internal workflow action type.")
+        except GoogleCalendarEventConflictError as exc:
+            self.repository.fail_action(
+                action_id,
+                self.worker_id,
+                "GOOGLE_CALENDAR_EVENT_CONFLICT",
+                str(exc),
+                retry=False,
+            )
         except Exception as exc:
             self.repository.fail_action(
                 action_id, self.worker_id, "WORKFLOW_ACTION_FAILED", str(exc), retry=False
@@ -289,29 +300,65 @@ class WorkflowWorker:
                 else:
                     result["delivery_tracking_status"] = "tracking_unavailable"
             else:
-                if action_type != "create_calendar_event":
+                if action_type == "create_calendar_event":
+                    summary = payload.get("summary")
+                    start = payload.get("start")
+                    end = payload.get("end")
+                    if not all(
+                        isinstance(value, str) and value.strip()
+                        for value in (summary, start, end)
+                    ):
+                        raise ValueError(
+                            "Approved Calendar action requires summary, start and end."
+                        )
+                    result = create_google_calendar_event(
+                        client,
+                        fresh["access_token"],
+                        summary=summary.strip(),
+                        start=start,
+                        end=end,
+                        timezone=str(payload.get("timezone") or "UTC"),
+                        description=payload.get("description"),
+                        location=payload.get("location"),
+                        attendees=payload.get("attendees"),
+                        event_id=(
+                            "mi" + hashlib.sha256(str(action.get("id") or "").encode()).hexdigest()
+                        ),
+                    )
+                elif action_type == "update_calendar_event":
+                    event_id = payload.get("event_id")
+                    expected_etag = payload.get("expected_etag")
+                    updates = payload.get("updates")
+                    if not isinstance(event_id, str) or not event_id.strip():
+                        raise ValueError("Approved Calendar update requires event_id.")
+                    if not isinstance(expected_etag, str) or not expected_etag.strip():
+                        raise ValueError("Approved Calendar update requires expected_etag.")
+                    if not isinstance(updates, dict) or not updates:
+                        raise ValueError("Approved Calendar update requires an updates object.")
+                    result = update_google_calendar_event(
+                        client,
+                        fresh["access_token"],
+                        event_id=event_id,
+                        expected_etag=expected_etag,
+                        updates=updates,
+                        send_updates=str(payload.get("send_updates") or "none"),
+                    )
+                elif action_type == "delete_calendar_event":
+                    event_id = payload.get("event_id")
+                    expected_etag = payload.get("expected_etag")
+                    if not isinstance(event_id, str) or not event_id.strip():
+                        raise ValueError("Approved Calendar deletion requires event_id.")
+                    if not isinstance(expected_etag, str) or not expected_etag.strip():
+                        raise ValueError("Approved Calendar deletion requires expected_etag.")
+                    result = delete_google_calendar_event(
+                        client,
+                        fresh["access_token"],
+                        event_id=event_id,
+                        expected_etag=expected_etag,
+                        send_updates=str(payload.get("send_updates") or "none"),
+                    )
+                else:
                     raise ValueError("Unsupported Google Calendar action type.")
-                summary = payload.get("summary")
-                start = payload.get("start")
-                end = payload.get("end")
-                if not all(
-                    isinstance(value, str) and value.strip() for value in (summary, start, end)
-                ):
-                    raise ValueError("Approved Calendar action requires summary, start and end.")
-                result = create_google_calendar_event(
-                    client,
-                    fresh["access_token"],
-                    summary=summary.strip(),
-                    start=start,
-                    end=end,
-                    timezone=str(payload.get("timezone") or "UTC"),
-                    description=payload.get("description"),
-                    location=payload.get("location"),
-                    attendees=payload.get("attendees"),
-                    event_id=(
-                        "mi" + hashlib.sha256(str(action.get("id") or "").encode()).hexdigest()
-                    ),
-                )
 
         result["approved_action_id"] = str(action.get("id") or "")
         result["external_side_effect"] = True
