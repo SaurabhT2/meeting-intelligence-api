@@ -57,6 +57,7 @@ as $$
 declare
     v_secret_id uuid;
     v_deleted integer := 0;
+    v_count integer := 0;
 begin
     if p_owner_id is null then
         raise exception 'Owner id is required';
@@ -80,7 +81,8 @@ begin
          where secret_id is not null
     loop
         delete from vault.secrets where id = v_secret_id;
-        get diagnostics v_deleted = row_count;
+        get diagnostics v_count = row_count;
+        v_deleted := v_deleted + v_count;
     end loop;
 
     return v_deleted;
