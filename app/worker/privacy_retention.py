@@ -82,9 +82,22 @@ class PrivacyRetentionWorker:
             days = self._owner_preferences(owner_id)["audio_retention_days"]
             if not self._is_expired(row.get("created_at"), days):
                 continue
-            # Mark only after Storage confirms deletion; retries are safe on failure.
-            self.storage.delete(object_path)
+            if self.storage.object_exists(object_path):
+                self.storage.delete(object_path)
             self.repository.mark_audio_deleted(owner_id, str(row["id"]))
+            deleted += 1
+
+        for row in self._rows("meeting_audio_clips"):
+            owner_id = row.get("owner_id")
+            object_path = row.get("object_path")
+            if not isinstance(owner_id, str) or not isinstance(object_path, str) or not object_path:
+                continue
+            days = self._owner_preferences(owner_id)["audio_retention_days"]
+            if not self._is_expired(row.get("created_at"), days):
+                continue
+            if self.storage.object_exists(object_path):
+                self.storage.delete(object_path)
+            self.repository.delete_audio_clip(owner_id, str(row["id"]))
             deleted += 1
         return deleted
 
@@ -99,8 +112,32 @@ class PrivacyRetentionWorker:
                 continue
             self.repository.delete_transcript(owner_id, str(row["id"]))
             deleted += 1
-        return deleted
 
+        after_session_id: str | None = None
+        after_chunk_index: int | None = None
+        while True:
+            rows = self.repository.list_live_transcript_candidates(
+                after_session_id=after_session_id,
+                after_chunk_index=after_chunk_index,
+                limit=self.page_size,
+            )
+            if not rows:
+                break
+            for row in rows:
+                owner_id = row.get("owner_id")
+                if not isinstance(owner_id, str):
+                    continue
+                days = self._owner_preferences(owner_id)["transcript_retention_days"]
+                if self._is_expired(row.get("created_at"), days):
+                    self.repository.clear_live_chunk_transcript(
+                        owner_id, str(row["session_id"]), int(row["chunk_index"])
+                    )
+                    deleted += 1
+            after_session_id = str(rows[-1]["session_id"])
+            after_chunk_index = int(rows[-1]["chunk_index"])
+            if len(rows) < self.page_size:
+                break
+        return deleted
     def _expire_embeddings(self) -> int:
         deleted = 0
         for row in self._rows("meeting_assistant_chunks"):
