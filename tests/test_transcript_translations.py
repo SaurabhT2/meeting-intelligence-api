@@ -112,7 +112,15 @@ def test_translation_result_is_reordered_by_index_and_validated():
     ],
 )
 def test_translation_result_rejects_missing_duplicate_or_empty_segments(items):
-    body = {"result": {"response": {"choices": [{"message": {"content": json.dumps({"translations": items})}}]}}}
+    body = {
+        "result": {
+            "response": {
+                "choices": [
+                    {"message": {"content": json.dumps({"translations": items})}}
+                ]
+            }
+        }
+    }
     with pytest.raises(ValueError):
         _parse_translation_result(body, 2)
 
