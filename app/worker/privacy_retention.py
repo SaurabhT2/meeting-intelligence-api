@@ -65,8 +65,7 @@ class PrivacyRetentionWorker:
             rows = self.repository.list_candidates(table, after_id=after_id, limit=self.page_size)
             if not rows:
                 break
-            for row in rows:
-                yield row
+            yield from rows
             after_id = str(rows[-1]["id"])
             if len(rows) < self.page_size:
                 break
