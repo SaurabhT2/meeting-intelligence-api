@@ -306,7 +306,7 @@ def update_google_calendar_event(
     updates: dict[str, Any],
     send_updates: str = "none",
 ) -> dict[str, Any]:
-    """Patch only explicitly approved fields, guarded by the ETag seen at approval time."""
+    """Update approved fields using a GET/PUT ETag precondition and preserve other fields."""
     allowed_fields = {"summary", "description", "location", "start", "end", "attendees"}
     if not isinstance(expected_etag, str) or not expected_etag.strip() or len(expected_etag) > 512:
         raise ValueError("The approved Calendar update must include the event ETag.")
@@ -318,13 +318,19 @@ def update_google_calendar_event(
         not isinstance(updates["summary"], str) or not updates["summary"].strip()
     ):
         raise ValueError("Calendar event summary must not be blank.")
+    if ("start" in updates) != ("end" in updates):
+        raise ValueError("Calendar event start and end must be updated together.")
     for field in ("start", "end"):
         if field in updates:
             value = updates[field]
-            if not isinstance(value, dict) or not (
-                isinstance(value.get("dateTime"), str) or isinstance(value.get("date"), str)
+            if not isinstance(value, dict) or not any(
+                isinstance(value.get(key), str) and value[key].strip()
+                for key in ("dateTime", "date")
             ):
                 raise ValueError(f"Calendar event {field} must include dateTime or date.")
+    for field in ("description", "location"):
+        if field in updates and updates[field] is not None and not isinstance(updates[field], str):
+            raise ValueError(f"Calendar event {field} must be a string or null.")
     if "attendees" in updates:
         attendees = updates["attendees"]
         if not isinstance(attendees, list) or any(
@@ -340,14 +346,17 @@ def update_google_calendar_event(
     if actual_etag != expected_etag:
         raise GoogleCalendarEventConflictError(event_id, expected_etag, actual_etag)
 
-    response = client.patch(
+    # Google recommends GET + conditional PUT for lower quota use than PATCH.
+    # Merge only approved changes into the full provider resource so unrelated fields survive.
+    updated_event = {**current, **updates}
+    response = client.put(
         f"{GOOGLE_CALENDAR_EVENTS_URL}/{quote(event_id, safe='')}",
         headers={
             "Authorization": f"Bearer {access_token}",
             "If-Match": expected_etag,
         },
         params={"sendUpdates": send_updates},
-        json=updates,
+        json=updated_event,
     )
     if response.status_code == 412:
         latest = None
