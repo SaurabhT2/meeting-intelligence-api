@@ -10,9 +10,12 @@ from app.providers.google_workspace import (
     GOOGLE_SCOPES,
     build_authorization_url,
     create_google_calendar_event,
+    delete_google_calendar_event,
+    GoogleCalendarEventConflictError,
     create_pkce_pair,
     list_google_calendar_events,
     send_gmail_message,
+    update_google_calendar_event,
 )
 
 
@@ -288,3 +291,108 @@ def test_gmail_bounce_classifier_requires_daemon_and_dsn_evidence() -> None:
         )
         is None
     )
+
+
+
+def test_google_calendar_update_uses_approved_etag_and_patch_allowlist() -> None:
+    captured = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured.append(request)
+        if request.method == "GET":
+            return httpx.Response(200, json={"id": "event-1", "etag": '"v1"'})
+        return httpx.Response(
+            200,
+            json={"id": "event-1", "etag": '"v2"', "status": "confirmed"},
+        )
+
+    with httpx.Client(
+        base_url="https://www.googleapis.com/calendar/v3",
+        transport=httpx.MockTransport(handler),
+    ) as client:
+        result = update_google_calendar_event(
+            client,
+            "access-token",
+            event_id="event-1",
+            expected_etag='"v1"',
+            updates={"summary": "Updated review"},
+            send_updates="none",
+        )
+
+    assert [request.method for request in captured] == ["GET", "PATCH"]
+    assert captured[1].headers["If-Match"] == '"v1"'
+    assert captured[1].url.params["sendUpdates"] == "none"
+    assert b'"summary":"Updated review"' in captured[1].content
+    assert result["updated"] is True
+    assert result["etag"] == '"v2"'
+
+
+def test_google_calendar_update_rejects_stale_etag_before_patch() -> None:
+    methods = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        methods.append(request.method)
+        return httpx.Response(200, json={"id": "event-1", "etag": '"v2"'})
+
+    with httpx.Client(
+        base_url="https://www.googleapis.com/calendar/v3",
+        transport=httpx.MockTransport(handler),
+    ) as client:
+        import pytest
+
+        with pytest.raises(GoogleCalendarEventConflictError) as error:
+            update_google_calendar_event(
+                client,
+                "access-token",
+                event_id="event-1",
+                expected_etag='"v1"',
+                updates={"summary": "Do not overwrite newer edit"},
+            )
+
+    assert methods == ["GET"]
+    assert error.value.expected_etag == '"v1"'
+    assert error.value.actual_etag == '"v2"'
+
+
+def test_google_calendar_update_rejects_unapproved_patch_fields() -> None:
+    import pytest
+
+    with httpx.Client(
+        base_url="https://www.googleapis.com/calendar/v3",
+        transport=httpx.MockTransport(lambda request: httpx.Response(200, json={})),
+    ) as client:
+        with pytest.raises(ValueError, match="approved event fields"):
+            update_google_calendar_event(
+                client,
+                "access-token",
+                event_id="event-1",
+                expected_etag='"v1"',
+                updates={"organizer": {"email": "attacker@example.com"}},
+            )
+
+
+def test_google_calendar_delete_uses_etag_precondition_and_is_idempotent() -> None:
+    captured = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured.append(request)
+        if request.method == "GET":
+            return httpx.Response(200, json={"id": "event-1", "etag": '"v1"'})
+        return httpx.Response(204)
+
+    with httpx.Client(
+        base_url="https://www.googleapis.com/calendar/v3",
+        transport=httpx.MockTransport(handler),
+    ) as client:
+        result = delete_google_calendar_event(
+            client,
+            "access-token",
+            event_id="event-1",
+            expected_etag='"v1"',
+            send_updates="none",
+        )
+
+    assert [request.method for request in captured] == ["GET", "DELETE"]
+    assert captured[1].headers["If-Match"] == '"v1"'
+    assert result["deleted"] is True
+    assert result["already_absent"] is False
