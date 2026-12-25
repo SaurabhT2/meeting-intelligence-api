@@ -1,0 +1,79 @@
+-- P2-31: bind the local inference queue to its data owner.
+-- Workflow-linked legacy jobs are backfilled. Completed jobs that cannot be
+-- attributed to an owner have their prompt/result payloads scrubbed before
+-- the owner_id column becomes mandatory.
+
+alter table public.local_inference_jobs
+    add column if not exists owner_id uuid references auth.users(id) on delete cascade;
+
+update public.local_inference_jobs job
+   set owner_id = workflow.owner_id
+  from public.meeting_intelligence_workflows workflow
+ where job.idempotency_key ~* '^[0-9a-f-]{36}:'
+   and substring(job.idempotency_key from 1 for 36) = workflow.id::text
+   and job.owner_id is null;
+
+do $$
+begin
+    if exists (select 1 from public.local_inference_jobs where owner_id is null and status in ('queued', 'processing')) then
+        raise exception 'Cannot apply owner scoping while an unowned inference job is active';
+    end if;
+end;
+$$;
+
+update public.local_inference_jobs
+   set request = '{}'::jsonb,
+       result = null,
+       error_code = coalesce(error_code, 'LEGACY_UNOWNED_PAYLOAD_SCRUBBED'),
+       updated_at = now()
+ where owner_id is null;
+
+alter table public.local_inference_jobs
+    alter column owner_id set not null;
+
+create index if not exists local_inference_jobs_owner_created_idx
+    on public.local_inference_jobs (owner_id, created_at desc);
+
+drop function if exists public.enqueue_local_inference_job(text, text, jsonb, text, integer);
+
+create or replace function public.enqueue_local_inference_job(
+    p_provider text,
+    p_operation text,
+    p_request jsonb,
+    p_idempotency_key text,
+    p_owner_id uuid,
+    p_max_attempts integer default 3
+)
+returns setof public.local_inference_jobs
+language plpgsql
+security invoker
+set search_path = pg_catalog, public, pg_temp
+as $$
+begin
+    if p_provider <> 'ollama'
+       or p_operation not in ('chat_completions', 'embeddings')
+       or p_request is null
+       or jsonb_typeof(p_request) <> 'object'
+       or nullif(trim(p_idempotency_key), '') is null
+       or p_owner_id is null
+       or p_max_attempts not between 1 and 10 then
+        raise exception 'Invalid local inference request';
+    end if;
+
+    return query
+    insert into public.local_inference_jobs (
+        owner_id, provider, operation, request, idempotency_key, max_attempts
+    )
+    values (
+        p_owner_id, p_provider, p_operation, p_request, p_idempotency_key, p_max_attempts
+    )
+    on conflict (idempotency_key)
+    do update set idempotency_key = excluded.idempotency_key
+    returning *;
+end;
+$$;
+
+revoke all on function public.enqueue_local_inference_job(text, text, jsonb, text, uuid, integer)
+    from public, anon, authenticated;
+grant execute on function public.enqueue_local_inference_job(text, text, jsonb, text, uuid, integer)
+    to service_role;
