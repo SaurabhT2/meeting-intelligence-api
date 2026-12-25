@@ -119,7 +119,9 @@ class TranscriptTranslationRepository:
         )
         return rows[0] if rows else None
 
-    def update(self, owner_id: str, translation_id: str, values: dict[str, Any]) -> dict[str, Any] | None:
+    def update(
+        self, owner_id: str, translation_id: str, values: dict[str, Any]
+    ) -> dict[str, Any] | None:
         rows = self._request(
             "PATCH",
             "/transcript_translations",
