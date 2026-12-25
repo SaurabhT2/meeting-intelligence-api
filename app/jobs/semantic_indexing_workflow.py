@@ -9,7 +9,12 @@ from app.core.config import get_settings
 from app.jobs.assistant_job_repository import MeetingAssistantJobRepository
 from app.jobs.local_inference_repository import LocalInferenceJobRepository
 from app.jobs.supabase_repository import SupabaseJobRepository
-from app.services.meeting_embeddings import build_meeting_chunks, validate_embedding_response
+from app.services.meeting_embeddings import (
+    build_meeting_chunks,
+    configured_embedding_model,
+    prepare_embedding_inputs,
+    validate_embedding_response,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -34,6 +39,7 @@ def _advance(
     meetings: SupabaseJobRepository,
 ) -> dict[str, Any]:
     settings = get_settings()
+    embedding_model = configured_embedding_model(settings)
     owner_id = str(job["owner_id"])
     meeting_ids = [str(value) for value in job["meeting_ids"]]
     state = job.get("result") or {}
@@ -47,7 +53,7 @@ def _advance(
             raise RuntimeError("INDEX_MEETING_NOT_FOUND")
         chunks = build_meeting_chunks(meeting)
         existing = assistant.get_chunk_hashes(
-            owner_id, meeting_id, settings.meeting_embedding_model
+            owner_id, meeting_id, embedding_model
         )
         pending = [
             chunk for chunk in chunks if existing.get(chunk["chunk_index"]) != chunk["content_hash"]
@@ -55,7 +61,7 @@ def _advance(
         if not pending:
             # Also removes stale trailing chunks after transcript edits or truncation.
             assistant.upsert_chunks(
-                owner_id, meeting_id, settings.meeting_embedding_model, [], len(chunks)
+                owner_id, meeting_id, embedding_model, [], len(chunks)
             )
             meeting_index += 1
             batch_offset = 0
@@ -66,12 +72,14 @@ def _advance(
         # Persisted batches disappear from pending on the next pass; always take its head.
         batch = pending[:batch_size]
         request = {
-            "model": settings.meeting_embedding_model,
-            "input": [chunk["text"] for chunk in batch],
+            "model": embedding_model,
+            "input": prepare_embedding_inputs(
+                [chunk["text"] for chunk in batch], embedding_model, task="document"
+            ),
             "truncate": True,
         }
         idempotency_key = (
-            f"meeting-index:{job['id']}:{meeting_id}:{settings.meeting_embedding_model}:"
+            f"meeting-index:{job['id']}:{meeting_id}:{embedding_model}:"
             f"{batch[0]['content_hash']}:{batch[-1]['content_hash']}"
         )
         inference_id = inference.enqueue(
@@ -90,7 +98,7 @@ def _advance(
                 "meeting_id": meeting_id,
                 "chunks": batch,
                 "chunk_count": len(chunks),
-                "model": settings.meeting_embedding_model,
+                "model": embedding_model,
             },
         )
         return {
@@ -138,7 +146,11 @@ def run_semantic_indexing_workflow_once() -> dict[str, Any]:
         try:
             if not isinstance(payload, dict):
                 raise RuntimeError("LOCAL_EMBEDDING_RESPONSE_INVALID")
-            vectors = validate_embedding_response(payload, len(state.get("chunks") or []), 768)
+            vectors = validate_embedding_response(
+                payload,
+                len(state.get("chunks") or []),
+                get_settings().meeting_embedding_dimensions,
+            )
         except (RuntimeError, TypeError, ValueError):
             assistant.fail_index_from_inference(
                 str(job["id"]),
