@@ -129,8 +129,7 @@ class FakeRepository:
             rows = [
                 row
                 for row in rows
-                if (row["session_id"], row["chunk_index"])
-                > (after_session_id, after_chunk_index)
+                if (row["session_id"], row["chunk_index"]) > (after_session_id, after_chunk_index)
             ]
         return rows[:limit]
 
