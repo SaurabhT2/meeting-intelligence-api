@@ -151,9 +151,7 @@ class FakeRepository:
             ]
         return rows[:limit]
 
-    def list_live_audio_candidates(
-        self, after_session_id=None, after_chunk_index=None, limit=500
-    ):
+    def list_live_audio_candidates(self, after_session_id=None, after_chunk_index=None, limit=500):
         rows = sorted(
             self.live_audio,
             key=lambda row: (row["session_id"], row["chunk_index"]),
