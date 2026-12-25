@@ -117,7 +117,7 @@ class PrivacyRepository:
         limit: int = 500,
     ) -> list[dict[str, Any]]:
         params: dict[str, str] = {
-            "select": "session_id,chunk_index,owner_id,created_at,transcript_deleted_at",
+            "select": "session_id,chunk_index,owner_id,created_at,transcript_deleted_at,status",
             "order": "session_id.asc,chunk_index.asc",
             "transcript_deleted_at": "is.null",
             "limit": str(limit),
