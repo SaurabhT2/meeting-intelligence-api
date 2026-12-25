@@ -33,9 +33,13 @@ def test_local_inference_repository_enqueues_claims_and_completes():
         base_url="https://db.example.com/rest/v1", transport=httpx.MockTransport(handler)
     )
     repo = LocalInferenceJobRepository("https://db.example.com", "service-role", client)
-    assert repo.enqueue(
-        {"model": "qwen2.5:7b"}, owner_id="11111111-1111-4111-8111-111111111111"
-    ) == "job-1"
+    assert (
+        repo.enqueue(
+            {"model": "qwen2.5:7b"},
+            owner_id="11111111-1111-4111-8111-111111111111",
+        )
+        == "job-1"
+    )
     claimed = repo.claim_next(
         "agent-1",
         300,
