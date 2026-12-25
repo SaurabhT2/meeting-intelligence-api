@@ -1362,7 +1362,8 @@ def _advance_ask_job_once(
                 try:
                     settings = get_settings()
                     embedding_model = str(
-                        workflow_state.get("embedding_model") or configured_embedding_model(settings)
+                        workflow_state.get("embedding_model")
+                        or configured_embedding_model(settings)
                     )
                     question = str(workflow_state.get("question") or "")
                     intent_plan = workflow_state.get("intent_plan") or plan_ask_intents(question)
