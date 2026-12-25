@@ -107,7 +107,8 @@ def _inference_request(model: str, target_language: str, batch: list[dict]) -> d
         for index, segment in enumerate(batch)
     ]
     user_prompt = (
-        f"Target language: {SUPPORTED_TRANSLATION_LANGUAGES[target_language]} ({target_language}).\n"
+        f"Target language: {SUPPORTED_TRANSLATION_LANGUAGES[target_language]} "
+        f"({target_language}).\n"
         "Translate these transcript segments:\n"
         + json.dumps(payload, ensure_ascii=False)
     )
