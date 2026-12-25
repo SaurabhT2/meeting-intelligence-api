@@ -8,11 +8,11 @@ import httpx
 
 from app.providers.google_workspace import (
     GOOGLE_SCOPES,
+    GoogleCalendarEventConflictError,
     build_authorization_url,
     create_google_calendar_event,
-    delete_google_calendar_event,
-    GoogleCalendarEventConflictError,
     create_pkce_pair,
+    delete_google_calendar_event,
     list_google_calendar_events,
     send_gmail_message,
     update_google_calendar_event,
