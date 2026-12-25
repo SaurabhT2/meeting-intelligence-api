@@ -29,6 +29,7 @@ from app.api import (
     notifications,
     privacy,
     transcriptions,
+    translations,
     v1,
     workflows,
 )
@@ -204,6 +205,10 @@ def create_app() -> FastAPI:
     application.include_router(
         transcriptions.router,
         prefix=f"{settings.api_v1_prefix}/transcriptions",
+    )
+    application.include_router(
+        translations.router,
+        prefix=f"{settings.api_v1_prefix}/meetings",
     )
     application.include_router(
         meetings.router,
