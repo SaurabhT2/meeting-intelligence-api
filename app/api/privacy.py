@@ -6,7 +6,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Header, HTTPException
 
 from app.api.dependencies import get_current_account
-from app.core.config import get_settings
+from app.core.config import Settings, get_settings
 from app.jobs.privacy_repository import PrivacyRepository
 from app.schemas.account import AuthenticatedAccount
 from app.schemas.privacy import (
@@ -20,12 +20,12 @@ router = APIRouter(tags=["privacy"])
 logger = logging.getLogger(__name__)
 
 
-def retention_enforcement_ready(settings: object) -> bool:
+def retention_enforcement_ready(settings: Settings) -> bool:
     return bool(
-        getattr(settings, "privacy_retention_enabled", False)
-        and getattr(settings, "supabase_url", None)
-        and getattr(settings, "supabase_service_role_key", None)
-        and getattr(settings, "cron_secret", None)
+        settings.privacy_retention_enabled
+        and settings.supabase_url
+        and settings.supabase_service_role_key
+        and settings.cron_secret
     )
 
 
