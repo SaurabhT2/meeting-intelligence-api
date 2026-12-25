@@ -35,8 +35,9 @@ def get_retention_preferences(
     account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
     repository: Annotated[PrivacyRepository | None, Depends(get_privacy_repository)],
 ) -> PrivacyRetentionPreferences:
+    settings = get_settings()
     row = require_privacy_repository(repository).get_retention_preferences(account.user_id)
-    return PrivacyRetentionPreferences(**row)
+    return PrivacyRetentionPreferences(**row, enforcement_enabled=settings.privacy_retention_enabled)
 
 
 @router.put("/retention", response_model=PrivacyRetentionPreferences)
@@ -45,13 +46,14 @@ def update_retention_preferences(
     account: Annotated[AuthenticatedAccount, Depends(get_current_account)],
     repository: Annotated[PrivacyRepository | None, Depends(get_privacy_repository)],
 ) -> PrivacyRetentionPreferences:
+    settings = get_settings()
     row = require_privacy_repository(repository).update_retention_preferences(
         account.user_id,
         payload.audio_retention_days,
         payload.transcript_retention_days,
         payload.embedding_retention_days,
     )
-    return PrivacyRetentionPreferences(**row)
+    return PrivacyRetentionPreferences(**row, enforcement_enabled=settings.privacy_retention_enabled)
 
 
 @router.get("/internal/cron/retention")
