@@ -109,8 +109,7 @@ def _inference_request(model: str, target_language: str, batch: list[dict]) -> d
     user_prompt = (
         f"Target language: {SUPPORTED_TRANSLATION_LANGUAGES[target_language]} "
         f"({target_language}).\n"
-        "Translate these transcript segments:\n"
-        + json.dumps(payload, ensure_ascii=False)
+        "Translate these transcript segments:\n" + json.dumps(payload, ensure_ascii=False)
     )
     return {
         "model": model,
@@ -314,9 +313,7 @@ def get_transcript_translation(
         return _response(updated or row)
     if any(job["status"] != "succeeded" for job in jobs):
         status_value = (
-            "processing"
-            if any(job["status"] == "processing" for job in jobs)
-            else "queued"
+            "processing" if any(job["status"] == "processing" for job in jobs) else "queued"
         )
         updated = repository.update(account.user_id, row["id"], {"status": status_value})
         return _response(updated or row)
