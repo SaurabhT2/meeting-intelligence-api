@@ -5,7 +5,6 @@ from pydantic import Field
 
 from app.schemas.common import APIModel
 
-
 SUPPORTED_TRANSLATION_LANGUAGES = {
     "ar": "Arabic",
     "bn": "Bengali",
