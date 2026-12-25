@@ -5,7 +5,7 @@ set local app.p2_31_owner_id = :'owner_id';
 set local app.p2_31_other_owner_id = :'other_owner_id';
 
 -- Transcript expiry must preserve Executive Memory rows and clear only source links.
-do $
+do $p2_31$
 declare
     v_check record;
     v_attnum smallint;
@@ -48,9 +48,9 @@ begin
         raise exception 'Live-capture audio retention marker is missing';
     end if;
 end;
-$;
+$p2_31$;
 
-do $$
+do $
 declare
     v_owner uuid := current_setting('app.p2_31_owner_id')::uuid;
     v_other uuid := current_setting('app.p2_31_other_owner_id')::uuid;
