@@ -25,7 +25,7 @@ begin
     from public.enqueue_local_inference_job(
       'ollama', 'chat_completions',
       '{"model":"acceptance-model","messages":[{"role":"user","content":"ping"}]}'::jsonb,
-      'local-inference-acceptance-idempotency', 3
+      'local-inference-acceptance-idempotency', '11111111-1111-4111-8111-111111111111', 3
     );
 
   if first_id is null or duplicate_id <> first_id then
