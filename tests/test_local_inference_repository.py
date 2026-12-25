@@ -99,7 +99,6 @@ def test_identical_requests_get_distinct_keys_unless_retry_key_is_supplied():
     assert calls[2]["p_idempotency_key"] == calls[3]["p_idempotency_key"] == "workflow-retry-123"
 
 
-
 def test_local_inference_job_can_be_bound_to_source_transcript_for_retention():
     calls = []
 
