@@ -39,10 +39,12 @@ def _advance(
     meetings: SupabaseJobRepository,
 ) -> dict[str, Any]:
     settings = get_settings()
-    embedding_model = configured_embedding_model(settings)
+    state = job.get("result") or {}
+    embedding_model = str(
+        state.get("embedding_model") or configured_embedding_model(settings)
+    )
     owner_id = str(job["owner_id"])
     meeting_ids = [str(value) for value in job["meeting_ids"]]
-    state = job.get("result") or {}
     meeting_index = int(state.get("meeting_index", 0))
     batch_offset = int(state.get("batch_offset", 0))
 
@@ -65,7 +67,11 @@ def _advance(
             )
             meeting_index += 1
             batch_offset = 0
-            state = {"meeting_index": meeting_index, "batch_offset": 0}
+            state = {
+                "meeting_index": meeting_index,
+                "batch_offset": 0,
+                "embedding_model": embedding_model,
+            }
             continue
 
         batch_size = max(1, min(settings.meeting_embedding_batch_size, 64))
@@ -111,7 +117,11 @@ def _advance(
     assistant.complete_index(
         str(job["id"]),
         owner_id,
-        {"indexed_meetings": len(meeting_ids), "status": "succeeded"},
+        {
+            "indexed_meetings": len(meeting_ids),
+            "embedding_model": embedding_model,
+            "status": "succeeded",
+        },
     )
     return {"advanced": True, "status": "succeeded", "meeting_count": len(meeting_ids)}
 
@@ -174,6 +184,7 @@ def run_semantic_indexing_workflow_once() -> dict[str, Any]:
         next_state = {
             "meeting_index": int(state["meeting_index"]),
             "batch_offset": int(state["batch_offset"]) + len(chunks),
+            "embedding_model": str(state["model"]),
         }
         assistant.resume_index_after_inference(
             str(job["id"]), str(job["owner_id"]), inference_id, next_state
