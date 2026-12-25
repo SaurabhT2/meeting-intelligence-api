@@ -166,6 +166,10 @@ class Settings(BaseSettings):
     meeting_notes_model: str = "qwen2.5:7b"
     meeting_notes_timeout_seconds: int = 240
     meeting_embedding_model: str = "nomic-embed-text"
+    # Multilingual retrieval is opt-in until the Local Agent has pulled the model
+    # and the language-stratified recall acceptance suite has passed.
+    meeting_multilingual_embeddings_enabled: bool = False
+    meeting_multilingual_embedding_model: str = "nomic-embed-text-v2-moe"
     meeting_embedding_batch_size: int = 16
     # Must match the vector column and the embedding model; validated on every Ask request.
     meeting_embedding_dimensions: int = 768
