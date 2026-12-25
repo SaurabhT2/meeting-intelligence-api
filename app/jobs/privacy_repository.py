@@ -130,9 +130,7 @@ class PrivacyRepository:
         rows = self._request("GET", "/live_chunks", params=params)
         return rows or []
 
-    def clear_live_chunk_transcript(
-        self, owner_id: str, session_id: str, chunk_index: int
-    ) -> None:
+    def clear_live_chunk_transcript(self, owner_id: str, session_id: str, chunk_index: int) -> None:
         self._request(
             "PATCH",
             "/live_chunks",
@@ -150,6 +148,7 @@ class PrivacyRepository:
             },
             headers={"Prefer": "return=minimal"},
         )
+
     def scrub_local_inference_payload(self, owner_id: str, job_id: str) -> None:
         self._request(
             "PATCH",
@@ -166,6 +165,7 @@ class PrivacyRepository:
             },
             headers={"Prefer": "return=minimal"},
         )
+
     def delete_embedding(self, owner_id: str, chunk_id: str) -> None:
         self._request(
             "DELETE",
@@ -195,17 +195,20 @@ class PrivacyRepository:
         paths: list[str] = []
         offset = 0
         while True:
-            rows = self._request(
-                "GET",
-                "/live_chunks",
-                params={
-                    "select": "audio_object_path",
-                    "owner_id": f"eq.{owner_id}",
-                    "order": "session_id.asc,chunk_index.asc",
-                    "limit": str(limit),
-                    "offset": str(offset),
-                },
-            ) or []
+            rows = (
+                self._request(
+                    "GET",
+                    "/live_chunks",
+                    params={
+                        "select": "audio_object_path",
+                        "owner_id": f"eq.{owner_id}",
+                        "order": "session_id.asc,chunk_index.asc",
+                        "limit": str(limit),
+                        "offset": str(offset),
+                    },
+                )
+                or []
+            )
             paths.extend(
                 row["audio_object_path"]
                 for row in rows
@@ -223,6 +226,7 @@ class PrivacyRepository:
             json={"p_owner_id": owner_id},
         )
         return int(result or 0)
+
     def delete_owner_vault_secrets(self, owner_id: str) -> int:
         result = self._request(
             "POST",
