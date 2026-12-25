@@ -50,6 +50,7 @@ class LocalInferenceJobRepository:
         operation: str = "chat_completions",
         idempotency_key: str | None = None,
         priority: int = 100,
+        source_transcript_id: str | None = None,
     ) -> str:
         # Identical prompts can be legitimate independent calls across meetings.
         # Deduplicate only when the API workflow supplies a stable retry key.
@@ -69,6 +70,7 @@ class LocalInferenceJobRepository:
                 "p_idempotency_key": idempotency_key,
                 "p_required_capabilities": required_capabilities,
                 "p_priority": priority,
+                "p_source_transcript_id": source_transcript_id,
             },
         )
         if not rows:
