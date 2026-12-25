@@ -38,10 +38,22 @@ class FakeRepository:
                 {"id": "e2", "owner_id": "owner-b", "updated_at": old},
                 {"id": "e3", "owner_id": "owner-a", "updated_at": recent},
             ],
+            "meeting_audio_clips": [
+                {"id": "c1", "owner_id": "owner-a", "created_at": old,
+                 "object_path": "owner-a/meeting/clips/old.wav"},
+                {"id": "c2", "owner_id": "owner-b", "created_at": old,
+                 "object_path": "owner-b/meeting/clips/old.wav"},
+            ],
         }
+        self.live_transcripts = [
+            {"session_id": "session-a", "chunk_index": 0, "owner_id": "owner-a", "created_at": old},
+            {"session_id": "session-b", "chunk_index": 0, "owner_id": "owner-b", "created_at": old},
+        ]
         self.deleted_transcripts = []
         self.deleted_embeddings = []
         self.marked_audio = []
+        self.deleted_audio_clips = []
+        self.cleared_live_transcripts = []
 
     def get_retention_preferences(self, owner_id):
         return self.preferences.get(owner_id, {
@@ -62,6 +74,21 @@ class FakeRepository:
     def delete_transcript(self, owner_id, transcript_id):
         self.deleted_transcripts.append((owner_id, transcript_id))
 
+    def delete_audio_clip(self, owner_id, clip_id):
+        self.deleted_audio_clips.append((owner_id, clip_id))
+
+    def list_live_transcript_candidates(self, after_session_id=None, after_chunk_index=None, limit=500):
+        rows = sorted(self.live_transcripts, key=lambda row: (row["session_id"], row["chunk_index"]))
+        if after_session_id is not None:
+            rows = [
+                row for row in rows
+                if (row["session_id"], row["chunk_index"]) > (after_session_id, after_chunk_index)
+            ]
+        return rows[:limit]
+
+    def clear_live_chunk_transcript(self, owner_id, session_id, chunk_index):
+        self.cleared_live_transcripts.append((owner_id, session_id, chunk_index))
+
     def delete_embedding(self, owner_id, chunk_id):
         self.deleted_embeddings.append((owner_id, chunk_id))
 
@@ -69,6 +96,9 @@ class FakeRepository:
 class FakeStorage:
     def __init__(self):
         self.deleted = []
+
+    def object_exists(self, path):
+        return True
 
     def delete(self, path):
         self.deleted.append(path)
@@ -94,15 +124,19 @@ def test_retention_windows_are_independent_and_owner_scoped():
     result = worker.run_once()
 
     assert result == {
-        "audio_objects_deleted": 1,
-        "transcripts_deleted": 1,
+        "audio_objects_deleted": 2,
+        "transcripts_deleted": 2,
         "embeddings_deleted": 0,
     }
-    assert storage.deleted == ["owner-a/old.m4a"]
+    assert storage.deleted == [
+        "owner-a/old.m4a",
+        "owner-a/meeting/clips/old.wav",
+    ]
     assert repository.marked_audio == [("owner-a", "a1")]
+    assert repository.deleted_audio_clips == [("owner-a", "c1")]
     assert repository.deleted_transcripts == [("owner-a", "t1")]
-    # owner-a's embeddings are retained for 180 days, even though its transcript
-    # has a 30-day window; owner-b retains all content for 365 days.
+    assert repository.cleared_live_transcripts == [("owner-a", "session-a", 0)]
+    # Embeddings use their own 180-day window, independent of transcript expiry.
     assert repository.deleted_embeddings == []
 
 
