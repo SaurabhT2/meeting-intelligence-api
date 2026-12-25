@@ -129,4 +129,5 @@ def test_retention_cron_is_secret_protected_and_disabled_by_default(monkeypatch)
         "audio_objects": 0,
         "transcripts": 0,
         "embeddings": 0,
+        "inference_payloads": 0,
     }
