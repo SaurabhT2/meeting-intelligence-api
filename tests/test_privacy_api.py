@@ -146,7 +146,12 @@ def test_retention_preferences_report_enabled_enforcement(monkeypatch):
     monkeypatch.setattr(
         privacy,
         "get_settings",
-        lambda: SimpleNamespace(privacy_retention_enabled=True),
+        lambda: SimpleNamespace(
+            privacy_retention_enabled=True,
+            supabase_url="https://supabase.example",
+            supabase_service_role_key="service-role",
+            cron_secret="cron-secret",
+        ),
     )
     try:
         response = client.get(
@@ -155,5 +160,29 @@ def test_retention_preferences_report_enabled_enforcement(monkeypatch):
         )
         assert response.status_code == 200
         assert response.json()["enforcement_enabled"] is True
+    finally:
+        app.dependency_overrides.clear()
+
+
+
+def test_retention_status_is_false_when_cron_secret_is_missing(monkeypatch):
+    _auth(monkeypatch)
+    monkeypatch.setattr(
+        privacy,
+        "get_settings",
+        lambda: SimpleNamespace(
+            privacy_retention_enabled=True,
+            supabase_url="https://supabase.example",
+            supabase_service_role_key="service-role",
+            cron_secret=None,
+        ),
+    )
+    try:
+        response = client.get(
+            "/api/v1/privacy/retention",
+            headers={"Authorization": "Bearer test-token"},
+        )
+        assert response.status_code == 200
+        assert response.json()["enforcement_enabled"] is False
     finally:
         app.dependency_overrides.clear()
