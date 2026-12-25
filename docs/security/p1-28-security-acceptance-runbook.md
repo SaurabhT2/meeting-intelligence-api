@@ -50,3 +50,25 @@ No production data, secrets, keys, provider settings, billing plan or deployment
 ## Completion boundary
 - **Implementation:** source controls, platform session protections, least-privilege/RLS migrations, reusable two-owner acceptance, expanded security catalog checks, CI wiring and runbook are committed.
 - **Validation:** CI execution, local/non-production adversarial acceptance, deployed Supabase configuration, provider encryption/TLS/backup evidence and production access review are recorded separately. These validation gates do not reduce the implementation-completion percentage.
+
+
+## Production acceptance evidence — 2026-12-25
+Executed read-only catalog checks and a transaction-scoped two-owner acceptance against the connected production project **Whisper** (region `ap-south-1`). The test identities were selected internally from existing Auth users; their identifiers were not returned or recorded. All synthetic rows were created inside one transaction and the transaction was rolled back.
+
+Observed results:
+- 73 public tables inspected; **0** public tables without RLS.
+- **0** public tables with direct `anon` table privileges.
+- **0** authenticated privileges on the four server-owned queue tables (meeting notes, assistant jobs/chunks and local inference).
+- `meeting-audio` bucket exists and is private.
+- **0** public/authenticated Storage SELECT, UPDATE, DELETE or ALL policies on `storage.objects`.
+- Worker-function ACL inspection: the inspected queue functions deny EXECUTE to `anon` and `authenticated`, and grant EXECUTE to `service_role`.
+- Live two-owner transaction tests passed: owner A could read its own meeting/transcript/artifact/transcription job; owner B could not read or update those records; cross-owner meeting insertion was rejected; authenticated direct Storage reads returned no rows; owner A could insert within its own `live/<uid>/...` namespace; owner B's cross-owner namespace upload was rejected; anonymous meeting access was denied.
+- Database connection telemetry reported TLS 1.3 with `TLS_AES_256_GCM_SHA384`.
+
+The transaction was rolled back. A follow-up lookup confirmed the initial fixture row was absent. No persistent production data or configuration was changed by these acceptance checks.
+
+### Remaining provider/account-level evidence
+Database-side TLS and access controls are confirmed above. Provider-managed encryption-at-rest, backup/PITR encryption and retention, external API/Storage endpoint TLS configuration, and production human-access review are not fully attestable through the SQL connection alone. Keep these as deployment/provider evidence, not unfinished repository implementation.
+
+### Separate Supabase Auth advisory
+The Supabase security issue feed reports **Leaked Password Protection Disabled**. This is a separate Auth configuration hardening item; it was not changed as part of P1-28 acceptance.
