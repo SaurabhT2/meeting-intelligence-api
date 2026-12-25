@@ -219,7 +219,8 @@ def run_forever(processor: TranscriptionProcessor | None = None) -> None:
             embedding_model=embedding_model,
         )
         logger.info(
-            "API-owned local model services enabled (model=%s, embedding=%s, notes=%s, assistant=%s)",
+            "API-owned local model services enabled "
+            "(model=%s, embedding=%s, notes=%s, assistant=%s)",
             settings.meeting_notes_model,
             embedding_model,
             notes_worker.worker_id if notes_worker else "disabled",
