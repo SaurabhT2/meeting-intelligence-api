@@ -93,7 +93,10 @@ class PrivacyRepository:
         self._request(
             "DELETE",
             "/transcripts",
-            params={"id": f"eq.{transcript_id}", "owner_id": f"eq.{owner_id}"},
+            params={
+                "id": f"eq.{transcript_id}",
+                "owner_id": f"eq.{owner_id}",
+            },
             headers={"Prefer": "return=minimal"},
         )
 
@@ -106,7 +109,10 @@ class PrivacyRepository:
         )
 
     def list_live_transcript_candidates(
-        self, after_session_id: str | None = None, after_chunk_index: int | None = None, limit: int = 500
+        self,
+        after_session_id: str | None = None,
+        after_chunk_index: int | None = None,
+        limit: int = 500,
     ) -> list[dict[str, Any]]:
         params: dict[str, str] = {
             "select": "session_id,chunk_index,owner_id,created_at,transcript_deleted_at",
@@ -203,6 +209,7 @@ class PrivacyRepository:
     def delete_auth_user(self, owner_id: str) -> None:
         response = self._auth_client.delete(f"admin/users/{owner_id}")
         response.raise_for_status()
+
     def get_retention_preferences(self, owner_id: str) -> dict[str, Any]:
         rows = self._request(
             "GET",
