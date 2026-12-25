@@ -53,6 +53,10 @@ class FakeRepository:
                 {"id": "e2", "owner_id": "owner-b", "updated_at": old},
                 {"id": "e3", "owner_id": "owner-a", "updated_at": recent},
             ],
+            "local_inference_jobs": [
+                {"id": "i1", "owner_id": "owner-a", "created_at": old, "payload_deleted_at": None},
+                {"id": "i2", "owner_id": "owner-b", "created_at": old, "payload_deleted_at": None},
+            ],
             "meeting_audio_clips": [
                 {
                     "id": "c1",
@@ -87,6 +91,7 @@ class FakeRepository:
         self.marked_audio = []
         self.deleted_audio_clips = []
         self.cleared_live_transcripts = []
+        self.scrubbed_inference_payloads = []
 
     def get_retention_preferences(self, owner_id):
         return self.preferences.get(
@@ -132,6 +137,9 @@ class FakeRepository:
     def clear_live_chunk_transcript(self, owner_id, session_id, chunk_index):
         self.cleared_live_transcripts.append((owner_id, session_id, chunk_index))
 
+    def scrub_local_inference_payload(self, owner_id, job_id):
+        self.scrubbed_inference_payloads.append((owner_id, job_id))
+
     def delete_embedding(self, owner_id, chunk_id):
         self.deleted_embeddings.append((owner_id, chunk_id))
 
@@ -155,6 +163,7 @@ def test_privacy_retention_is_disabled_by_default():
         "audio_objects_deleted": 0,
         "transcripts_deleted": 0,
         "embeddings_deleted": 0,
+        "inference_payloads_deleted": 0,
     }
     assert storage.deleted == []
 
@@ -170,6 +179,7 @@ def test_retention_windows_are_independent_and_owner_scoped():
         "audio_objects_deleted": 2,
         "transcripts_deleted": 2,
         "embeddings_deleted": 0,
+        "inference_payloads_deleted": 1,
     }
     assert storage.deleted == [
         "owner-a/old.m4a",
@@ -181,6 +191,7 @@ def test_retention_windows_are_independent_and_owner_scoped():
     assert repository.cleared_live_transcripts == [("owner-a", "session-a", 0)]
     # Embeddings use their own 180-day window, independent of transcript expiry.
     assert repository.deleted_embeddings == []
+    assert repository.scrubbed_inference_payloads == [("owner-a", "i1")]
 
 
 def test_worker_does_not_treat_invalid_timestamps_as_expired():
