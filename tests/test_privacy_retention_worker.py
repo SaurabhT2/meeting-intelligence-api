@@ -77,8 +77,13 @@ class FakeRepository:
     def delete_audio_clip(self, owner_id, clip_id):
         self.deleted_audio_clips.append((owner_id, clip_id))
 
-    def list_live_transcript_candidates(self, after_session_id=None, after_chunk_index=None, limit=500):
-        rows = sorted(self.live_transcripts, key=lambda row: (row["session_id"], row["chunk_index"]))
+    def list_live_transcript_candidates(
+        self, after_session_id=None, after_chunk_index=None, limit=500
+    ):
+        rows = sorted(
+            self.live_transcripts,
+            key=lambda row: (row["session_id"], row["chunk_index"]),
+        )
         if after_session_id is not None:
             rows = [
                 row for row in rows
