@@ -131,6 +131,7 @@ def delete_account(
             audio_storage.delete(object_path)
         for object_path in sorted(photo_paths):
             photo_storage.delete(object_path)
+        repository.prepare_owner_account_deletion(account.user_id)
         repository.delete_owner_vault_secrets(account.user_id)
         repository.delete_auth_user(account.user_id)
         return {"status": "deleted"}
