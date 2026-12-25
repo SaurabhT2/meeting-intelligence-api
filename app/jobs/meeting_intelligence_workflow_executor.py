@@ -521,7 +521,7 @@ class MeetingIntelligenceWorkflowExecutor:
                     )
                     state["stage"] = "extract_chunk"
                     return self._enqueue(
-                                                workflow.owner_id,
+                        workflow.owner_id,
                         workflow.workflow_id,
                         workflow.notes_job_id,
                         "extract_chunk",
@@ -547,7 +547,7 @@ class MeetingIntelligenceWorkflowExecutor:
                     )
                     state["stage"] = "synthesize"
                     return self._enqueue(
-                                                workflow.owner_id,
+                        workflow.owner_id,
                         workflow.workflow_id,
                         workflow.notes_job_id,
                         "synthesize",
