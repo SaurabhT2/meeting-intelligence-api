@@ -13,7 +13,10 @@ from app.jobs.meeting_notes_repository import MeetingNotesJobRepository
 from app.jobs.supabase_repository import SupabaseJobRepository
 from app.jobs.worker_heartbeat_repository import WorkerHeartbeatRepository
 from app.services.local_inference_client import LocalInferenceHTTPClient
-from app.services.meeting_embeddings import OllamaEmbeddingService
+from app.services.meeting_embeddings import (
+    OllamaEmbeddingService,
+    configured_embedding_model,
+)
 from app.services.meeting_qa import MeetingQAService
 from app.storage.supabase import SupabaseStorage
 from app.worker.live_chunk_retention import LiveChunkRetentionWorker
@@ -201,9 +204,10 @@ def run_forever(processor: TranscriptionProcessor | None = None) -> None:
             timeout_seconds=settings.meeting_notes_timeout_seconds,
             client=inference_client,
         )
+        embedding_model = configured_embedding_model(settings)
         embedding_service = OllamaEmbeddingService(
             base_url="http://local/v1",
-            model=settings.meeting_embedding_model,
+            model=embedding_model,
             timeout_seconds=settings.meeting_notes_timeout_seconds,
             client=inference_client,
         )
@@ -212,11 +216,12 @@ def run_forever(processor: TranscriptionProcessor | None = None) -> None:
             repository,
             assistant_service,
             embedding_service=embedding_service,
-            embedding_model=settings.meeting_embedding_model,
+            embedding_model=embedding_model,
         )
         logger.info(
-            "API-owned local model services enabled (model=%s, notes=%s, assistant=%s)",
+            "API-owned local model services enabled (model=%s, embedding=%s, notes=%s, assistant=%s)",
             settings.meeting_notes_model,
+            embedding_model,
             notes_worker.worker_id if notes_worker else "disabled",
             assistant_worker.worker_id if assistant_worker else "disabled",
         )
