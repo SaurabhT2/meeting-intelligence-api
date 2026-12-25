@@ -76,9 +76,9 @@ def test_identical_requests_get_distinct_keys_unless_retry_key_is_supplied():
     request = {"model": "qwen2.5:7b", "messages": [{"role": "user", "content": "same"}]}
 
     repo.enqueue(request, owner_id="11111111-1111-4111-8111-111111111111")
-    repo.enqueue(request)
+    repo.enqueue(request, owner_id="11111111-1111-4111-8111-111111111111")
     assert calls[0]["p_idempotency_key"] != calls[1]["p_idempotency_key"]
 
-    repo.enqueue(request, idempotency_key="workflow-retry-123")
+    repo.enqueue(request, owner_id="11111111-1111-4111-8111-111111111111", idempotency_key="workflow-retry-123")
     repo.enqueue(request, idempotency_key="workflow-retry-123")
     assert calls[2]["p_idempotency_key"] == calls[3]["p_idempotency_key"] == "workflow-retry-123"
