@@ -189,6 +189,15 @@ class MeetingCaptureRepository:
             or []
         )
 
+    def get_pubsub_quota_gate(self) -> dict[str, Any]:
+        """Read the durable central gate; an absent row is always closed."""
+        result = self._request("POST", "/rpc/get_pubsub_quota_gate", json={})
+        if isinstance(result, list):
+            result = result[0] if result else None
+        if not isinstance(result, dict):
+            return {"state": "UNKNOWN", "trip_reason": "quota_snapshot_unavailable"}
+        return result
+
     def accept_google_workspace_event(
         self,
         *,

@@ -264,3 +264,17 @@ def test_due_workspace_subscription_query_is_owner_agnostic_and_bounded() -> Non
     assert request.url.params["expires_at"] == "lte.2026-12-20T00:00:00+00:00"
     assert request.url.params["order"] == "expires_at.asc"
     assert request.url.params["limit"] == "50"
+
+
+def test_pubsub_quota_gate_uses_fail_closed_rpc_when_no_snapshot_exists() -> None:
+    requests = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(200, json=[])
+
+    result = _repository(handler).get_pubsub_quota_gate()
+
+    assert result["state"] == "UNKNOWN"
+    assert requests[0].url.path == "/rest/v1/rpc/get_pubsub_quota_gate"
+    assert json.loads(requests[0].read()) == {}
