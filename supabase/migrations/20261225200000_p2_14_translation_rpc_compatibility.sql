@@ -4,8 +4,14 @@
 --
 -- Remove defaults from the nine-argument overload. Otherwise PostgreSQL/PostgREST
 -- cannot distinguish an eight-argument call from the nine-argument overload with
--- its final argument defaulted, making the legacy call ambiguous.
-create or replace function public.enqueue_local_inference_job(
+-- its final argument defaulted, making the legacy call ambiguous. PostgreSQL does
+-- not allow CREATE OR REPLACE to remove existing parameter defaults, so drop the
+-- exact nine-argument signature before recreating it. This migration is transactional.
+drop function public.enqueue_local_inference_job(
+    text, text, jsonb, text, uuid, integer, jsonb, integer, uuid
+);
+
+create function public.enqueue_local_inference_job(
     p_provider text,
     p_operation text,
     p_request jsonb,
