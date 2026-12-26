@@ -68,7 +68,7 @@ update public.transcript_translations
    set status = 'processing'
  where id = '33333333-3333-4333-8333-333333333333';
 
-do $
+do $$
 begin
     if not exists (
         select 1 from public.local_inference_jobs
@@ -84,7 +84,7 @@ begin
         raise exception 'P2-14 updated_at trigger failed to advance the translation timestamp';
     end if;
 end;
-$;
+$$;
 
 -- A different authenticated owner must not be able to read the translation.
 set local role authenticated;
