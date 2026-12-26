@@ -68,6 +68,7 @@ class LocalInferenceJobRepository:
                 "p_owner_id": owner_id,
                 "p_request": request,
                 "p_idempotency_key": idempotency_key,
+                "p_max_attempts": 3,
                 "p_required_capabilities": required_capabilities,
                 "p_priority": priority,
                 "p_source_transcript_id": source_transcript_id,
