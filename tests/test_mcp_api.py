@@ -5,7 +5,6 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.api.dependencies import get_current_account
-from app.api.mcp import TOOLS
 from app.api.workflows import get_workflow_repository
 from app.main import app
 from app.schemas.account import AuthenticatedAccount
