@@ -135,9 +135,7 @@ def test_mcp_search_memory_uses_authenticated_owner_not_caller_supplied_owner(
     )
     assert response.status_code == 200
     assert response.json()["result"]["isError"] is False
-    assert mcp_harness["memory"].search_calls == [
-        ("owner-1", "project decision", 7)
-    ]
+    assert mcp_harness["memory"].search_calls == [("owner-1", "project decision", 7)]
 
 
 def test_mcp_search_memory_rejects_too_short_query(
@@ -176,9 +174,7 @@ def test_mcp_proposal_requires_grounded_evidence_and_idempotency_key(
         },
     )
     assert response.status_code == 422
-    assert response.json()["detail"]["code"] == (
-        "GROUNDED_EVIDENCE_AND_IDEMPOTENCY_KEY_REQUIRED"
-    )
+    assert response.json()["detail"]["code"] == ("GROUNDED_EVIDENCE_AND_IDEMPOTENCY_KEY_REQUIRED")
     assert mcp_harness["workflow"].created == []
 
 
