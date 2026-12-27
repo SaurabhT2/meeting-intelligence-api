@@ -13,8 +13,8 @@ Audit date: 2026-12-27
 
 | Existing case ID | Current scenario | Proposed canonical owner | Confidence | Rationale / remaining work |
 |---|---|---|---|---|
-| AND-P5-14-001 | Agent requests out-of-scope tool | P5-22 — Approval, audit and rollback | Medium; review required | This is an authorization/approval-boundary scenario, not Gmail integration. Current mapped unknown-action test only proves fail-closed handling for an unknown action; explicit per-tool scopes and read-only/write denial remain uncovered. |
-| AND-P5-14-101 | Agent requests write scope when granted read-only | P5-22 — Approval, audit and rollback | Medium; review required | Least-privilege and action authorization align with the workflow control plane, not P5-14 Email integration. Add a direct permission-matrix test before treating coverage as mapped. |
+| AND-P5-14-001 | Agent requests out-of-scope tool | UNRESOLVED — no exact canonical owner identified | Low | This tests tool-level authorization, not Email integration. P5-22 currently governs approval/audit/rollback but no explicit per-tool authorization matrix was found in current API agent/workflow routes. Do not force-map it; decide whether P5-22 scope is expanded or a dedicated authorization feature is added. |
+| AND-P5-14-101 | Agent requests write scope when granted read-only | UNRESOLVED — no exact canonical owner identified | Low | This tests tool-level least privilege. Neither Email integration (P5-14) nor current approval/audit/rollback implementation (P5-22) establishes the required read-vs-write permission model. Product owner must decide whether to add that scope to P5-22 or create a distinct authorization feature. |
 | AND-P5-20-001 | Change approval policy | P5-22 — Approval, audit and rollback | High | Approval-policy lifecycle/versioning is part of approval governance. The current scenario is not a webhook delivery test; P5-20 remains owner of webhook/external API transport scenarios. |
 | AND-P5-20-101 | Approval was created under old policy version | P5-22 — Approval, audit and rollback | High | This verifies immutable approval binding to policy version and stale-approval handling. It belongs with approval governance. No matching main-branch test is currently recorded. |
 | AND-P5-21-001 | Exhaust agent quota | UNRESOLVED — no exact canonical feature owner identified | Low | MCP server protocol ownership does not itself imply agent-quota enforcement. P5-10 workflow/escalation agents may be adjacent, but the canonical register has no explicit quota feature. Keep unassigned pending product ownership decision; do not map merely because the scenario sits under P5-21. |
@@ -67,3 +67,38 @@ Until that source snapshot is recovered:
 - do not use the 173-row inventory as if it were the 106-row subset;
 - do not include Partial, Deferred or Not implemented rows in the 106-feature audit denominator;
 - do not infer acceptance or verification from the Implemented classification.
+
+
+## Additional source-level checks and proposed new QA scenarios
+
+### P5-14 authorization ownership reclassified as unresolved
+
+A current-main source review of `app/api/agents.py`, `app/api/workflows.py`, `app/schemas/workflows.py` and `docs/phase5-workflow-control-plane.md` confirms:
+- Agent roles are bounded and selected by agent name.
+- Agent-generated workflow proposals require approval.
+- Workflow actions and approvals are owner-scoped.
+- The workflow docs enumerate supported OAuth scopes and approved Gmail/Calendar actions.
+- No general per-agent/per-tool permission grant model or explicit read-vs-write scope matrix was identified.
+
+Therefore, P5-14 tool-permission scenarios must not be mapped to Email integration. P5-22 is adjacent but is not a proven owner for the missing authorization capability. Keep both P5-14 scenarios unassigned until the product owner either expands P5-22's feature definition or creates a distinct authorization feature.
+
+### P5-21 quota ownership remains unresolved after source review
+
+Current `app/api/agents.py` defines bounded agent roles and owner-scoped retrieval, but no agent quota enforcement was identified. `app/api/workflows.py` provides workflow/approval lifecycle endpoints and bounded list limits, not a per-agent execution quota contract. P5-10 describes specialist workflow/escalation agents, but does not specify quota accounting or enforcement. Do not assign quota exhaustion to P5-10 or P5-21 without a product decision and a defined quota boundary (per-user, per-agent, per-tenant, or global).
+
+### New scenario proposals for P3-13 and P3-14
+
+These are **proposed new IDs only**. They are not yet inserted into the canonical CSV.
+
+| Proposed case ID | Canonical owner | Scenario | Expected assertion | Test layer |
+|---|---|---|---|---|
+| AND-P3-13-001 | P3-13 | Detect an unanswered explicit question | Finding cites source evidence and is classified unanswered | API |
+| AND-P3-13-002 | P3-13 | No unanswered questions in a fully resolved meeting | Return an empty finding set; no fabricated question | API |
+| AND-P3-13-003 | P3-13 | Finding cites an unknown evidence ID | Reject or suppress the finding; never emit unsupported evidence | API |
+| AND-P3-13-004 | P3-13 | Ambiguous question with an answer in a later meeting segment | Correctly resolve or flag uncertainty; score against adjudicated expected label | Evaluation / human review |
+| AND-P3-14-001 | P3-14 | Two distinct sources contain conflicting decisions | Emit a potential contradiction citing both distinct evidence IDs | API |
+| AND-P3-14-002 | P3-14 | Two sources express compatible statements | Do not emit a contradiction | API |
+| AND-P3-14-003 | P3-14 | Contradiction cites the same evidence ID twice | Reject or suppress the finding; require two distinct sources | API |
+| AND-P3-14-004 | P3-14 | Conflicting statements occur across meetings | Correctly link the two source records and expose uncertainty for human adjudication | Evaluation / human review |
+
+Before insertion, validate the candidate IDs against the latest canonical CSV and confirm the scenario naming convention. P3-13/P3-14 remain Implemented / Partially verified; these proposed tests do not change implementation or verification status.
