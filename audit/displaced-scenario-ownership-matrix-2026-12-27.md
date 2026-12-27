@@ -46,3 +46,24 @@ Audit date: 2026-12-27
 - `SaurabhT2/meeting-intelligence` `main`: `trackers/test-traceability.csv` — 590 rows, 590 distinct case IDs.
 - `SaurabhT2/meeting-intelligence` `main`: `trackers/product-status-register.md` — canonical 173-feature register.
 - `SaurabhT2/meeting-intelligence-api` PR #137 — draft, open, unmerged; dedicated MCP tests remain proposed test evidence only.
+
+
+## Clarification: 106-feature audit cohort
+
+The 106-feature audit scope is **not** a separate 106-row canonical inventory. It is the implementation-classification subset of the 118-feature follow-on cohort used in the 26 December audit:
+
+- 118 rows in the follow-on cohort.
+- 106 rows classified Implemented in that audit snapshot.
+- 8 rows classified Partial.
+- 3 rows classified Deferred.
+- 1 row classified Not implemented.
+
+The 106 is therefore a scope count of rows classified Implemented, not a count of features independently accepted, tested, deployed or verified. The 173-feature Product Status Register remains the canonical inventory. The 590-row traceability CSV remains the scenario evidence register.
+
+**Important reconciliation caveat:** the 26 December 106/8/3/1 classification snapshot must not be silently recomputed from the current Product Status Register. The current tracker README records a later 118-row cohort split of 103 Implemented, 8 Partial, 3 Pending, 3 Deferred and 1 Not implemented. That is a subsequent status snapshot, not proof that the original 106-feature audit scope changed. The original 118-row cohort membership list / 26 December snapshot file still needs to be located or reconstructed from its exact source commit before feature-level scope filtering is automated.
+
+Until that source snapshot is recovered:
+- retain the 106-feature scope as a historical audit cohort definition;
+- do not use the 173-row inventory as if it were the 106-row subset;
+- do not include Partial, Deferred or Not implemented rows in the 106-feature audit denominator;
+- do not infer acceptance or verification from the Implemented classification.
