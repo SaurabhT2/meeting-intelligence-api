@@ -102,3 +102,20 @@ These are **proposed new IDs only**. They are not yet inserted into the canonica
 | AND-P3-14-004 | P3-14 | Conflicting statements occur across meetings | Correctly link the two source records and expose uncertainty for human adjudication | Evaluation / human review |
 
 Before insertion, validate the candidate IDs against the latest canonical CSV and confirm the scenario naming convention. P3-13/P3-14 remain Implemented / Partially verified; these proposed tests do not change implementation or verification status.
+
+
+## Recovered 118-row follow-on cohort membership (source-verified)
+
+The 118-row cohort membership is now recoverable from the 24 December tracker definition: it is the 173-feature register excluding the explicitly enumerated original 55-row cohort. The original 55 are P0-02, P0-10, P0-11, P0-12, P0-13, P0-17, P0-19; P1-16; P2-26; P3-01, P3-02, P3-08, P3-15; P4-01 through P4-25; P5-01 through P5-13; P5-17 through P5-19; and P5-22. Applying that exclusion to the 173-feature inventory yields exactly 118 IDs:
+
+- **P0:** P0-01, P0-03, P0-04, P0-05, P0-06, P0-07, P0-08, P0-09, P0-14, P0-15, P0-16, P0-18, P0-20, P0-21, P0-22
+- **P1:** P1-01, P1-02, P1-03, P1-04, P1-05, P1-06, P1-07, P1-08, P1-09, P1-10, P1-11, P1-12, P1-13, P1-14, P1-15, P1-17, P1-18, P1-19, P1-20, P1-21, P1-22, P1-23, P1-24, P1-25, P1-26, P1-27, P1-28, P1-29, P1-30, P1-31, P1-32, P1-33, P1-34, P1-35
+- **P2:** P2-01, P2-02, P2-03, P2-04, P2-05, P2-06, P2-07, P2-08, P2-09, P2-10, P2-11, P2-12, P2-13, P2-14, P2-15, P2-16, P2-17, P2-18, P2-19, P2-20, P2-21, P2-22, P2-23, P2-24, P2-25, P2-27, P2-28, P2-29, P2-30, P2-31, P2-32, P2-33, P2-34, P2-35, P2-36, P2-37, P2-38, P2-39
+- **P3:** P3-03, P3-04, P3-05, P3-06, P3-07, P3-09, P3-10, P3-11, P3-12, P3-13, P3-14, P3-16, P3-17, P3-18, P3-19
+- **P4:** P4-26
+- **P5:** P5-14, P5-15, P5-16, P5-20, P5-21
+- **P6:** P6-01, P6-02, P6-03, P6-04, P6-05, P6-06, P6-07, P6-08, P6-09, P6-10
+
+The 25 December source snapshot at governance commit `6c01588af9c06c68df41fd4cac646b93f035b786` records the later 118-row implementation split as **103 Implemented, 8 Partial, 3 Pending, 3 Deferred, 1 Not implemented** (and verification 2 / 91 / 25). This is a later status snapshot, not the 26 December 106/8/3/1 classification asserted in the audit history. The archived `master-feature-classification.csv` at the 24 December baseline is an older evidence snapshot and does not reproduce the README's later 100/6/9/2/1 split; it must not be used as the authoritative status source.
+
+**106-row filter remains unresolved:** the exact 26 December row-level membership of the 106 Implemented subset is still not recoverable from the sources inspected. We now have the complete 118-row parent cohort, but must not infer the 106 by subtracting a later snapshot's Partial/Pending/Deferred/Not-implemented rows. The historical 106/8/3/1 counts remain a claim awaiting its exact source snapshot or commit.
