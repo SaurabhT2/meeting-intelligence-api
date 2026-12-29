@@ -214,6 +214,7 @@ def test_non_proposal_agent_cannot_create_proposal(client):
 
 
 def test_agent_routes_require_authentication():
+    app.dependency_overrides.clear()
     response = TestClient(app).get("/api/v1/agents")
     assert response.status_code == 401
 
@@ -242,8 +243,9 @@ def test_mcp_initialize_and_tool_discovery(client):
     }
 
 
-def test_mcp_unknown_method_and_tool_return_json_rpc_errors(client):
+def test_mcp_unknown_method_and_tool_return_json_rpc_errors(client, monkeypatch):
     test_client = client[0]
+    monkeypatch.setattr(mcp, "_stores", lambda: (MemoryDouble(), CommitmentsDouble()))
     method = test_client.post(
         "/api/v1/mcp",
         headers=HEADERS,
