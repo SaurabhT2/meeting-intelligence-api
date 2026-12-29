@@ -1,7 +1,7 @@
 """Feature-level acceptance tests for specialist agents and the MCP surface."""
 
-from fastapi.testclient import TestClient
 import pytest
+from fastapi.testclient import TestClient
 
 from app.api import agents, dependencies, mcp
 from app.api.meeting_assistant import get_qa_service
