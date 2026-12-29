@@ -33,8 +33,10 @@ def validate_dataset(dataset: Any) -> list[str]:
         if not isinstance(dataset.get(field), bool):
             errors.append(f"{field} must be a boolean")
     languages = dataset.get("languages_provisional")
-    if not isinstance(languages, list) or not languages or any(
-        not isinstance(code, str) or not code.strip() for code in languages
+    if (
+        not isinstance(languages, list)
+        or not languages
+        or any(not isinstance(code, str) or not code.strip() for code in languages)
     ):
         errors.append("languages_provisional must be a non-empty list of language codes")
 
