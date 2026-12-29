@@ -204,6 +204,27 @@ def test_proposal_agent_creates_internal_pending_approval_not_execution(client):
     assert workflow.payloads[0]["destination"] == "internal"
 
 
+@pytest.mark.parametrize("agent_name", ["follow-up", "workflow", "escalation", "commitment"])
+def test_approved_proposal_agents_only_create_internal_approval_gated_actions(client, agent_name):
+    test_client, _, _, workflow, _ = client
+    response = test_client.post(
+        f"/api/v1/agents/{agent_name}/run",
+        headers=HEADERS,
+        json={
+            "question": "Prepare an evidence-backed next step for the delivery milestone.",
+            "create_proposal": True,
+            "idempotency_key": f"agent-proposal-{agent_name}",
+        },
+    )
+    assert response.status_code == 200
+    proposed = response.json()["proposed_action"]
+    assert proposed["status"] == "pending_approval"
+    assert proposed["requires_approval"] is True
+    assert workflow.owners == [OWNER]
+    assert workflow.payloads[0]["destination"] == "internal"
+    assert workflow.payloads[0]["workflow_type"] == f"agent_{agent_name.replace('-', '_')}"
+
+
 def test_non_proposal_agent_cannot_create_proposal(client):
     response = client[0].post(
         "/api/v1/agents/research/run",
