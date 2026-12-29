@@ -57,7 +57,11 @@ class WorkflowDouble:
 
 
 class QAServiceDouble:
+    def __init__(self):
+        self.calls = []
+
     def answer(self, instruction, evidence):
+        self.calls.append((instruction, evidence))
         return {
             "answer": "The reviewed record confirms the delivery milestone.",
             "citations": [{"evidence_id": evidence[0]["evidence_id"], "quote": "milestone"}],
@@ -92,9 +96,10 @@ def client(monkeypatch):
     app.dependency_overrides[dependencies.get_current_account] = lambda: account
     app.dependency_overrides[get_job_repository] = lambda: None
     app.dependency_overrides[get_workflow_repository] = lambda: workflow
-    app.dependency_overrides[get_qa_service] = lambda: QAServiceDouble()
+    qa = QAServiceDouble()
+    app.dependency_overrides[get_qa_service] = lambda: qa
     with TestClient(app) as test_client:
-        yield test_client, memory, commitments, workflow
+        yield test_client, memory, commitments, workflow, qa
     app.dependency_overrides.clear()
 
 
@@ -108,7 +113,7 @@ def test_specialist_registry_exposes_all_roles_and_approval_boundary(client):
 
 @pytest.mark.parametrize("agent_name", sorted(agents.AGENTS))
 def test_each_specialist_agent_returns_cited_owner_scoped_evidence(client, agent_name):
-    test_client, memory, commitments, _ = client
+    test_client, memory, commitments, _, qa = client
     response = test_client.post(
         f"/api/v1/agents/{agent_name}/run",
         headers=HEADERS,
@@ -120,6 +125,8 @@ def test_each_specialist_agent_returns_cited_owner_scoped_evidence(client, agent
     assert body["status"] == "completed"
     assert body["citations"]
     assert body["evidence_count"] == 1
+    assert qa.calls and "Answer only from the supplied source evidence" in qa.calls[0][0]
+    assert qa.calls[0][1][0]["evidence_id"] == "fixture-1"
     assert memory.owners and set(memory.owners) == {OWNER}
     if agent_name in {"commitment", "escalation", "executive", "briefing"}:
         assert commitments.owners == [OWNER]
@@ -139,6 +146,31 @@ def test_specialist_agent_abstains_when_retrieval_has_no_evidence(client, monkey
     assert response.json()["proposed_action"] is None
 
 
+@pytest.mark.parametrize(
+    ("agent_name", "question", "required_instruction"),
+    [
+        ("briefing", "Prepare my daily briefing for today.", "daily or weekly briefings"),
+        ("briefing", "Prepare my weekly briefing.", "daily or weekly briefings"),
+        ("account", "Prepare an account briefing for the Acme account.", "account relationships"),
+        ("meeting", "Prepare me for the next meeting using the available records.", "Meeting Agent"),
+    ],
+)
+def test_phase4_briefing_flows_select_role_specific_evidence_instructions(
+    client, agent_name, question, required_instruction
+):
+    test_client, _, _, _, qa = client
+    response = test_client.post(
+        f"/api/v1/agents/{agent_name}/run",
+        headers=HEADERS,
+        json={"question": question},
+    )
+    assert response.status_code == 200
+    assert response.json()["status"] == "completed"
+    assert qa.calls
+    assert required_instruction.lower() in qa.calls[0][0].lower()
+    assert qa.calls[0][1][0]["evidence_id"] == "fixture-1"
+
+
 def test_specialist_agent_rejects_unknown_role(client):
     response = client[0].post(
         "/api/v1/agents/not-a-role/run",
@@ -149,7 +181,7 @@ def test_specialist_agent_rejects_unknown_role(client):
 
 
 def test_proposal_agent_creates_internal_pending_approval_not_execution(client):
-    test_client, _, _, workflow = client
+    test_client, _, _, workflow, _ = client
     response = test_client.post(
         "/api/v1/agents/follow-up/run",
         headers=HEADERS,
@@ -231,7 +263,7 @@ def test_mcp_unknown_method_and_tool_return_json_rpc_errors(client):
 
 
 def test_mcp_search_memory_is_owner_scoped(client, monkeypatch):
-    test_client, memory, _, _ = client
+    test_client, memory, _, _, _ = client
     monkeypatch.setattr(mcp, "_stores", lambda: (memory, CommitmentsDouble()))
     response = test_client.post(
         "/api/v1/mcp",
@@ -248,7 +280,7 @@ def test_mcp_search_memory_is_owner_scoped(client, monkeypatch):
 
 
 def test_mcp_proposal_is_pending_approval_and_owner_scoped(client, monkeypatch):
-    test_client, memory, commitments, workflow = client
+    test_client, memory, commitments, workflow, _ = client
     monkeypatch.setattr(mcp, "_stores", lambda: (memory, commitments))
     response = test_client.post(
         "/api/v1/mcp",
