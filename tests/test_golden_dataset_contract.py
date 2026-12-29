@@ -1,8 +1,12 @@
+import importlib.util
 import json
 from pathlib import Path
 
-from scripts.validate_golden_meetings import validate_dataset
-
+VALIDATOR_PATH = Path(__file__).parents[1] / "scripts/validate_golden_meetings.py"
+SPEC = importlib.util.spec_from_file_location("validate_golden_meetings", VALIDATOR_PATH)
+VALIDATOR = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(VALIDATOR)
+validate_dataset = VALIDATOR.validate_dataset
 
 FIXTURE = Path(__file__).parent / "fixtures/golden_meetings/phase0_golden_meetings.json"
 
