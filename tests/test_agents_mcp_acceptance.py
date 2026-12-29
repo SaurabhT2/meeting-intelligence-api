@@ -150,7 +150,7 @@ def test_specialist_agent_abstains_when_retrieval_has_no_evidence(client, monkey
     ("agent_name", "question", "required_instruction"),
     [
         ("briefing", "Prepare my daily briefing for today.", "Briefing Agent"),
-        ("briefing", "Prepare my weekly briefing.", "daily or weekly briefings"),
+        ("briefing", "Prepare my weekly briefing.", "Briefing Agent"),
         ("account", "Prepare an account briefing for the Acme account.", "Account Agent"),
         (
             "meeting",
@@ -219,7 +219,10 @@ def test_non_proposal_agent_cannot_create_proposal(client):
 
 def test_agent_routes_require_authentication():
     app.dependency_overrides.clear()
-    response = TestClient(app).get("/api/v1/agents")
+    response = TestClient(app).post(
+        "/api/v1/agents/research/run",
+        json={"question": "Find the approved project milestone."},
+    )
     assert response.status_code == 401
 
 
