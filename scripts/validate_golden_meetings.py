@@ -14,7 +14,14 @@ def validate_dataset(dataset: Any) -> list[str]:
     if not isinstance(dataset, dict):
         return ["dataset root must be an object"]
 
-    required_fields = ("dataset", "version", "synthetic", "audio_included", "languages_provisional", "meetings")
+    required_fields = (
+        "dataset",
+        "version",
+        "synthetic",
+        "audio_included",
+        "languages_provisional",
+        "meetings",
+    )
     for field in required_fields:
         if field not in dataset:
             errors.append(f"missing required root field: {field}")
