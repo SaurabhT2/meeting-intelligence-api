@@ -152,7 +152,11 @@ def test_specialist_agent_abstains_when_retrieval_has_no_evidence(client, monkey
         ("briefing", "Prepare my daily briefing for today.", "Briefing Agent"),
         ("briefing", "Prepare my weekly briefing.", "daily or weekly briefings"),
         ("account", "Prepare an account briefing for the Acme account.", "Account Agent"),
-        ("meeting", "Prepare me for the next meeting using the available records.", "Meeting Agent"),
+        (
+            "meeting",
+            "Prepare me for the next meeting using the available records.",
+            "Meeting Agent",
+        ),
     ],
 )
 def test_phase4_briefing_flows_select_role_specific_evidence_instructions(
