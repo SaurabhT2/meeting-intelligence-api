@@ -149,9 +149,9 @@ def test_specialist_agent_abstains_when_retrieval_has_no_evidence(client, monkey
 @pytest.mark.parametrize(
     ("agent_name", "question", "required_instruction"),
     [
-        ("briefing", "Prepare my daily briefing for today.", "daily or weekly briefings"),
+        ("briefing", "Prepare my daily briefing for today.", "Briefing Agent"),
         ("briefing", "Prepare my weekly briefing.", "daily or weekly briefings"),
-        ("account", "Prepare an account briefing for the Acme account.", "account relationships"),
+        ("account", "Prepare an account briefing for the Acme account.", "Account Agent"),
         ("meeting", "Prepare me for the next meeting using the available records.", "Meeting Agent"),
     ],
 )
@@ -168,6 +168,7 @@ def test_phase4_briefing_flows_select_role_specific_evidence_instructions(
     assert response.json()["status"] == "completed"
     assert qa.calls
     assert required_instruction.lower() in qa.calls[0][0].lower()
+    assert question.lower() in qa.calls[0][0].lower()
     assert qa.calls[0][1][0]["evidence_id"] == "fixture-1"
 
 
@@ -306,7 +307,7 @@ def test_mcp_proposal_is_pending_approval_and_owner_scoped(client, monkeypatch):
 
 
 def test_mcp_proposal_requires_evidence_and_idempotency_key(client, monkeypatch):
-    test_client, memory, commitments, _ = client
+    test_client, memory, commitments, _, _ = client
     monkeypatch.setattr(mcp, "_stores", lambda: (memory, commitments))
     response = test_client.post(
         "/api/v1/mcp",
