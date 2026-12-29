@@ -1,6 +1,6 @@
 # Meeting Intelligence — Phase 0 data-flow and privacy map
 
-**Review date:** 1 December 2026  
+**Review date:** 29 December 2026  
 **Scope:** Android, Web, iOS, API, local GPU worker, Supabase Auth, Postgres and Storage.  
 **Status:** Implementation-informed map; items marked unverified are not release claims.
 
@@ -18,8 +18,8 @@
 
 - **Android local mode:** transcription is performed on the phone. Original audio remains in app-private storage; transcript text and meeting metadata may sync to the workspace.
 - **Android Shared GPU mode:** the user selects Shared GPU and confirms a per-upload dialog before the original audio is sent. The client creates a transcription job through the API, uploads to the private Storage bucket using a signed URL, and completes the job through the API.
-- **Web upload:** the browser creates a transcription job through the API, uploads the selected file to the private Storage bucket using the signed upload token, then calls the API completion endpoint. On current Web main, a separate explicit transfer-consent checkbox is not yet present; Web PR #5 adds it and remains subject to CI/merge.
-- **iOS recording/upload:** the recording is saved locally on the iPhone; the user selects the upload action, after which the client creates a job, uploads to the private Storage bucket using the signed URL and completes the job. On current iOS main, the upload action does not yet show a separate confirmation dialog; iOS PR #4 adds one and remains subject to CI/merge.
+- **Web upload:** current Web main commit `6e297b3aea06bf063b6e89c47804fa78ccb7c1ad` presents an explicit upload-consent checkbox before the upload action. The handler rejects upload without consent, then creates the job, uploads to the private Storage bucket using the signed upload token, and calls the API completion endpoint. Web CI run [51795525114](https://github.com/SaurabhT2/meeting-intelligence-web/actions/runs/51795525114) passed lint, TypeScript, production build and authenticated Playwright acceptance (19 passed, 3 skipped).
+- **iOS recording/upload:** current iOS main commit `3a75b1cfe9c1aee3d371d3d90afc1c6d66e1813c` keeps the recording local until the user confirms the Shared GPU upload alert. The alert states that original audio leaves the iPhone and is uploaded to the private workspace; confirmation triggers the upload. iOS CI run [51795972060](https://github.com/SaurabhT2/meeting-intelligence-ios/actions/runs/51795972060) passed syntax, Info.plist, security-invariant, Phase 6 contract, timezone/DST and simulator-build checks.
 - **Local worker:** the API persists durable jobs; the owner-controlled Windows/WSL2 worker retrieves private audio, performs local Faster-Whisper inference and writes results to Supabase. Notes and assistant jobs use the configured local inference endpoint; the endpoint's actual location must be verified from private worker configuration, not inferred from the app UI.
 - **Boundary:** a successful upload or API job creation does not prove that the local worker is online, the job completed, or retention/deletion has occurred. Use the relevant job, worker and Storage evidence for those stages.
 
@@ -56,7 +56,7 @@
 | P0-02 | Live capture → chunk upload → worker → live text → final transcript | Automated end-to-end test using the test-data project |
 | P0-03 | Two-user owner isolation and signed upload negative cases | Real Postgres/Auth test with two distinct users; wrong-owner and expired-token tests |
 | P0-06 | Production API endpoint | Explicit non-preview API host and successful Android/Web/iOS configuration checks |
-| P0-11 | Web and iOS integration | Web main CI 46660065873 passed lint/typecheck/build/Playwright; iOS main CI 46691570760 passed Xcode build. Authenticated API integration and physical-device acceptance remain |
+| P0-11 | Web and iOS integration | Web main CI [51795525114](https://github.com/SaurabhT2/meeting-intelligence-web/actions/runs/51795525114) passed lint/typecheck/build and authenticated Playwright (19 passed, 3 skipped); iOS main CI [51795972060](https://github.com/SaurabhT2/meeting-intelligence-ios/actions/runs/51795972060) passed syntax/security/contracts and simulator build. Authenticated API integration and physical-device acceptance remain |
 | P0-14 | UI privacy copy | Verify every mode's consent and disclosure text against this matrix |
 | P0-19 | Live-chunk retention | Owner-approved retention window; enable only after approval; verify completed-session deletion, orphan sweep, retries and object-not-found behavior |
 | P0-16 | Cloud model and product direction | Owner decision recorded before any cloud routing or hosting changes |
