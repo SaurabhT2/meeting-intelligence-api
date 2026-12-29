@@ -19,3 +19,15 @@ The file phase0_golden_meetings.json contains ten synthetic meeting transcripts 
 ## Next acceptance step
 
 Add ten corresponding audio fixtures (with consent-cleared or synthetic speech), review the reference transcripts and annotations, then run each supported ASR/model configuration and record WER/CER, language detection, diarization and notes-quality scores separately.
+
+
+## Contract and regression checks
+
+Validate the fixture before scoring it:
+
+```bash
+python scripts/validate_golden_meetings.py --dataset tests/fixtures/golden_meetings/phase0_golden_meetings.json
+pytest tests/test_golden_dataset_contract.py tests/test_meeting_assistant_evaluation.py
+```
+
+The validator rejects duplicate meeting IDs, malformed or non-monotonic transcript timestamps, missing expected-output collections, and action owners that do not occur in the corresponding transcript. This protects the text-only synthetic benchmark contract; it does not certify audio capture or model quality.
