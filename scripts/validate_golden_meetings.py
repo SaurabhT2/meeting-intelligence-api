@@ -14,7 +14,8 @@ def validate_dataset(dataset: Any) -> list[str]:
     if not isinstance(dataset, dict):
         return ["dataset root must be an object"]
 
-    for field in ("dataset", "version", "synthetic", "audio_included", "languages_provisional", "meetings"):
+    required_fields = ("dataset", "version", "synthetic", "audio_included", "languages_provisional", "meetings")
+    for field in required_fields:
         if field not in dataset:
             errors.append(f"missing required root field: {field}")
     if not isinstance(dataset.get("dataset"), str) or not dataset.get("dataset", "").strip():
@@ -98,9 +99,13 @@ def validate_dataset(dataset: Any) -> list[str]:
                         errors.append(f"{item_prefix}.text must be a non-empty string")
                     owner = item.get("owner")
                     if owner is not None and (not isinstance(owner, str) or owner not in speakers):
-                        errors.append(f"{item_prefix}.owner must be null or a speaker in the transcript")
+                        errors.append(
+                            f"{item_prefix}.owner must be null or a speaker in the transcript"
+                        )
                     due_date = item.get("due_date")
-                    if due_date is not None and (not isinstance(due_date, str) or not due_date.strip()):
+                    if due_date is not None and (
+                        not isinstance(due_date, str) or not due_date.strip()
+                    ):
                         errors.append(f"{item_prefix}.due_date must be null or a non-empty string")
                 elif not isinstance(item, str) or not item.strip():
                     errors.append(f"{item_prefix} must be a non-empty string")
@@ -119,7 +124,13 @@ def main() -> int:
         return 1
 
     errors = validate_dataset(dataset)
-    print(json.dumps({"valid": not errors, "meeting_count": len(dataset.get("meetings", [])) if isinstance(dataset, dict) and isinstance(dataset.get("meetings"), list) else 0, "errors": errors}, indent=2))
+    meeting_count = len(dataset.get("meetings", [])) if isinstance(dataset, dict) else 0
+    print(
+        json.dumps(
+            {"valid": not errors, "meeting_count": meeting_count, "errors": errors},
+            indent=2,
+        )
+    )
     return 1 if errors else 0
 
 
